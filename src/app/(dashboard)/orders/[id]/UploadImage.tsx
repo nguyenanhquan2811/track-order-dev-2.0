@@ -117,7 +117,7 @@ async function deletePhotoAction(photoId: number) {
 //     searchParams: Promise<{ filePath?: string }>;
 // }
 
-function ViewImage({ filePath }: { filePath: string }) {
+export function ViewImage({ filePath }: { filePath: string }) {
     if (!filePath || filePath === "#") return null;
 
     // Tương thích ngược: Nếu bắt đầu bằng http thì lấy thẳng (Supabase), ngược lại đi qua API local cũ

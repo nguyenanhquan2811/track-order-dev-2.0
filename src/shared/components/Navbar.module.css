@@ -83,8 +83,37 @@
     transition: background 0.2s;
 }
 
-.dashboardLink:hover {
-    background: var(--color-bg, #f3f4f6);
+.loadingLink {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.spinner {
+    width: 1rem;
+    height: 1rem;
+    animation: spin 1s linear infinite;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 0.25rem;
+}
+
+.path {
+    stroke: var(--color-primary, #2563eb);
+    stroke-linecap: round;
+    stroke-dasharray: 150;
+    stroke-dashoffset: 150;
+    animation: dash 1.5s ease-in-out infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+@keyframes dash {
+    0% { stroke-dashoffset: 150; }
+    50% { stroke-dashoffset: 75; }
+    100% { stroke-dashoffset: 0; }
 }
 
 .menuToggle {

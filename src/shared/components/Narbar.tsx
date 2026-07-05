@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+// Loading state for menu links
+
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { LogoutButton } from "./LogoutButton";
@@ -23,6 +25,7 @@ const navItems = [
 ];
 
 export function Navbar({ session }: any) {
+    const [loadingHref, setLoadingHref] = useState<string | null>(null);
     const pathname = usePathname();
     const checkboxRef = useRef<HTMLInputElement>(null);
 
@@ -31,6 +34,11 @@ export function Navbar({ session }: any) {
         if (checkboxRef.current) {
             checkboxRef.current.checked = false;
         }
+    }, [pathname]);
+
+    // Reset loading state when navigation occurs
+    useEffect(() => {
+        setLoadingHref(null);
     }, [pathname]);
 
     return (
@@ -65,11 +73,24 @@ export function Navbar({ session }: any) {
                 <Link className={style.dashboardLink} href="/">
                     Dashboard
                 </Link>
+
+                {/* thêm trạng thái loadding cho menu khi bấm vào link */}
                 {navItems
                     .filter((item) => hasPermission(session?.user?.permissions, item.permission))
                     .map((item) => (
-                        <Link key={item.href} className={style.dashboardLink} href={item.href}>
-                            {item.label}
+                        <Link
+                            key={item.href}
+                            className={`${style.dashboardLink} ${loadingHref === item.href ? style.loadingLink : ''}`}
+                            href={item.href}
+                            onClick={() => setLoadingHref(item.href)}
+                        >
+                            {loadingHref === item.href ? (
+                                <svg className={style.spinner} viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg">
+                                    <circle className={style.path} cx="25" cy="25" r="20" fill="none" strokeWidth="5" />
+                                </svg>
+                            ) : (
+                                item.label
+                            )}
                         </Link>
                     ))
                 }

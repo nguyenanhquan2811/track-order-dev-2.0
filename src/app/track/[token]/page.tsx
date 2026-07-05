@@ -6,6 +6,7 @@ import { Clock, AlertCircle, CheckCircle, Loader2, ArrowLeft, Image as ImageIcon
 import styles from "./page.module.css";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
+// import { ViewImage } from "@/app/(dashboard)/orders/[id]/UploadImage"
 
 interface PublicOrder {
     orderCode: string;
@@ -241,6 +242,7 @@ export default function PublicTrackingPage() {
             </div>
 
             {/* Image Modal */}
+
             {selectedImage && (
                 <div
                     style={{
@@ -316,6 +318,7 @@ export default function PublicTrackingPage() {
                         </div>
                     </div>
                 </div>
+                // <ViewImage  />
             )}
         </div>
     );

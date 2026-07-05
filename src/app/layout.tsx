@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next"
 
 // font default của nextjs, có thể dùng các font khác như Roboto, Open Sans...
 const geistSans = Geist({
@@ -37,6 +38,7 @@ export default function RootLayout({
     <html lang="vi" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body>
         {children}
+        <Analytics/>
       </body>
     </html>
   );
