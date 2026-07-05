@@ -1,0 +1,71 @@
+import { z } from "zod";
+import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
+
+/**
+ * Zod Schema để validate dữ liệu khi tạo đơn hàng mới
+ */
+export const createOrderSchema = z.object({
+    orderCode: z
+        .string()
+        .min(3, "Mã đơn hàng (Số BH) phải từ 3 ký tự trở lên")
+        .max(50, "Mã đơn hàng tối đa 50 ký tự")
+        .trim()
+        .regex(/^[A-Z0-9_-]+$/, "Mã đơn hàng chỉ chứa chữ in hoa, số và ký tự gạch ngang/gạch dưới"),
+    customerName: z
+        .string()
+        .min(2, "Tên khách hàng phải từ 2 ký tự trở lên")
+        .max(255, "Tên khách hàng tối đa 255 ký tự")
+        .trim(),
+    orderType: z.nativeEnum(OrderType, {
+        message: "Loại đơn hàng không hợp lệ",
+    }),
+    orderDelivery: z.nativeEnum(OrderDelivery, {
+        message: "Phương thức nhận hàng không hợp lệ",
+    }),
+    salesNote: z.string().max(1000, "Ghi chú tối đa 1000 ký tự").optional().nullable(),
+    paymentStatus: z.nativeEnum(PaymentStatus, {
+        message: "Trạng thái thanh toán không hợp lệ",
+    }),
+});
+
+/**
+ * Zod Schema để validate dữ liệu khi cập nhật thông tin cơ bản của đơn hàng
+ * (customerName, orderType, orderDelivery, salesNote, paymentStatus)
+ */
+export const updateOrderBasicInfoSchema = z.object({
+    orderId: z.number().int().positive("ID đơn hàng không hợp lệ"),
+    customerName: z
+        .string()
+        .min(2, "Tên khách hàng phải từ 2 ký tự trở lên")
+        .max(255, "Tên khách hàng tối đa 255 ký tự")
+        .trim()
+        .optional(),
+    orderType: z.nativeEnum(OrderType, {
+        message: "Loại đơn hàng không hợp lệ",
+    }).optional(),
+    orderDelivery: z.nativeEnum(OrderDelivery, {
+        message: "Phương thức nhận hàng không hợp lệ",
+    }).optional(),
+    salesNote: z.string().max(1000, "Ghi chú tối đa 1000 ký tự").optional().nullable(),
+    paymentStatus: z.nativeEnum(PaymentStatus, {
+        message: "Trạng thái thanh toán không hợp lệ",
+    }).optional(),
+});
+
+/**
+ * Zod Schema để validate dữ liệu khi cập nhật trạng thái đơn hàng
+ */
+export const updateOrderStatusSchema = z.object({
+    orderId: z.number().int().positive("ID đơn hàng không hợp lệ"),
+    toStatus: z.nativeEnum(OrderStatus, {
+        message: "Trạng thái chuyển đổi không hợp lệ",
+    }),
+    toPayment: z.nativeEnum(PaymentStatus).optional().nullable(),
+    note: z.string().max(1000, "Ghi chú đổi trạng thái tối đa 1000 ký tự").optional().nullable(),
+
+    // Các trường phục vụ cho khâu điều phối
+    deliveryAddress: z.string().max(500, "Địa chỉ tối đa 500 ký tự").optional().nullable(),
+    vehicleInfo: z.string().max(255, "Thông tin xe tối đa 255 ký tự").optional().nullable(),
+    deliveryPersonId: z.number().int().positive().optional().nullable(),
+    dispatchNote: z.string().max(1000, "Ghi chú điều phối tối đa 1000 ký tự").optional().nullable(),
+});

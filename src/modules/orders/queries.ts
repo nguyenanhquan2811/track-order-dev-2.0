@@ -1,0 +1,213 @@
+import { prisma } from "@/infrastructure/db";
+import { OrderFilterParams, OrderStatus, PaymentStatus, OrderType } from "./types";
+import { hasPermission } from "@/permissions/guards";
+import { requirePermission } from "@/permissions/server";
+import { PERMISSIONS } from "@/permissions/registry";
+
+/**
+ * Lấy danh sách đơn hàng có áp dụng phân quyền và bộ lọc (Filters)
+ * 
+ * Quy tắc phân quyền dữ liệu (Data Visibility):
+ * - sales: Chỉ nhìn thấy đơn hàng do chính mình tạo (createdById = userId)
+ * - delivery: Chỉ nhìn thấy đơn hàng được gán cho mình giao (deliveryPersonId = userId)
+ * - coordinator, accountant, admin: Nhìn thấy toàn bộ đơn hàng trong hệ thống
+ * 
+ * @param params Tham số lọc gửi từ client (search, status, paymentStatus, orderType, startDate, endDate)
+ * @param userSession Session của người dùng hiện tại
+ */
+export async function getOrders(params: OrderFilterParams, userSession: any) {
+    // check auth
+    if (!userSession || !userSession.user) {
+        throw new Error("UNAUTHORIZED");
+    }
+    // check permission
+    requirePermission(userSession, PERMISSIONS.ORDER.VIEW);
+    const { id: userId, roleSlug } = userSession.user;
+
+    // Khởi tạo điều kiện where của Prisma
+    const whereClause: any = {};
+
+    // 1. Áp dụng phân quyền xem dữ liệu (trang danh sách đơn hàng)
+    // if (roleSlug === "sales") {
+    //     whereClause.createdById = userId;
+    // } else    
+    if (roleSlug === "delivery") {
+        whereClause.deliveryPersonId = userId;
+    }
+
+    // 2. Áp dụng các bộ lọc từ client
+    if (params.status) {
+        whereClause.orderStatus = params.status;
+    } else if (params.taskStatus === "completed") {
+        whereClause.orderStatus = { in: ["DELIVERED", "SELF_PICKUP", "CANCELLED"] };
+    } else if (params.taskStatus === "action_needed") {
+        if (roleSlug === "delivery") {
+            whereClause.orderStatus = { notIn: ["DELIVERED", "CANCELLED"] };
+        } else {
+            whereClause.orderStatus = { notIn: ["DELIVERING", "DELIVERED", "CANCELLED", "SELF_PICKUP"] };
+        }
+    }
+
+    if (params.paymentStatus) {
+        whereClause.paymentStatus = params.paymentStatus;
+    }
+
+    if (params.orderType) {
+        whereClause.orderType = params.orderType;
+    }
+
+    // Lọc theo từ khóa tìm kiếm (mã đơn hàng hoặc tên khách hàng)
+    if (params.search && params.search.trim() !== "") {
+        const searchTrimmed = params.search.trim();
+        whereClause.OR = [
+            { orderCode: { contains: searchTrimmed, mode: "insensitive" } },
+            { customerName: { contains: searchTrimmed, mode: "insensitive" } },
+        ];
+    }
+
+    // Lọc theo khoảng ngày tạo đơn
+    if (params.startDate || params.endDate) {
+        whereClause.createdAt = {};
+        if (params.startDate) {
+            whereClause.createdAt.gte = new Date(params.startDate + "T00:00:00.000Z");
+        }
+        if (params.endDate) {
+            whereClause.createdAt.lte = new Date(params.endDate + "T23:59:59.999Z");
+        }
+    }
+
+    // Truy vấn database
+    const orders = await prisma.order.findMany({
+        where: whereClause,
+        orderBy: {
+            createdAt: "desc",
+        },
+        include: {
+            createdBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    phone_number: true,
+                },
+            },
+            deliveryPerson: {
+                select: {
+                    id: true,
+                    name: true,
+                    phone_number: true,
+                },
+            },
+        },
+    });
+
+    return orders;
+}
+
+/**
+ * Lấy chi tiết đơn hàng theo ID có áp dụng kiểm tra quyền sở hữu đơn hàng
+ * 
+ * @param orderId ID của đơn hàng cần lấy chi tiết
+ * @param userSession Session của người dùng hiện tại
+ */
+export async function getOrderById(orderId: number, userSession: any) {
+    // check auth
+    if (!userSession || !userSession.user) {
+        throw new Error("UNAUTHORIZED");
+    }
+    // check permission
+    requirePermission(userSession, PERMISSIONS.ORDER.VIEW);
+    const { id: userId, roleSlug } = userSession.user;
+
+    const order = await prisma.order.findUnique({
+        where: { id: orderId },
+        include: {
+            createdBy: {
+                select: {
+                    id: true,
+                    name: true,
+                    phone_number: true,
+                },
+            },
+            deliveryPerson: {
+                select: {
+                    id: true,
+                    name: true,
+                    phone_number: true,
+                },
+            },
+            statusLogs: {
+                orderBy: {
+                    createdAt: "desc",
+                },
+                include: {
+                    changedBy: {
+                        select: {
+                            id: true,
+                            name: true,
+                            phone_number: true,
+                            role: {
+                                select: {
+                                    name: true,
+                                },
+                            },
+                        },
+                    },
+                    oldDeliveryPerson: {
+                        select: {
+                            id: true,
+                            name: true,
+                        },
+                    },
+                    newDeliveryPerson: {
+                        select: {
+                            id: true,
+                            name: true,
+                        },
+                    },
+                },
+            },
+            photos: {
+                orderBy: {
+                    createdAt: "asc",
+                },
+            },
+        },
+    });
+
+    if (!order) {
+        return null;
+    }
+
+    // Kiểm tra quyền xem chi tiết đơn hàng (Data Isolation Guard)
+    if (!hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL)) {
+        throw new Error("FORBIDDEN");
+    }
+
+
+    // check role delivery and order owner is not self
+    if (roleSlug === "delivery" && order.deliveryPersonId !== userId) {
+        throw new Error("FORBIDDEN");
+    }
+
+    return order;
+}
+
+// Lấy danh sách các shipper (User có vai trò là Giao hàng) để hiển thị trong form gán shipper của Điều phối
+export async function getShippersList() {
+    return await prisma.user.findMany({
+        where: {
+            isActive: true,
+            role: {
+                slug: "delivery",
+            },
+        },
+        select: {
+            id: true,
+            name: true,
+            phone_number: true,
+        },
+        orderBy: {
+            name: "asc",
+        },
+    });
+}

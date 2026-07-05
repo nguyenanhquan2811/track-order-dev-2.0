@@ -1,0 +1,108 @@
+import { OrderStatus, PaymentStatus } from "@prisma/client";
+import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import { formatDateTime } from "@/shared/utils/data";
+
+import styles from "@/shared/components/order/detail.module.css";
+import OrderBasicInfoEditPanel from "@/shared/components/order/OrderBasicInfoEditPanel";
+
+type orderProps = {
+    orderId: number;
+    orderStatus: OrderStatus;
+    orderCode: string;
+    createdAt: Date;
+    createdBy: { name: string };
+    customerName: string;
+    orderType: string;
+    orderDelivery: string;
+    paymentStatus: PaymentStatus;
+    salesNote: string | null;
+    // Permissions array from session – used to conditionally show edit buttons
+    permissions: string[];
+};
+
+const paymentLabels: Record<PaymentStatus, string> = {
+    PAID: "Đã thanh toán",
+    PAY_LATER: "Thanh toán sau",
+    NOT_CONFIRMED: "Chưa chốt",
+    DEBT: "Công nợ",
+};
+
+export default async function OrderBasicInfo({
+    orderId,
+    orderStatus,
+    orderCode,
+    createdAt,
+    createdBy,
+    customerName,
+    orderType,
+    orderDelivery,
+    paymentStatus,
+    salesNote,
+    permissions,
+}: orderProps) {
+    return (
+        <div className={styles.card}>
+            <h2 className={styles.orderTitle}>
+                Đơn hàng: {orderCode}
+            </h2>
+            <p className={styles.createdInfo}>
+                Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}
+            </p>
+
+            <div className={styles.gridInfo}>
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Khách hàng</span>
+                    <span className={styles.value} style={{ fontSize: "1.1rem", color: "var(--color-primary)" }}>
+                        {customerName}
+                    </span>
+                </div>
+
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Trạng thái đơn hàng</span>
+                    <span
+                        className={styles.badge}
+                        style={{
+                            backgroundColor: STATUS_COLORS[orderStatus],
+                            color: "white",
+                            // border: `1px solid ${STATUS_COLORS[orderStatus]}33`,
+                            borderRadius: "1rem",
+                            fontSize: "1rem",
+                            padding: "0.35rem 0.75rem",
+                            boxShadow: "0 0 10px 0 " + STATUS_COLORS[orderStatus],
+                            width: "fit-content"
+                        }
+                        }
+                    >
+                        {STATUS_LABELS[orderStatus]}
+                    </span>
+                </div>
+
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Loại đơn hàng</span>
+                    <span className={styles.value}>
+                        {orderType === "URGENT" ? "⚡ Gấp (SLA 2 giờ)" : "📦 Bình thường (SLA 4 giờ)"}
+                    </span>
+                </div>
+
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Phương thức nhận hàng</span>
+                    <span className={styles.value}>
+                        {orderDelivery === "SELF_PICKUP" ? "🏠 Khách tự đến lấy" : "🚚 Nhà máy vận chuyển"}
+                    </span>
+                </div>
+
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Trạng thái thanh toán</span>
+                    <span className={styles.value}>{paymentLabels[paymentStatus]}</span>
+                </div>
+
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Ghi chú bán hàng</span>
+                    <span className={styles.value} style={{ fontStyle: "italic" }}>
+                        {salesNote || "(Không có)"}
+                    </span>
+                </div>
+            </div>
+        </div >
+    );
+}

@@ -1,0 +1,304 @@
+/* =========================================================
+   Audit Log Page — page.module.css
+   Responsive: Desktop & Mobile
+========================================================= */
+
+.container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.5rem;
+}
+
+@media (max-width: 768px) {
+    .container {
+        padding: 0.2rem;
+    }
+}
+
+/* --- Header -------------------------------------- */
+
+.header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.title {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--color-text);
+    margin: 0;
+}
+
+.description {
+    font-size: 0.9rem;
+    color: var(--color-muted);
+    margin: 0;
+}
+
+/* --- Toolbar / Search --------------------------- */
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.searchForm {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1;
+    flex-wrap: wrap;
+}
+
+.searchWrapper {
+    position: relative;
+    flex: 1;
+    min-width: 200px;
+}
+
+.searchIcon {
+    position: absolute;
+    left: 0.65rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-muted);
+    pointer-events: none;
+}
+
+.searchInput {
+    width: 100%;
+    padding: 0.5rem 0.75rem 0.5rem 2rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-sizing: border-box;
+}
+
+.searchInput:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(0, 112, 243, 0.12);
+}
+
+.searchBtn {
+    padding: 0.5rem 1rem;
+    background: var(--color-primary);
+    color: #fff;
+    border: none;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.2s;
+}
+
+.searchBtn:hover {
+    opacity: 0.88;
+}
+
+.resetLink {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+    text-decoration: underline;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.resetLink:hover {
+    color: var(--color-text);
+}
+
+/* ── Stats Bar ───────────────────────────────────── */
+
+.statsBar {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+    padding: 0.5rem 0;
+}
+
+/* ── Main Card (table wrapper) ────────────────────── */
+
+.tableCard {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    overflow: hidden;
+}
+
+.tableScroll {
+    overflow-x: auto;
+}
+
+/* ── Table ───────────────────────────────────────── */
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.table thead tr {
+    border-bottom: 2px solid var(--color-border);
+    background: var(--color-bg);
+}
+
+.table th {
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+}
+
+.table tbody tr {
+    border-bottom: 1px solid var(--color-border);
+    transition: background 0.15s;
+}
+
+.table tbody tr:last-child {
+    border-bottom: none;
+}
+
+.table tbody tr:hover {
+    background: var(--color-bg);
+}
+
+.table td {
+    padding: 0.875rem 1rem;
+    vertical-align: top;
+}
+
+/* ── Order Code cell ─────────────────────────────── */
+
+.orderCodeLink {
+    font-weight: 700;
+    color: var(--color-primary);
+    text-decoration: none;
+    font-size: 0.875rem;
+}
+
+.orderCodeLink:hover {
+    text-decoration: underline;
+}
+
+.customerName {
+    font-size: 0.8rem;
+    color: var(--color-muted);
+    margin-top: 0.1rem;
+}
+
+/* ── Actor cell ──────────────────────────────────── */
+
+.actorName {
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.actorRole {
+    font-size: 0.78rem;
+    color: var(--color-muted);
+    margin-top: 0.1rem;
+}
+
+/* ── Status transition cell ──────────────────────── */
+
+.statusTransition {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.statusBadge {
+    display: inline-block;
+    font-size: 0.9rem;
+    font-weight: 900;
+    padding: 0.15rem 0.5rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+}
+
+.arrow {
+    font-size: 0.7rem;
+    color: var(--color-muted);
+    padding-left: calc(20%);
+}
+
+/* ── Changes cell ────────────────────────────────── */
+
+.changesList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.changeItem {
+    font-size: 0.78rem;
+    color: var(--color-text);
+    background: var(--color-bg);
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.25rem;
+    border-left: 3px solid var(--color-border);
+}
+
+.changeItemLabel {
+    font-weight: 700;
+    color: var(--color-muted);
+}
+
+/* ── Note cell ───────────────────────────────────── */
+
+.noteText {
+    font-size: 0.8rem;
+    color: var(--color-muted);
+    font-style: italic;
+    max-width: 200px;
+}
+
+/* ── Time cell ───────────────────────────────────── */
+
+.timeText {
+    font-size: 0.8rem;
+    color: var(--color-muted);
+    white-space: nowrap;
+}
+
+/* ── Empty State ─────────────────────────────────── */
+
+.emptyState {
+    padding: 4rem 1rem;
+    text-align: center;
+    color: var(--color-muted);
+}
+
+.emptyTitle {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--color-text);
+    margin-bottom: 0.5rem;
+}
+
+/* ── Filter active badge ─────────────────────────── */
+
+.filterBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}

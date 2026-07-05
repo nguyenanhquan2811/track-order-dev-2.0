@@ -1,0 +1,220 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ENUMS
+// ═══════════════════════════════════════════════════════════════
+
+enum OrderStatus {
+  CREATED
+  NO_STOCK
+  PREPARING
+  PREPARED
+  DELIVERING
+  DELIVERED
+  SELF_PICKUP
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PAID
+  PAY_LATER
+  NOT_CONFIRMED
+  DEBT
+}
+
+enum OrderType {
+  NORMAL
+  URGENT
+}
+
+enum OrderDelivery {
+  DELIVERY
+  SELF_PICKUP
+}
+
+enum PhotoType {
+  BEFORE_DELIVERY
+  AFTER_DELIVERY
+  RECEIPT
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// RBAC — Users, Roles, Permissions
+// ═══════════════════════════════════════════════════════════════════
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  phone_number String   @unique
+  password     String
+  isActive     Boolean  @default(false)
+  roleId       Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  role Role? @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  createdOrders   Order[]          @relation("OrderCreatedBy")
+  deliveryOrders  Order[]          @relation("OrderDeliveryPerson")
+  statusLogs      OrderStatusLog[] @relation("StatusLogChangedBy")
+  uploadedPhotos  DeliveryPhoto[]  @relation("PhotoUploadedBy")
+  oldDeliveryLogs OrderStatusLog[] @relation("StatusLogOldDeliveryPerson")
+  newDeliveryLogs OrderStatusLog[] @relation("StatusLogNewDeliveryPerson")
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users           User[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          Int     @id @default(autoincrement())
+  code        String  @unique
+  description String?
+  group       String
+
+  rolePermissions RolePermission[]
+
+  @@index([group])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ORDERS
+// ═══════════════════════════════════════════════════════════════
+
+model Order {
+  id               Int           @id @default(autoincrement())
+  orderCode        String        @unique
+  customerName     String
+  orderType        OrderType     @default(NORMAL)
+  orderDelivery    OrderDelivery
+  salesNote        String?
+  orderStatus      OrderStatus   @default(CREATED)
+  paymentStatus    PaymentStatus @default(NOT_CONFIRMED)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  slaDeadline      DateTime
+  createdById      Int
+  deliveryAddress  String?
+  vehicleInfo      String?
+  dispatchNote     String?
+  deliveryPersonId Int?
+
+  createdBy      User  @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  deliveryPerson User? @relation("OrderDeliveryPerson", fields: [deliveryPersonId], references: [id], onDelete: SetNull)
+
+  statusLogs OrderStatusLog[]
+  photos     DeliveryPhoto[]
+
+  @@index([orderCode])
+  @@index([orderStatus])
+  @@index([paymentStatus])
+  @@index([createdById])
+  @@index([deliveryPersonId])
+  @@index([createdAt(sort: Desc)])
+  @@index([slaDeadline])
+  @@index([orderStatus, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderStatusLog {
+  id                  Int            @id @default(autoincrement())
+  orderId             Int
+  fromStatus          OrderStatus?
+  toStatus            OrderStatus
+  fromPayment         PaymentStatus?
+  toPayment           PaymentStatus?
+  note                String?
+  changedById         Int?
+  oldDeliveryPersonId Int?
+  newDeliveryPersonId Int?
+  oldDeliveryAddress  String?
+  newDeliveryAddress  String?
+  oldDispatchNote     String?
+  newDispatchNote     String?
+  oldVehicleInfo      String?
+  newVehicleInfo      String?
+  createdAt           DateTime       @default(now())
+
+  order             Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy         User? @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  oldDeliveryPerson User? @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
+  newDeliveryPerson User? @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([orderId, createdAt(sort: Asc)])
+  @@map("order_status_logs")
+}
+
+model DeliveryPhoto {
+  id           Int       @id @default(autoincrement())
+  orderId      Int
+  photoType    PhotoType
+  filePath     String
+  fileSize     Int
+  mimeType     String
+  latitude     Float?
+  longitude    Float?
+  locationNote String?
+  uploadedById Int?
+  createdAt    DateTime  @default(now())
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation("PhotoUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, photoType])
+  @@index([orderId])
+  @@map("delivery_photos")
+}
+
+model HolidayCalendar {
+  id          Int      @id @default(autoincrement())
+  date        DateTime @unique @db.Date
+  name        String
+  isRecurring Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([date])
+  @@map("holiday_calendar")
+}
+
+model SystemSetting {
+  id    Int    @id @default(autoincrement())
+  key   String @unique
+  value String
+
+  @@map("system_settings")
+}
