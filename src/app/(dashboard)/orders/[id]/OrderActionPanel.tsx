@@ -142,7 +142,7 @@ export default function OrderActionPanel({
     }
 
     // Nếu đơn hàng đã ở trạng thái Đã giao (DELIVERED) hoặc Hủy (CANCELLED) và tài khoản không có các phân quyền đặc biệt thì không hiển thị gì cả
-    if (allowedTransitions.length === 0 && !hasUpdatePaymentPermission && !hasCoordinatorPermission || currentStatus === "DELIVERED") {
+    if (allowedTransitions.length === 0 && !hasUpdatePaymentPermission && !hasCoordinatorPermission || currentStatus === "CANCELLED") {
         return (
             <div className={styles.actionForm}>
                 <h3 className={styles.cardTitle}>Hành động</h3>
@@ -162,7 +162,7 @@ export default function OrderActionPanel({
                 {error && setTimeout(() => setError(null), 5000) && <div className={styles.errorText}>⚠ {error}</div>}
 
                 {/* Form điền thông tin vận chuyển dành riêng cho Điều phối / Admin */}
-                {hasCoordinatorPermission && (
+                {hasCoordinatorPermission && currentStatus !== "DELIVERED" && (
                     <div className={styles.subActionCard}>
                         {hasCoordinatorPermission && (<div>
                             <span style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--color-primary)" }}>
