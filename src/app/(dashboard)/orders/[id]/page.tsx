@@ -22,6 +22,7 @@ import OrderBasicInfor from "@/shared/components/order/OrderBasicInfor";
 import OrderSlaCard from "@/shared/components/order/OrderSlaCard";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
+import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage"
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
 
 // 
@@ -67,7 +68,6 @@ export default async function OrderDetailPage({
         BEFORE_DELIVERY: order.photos.find(p => p.photoType === PhotoType.BEFORE_DELIVERY),
         AFTER_DELIVERY: order.photos.find(p => p.photoType === PhotoType.AFTER_DELIVERY),
         RECEIPT: order.photos.find(p => p.photoType === PhotoType.RECEIPT),
-
     } as any;
 
     // convert photos list => files list
@@ -208,65 +208,49 @@ export default async function OrderDetailPage({
 
 // ==============================================================================================================
 // === Helper components and functions ==========================================================================
-function PhotoUploadSection({ orderId, photoType, label, existingPhoto, disabled, permissions }: any) {
-    const deleteThisPhoto = existingPhoto ? deletePhotoAction.bind(null, existingPhoto.id) : null;
-    return (
-        <div style={{ marginBottom: "1.25rem", opacity: disabled ? 0.6 : 1 }}>
-            <div style={{ fontSize: "0.85rem", fontWeight: 500, marginBottom: "0.35rem" }}>{label}</div>
-            {existingPhoto ? (
-                <div style={{ fontSize: "0.8rem", color: "#16a34a" }}>
-                    ✓ Đã upload: {existingPhoto.filePath.split("/").pop()}
-                    <div style={{ fontSize: "0.8rem", color: "#16a34a", marginBottom: "0.35rem" }}>
-                        <ViewImage filePath={existingPhoto.filePath || "#"} />
-                        {
-                            <form action={deleteThisPhoto!}>
-                                <button
-                                    type="submit"
-                                    className={styles.uploadBtn}
-                                >
-                                    <Trash2 size={14} />
-                                    Delete
-                                </button>
-                            </form>
-                        }
-                    </div>
-                </div>
-            ) : ( //  nếu chưa có ảnh thì hiện form cho shipper upload
-                <form action={uploadPhotoAction} >
-                    {/* {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (<div> */}
-                    <input type="hidden" name="orderId" value={orderId} />
-                    <input type="hidden" name="photoType" value={photoType} />
-                    <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required disabled={disabled} capture="environment" />
-                    <button type="submit" className={styles.uploadBtn} disabled={disabled}>
-                        <Upload size={14} /> Upload
-                    </button>
-                    {/* </div>)} */}
-                </form>
-            )}
-        </div>
-    );
-}
+// function PhotoUploadSection({ orderId, photoType, label, existingPhoto, disabled, permissions }: any) {
+//     const deleteThisPhoto = existingPhoto ? deletePhotoAction.bind(null, existingPhoto.id) : null;
+//     return (
+//         <div style={{ marginBottom: "1.25rem", opacity: disabled ? 0.6 : 1 }}>
+//             <div style={{ fontSize: "0.85rem", fontWeight: 500, marginBottom: "0.35rem" }}>{label}</div>
+//             {existingPhoto ? (
+//                 <div style={{ fontSize: "0.8rem", color: "#16a34a" }}>
+//                     ✓ Đã upload: {existingPhoto.filePath.split("/").pop()}
+//                     <div style={{ fontSize: "0.8rem", color: "#16a34a", marginBottom: "0.35rem" }}>
+//                         <ViewImage filePath={existingPhoto.filePath || "#"} />
+//                         {
+//                             <form action={deleteThisPhoto!}>
+//                                 <button
+//                                     type="submit"
+//                                     className={styles.uploadBtn}
+//                                 >
+//                                     <Trash2 size={14} />
+//                                     Delete
+//                                 </button>
+//                             </form>
+//                         }
+//                     </div>
+//                 </div>
+//             ) : ( //  nếu chưa có ảnh thì hiện form cho shipper upload
+//                 <form action={uploadPhotoAction} >
+//                     {/* {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (<div> */}
+//                     <input type="hidden" name="orderId" value={orderId} />
+//                     <input type="hidden" name="photoType" value={photoType} />
+//                     <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required disabled={disabled} capture="environment" />
+//                     <button type="submit" className={styles.uploadBtn} disabled={disabled}>
+//                         <Upload size={14} /> Upload
+//                     </button>
+//                     {/* </div>)} */}
+//                 </form>
+//             )}
+//         </div>
+//     );
+// }
 
 // Server Actions (inline for simplicity in this page)
-async function uploadPhotoAction(formData: FormData) {
-    "use server";
-    const { uploadDeliveryPhotoAction } = await import("@/modules/deliveries/actions");
-    await uploadDeliveryPhotoAction(formData);
-}
 
-// view image uploaded, param filePath is string file path (e.g "uploads/image.jpg") or url (e.g "http://localhost:3000/uploads/image.jpg")
-export function ViewImage({ filePath }: { filePath: string }) {
-    const fileUrl = filePath.startsWith('http') ? filePath : `/api/uploads/${filePath}`;
-    return (
-        <Link href={`/orders/viewImage?filePath=${encodeURIComponent(filePath)}`}>
-            <img src={fileUrl} alt="Uploaded" style={{ maxWidth: "300px", maxHeight: "180px", borderRadius: "0.375rem", marginTop: "0.35rem" }} />
-        </Link>
-    );
-}
+
+
 
 // delete image uploaded
-async function deletePhotoAction(photoId: number) {
-    "use server";
-    const { deleteDeliveryPhotoAction } = await import("@/modules/deliveries/actions");
-    await deleteDeliveryPhotoAction(photoId);
-}
+

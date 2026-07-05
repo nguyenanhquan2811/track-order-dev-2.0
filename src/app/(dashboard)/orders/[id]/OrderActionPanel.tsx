@@ -269,9 +269,10 @@ export default function OrderActionPanel({
                     </div>
                 )}
 
-                {/* Ô nhập ghi chú thay đổi trạng thái */}
-                {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (
+                {/* thay đổi trạng thái */}
+                {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (allowedTransitions.length !== 0) && (
                     <div className={styles.subActionCard}>
+                        {/*  ghi chu */}
                         <div className={styles.field}>
                             <label className={styles.label}>
                                 Ghi chú cập nhật đơn hàng:<br />

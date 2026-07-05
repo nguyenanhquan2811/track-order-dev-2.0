@@ -5,16 +5,19 @@ import { requirePermission } from "@/permissions/server";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { prisma } from "@/infrastructure/db";
+
 import { OrderStatus, PhotoType } from "@prisma/client";
-import { nanoid } from "nanoid";
 import { writeFile, mkdir, unlink } from "fs/promises";
 import path from "path";
 import { isValidTransition } from "@/modules/orders/transitions";
 import { uploadPhotoSchema, updateDeliveryStatusSchema } from "./schema";
+
 import { revalidatePath } from "next/cache";
+import { supabaseAdmin } from "@/lib/supabaseServer";
+import { nanoid } from "nanoid";
 
 // avaiable upload dir
-const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads";
+// const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads";
 
 /**
  * Upload ảnh minh chứng cho đơn hàng
@@ -42,9 +45,13 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     if (!file || file.size === 0) {
         throw new Error("Vui lòng chọn file ảnh");
     }
+
+    // gioi han kich thuoc
     if (file.size > 5 * 1024 * 1024) {
         throw new Error("Kích thước ảnh tối đa 5MB");
     }
+
+    //  check dinh dang anh
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
         throw new Error("Chỉ chấp nhận ảnh JPEG, PNG, WebP");
     }
@@ -69,143 +76,116 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     }
 
     // Save file
-    const ext = file.name.split(".").pop() || "jpg";
-    const filename = `${photoType.toLowerCase()}_${nanoid(10)}.${ext}`;
-    const relativePath = `orders/${orderId}/${filename}`;
-    const absolutePath = path.join(UPLOAD_DIR, relativePath);
+    // const ext = file.name.split(".").pop() || "jpg";
+    // const filename = `${photoType.toLowerCase()}_${nanoid(10)}.${ext}`;
+    // const relativePath = `orders/${orderId}/${filename}`;
+    // const absolutePath = path.join(UPLOAD_DIR, relativePath);
 
-    await mkdir(path.dirname(absolutePath), { recursive: true });
-    const buffer = Buffer.from(await file.arrayBuffer());
-    await writeFile(absolutePath, buffer);
+    // await mkdir(path.dirname(absolutePath), { recursive: true });
+    // const buffer = Buffer.from(await file.arrayBuffer());
+    // await writeFile(absolutePath, buffer);
+  try {
+        // 1. Quy định tên file và đường dẫn tương đối (Giữ nguyên cấu trúc cũ của bạn)
+        const ext = file.name.split(".").pop() || "jpg";
+        const filename = `${photoType.toLowerCase()}_${nanoid(10)}.${ext}`;
+        const relativePath = `orders/${orderId}/${filename}`;
+        const bucketName = "photos"; // Tên Bucket bạn tạo trên Supabase Storage
 
-    // Create or replace photo record (unique constraint on [orderId, photoType])
-    const photo = await prisma.deliveryPhoto.upsert({
-        where: { orderId_photoType: { orderId, photoType } },
-        update: {
-            filePath: relativePath,
-            fileSize: file.size,
-            mimeType: file.type,
-            uploadedById: userId,
-        },
-        create: {
-            orderId,
-            photoType,
-            filePath: relativePath,
-            fileSize: file.size,
-            mimeType: file.type,
-            uploadedById: userId,
-        },
-    });
+        // 2. Chuyển đổi File sang Buffer để upload từ môi trường Node.js Server
+        const buffer = Buffer.from(await file.arrayBuffer());
 
-    revalidatePath(`/deliveries/${orderId}`);
-    revalidatePath("/deliveries");
+        // 3. Tiến hành Upload lên Supabase Storage
+        const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
+            .from(bucketName)
+            .upload(relativePath, buffer, {
+                contentType: file.type,
+                upsert: true // Cho phép ghi đè nếu trùng tên file
+            });
 
-    return { success: true, photo };
+        if (uploadError) throw uploadError;
+
+        // 4. Lấy URL công khai đầy đủ từ Supabase Storage
+        const { data: { publicUrl } } = supabaseAdmin.storage
+            .from(bucketName)
+            .getPublicUrl(relativePath);
+
+        // 5. Đồng bộ vào Database bằng Prisma Upsert (Lưu URL đầy đủ vào trường filePath)
+        const photo = await prisma.deliveryPhoto.upsert({
+            where: { orderId_photoType: { orderId, photoType } },
+            update: {
+                filePath: publicUrl, // Thay đổi từ relativePath sang publicUrl tuyệt đối
+                fileSize: file.size,
+                mimeType: file.type,
+                uploadedById: userId,
+            },
+            create: {
+                orderId,
+                photoType,
+                filePath: publicUrl, // Thay đổi từ relativePath sang publicUrl tuyệt đối
+                fileSize: file.size,
+                mimeType: file.type,
+                uploadedById: userId,
+            },
+        });
+
+        // 6. Làm mới lại giao diện các trang liên quan
+        revalidatePath(`/orders/${orderId}`);
+        revalidatePath("/orders");
+
+        return { success: true, photo };
+    }   
+    catch (error : any) {
+            console.error("Lỗi upload:", error);
+            return { success: false, error: error.message || "Không thể upload ảnh" };
+    }
 }
-
-/**
- * Cập nhật trạng thái đơn hàng khi 
- * - Validate transition hợp lệ
- * - Ghi log OrderStatusLog + AuditLog trong transaction
-//  */
-// export async function updateDeliveryStatusAction(input: {
-//     orderId: number;
-//     nextStatus: OrderStatus;
-//     note?: string;
-// }) {
-//     // check auth vs permission
-//     const session = await auth();
-//     requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
-//     const userId = session!.user.id;
-//     const roleSlug = session!.user.roleSlug;
-
-//     // check safe data input
-//     const parsed = updateDeliveryStatusSchema.safeParse(input);
-//     if (!parsed.success) {
-//         throw new Error("Dữ liệu không hợp lệ");
-//     }
-
-//     // destructure data
-//     const { orderId, nextStatus, note } = parsed.data;
-
-//     // Row-level security
-//     const order = await prisma.order.findFirst({
-//         where: { id: orderId, deliveryPersonId: userId },
-//     });
-//     if (!order) {
-//         throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này");
-//     }
-
-//     // Validate transition
-//     if (!isValidTransition(order.orderStatus, nextStatus, roleSlug)) {
-//         throw new Error(`Không thể chuyển từ ${order.orderStatus} sang ${nextStatus}`);
-//     }
-
-//     // update order + create log
-//     await prisma.$transaction(async (tx) => {
-//         await tx.order.update({
-//             where: { id: orderId },
-//             data: { orderStatus: nextStatus },
-//         });
-
-//         await tx.orderStatusLog.create({
-//             data: {
-//                 orderId,
-//                 fromStatus: order.orderStatus,
-//                 toStatus: nextStatus,
-//                 note,
-//                 changedById: userId,
-//             },
-//         });
-//     });
-
-//     revalidatePath(`/orders/${orderId}`);
-//     revalidatePath("/orders");
-
-//     return { success: true };
-// }
-
 
 
 
 // delete image uploaded    
+// modules/deliveries/actions.ts
+
 export async function deleteDeliveryPhotoAction(photoId: number) {
-    // double check auth and permission
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ORDER.UPDATE_DELIVERY);
-
-    const userId = session!.user.id;
-
-    // find photo
-    const photo = await prisma.deliveryPhoto.findFirst({
-        where: { id: photoId },
-    });
-
-    // check photo exists
-    if (!photo) {
-        throw new Error("Không tìm thấy ảnh");
-    }
-
-    // check permission, free for admin
-    if (!(photo.uploadedById === userId) && !hasPermission(session?.user.permissions, PERMISSIONS.ORDER.DELETE)) {
-        throw new Error("Bạn không có quyền xóa ảnh này");
-    }
-
-    // delete photo record
-    await prisma.deliveryPhoto.delete({
-        where: { id: photoId },
-    });
-
-    // delete file vật lý
     try {
-        const absolutePath = path.join(UPLOAD_DIR, photo.filePath);
-        await unlink(absolutePath);
-    } catch (error) {
-        console.error("Lỗi khi xóa file vật lý:", error);
-    }
+        // 1. Tìm bản ghi để lấy thông tin đường dẫn ảnh
+        const photo = await prisma.deliveryPhoto.findUnique({
+            where: { id: photoId },
+        });
 
-    revalidatePath(`/deliveries/${photo.orderId}`);
-    revalidatePath("/deliveries");
-    revalidatePath(`/orders/${photo.orderId}`);
-    return { success: true };
+        if (!photo) throw new Error("Không tìm thấy dữ liệu ảnh.");
+
+        // 2. Bóc tách lấy đường dẫn relativePath từ chuỗi Public URL của Supabase
+        // Ví dụ: từ "https://supabase.co"
+        // Cần lấy đoạn: "orders/123/proof.jpg"
+        const bucketName = "photos";
+        const urlParts = photo.filePath.split(`${bucketName}/`);
+        const relativePathOnStorage = urlParts[1]; 
+
+        if (relativePathOnStorage) {
+            // Xóa file vật lý trên Supabase Storage
+            const { error: deleteStorageError } = await supabaseAdmin.storage
+                .from(bucketName)
+                .remove([relativePathOnStorage]);
+
+            if (deleteStorageError) {
+                console.error("Lỗi xóa file trên Supabase Storage:", deleteStorageError);
+            }
+        }
+
+        // 3. Xóa bản ghi trong Database bằng Prisma
+        await prisma.deliveryPhoto.delete({
+            where: { id: photoId },
+        });
+
+        // 4. Làm mới lại giao diện
+        // Lưu ý: Nếu hàm này không có sẵn orderId, bạn có thể lấy từ thực thể `photo` ở bước 1 trước khi xóa
+        revalidatePath(`/deliveries/${photo.orderId}`);
+        revalidatePath("/deliveries");
+
+        return { success: true };
+    } catch (error: any) {
+        console.error("Lỗi xử lý xóa ảnh:", error);
+        return { success: false, error: error.message || "Không thể xóa ảnh" };
+    }
 }
+   
