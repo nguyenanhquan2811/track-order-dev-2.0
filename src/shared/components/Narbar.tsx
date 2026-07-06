@@ -46,6 +46,7 @@ export function Navbar({ session }: any) {
     useEffect(() => {
         if (loadingHref) {
             const timer = setTimeout(() => {
+                checkboxRef.current!.checked = false;
                 setLoadingHref(null);
             }, 1000);
             return () => clearTimeout(timer);

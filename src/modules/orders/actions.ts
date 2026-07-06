@@ -325,6 +325,7 @@ export async function updateOrderStatusAction(formData: any) {
             // Nếu có cập nhật trạng thái thanh toán
             if (data.toPayment) {
                 updateData.paymentStatus = data.toPayment;
+
             }
 
             // Nếu là điều phối cập nhật thông tin vận chuyển
@@ -418,6 +419,7 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
     const slaDeadline = await calculateSlaDeadline(new Date(), formData.orderType);
 
     try {
+        // update thông tin cơ bản đơn hàng
         await prisma.order.update({
             where: { id: orderId },
             data: {
@@ -426,6 +428,28 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
                 orderType: formData.orderType,
                 orderDelivery: formData.orderDelivery,
                 salesNote: formData.salesNote,
+            },
+        });
+
+        // Ghi nhận lịch sử thay đổi trạng thái (Status Log & Audit Log)
+        await prisma.orderStatusLog.create({
+            data: {
+                orderId: orderId,
+                note: `Cập nhật thông tin cơ bản đơn hàng: \n
+                ${JSON.stringify(formData)}`,
+                changedById: session!.user!.id,
+                fromStatus: "CREATED",
+                toStatus: "CREATED",
+                fromPayment: null,
+                toPayment: null,
+                oldDeliveryPersonId: null,
+                newDeliveryPersonId: null,
+                oldDeliveryAddress: null,
+                newDeliveryAddress: null,
+                oldVehicleInfo: null,
+                newVehicleInfo: null,
+                oldDispatchNote: null,
+                newDispatchNote: null,
             },
         });
 

@@ -28,17 +28,13 @@ type GenerateResult = {
 export async function generateTrackingLinkAction(
   orderCode: string
 ): Promise<GenerateResult> {
+
   // 1. Check session & permission
   const session = await auth();
   if (!session?.user) {
     return { success: false, error: "Bạn chưa đăng nhập." };
   }
-  if (
-    !hasPermission(
-      session.user.permissions,
-      PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC
-    )
-  ) {
+  if (!hasPermission(session.user.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC)) {
     return { success: false, error: "Bạn không có quyền tạo link tra cứu." };
   }
 

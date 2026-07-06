@@ -37,16 +37,19 @@ export default function DeliveryInfo({
         <div className={styles.card}>
             <h3 className={styles.cardTitle}>Thông tin Vận chuyển & Giao hàng</h3>
             <div className={styles.gridInfo}>
+                {/* địa chỉ giao hàng */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Địa chỉ giao nhận hàng</span>
                     <span className={styles.value}>{deliveryAddress || "(Chưa gán địa chỉ)"}</span>
                 </div>
 
+                {/* thông tin xe giao hàng */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Thông tin xe giao</span>
                     <span className={styles.value}>{vehicleInfo || "(Chưa gán thông tin xe)"}</span>
                 </div>
 
+                {/* nhân viên giao hàng */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Nhân viên giao nhận (Shipper)</span>
                     <span className={styles.value}>
@@ -56,6 +59,7 @@ export default function DeliveryInfo({
                     </span>
                 </div>
 
+                {/* ghi chú điều phối */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Ghi chú điều phối</span>
                     <span className={styles.value} style={{ fontStyle: "italic" }}>
@@ -63,6 +67,8 @@ export default function DeliveryInfo({
                     </span>
                 </div>
             </div>
+
+            {/* hình ảnh đính kèm */}
             <div className={styles.infoGroup} style={{ marginTop: "1rem" }}>
                 <span className={styles.label}>File đính kèm</span>
                 <div className={styles.fileContainer}>
@@ -114,6 +120,8 @@ export default function DeliveryInfo({
                     </div>
                 )}
             </div>
+
+            {/* hiển thị modal ảnh */}
             {selectedImage && (
                 <div
                     style={{

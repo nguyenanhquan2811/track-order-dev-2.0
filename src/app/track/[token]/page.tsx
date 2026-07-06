@@ -32,6 +32,7 @@ export default function PublicTrackingPage() {
     const [loading, setLoading] = useState(true);
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
+    // check link 
     useEffect(() => {
         if (!token) {
             setError({ message: "Token không hợp lệ.", status: 400 });

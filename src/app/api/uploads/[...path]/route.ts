@@ -9,7 +9,7 @@ export async function GET(
 ) {
     const resolvedParams = await params;
     const filePathArray = resolvedParams.path;
-    
+
     if (!filePathArray || filePathArray.length === 0) {
         return new NextResponse("File not found", { status: 404 });
     }
@@ -30,7 +30,7 @@ export async function GET(
         }
 
         const fileBuffer = await readFile(absolutePath);
-        
+
         // Determine content type based on extension
         const ext = path.extname(absolutePath).toLowerCase();
         let contentType = "application/octet-stream";

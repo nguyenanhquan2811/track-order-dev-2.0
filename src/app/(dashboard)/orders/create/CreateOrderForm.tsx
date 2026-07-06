@@ -7,6 +7,7 @@ import { createOrderSchema } from "@/modules/orders/schema";
 import { OrderType, OrderDelivery, PaymentStatus } from "@prisma/client";
 import Link from "next/link";
 import styles from "./create.module.css";
+import Loading from "@/shared/components/Loading";
 
 export default function CreateOrderForm() {
     const router = useRouter();
@@ -68,7 +69,11 @@ export default function CreateOrderForm() {
 
     return (
         <form className={styles.form} onSubmit={handleSubmit}>
+            {/* Hiển thị lỗi */}
             {error && <div className={styles.error}>{error}</div>}
+
+            {/* Hiển thị loading khi đang submit */}
+            {isSubmitting && <Loading />}
 
             {/* Số chứng từ */}
             <div className={styles.field}>

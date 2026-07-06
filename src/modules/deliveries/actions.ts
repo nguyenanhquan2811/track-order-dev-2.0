@@ -68,6 +68,7 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         if (!order) {
             throw new Error("Không tìm thấy đơn hàng!");
         }
+
         // check if payment status == PAID throw error
         const paymentProof = await prisma.order.findFirst({
             where: { id: orderId, paymentStatus: "PAID" },
@@ -75,6 +76,7 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         if (paymentProof) {
             throw new Error("Đơn hàng đã được thanh toán!");
         }
+
     } else {
         // Row-level security: chỉ upload ảnh cho đơn được assign cho mình
         const order = await prisma.order.findFirst({

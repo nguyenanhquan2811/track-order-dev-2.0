@@ -68,6 +68,7 @@ export default async function OrderDetailPage({
         BEFORE_DELIVERY: order.photos.find(p => p.photoType === PhotoType.BEFORE_DELIVERY),
         AFTER_DELIVERY: order.photos.find(p => p.photoType === PhotoType.AFTER_DELIVERY),
         RECEIPT: order.photos.find(p => p.photoType === PhotoType.RECEIPT),
+        CONFIRM_RECEIPT_PAYMENT: order.photos.find(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT),
     } as any;
 
     // convert photos list => files list
@@ -178,6 +179,7 @@ export default async function OrderDetailPage({
                                 photosByType[PhotoType.BEFORE_DELIVERY]?.filePath,
                                 photosByType[PhotoType.AFTER_DELIVERY]?.filePath,
                                 photosByType[PhotoType.RECEIPT]?.filePath,
+                                photosByType[PhotoType.CONFIRM_RECEIPT_PAYMENT]?.filePath,
                             ]}
                         />
                     </div>
