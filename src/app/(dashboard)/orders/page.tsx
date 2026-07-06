@@ -186,14 +186,15 @@ export default async function OrdersPage({
 
           {/* Nút lọc & reset */}
           <div className={styles.filterActions}>
+            {/* nút lọc */}
             <button type="submit" className={styles.submitBtn}>Lọc</button>
+            {/* link reset bộ lọc */}
             <Link href="/orders" className={styles.resetBtn}>
               {/* <RotateCcw size={16} /> */}
               Xóa bộ lọc
             </Link>
           </div>
         </form>
-
 
       </div>
 

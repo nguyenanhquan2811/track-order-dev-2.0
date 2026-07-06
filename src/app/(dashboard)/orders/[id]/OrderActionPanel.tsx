@@ -9,6 +9,7 @@ import styles from "./detail.module.css";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { requirePermission } from "@/permissions/server";
+import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage";
 
 // 
 interface Shipper {
@@ -66,6 +67,7 @@ export default function OrderActionPanel({
     // Trạng thái cho cập nhật payment (chỉ Sales hoặc Admin có quyền cập nhật payment)
     const hasUpdatePaymentPermission = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(currentPaymentStatus);
+
 
     async function handleTransition(toStatus: OrderStatus) {
         // Reset error state
@@ -142,7 +144,7 @@ export default function OrderActionPanel({
     }
 
     // Nếu đơn hàng đã ở trạng thái Đã giao (DELIVERED) hoặc Hủy (CANCELLED) và tài khoản không có các phân quyền đặc biệt thì không hiển thị gì cả
-    if (allowedTransitions.length === 0 && !hasUpdatePaymentPermission && !hasCoordinatorPermission || currentStatus === "CANCELLED") {
+    if (allowedTransitions.length === 0 && !hasUpdatePaymentPermission && !hasCoordinatorPermission) {
         return (
             <div className={styles.actionForm}>
                 <h3 className={styles.cardTitle}>Hành động</h3>
@@ -228,21 +230,21 @@ export default function OrderActionPanel({
                                 />
                             </div>
                         </div>)}
-                        {/* Nếu Điều phối muốn lưu thông tin vận chuyển mà KHÔNG đổi trạng thái ngay */}
+                        {/* Nếu Điều phối muốn lưu thông tin vận chuyển mà KHÔNG đổi trạng thái ngay, kèm loading button */}
                         <button
                             type="button"
                             onClick={() => handleTransition(currentStatus)}
-                            className={styles.actionBtn}
+                            className={`${styles.actionBtn} ${isSubmitting ? styles.loading : ""}`}
                             style={{ backgroundColor: "var(--color-primary)" }}
                             disabled={isSubmitting}
                         >
-                            Lưu thông tin vận chuyển
+                            {isSubmitting ? "Loading..." : "Lưu thông tin vận chuyển"}
                         </button>
                     </div>
                 )}
 
                 {/* Cập nhật thanh toán dành riêng cho Sales / Admin */}
-                {hasUpdatePaymentPermission && (
+                {hasUpdatePaymentPermission && currentPaymentStatus !== "PAID" && (
                     <div className={styles.subActionCard}>
                         <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
                         <select
@@ -256,6 +258,19 @@ export default function OrderActionPanel({
                             <option value="PAID">Đã thanh toán (PAID)</option>
                             <option value="DEBT">Công nợ khách hàng (DEBT)</option>
                         </select>
+
+                        {/* add image payment for paid */}
+                        <div className={styles.field} style={{ gap: "0.25rem" }}>
+                            <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán *</label>
+                            <PhotoUploadSection
+                                orderId={orderId}
+                                photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
+                                label="Ảnh thanh toán"
+                                existingPhoto={photos?.find((p) => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
+                                disabled={isSubmitting}
+                            />
+                        </div>
+
                         {/* Nếu Sales hoặc Admin muốn lưu trạng thái thanh toán mà KHÔNG thay đổi trạng thái đơn */}
                         <button
                             type="button"
@@ -292,17 +307,17 @@ export default function OrderActionPanel({
                             <label className={styles.label}>Hành động chuyển trạng thái:</label>
 
                             <div className={styles.buttonGroup}>
-                                {/* Hiển thị các nút bấm chuyển trạng thái tiếp theo */}
+                                {/* Hiển thị các nút bấm chuyển trạng thái tiếp theo, loading button */}
                                 {allowedTransitions.map((status) => (
                                     <button
                                         key={status}
                                         type="button"
                                         onClick={() => handleTransition(status)}
-                                        className={styles.actionBtn}
+                                        className={`${styles.actionBtn} ${isSubmitting ? styles.loading : ""}`}
                                         style={{ backgroundColor: STATUS_COLORS[status] }}
                                         disabled={isSubmitting}
                                     >
-                                        {STATUS_LABELS[status]}
+                                        {isSubmitting ? "Loading..." : STATUS_LABELS[status]}
                                     </button>
                                 ))}
                             </div>

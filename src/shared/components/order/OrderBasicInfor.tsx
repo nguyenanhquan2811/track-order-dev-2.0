@@ -3,7 +3,6 @@ import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 
 import styles from "@/shared/components/order/detail.module.css";
-import OrderBasicInfoEditPanel from "@/shared/components/order/OrderBasicInfoEditPanel";
 
 type orderProps = {
     orderId: number;
@@ -27,7 +26,7 @@ const paymentLabels: Record<PaymentStatus, string> = {
     DEBT: "Công nợ",
 };
 
-export default async function OrderBasicInfo({
+export default async function OrderBasicInfor({
     orderId,
     orderStatus,
     orderCode,
@@ -58,22 +57,9 @@ export default async function OrderBasicInfo({
                 </div>
 
                 <div className={styles.infoGroup}>
-                    <span className={styles.label}>Trạng thái đơn hàng</span>
-                    <span
-                        className={styles.badge}
-                        style={{
-                            backgroundColor: STATUS_COLORS[orderStatus],
-                            color: "white",
-                            // border: `1px solid ${STATUS_COLORS[orderStatus]}33`,
-                            borderRadius: "1rem",
-                            fontSize: "1rem",
-                            padding: "0.35rem 0.75rem",
-                            boxShadow: "0 0 10px 0 " + STATUS_COLORS[orderStatus],
-                            width: "fit-content"
-                        }
-                        }
-                    >
-                        {STATUS_LABELS[orderStatus]}
+                    <span className={styles.label}>Ghi chú bán hàng</span>
+                    <span className={styles.value} style={{ fontStyle: "italic" }}>
+                        {salesNote || "(Không có)"}
                     </span>
                 </div>
 
@@ -91,15 +77,30 @@ export default async function OrderBasicInfo({
                     </span>
                 </div>
 
+                {/*  */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Trạng thái thanh toán</span>
                     <span className={styles.value}>{paymentLabels[paymentStatus]}</span>
                 </div>
 
+                {/*  */}
                 <div className={styles.infoGroup}>
-                    <span className={styles.label}>Ghi chú bán hàng</span>
-                    <span className={styles.value} style={{ fontStyle: "italic" }}>
-                        {salesNote || "(Không có)"}
+                    <span className={styles.label}>Trạng thái đơn hàng</span>
+                    <span
+                        className={styles.badge}
+                        style={{
+                            backgroundColor: STATUS_COLORS[orderStatus],
+                            color: "white",
+                            // border: `1px solid ${STATUS_COLORS[orderStatus]}33`,
+                            borderRadius: "1rem",
+                            fontSize: "1rem",
+                            padding: "0.35rem 0.75rem",
+                            boxShadow: "0 0 10px 0 " + STATUS_COLORS[orderStatus],
+                            width: "fit-content"
+                        }
+                        }
+                    >
+                        {STATUS_LABELS[orderStatus]}
                     </span>
                 </div>
             </div>

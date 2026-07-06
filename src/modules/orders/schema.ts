@@ -7,10 +7,10 @@ import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/cl
 export const createOrderSchema = z.object({
     orderCode: z
         .string()
-        .min(3, "Mã đơn hàng (Số BH) phải từ 3 ký tự trở lên")
-        .max(50, "Mã đơn hàng tối đa 50 ký tự")
+        .min(5, "Mã đơn hàng phải từ 5 ký tự trở lên")
+        .max(7, "Mã đơn hàng tối đa 7 ký tự")
         .trim()
-        .regex(/^[A-Z0-9_-]+$/, "Mã đơn hàng chỉ chứa chữ in hoa, số và ký tự gạch ngang/gạch dưới"),
+        .regex(/^[A-Z0-9-]+$/, "Mã đơn hàng chỉ chứa chữ in hoa, số và ký tự gạch ngang/gạch dưới"),
     customerName: z
         .string()
         .min(2, "Tên khách hàng phải từ 2 ký tự trở lên")

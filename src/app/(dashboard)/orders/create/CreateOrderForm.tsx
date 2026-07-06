@@ -54,9 +54,6 @@ export default function CreateOrderForm() {
                 return;
             }
             // if orderDelivery is SELF_PICKUP, auto set status order to self pickup
-            if (orderDelivery === 'SELF_PICKUP') {
-
-            }
 
             // Tạo thành công: chuyển hướng về trang danh sách
             router.push("/orders");

@@ -19,6 +19,7 @@ import styles from "./detail.module.css";
 // components
 import DeliveryInfor from "@/shared/components/order/DeliveryInfor";
 import OrderBasicInfor from "@/shared/components/order/OrderBasicInfor";
+import OrderBasicInforEdit from "./OrderBasicInforEdit";
 import OrderSlaCard from "@/shared/components/order/OrderSlaCard";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
@@ -49,10 +50,10 @@ export default async function OrderDetailPage({
 
     // nếu không có đơn hàng => 404 (do rls hoặc ko tồn tại)
     if (!order) {
-        return ( 
+        return (
             <NotFound href={returnTo} />
             // order.console.error(" dsadf ");
-            
+
         );
     }
 
@@ -115,6 +116,19 @@ export default async function OrderDetailPage({
                             permissions={session?.user?.permissions ?? []}
                         />
                     </div>
+                    {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) && (
+                        <div className={styles.card}>
+                            <OrderBasicInforEdit
+                                orderId={order.id}
+                                orderCode={order.orderCode}
+                                customerName={order.customerName}
+                                orderType={order.orderType}
+                                orderDelivery={order.orderDelivery}
+                                salesNote={order.salesNote || null}
+                                permissions={session?.user?.permissions ?? []}
+                            />
+                        </div>
+                    )}
 
                     {/* === Form xử lý hành động (Action Panel) === */}
                     {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (
@@ -193,6 +207,7 @@ export default async function OrderDetailPage({
                         />
                     </div>
 
+
                     {/* Timeline */}
                     <div className={styles.card}>
                         <OrderTimeline statusLogs={order.statusLogs} />
@@ -208,49 +223,4 @@ export default async function OrderDetailPage({
 
 // ==============================================================================================================
 // === Helper components and functions ==========================================================================
-// function PhotoUploadSection({ orderId, photoType, label, existingPhoto, disabled, permissions }: any) {
-//     const deleteThisPhoto = existingPhoto ? deletePhotoAction.bind(null, existingPhoto.id) : null;
-//     return (
-//         <div style={{ marginBottom: "1.25rem", opacity: disabled ? 0.6 : 1 }}>
-//             <div style={{ fontSize: "0.85rem", fontWeight: 500, marginBottom: "0.35rem" }}>{label}</div>
-//             {existingPhoto ? (
-//                 <div style={{ fontSize: "0.8rem", color: "#16a34a" }}>
-//                     ✓ Đã upload: {existingPhoto.filePath.split("/").pop()}
-//                     <div style={{ fontSize: "0.8rem", color: "#16a34a", marginBottom: "0.35rem" }}>
-//                         <ViewImage filePath={existingPhoto.filePath || "#"} />
-//                         {
-//                             <form action={deleteThisPhoto!}>
-//                                 <button
-//                                     type="submit"
-//                                     className={styles.uploadBtn}
-//                                 >
-//                                     <Trash2 size={14} />
-//                                     Delete
-//                                 </button>
-//                             </form>
-//                         }
-//                     </div>
-//                 </div>
-//             ) : ( //  nếu chưa có ảnh thì hiện form cho shipper upload
-//                 <form action={uploadPhotoAction} >
-//                     {/* {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (<div> */}
-//                     <input type="hidden" name="orderId" value={orderId} />
-//                     <input type="hidden" name="photoType" value={photoType} />
-//                     <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required disabled={disabled} capture="environment" />
-//                     <button type="submit" className={styles.uploadBtn} disabled={disabled}>
-//                         <Upload size={14} /> Upload
-//                     </button>
-//                     {/* </div>)} */}
-//                 </form>
-//             )}
-//         </div>
-//     );
-// }
-
-// Server Actions (inline for simplicity in this page)
-
-
-
-
-// delete image uploaded
-
+// change infor on order basic infor

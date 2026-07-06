@@ -8,8 +8,8 @@ import { OrderStatus } from "@prisma/client";
 const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
     // 
     [OrderStatus.CREATED]: {
-        admin: [OrderStatus.PREPARING, OrderStatus.NO_STOCK, OrderStatus.CANCELLED, OrderStatus.SELF_PICKUP],
-        sales: [OrderStatus.SELF_PICKUP, OrderStatus.CANCELLED],
+        admin: [OrderStatus.PREPARING, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
+        sales: [OrderStatus.CANCELLED],
         coordinator: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
         delivery: [],
         accountant: [],
@@ -24,16 +24,16 @@ const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
     },
     // 
     [OrderStatus.PREPARING]: {
-        admin: [OrderStatus.PREPARED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED, OrderStatus.SELF_PICKUP],
-        sales: [OrderStatus.SELF_PICKUP, OrderStatus.CANCELLED],
+        admin: [OrderStatus.PREPARED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
+        sales: [OrderStatus.CANCELLED],
         coordinator: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
         delivery: [],
         accountant: [],
     },
     // 
     [OrderStatus.PREPARED]: {
-        admin: [OrderStatus.DELIVERING, OrderStatus.SELF_PICKUP, OrderStatus.CANCELLED],
-        sales: [OrderStatus.SELF_PICKUP, OrderStatus.CANCELLED],
+        admin: [OrderStatus.DELIVERING, OrderStatus.CANCELLED],
+        sales: [OrderStatus.CANCELLED],
         coordinator: [],
         delivery: [OrderStatus.DELIVERING],
         accountant: [],
@@ -52,20 +52,13 @@ const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
         delivery: [],
         accountant: [],
     },
-    [OrderStatus.SELF_PICKUP]: {
-        admin: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
-        sales: [OrderStatus.CANCELLED],
-        coordinator: [OrderStatus.PREPARING],
-        delivery: [],
-        accountant: [],
-    },
     [OrderStatus.CANCELLED]: {
         admin: [OrderStatus.CREATED],
         sales: [OrderStatus.CREATED],
         coordinator: [],
         delivery: [],
         accountant: [],
-    }
+    },
 };
 
 /**
@@ -108,7 +101,6 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
     [OrderStatus.PREPARED]: "Đã soạn",
     [OrderStatus.DELIVERING]: "Đang giao",
     [OrderStatus.DELIVERED]: "Đã giao",
-    [OrderStatus.SELF_PICKUP]: "Khách tự nhận",
     [OrderStatus.CANCELLED]: "Huỷ đơn",
 };
 
@@ -122,6 +114,5 @@ export const STATUS_COLORS: Record<OrderStatus, string> = {
     [OrderStatus.PREPARED]: "var(--color-status-prepared, #7928ca)",
     [OrderStatus.DELIVERING]: "var(--color-status-delivering, #0070f3)",
     [OrderStatus.DELIVERED]: "var(--color-status-delivered, #00ff00)",
-    [OrderStatus.SELF_PICKUP]: "var(--color-status-self-pickup, #4a5568)",
     [OrderStatus.CANCELLED]: "var(--color-status-cancelled, #718096)",
 };

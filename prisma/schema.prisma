@@ -19,7 +19,6 @@ enum OrderStatus {
   PREPARED
   DELIVERING
   DELIVERED
-  SELF_PICKUP
   CANCELLED
 }
 
@@ -44,6 +43,7 @@ enum PhotoType {
   BEFORE_DELIVERY
   AFTER_DELIVERY
   RECEIPT
+  CONFIRM_RECEIPT_PAYMENT
 }
 
 // ═══════════════════════════════════════════════════════════════════

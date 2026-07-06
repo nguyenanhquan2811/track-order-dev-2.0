@@ -7,9 +7,8 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { prisma } from "@/infrastructure/db";
 
 import { OrderStatus, PhotoType } from "@prisma/client";
-import { writeFile, mkdir, unlink } from "fs/promises";
-import path from "path";
-import { isValidTransition } from "@/modules/orders/transitions";
+
+// import { isValidTransition } from "@/modules/orders/transitions";
 import { uploadPhotoSchema, updateDeliveryStatusSchema } from "./schema";
 
 import { revalidatePath } from "next/cache";
@@ -28,11 +27,15 @@ import { nanoid } from "nanoid";
  */
 export async function uploadDeliveryPhotoAction(formData: FormData) {
     const session = await auth();
-    requirePermission(session, PERMISSIONS.ORDER.UPDATE_DELIVERY);
+    const photoType = formData.get("photoType") as PhotoType;
 
+    if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
+        requirePermission(session, PERMISSIONS.PAYMENT.UPDATE);
+    } else {
+        requirePermission(session, PERMISSIONS.ORDER.UPDATE_DELIVERY);
+    }
     const userId = session!.user.id;
     const orderId = Number(formData.get("orderId"));
-    const photoType = formData.get("photoType") as PhotoType;
     const file = formData.get("file") as File;
 
     // Validate input
@@ -56,23 +59,41 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         throw new Error("Chỉ chấp nhận ảnh JPEG, PNG, WebP");
     }
 
-    // Row-level security: chỉ upload ảnh cho đơn được assign cho mình
-    const order = await prisma.order.findFirst({
-        where: { id: orderId, deliveryPersonId: userId },
-    });
-    if (!order) {
-        throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này");
-    }
+    // upload payment proof photo
+    if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
+        // check order exists
+        const order = await prisma.order.findFirst({
+            where: { id: orderId },
+        });
+        if (!order) {
+            throw new Error("Không tìm thấy đơn hàng!");
+        }
+        // check if payment status == PAID throw error
+        const paymentProof = await prisma.order.findFirst({
+            where: { id: orderId, paymentStatus: "PAID" },
+        });
+        if (paymentProof) {
+            throw new Error("Đơn hàng đã được thanh toán!");
+        }
+    } else {
+        // Row-level security: chỉ upload ảnh cho đơn được assign cho mình
+        const order = await prisma.order.findFirst({
+            where: { id: orderId, deliveryPersonId: userId },
+        });
+        if (!order) {
+            throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!");
+        }
 
-    // Business rule validation
-    if (photoType === PhotoType.BEFORE_DELIVERY && order.orderStatus !== OrderStatus.PREPARED) {
-        throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái Đã soạn");
-    }
-    if (
-        (photoType === PhotoType.AFTER_DELIVERY || photoType === PhotoType.RECEIPT) &&
-        order.orderStatus !== OrderStatus.DELIVERING
-    ) {
-        throw new Error("Ảnh này chỉ được upload khi đơn đang giao");
+        // Business rule validation
+        if (photoType === PhotoType.BEFORE_DELIVERY && order.orderStatus !== OrderStatus.PREPARED) {
+            throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái Đã soạn!");
+        }
+        if (
+            (photoType === PhotoType.AFTER_DELIVERY || photoType === PhotoType.RECEIPT) &&
+            order.orderStatus !== OrderStatus.DELIVERING
+        ) {
+            throw new Error("Ảnh này chỉ được upload khi đơn đang giao!");
+        }
     }
 
     // Save file
@@ -84,7 +105,7 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     // await mkdir(path.dirname(absolutePath), { recursive: true });
     // const buffer = Buffer.from(await file.arrayBuffer());
     // await writeFile(absolutePath, buffer);
-  try {
+    try {
         // 1. Quy định tên file và đường dẫn tương đối (Giữ nguyên cấu trúc cũ của bạn)
         const ext = file.name.split(".").pop() || "jpg";
         const filename = `${photoType.toLowerCase()}_${nanoid(10)}.${ext}`;
@@ -133,13 +154,12 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         revalidatePath("/orders");
 
         return { success: true, photo };
-    }   
-    catch (error : any) {
-            console.error("Lỗi upload:", error);
-            return { success: false, error: error.message || "Không thể upload ảnh" };
+    }
+    catch (error: any) {
+        console.error("Lỗi upload:", error);
+        return { success: false, error: error.message || "Không thể upload ảnh" };
     }
 }
-
 
 
 // delete image uploaded    
@@ -159,7 +179,7 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
         // Cần lấy đoạn: "orders/123/proof.jpg"
         const bucketName = "photos";
         const urlParts = photo.filePath.split(`${bucketName}/`);
-        const relativePathOnStorage = urlParts[1]; 
+        const relativePathOnStorage = urlParts[1];
 
         if (relativePathOnStorage) {
             // Xóa file vật lý trên Supabase Storage
@@ -188,4 +208,4 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
         return { success: false, error: error.message || "Không thể xóa ảnh" };
     }
 }
-   
+

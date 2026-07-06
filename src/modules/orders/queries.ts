@@ -31,7 +31,8 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
     // if (roleSlug === "sales") {
     //     whereClause.createdById = userId;
     // } else    
-    if (roleSlug === "delivery") {
+    if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
+        // có quyền update_delivery thì được xem đơn hàng của mình giao
         whereClause.deliveryPersonId = userId;
     }
 
@@ -39,12 +40,12 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
     if (params.status) {
         whereClause.orderStatus = params.status;
     } else if (params.taskStatus === "completed") {
-        whereClause.orderStatus = { in: ["DELIVERED", "SELF_PICKUP", "CANCELLED"] };
+        whereClause.orderStatus = { in: ["DELIVERED", "CANCELLED"] };
     } else if (params.taskStatus === "action_needed") {
-        if (roleSlug === "delivery") {
+        if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
             whereClause.orderStatus = { notIn: ["DELIVERED", "CANCELLED"] };
         } else {
-            whereClause.orderStatus = { notIn: ["DELIVERING", "DELIVERED", "CANCELLED", "SELF_PICKUP"] };
+            whereClause.orderStatus = { notIn: ["DELIVERING", "DELIVERED", "CANCELLED"] };
         }
     }
 
