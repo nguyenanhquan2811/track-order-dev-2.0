@@ -3,6 +3,7 @@ import { OrderFilterParams, OrderStatus, PaymentStatus, OrderType } from "./type
 import { hasPermission } from "@/permissions/guards";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
+import { Ruler } from "lucide-react";
 
 /**
  * Lấy danh sách đơn hàng có áp dụng phân quyền và bộ lọc (Filters)
@@ -31,7 +32,7 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
     // if (roleSlug === "sales") {
     //     whereClause.createdById = userId;
     // } else    
-    if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
+    if (roleSlug === "delivery") {
         // có quyền update_delivery thì được xem đơn hàng của mình giao
         whereClause.deliveryPersonId = userId;
     }
