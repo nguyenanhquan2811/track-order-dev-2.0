@@ -46,7 +46,6 @@ export default async function DashboardHomePage() {
       case 'PREPARED': return 'Đã soạn xong';
       case 'DELIVERING': return 'Đang giao';
       case 'DELIVERED': return 'Đã giao';
-      case 'SELF_PICKUP': return 'Khách tự lấy';
       case 'CANCELLED': return 'Đã hủy';
       default: return status;
     }
