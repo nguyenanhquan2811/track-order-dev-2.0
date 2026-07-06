@@ -19,7 +19,6 @@ import styles from "./detail.module.css";
 // components
 import DeliveryInfor from "@/shared/components/order/DeliveryInfor";
 import OrderBasicInfor from "@/shared/components/order/OrderBasicInfor";
-import OrderBasicInforEdit from "./OrderBasicInforEdit";
 import OrderSlaCard from "@/shared/components/order/OrderSlaCard";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
@@ -116,19 +115,7 @@ export default async function OrderDetailPage({
                             permissions={session?.user?.permissions ?? []}
                         />
                     </div>
-                    {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) && (
-                        <div className={styles.card}>
-                            <OrderBasicInforEdit
-                                orderId={order.id}
-                                orderCode={order.orderCode}
-                                customerName={order.customerName}
-                                orderType={order.orderType}
-                                orderDelivery={order.orderDelivery}
-                                salesNote={order.salesNote || null}
-                                permissions={session?.user?.permissions ?? []}
-                            />
-                        </div>
-                    )}
+
 
                     {/* === Form xử lý hành động (Action Panel) === */}
                     {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (

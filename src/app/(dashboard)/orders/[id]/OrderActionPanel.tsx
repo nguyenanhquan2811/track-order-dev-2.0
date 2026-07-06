@@ -10,7 +10,7 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { requirePermission } from "@/permissions/server";
 import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage";
-
+import Loading from "@/shared/components/Loading";
 // 
 interface Shipper {
     id: number;
@@ -157,6 +157,11 @@ export default function OrderActionPanel({
 
     return (
         <div>
+
+            {/* tấm phủ lên toàn component khi submitting */}
+            {isSubmitting &&
+                <Loading />
+            }
             <h3 className={styles.cardTitle}>Xử lý đơn hàng</h3>
             <div className={styles.actionForm}>
 
@@ -234,11 +239,11 @@ export default function OrderActionPanel({
                         <button
                             type="button"
                             onClick={() => handleTransition(currentStatus)}
-                            className={`${styles.actionBtn} ${isSubmitting ? styles.loading : ""}`}
+                            className={styles.actionBtn}
                             style={{ backgroundColor: "var(--color-primary)" }}
                             disabled={isSubmitting}
                         >
-                            {isSubmitting ? "Loading..." : "Lưu thông tin vận chuyển"}
+                            Lưu thông tin vận chuyển
                         </button>
                     </div>
                 )}
@@ -261,7 +266,7 @@ export default function OrderActionPanel({
 
                         {/* add image payment for paid */}
                         <div className={styles.field} style={{ gap: "0.25rem" }}>
-                            <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán *</label>
+                            {/* <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán *</label> */}
                             <PhotoUploadSection
                                 orderId={orderId}
                                 photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}

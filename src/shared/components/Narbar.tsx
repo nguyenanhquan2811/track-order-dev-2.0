@@ -6,15 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { LogoutButton } from "./LogoutButton";
-import style from "./Navbar.module.css";
+import styles from "./Navbar.module.css";
 import { MenuIcon } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
-// import { getSession } from "next-auth/react";
-
+import Loading from "@/shared/components/Loading";
 
 // menu cho dashboard
 const navItems = [
+    { href: "/", label: "Dashboard", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders", label: "Tất Cả Đơn hàng", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders?taskStatus=action_needed", label: "Đơn Cần Hoàn Thành", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
@@ -29,33 +29,44 @@ export function Navbar({ session }: any) {
     const pathname = usePathname();
     const checkboxRef = useRef<HTMLInputElement>(null);
 
-    // Tự động đóng menu trên mobile khi chuyển trang
+    // Tự động đóng menu trên mobile khi ấn vào link(kể cả tab hiện tại).
     useEffect(() => {
         if (checkboxRef.current) {
             checkboxRef.current.checked = false;
         }
     }, [pathname]);
 
-    // Reset loading state when navigation occurs
+    // Reset loading state when navigation occurs, pathnam reset khi nào, khi mà load lại page hoặc di chuyển sang page khác 
+    // set loading href về null để tắt loading state khi mà load xong. nếu không set loading href về null thì sẽ bị dính loading state
+    // vậy làm sao reset khi chuyển từ /orders?taskStatus=action_needed sang /orders thì vẫn còn loading state? 
+    //  b1: sử dụng hash thay cho search param? 
+    //  b2: set timeout     
+    //  b3: reset loading href khi mà load xong.
+    //  code:
     useEffect(() => {
-        setLoadingHref(null);
-    }, [pathname]);
+        if (loadingHref) {
+            const timer = setTimeout(() => {
+                setLoadingHref(null);
+            }, 1000);
+            return () => clearTimeout(timer);
+        }
+    }, [loadingHref]);
 
     return (
-        <main className={style.sidebar}>
-            <div className={style.dashboard}>
+        <main className={styles.sidebar}>
+            <div className={styles.dashboard}>
                 {/* brand dashboard */}
-                <div className={style.brand}>
-                    <p className={style.brandEyebrow}>Thuận Phúc</p>
-                    <h1 className={style.brandTitle}>Track Order</h1>
+                <div className={styles.brand}>
+                    <p className={styles.brandEyebrow}>Thuận Phúc</p>
+                    <h1 className={styles.brandTitle}>Track Order</h1>
                 </div>
 
                 {/* header dashboard */}
-                <header className={style.dashboardHeader}>
+                <header className={styles.dashboardHeader}>
                     <div>
-                        <p className={style.dashboardHeaderEyebrow}>Xin chào</p>
-                        <p className={style.dashboardHeaderName}>{session?.user?.name ?? "User"}</p>
-                        <p className={style.dashboardHeaderMeta}>
+                        <p className={styles.dashboardHeaderEyebrow}>Xin chào</p>
+                        <p className={styles.dashboardHeaderName}>{session?.user?.name ?? "User"}</p>
+                        <p className={styles.dashboardHeaderMeta}>
                             {session?.user?.roleSlug ?? "unknown"} · {session?.user?.phone ?? ""}
                         </p>
                     </div>
@@ -63,31 +74,28 @@ export function Navbar({ session }: any) {
             </div>
 
             {/* Mobile menu toggle */}
-            <input ref={checkboxRef} type="checkbox" id="menuToggle" className={style.menuToggle} />
-            <label htmlFor="menuToggle" className={style.buttonMenu}>
+            <input ref={checkboxRef} type="checkbox" id="menuToggle" className={styles.menuToggle} />
+            <label htmlFor="menuToggle" className={styles.buttonMenu}>
                 <MenuIcon />
             </label>
 
             {/* menu */}
-            <ul className={style.navMenu}>
-                <Link className={style.dashboardLink} href="/">
-                    Dashboard
-                </Link>
-
+            <ul className={styles.navMenu}>
                 {/* thêm trạng thái loadding cho menu khi bấm vào link */}
                 {navItems
                     .filter((item) => hasPermission(session?.user?.permissions, item.permission))
                     .map((item) => (
                         <Link
                             key={item.href}
-                            className={`${style.dashboardLink} ${loadingHref === item.href ? style.loadingLink : ''}`}
+                            className={`${styles.dashboardLink} ${loadingHref === item.href ? styles.loadingLink : ''}`}
                             href={item.href}
                             onClick={() => setLoadingHref(item.href)}
                         >
                             {loadingHref === item.href ? (
-                                <svg className={style.spinner} viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg">
-                                    <circle className={style.path} cx="25" cy="25" r="20" fill="none" strokeWidth="5" />
-                                </svg>
+                                <div className={styles.loaddingContainer}>
+                                    <Loading />
+                                    {item.label}
+                                </div>
                             ) : (
                                 item.label
                             )}

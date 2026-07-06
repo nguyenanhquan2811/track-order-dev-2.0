@@ -110,7 +110,7 @@ export default function PhotoUploadSection({ orderId, photoType, label, existing
 
     return (
         <div style={{ marginBottom: "1.25rem", opacity: (disabled || isUploading) ? 0.6 : 1 }}>
-            <div style={{ fontSize: "0.85rem", fontWeight: 500, marginBottom: "0.35rem" }}>{label}</div>
+            <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
             {existingPhoto ? (
                 <div style={{ fontSize: "0.8rem", color: "#16a34a" }}>

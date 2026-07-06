@@ -1,6 +1,9 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
+import OrderBasicInforEdit from "@/app/(dashboard)/orders/[id]/OrderBasicInforEdit";
+import { hasPermission } from "@/permissions/guards";
+import { PERMISSIONS } from "@/permissions/registry";
 
 import styles from "@/shared/components/order/detail.module.css";
 
@@ -41,12 +44,31 @@ export default async function OrderBasicInfor({
 }: orderProps) {
     return (
         <div className={styles.card}>
-            <h2 className={styles.orderTitle}>
-                Đơn hàng: {orderCode}
-            </h2>
-            <p className={styles.createdInfo}>
-                Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}
-            </p>
+            <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
+                <div>
+                    <h2 className={styles.orderTitle}>
+                        Đơn hàng: {orderCode}
+                    </h2>
+                    <p className={styles.createdInfo}>
+                        Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}
+                    </p>
+                </div>
+
+
+                {hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) && (
+                    <div style={{ width: "30%" }}>
+                        <OrderBasicInforEdit
+                            orderId={orderId}
+                            orderCode={orderCode}
+                            customerName={customerName}
+                            orderType={orderType}
+                            orderDelivery={orderDelivery}
+                            salesNote={salesNote || null}
+                            permissions={permissions}
+                        />
+                    </div>
+                )}
+            </div>
 
             <div className={styles.gridInfo}>
                 <div className={styles.infoGroup}>

@@ -65,34 +65,38 @@ export default async function OrdersPage({
     <section className={styles.container}>
       {/* Tiêu đề & Nút Tạo đơn */}
       <div className={styles.header}>
-        {/* nếu nhóm đơn là cần thao tác thì hiển thị header theo nhóm đơn là cần thao tác */}
-        {filterParams.taskStatus === "action_needed" && (
+        <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
           <div>
-            <h2 className={styles.title}>Đơn cần hoàn thành</h2>
-            <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác.</p>
+            {/* nếu nhóm đơn là cần thao tác thì hiển thị header theo nhóm đơn là cần thao tác */}
+            {filterParams.taskStatus === "action_needed" && (
+              <div>
+                <h2 className={styles.title}>Đơn cần hoàn thành</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác.</p>
+              </div>
+            )}
+            {/* nếu nhóm đơn là đã hoàn thành thì hiển thị header theo nhóm đơn là đã hoàn thành */}
+            {filterParams.taskStatus === "completed" && (
+              <div>
+                <h2 className={styles.title}>Đơn đã hoàn thành</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã hoàn thành.</p>
+              </div>
+            )}
+            {/* nếu nhóm đơn là tất cả thì hiển thị header theo nhóm đơn là tất cả */}
+            {(filterParams.taskStatus === "all" || !filterParams.taskStatus) && (
+              <div>
+                <h2 className={styles.title}>Danh sách Đơn hàng</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng.</p>
+              </div>
+            )}
           </div>
-        )}
-        {/* nếu nhóm đơn là đã hoàn thành thì hiển thị header theo nhóm đơn là đã hoàn thành */}
-        {filterParams.taskStatus === "completed" && (
-          <div>
-            <h2 className={styles.title}>Đơn đã hoàn thành</h2>
-            <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã hoàn thành.</p>
-          </div>
-        )}
-        {/* nếu nhóm đơn là tất cả thì hiển thị header theo nhóm đơn là tất cả */}
-        {(filterParams.taskStatus === "all" || !filterParams.taskStatus) && (
-          <div>
-            <h2 className={styles.title}>Danh sách Đơn hàng</h2>
-            <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng.</p>
-          </div>
-        )}
 
-        {/* link tạo đơn hàng */}
-        {canCreateOrder && (
-          <Link href="/orders/create" style={buttonPrimaryStyle}>
-            + Tạo đơn mới
-          </Link>
-        )}
+          {/* link tạo đơn hàng */}
+          {canCreateOrder && (
+            <Link href="/orders/create" style={buttonPrimaryStyle}>
+              + Tạo đơn mới
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Bộ lọc (Filters) */}

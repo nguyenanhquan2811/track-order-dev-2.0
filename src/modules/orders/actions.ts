@@ -379,7 +379,7 @@ export async function updateOrderStatusAction(formData: any) {
             success: true,
         };
     } catch (err: any) {
-        console.error("Lỗi khi cập nhật trạng thái đơn:", err);
+        console.error("Lỗi khi cập nhật trạng thái đơn:\n", err);
         return {
             success: false,
             error: "Đã xảy ra lỗi hệ thống khi cập nhật trạng thái đơn. Vui lòng thử lại.",
@@ -396,7 +396,9 @@ interface FormDataForEdit {
     salesNote: string | undefined
 };
 
-// update order action basic infor
+/**
+ * update order action basic infor
+ */
 export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
     const session = await auth();
     // Kiểm tra quyền update đơn hàng
@@ -484,106 +486,106 @@ export async function deleteOrderAction(formData: FormData) {
  * - Cập nhật customerName, orderType, orderDelivery, salesNote: yêu cầu quyền order:update:infor
  * - Cập nhật paymentStatus: yêu cầu quyền payment:update
  */
-export async function updateOrderBasicInfoAction(formData: any) {
-    const session = await auth();
+// export async function updateOrderBasicInfoAction(formData: any) {
+//     const session = await auth();
 
-    if (!session || !session.user) {
-        return { success: false, error: "Bạn chưa đăng nhập." };
-    }
+//     if (!session || !session.user) {
+//         return { success: false, error: "Bạn chưa đăng nhập." };
+//     }
 
-    const permissions = session.user.permissions || [];
-    const canUpdateInfo = hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
-    const canUpdatePayment = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
+//     const permissions = session.user.permissions || [];
+//     const canUpdateInfo = hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
+//     const canUpdatePayment = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
 
-    if (!canUpdateInfo && !canUpdatePayment) {
-        return { success: false, error: "Bạn không có quyền chỉnh sửa thông tin đơn hàng." };
-    }
+//     if (!canUpdateInfo && !canUpdatePayment) {
+//         return { success: false, error: "Bạn không có quyền chỉnh sửa thông tin đơn hàng." };
+//     }
 
-    // Validate dữ liệu đầu vào
-    const validated = updateOrderBasicInfoSchema.safeParse(formData);
-    if (!validated.success) {
-        return {
-            success: false,
-            error: validated.error.issues[0].message,
-        };
-    }
+//     // Validate dữ liệu đầu vào
+//     const validated = updateOrderBasicInfoSchema.safeParse(formData);
+//     if (!validated.success) {
+//         return {
+//             success: false,
+//             error: validated.error.issues[0].message,
+//         };
+//     }
 
-    const data = validated.data;
+//     const data = validated.data;
 
-    try {
-        const order = await prisma.order.findUnique({ where: { id: data.orderId } });
-        if (!order) {
-            return { success: false, error: "Không tìm thấy đơn hàng." };
-        }
+//     try {
+//         const order = await prisma.order.findUnique({ where: { id: data.orderId } });
+//         if (!order) {
+//             return { success: false, error: "Không tìm thấy đơn hàng." };
+//         }
 
-        const updateData: any = {};
-        const logNotes: string[] = [];
+//         const updateData: any = {};
+//         const logNotes: string[] = [];
 
-        // ---- Các trường yêu cầu order:update:infor ----
-        if (canUpdateInfo) {
-            if (data.customerName !== undefined && data.customerName !== order.customerName) {
-                updateData.customerName = data.customerName;
-                logNotes.push(`Tên KH: "${order.customerName}" → "${data.customerName}"`);
-            }
-            if (data.orderType !== undefined && data.orderType !== order.orderType) {
-                updateData.orderType = data.orderType;
-                logNotes.push(`Loại đơn: "${order.orderType}" → "${data.orderType}"`);
+//         // ---- Các trường yêu cầu order:update:infor ----
+//         if (canUpdateInfo) {
+//             if (data.customerName !== undefined && data.customerName !== order.customerName) {
+//                 updateData.customerName = data.customerName;
+//                 logNotes.push(`Tên KH: "${order.customerName}" → "${data.customerName}"`);
+//             }
+//             if (data.orderType !== undefined && data.orderType !== order.orderType) {
+//                 updateData.orderType = data.orderType;
+//                 logNotes.push(`Loại đơn: "${order.orderType}" → "${data.orderType}"`);
 
-                // Tính lại SLA deadline khi thay đổi loại đơn hàng (theo feedback)
-                updateData.slaDeadline = await calculateSlaDeadline(order.createdAt, data.orderType as OrderType);
-                logNotes.push(`SLA deadline recalculated based on new orderType from createdAt`);
-            }
-            if (data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery) {
-                updateData.orderDelivery = data.orderDelivery;
-                logNotes.push(`Phương thức: "${order.orderDelivery}" → "${data.orderDelivery}"`);
-            }
-            if (data.salesNote !== undefined && data.salesNote !== order.salesNote) {
-                updateData.salesNote = data.salesNote ?? null;
-                logNotes.push(`Ghi chú: "${order.salesNote ?? ""}" → "${data.salesNote ?? ""}"`);
-            }
-        }
+//                 // Tính lại SLA deadline khi thay đổi loại đơn hàng (theo feedback)
+//                 updateData.slaDeadline = await calculateSlaDeadline(order.createdAt, data.orderType as OrderType);
+//                 logNotes.push(`SLA deadline recalculated based on new orderType from createdAt`);
+//             }
+//             if (data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery) {
+//                 updateData.orderDelivery = data.orderDelivery;
+//                 logNotes.push(`Phương thức: "${order.orderDelivery}" → "${data.orderDelivery}"`);
+//             }
+//             if (data.salesNote !== undefined && data.salesNote !== order.salesNote) {
+//                 updateData.salesNote = data.salesNote ?? null;
+//                 logNotes.push(`Ghi chú: "${order.salesNote ?? ""}" → "${data.salesNote ?? ""}"`);
+//             }
+//         }
 
-        // ---- Trường paymentStatus yêu cầu payment:update ----
-        if (canUpdatePayment && data.paymentStatus !== undefined && data.paymentStatus !== order.paymentStatus) {
-            if (order.paymentStatus === "PAID") {
-                return { success: false, error: "Đơn hàng đã thanh toán, không thể thay đổi trạng thái thanh toán." };
-            }
-            updateData.paymentStatus = data.paymentStatus;
-            logNotes.push(`Thanh toán: "${order.paymentStatus}" → "${data.paymentStatus}"`);
-        }
+//         // ---- Trường paymentStatus yêu cầu payment:update ----
+//         if (canUpdatePayment && data.paymentStatus !== undefined && data.paymentStatus !== order.paymentStatus) {
+//             if (order.paymentStatus === "PAID") {
+//                 return { success: false, error: "Đơn hàng đã thanh toán, không thể thay đổi trạng thái thanh toán." };
+//             }
+//             updateData.paymentStatus = data.paymentStatus;
+//             logNotes.push(`Thanh toán: "${order.paymentStatus}" → "${data.paymentStatus}"`);
+//         }
 
-        if (Object.keys(updateData).length === 0) {
-            return { success: false, error: "Không có thông tin nào thay đổi." };
-        }
+//         if (Object.keys(updateData).length === 0) {
+//             return { success: false, error: "Không có thông tin nào thay đổi." };
+//         }
 
-        const userId = session.user.id;
+//         const userId = session.user.id;
 
-        await prisma.$transaction(async (tx) => {
-            await tx.order.update({
-                where: { id: data.orderId },
-                data: updateData,
-            });
+//         await prisma.$transaction(async (tx) => {
+//             await tx.order.update({
+//                 where: { id: data.orderId },
+//                 data: updateData,
+//             });
 
-            // Ghi audit log vào orderStatusLog (giữ nguyên status, chỉ ghi note thay đổi info)
-            await tx.orderStatusLog.create({
-                data: {
-                    orderId: data.orderId,
-                    fromStatus: order.orderStatus,
-                    toStatus: order.orderStatus,
-                    fromPayment: order.paymentStatus,
-                    toPayment: updateData.paymentStatus ?? order.paymentStatus,
-                    note: "[Sửa thông tin] " + logNotes.join(" | "),
-                    changedById: userId,
-                },
-            });
-        });
+//             // Ghi audit log vào orderStatusLog (giữ nguyên status, chỉ ghi note thay đổi info)
+//             await tx.orderStatusLog.create({
+//                 data: {
+//                     orderId: data.orderId,
+//                     fromStatus: order.orderStatus,
+//                     toStatus: order.orderStatus,
+//                     fromPayment: order.paymentStatus,
+//                     toPayment: updateData.paymentStatus ?? order.paymentStatus,
+//                     note: "[Sửa thông tin] " + logNotes.join(" | "),
+//                     changedById: userId,
+//                 },
+//             });
+//         });
 
-        revalidatePath("/orders");
-        revalidatePath(`/orders/${data.orderId}`);
+//         revalidatePath("/orders");
+//         revalidatePath(`/orders/${data.orderId}`);
 
-        return { success: true };
-    } catch (err: any) {
-        console.error("Lỗi khi cập nhật thông tin đơn hàng:", err);
-        return { success: false, error: "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." };
-    }
-}
+//         return { success: true };
+//     } catch (err: any) {
+//         console.error("Lỗi khi cập nhật thông tin đơn hàng:", err);
+//         return { success: false, error: "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau?!" + err };
+//     }
+// }
