@@ -12,7 +12,52 @@ import { is } from "zod/v4/locales";
 
 
 // Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
-function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+// function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+//     return new Promise((resolve, reject) => {
+//         const reader = new FileReader();
+//         reader.readAsDataURL(file);
+//         reader.onload = (event) => {
+//             const img = new Image();
+//             img.src = event.target?.result as string;
+//             img.onload = () => {
+//                 const canvas = document.createElement("canvas");
+//                 let width = img.width;
+//                 let height = img.height;
+
+//                 // Tính toán lại tỷ lệ theo chiều rộng tối đa (HD/Full HD)
+//                 if (width > maxWidth) {
+//                     height = Math.round((height * maxWidth) / width);
+//                     width = maxWidth;
+//                 }
+
+//                 canvas.width = width;
+//                 canvas.height = height;
+
+//                 const ctx = canvas.getContext("2d");
+//                 if (!ctx) return reject(new Error("Không có ảnh để nén."));
+//                 ctx.drawImage(img, 0, 0, width, height);
+
+//                 // Xuất canvas thành file blob định dạng webp hoặc jpeg để giảm dung lượng tối đa
+//                 canvas.toBlob(
+//                     (blob) => {
+//                         if (!blob) return reject(new Error("Không xuất được file sau khi nén."));
+//                         // Tạo lại thực thể File từ Blob đã nén
+//                         const compressedFile = new File([blob], file.name, {
+//                             type: file.type || "image/jpeg",
+//                             lastModified: Date.now(),
+//                         });
+//                         resolve(compressedFile);
+//                     },
+//                     file.type || "image/jpeg",
+//                     quality
+//                 );
+//             };
+//         };
+//         reader.onerror = (error) => reject(error);
+//     });
+// }
+
+function compressImage(file: File, maxWidth = 1280, maxHeight = 1280, quality = 0.8): Promise<File> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.readAsDataURL(file);
@@ -24,10 +69,11 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
                 let width = img.width;
                 let height = img.height;
 
-                // Tính toán lại tỷ lệ theo chiều rộng tối đa (HD/Full HD)
-                if (width > maxWidth) {
-                    height = Math.round((height * maxWidth) / width);
-                    width = maxWidth;
+                // 1. Tính toán lại tỷ lệ theo cả chiều rộng VÀ chiều cao tối đa
+                if (width > maxWidth || height > maxHeight) {
+                    const ratio = Math.min(maxWidth / width, maxHeight / height);
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
                 }
 
                 canvas.width = width;
@@ -35,20 +81,31 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
 
                 const ctx = canvas.getContext("2d");
                 if (!ctx) return reject(new Error("Không có ảnh để nén."));
+
+                // Mẹo nhỏ cho ảnh PNG trong suốt: Vẽ nền trắng để khi chuyển sang JPEG không bị lỗi nền đen
+                ctx.fillStyle = "#FFFFFF";
+                ctx.fillRect(0, 0, width, height);
+
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // Xuất canvas thành file blob định dạng webp hoặc jpeg để giảm dung lượng tối đa
+                // 2. Ép định dạng đầu ra luôn là image/jpeg để kích hoạt tham số quality
+                const outputType = "image/jpeg";
+
+                // Đổi đuôi mở rộng của file thành .jpg để đồng bộ dữ liệu
+                const originalName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+                const newFileName = `${originalName}.jpg`;
+
                 canvas.toBlob(
                     (blob) => {
                         if (!blob) return reject(new Error("Không xuất được file sau khi nén."));
-                        // Tạo lại thực thể File từ Blob đã nén
-                        const compressedFile = new File([blob], file.name, {
-                            type: file.type || "image/jpeg",
+
+                        const compressedFile = new File([blob], newFileName, {
+                            type: outputType,
                             lastModified: Date.now(),
                         });
                         resolve(compressedFile);
                     },
-                    file.type || "image/jpeg",
+                    outputType,
                     quality
                 );
             };
@@ -56,6 +113,7 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
         reader.onerror = (error) => reject(error);
     });
 }
+
 
 // UI upload photos component - Hỗ trợ nhiều ảnh cùng 1 photoType
 export default function PhotoUploadSection({

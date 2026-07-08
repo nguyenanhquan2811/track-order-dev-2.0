@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['*'],
   experimental: {
     serverActions: {
-      bodySizeLimit: '6mb', // Định cấu hình tối đa 5MB tại đây
+      bodySizeLimit: '50mb', // giới hạn của supabase free tier
     },
   },
 
