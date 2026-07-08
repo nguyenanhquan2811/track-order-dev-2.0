@@ -14,6 +14,7 @@ import { uploadPhotoSchema, updateDeliveryStatusSchema } from "./schema";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
+import { file } from "zod";
 
 // avaiable upload dir
 // const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads";
@@ -36,7 +37,7 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     }
     const userId = session!.user.id;
     const orderId = Number(formData.get("orderId"));
-    const file = formData.get("file") as File;
+    const files = formData.getAll("file") as File[]; // get multiple files (name="file" from form)
 
     // Validate input
     const parsed = uploadPhotoSchema.safeParse({ orderId, photoType });
@@ -45,18 +46,18 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     }
 
     // Validate file
-    if (!file || file.size === 0) {
-        throw new Error("Vui lòng chọn file ảnh");
+    if (!files || files.length === 0) {
+        throw new Error("Vui lòng chọn ít nhất 1 ảnh");
     }
 
-    // gioi han kich thuoc
-    if (file.size > 5 * 1024 * 1024) {
-        throw new Error("Kích thước ảnh tối đa 5MB");
-    }
+    // gioi han kich thuoc mỗi ảnh
+    // if (files.some((file) => file.size > 3 * 1024 * 1024)) {
+    //     throw new Error("Kích thước mỗi ảnh không được vượt quá 3MB sau khi nén tự động");
+    // }
 
     //  check dinh dang anh
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-        throw new Error("Chỉ chấp nhận ảnh JPEG, PNG, WebP");
+    if (files.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+        throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");
     }
 
     // upload payment proof photo
@@ -108,54 +109,51 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     // const buffer = Buffer.from(await file.arrayBuffer());
     // await writeFile(absolutePath, buffer);
     try {
-        // 1. Quy định tên file và đường dẫn tương đối (Giữ nguyên cấu trúc cũ của bạn)
-        const ext = file.name.split(".").pop() || "jpg";
-        const filename = `${photoType.toLowerCase()}_${nanoid(10)}.${ext}`;
-        const relativePath = `orders/${orderId}/${filename}`;
-        const bucketName = "photos"; // Tên Bucket bạn tạo trên Supabase Storage
+        const bucketName = "photos";
 
-        // 2. Chuyển đổi File sang Buffer để upload từ môi trường Node.js Server
-        const buffer = Buffer.from(await file.arrayBuffer());
+        // Upload multiple files to Supabase and create multiple DeliveryPhoto records
+        const createdPhotos = [];
 
-        // 3. Tiến hành Upload lên Supabase Storage
-        const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
-            .from(bucketName)
-            .upload(relativePath, buffer, {
-                contentType: file.type,
-                upsert: true // Cho phép ghi đè nếu trùng tên file
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const ext = file.name.split(".").pop() || "jpg";
+            const filename = `${photoType.toLowerCase()}_${nanoid(10)}_${i}.${ext}`;
+            const relativePath = `orders/${orderId}/${filename}`;
+
+            const buffer = Buffer.from(await file.arrayBuffer());
+
+            const { error: uploadError } = await supabaseAdmin.storage
+                .from(bucketName)
+                .upload(relativePath, buffer, {
+                    contentType: file.type,
+                    upsert: true
+                });
+
+            if (uploadError) throw uploadError;
+
+            const { data: { publicUrl } } = supabaseAdmin.storage
+                .from(bucketName)
+                .getPublicUrl(relativePath);
+
+            const photo = await prisma.deliveryPhoto.create({
+                data: {
+                    orderId,
+                    photoType,
+                    filePath: publicUrl,
+                    fileSize: file.size,
+                    mimeType: file.type,
+                    uploadedById: userId,
+                },
             });
 
-        if (uploadError) throw uploadError;
-
-        // 4. Lấy URL công khai đầy đủ từ Supabase Storage
-        const { data: { publicUrl } } = supabaseAdmin.storage
-            .from(bucketName)
-            .getPublicUrl(relativePath);
-
-        // 5. Đồng bộ vào Database bằng Prisma Upsert (Lưu URL đầy đủ vào trường filePath)
-        const photo = await prisma.deliveryPhoto.upsert({
-            where: { orderId_photoType: { orderId, photoType } },
-            update: {
-                filePath: publicUrl, // Thay đổi từ relativePath sang publicUrl tuyệt đối
-                fileSize: file.size,
-                mimeType: file.type,
-                uploadedById: userId,
-            },
-            create: {
-                orderId,
-                photoType,
-                filePath: publicUrl, // Thay đổi từ relativePath sang publicUrl tuyệt đối
-                fileSize: file.size,
-                mimeType: file.type,
-                uploadedById: userId,
-            },
-        });
+            createdPhotos.push(photo);
+        }
 
         // 6. Làm mới lại giao diện các trang liên quan
         revalidatePath(`/orders/${orderId}`);
         revalidatePath("/orders");
 
-        return { success: true, photo };
+        return { success: true, photos: createdPhotos };
     }
     catch (error: any) {
         console.error("Lỗi upload:", error);
@@ -199,10 +197,9 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
             where: { id: photoId },
         });
 
-        // 4. Làm mới lại giao diện
-        // Lưu ý: Nếu hàm này không có sẵn orderId, bạn có thể lấy từ thực thể `photo` ở bước 1 trước khi xóa
-        revalidatePath(`/deliveries/${photo.orderId}`);
-        revalidatePath("/deliveries");
+        // 4. Làm mới lại giao diện (sửa để khớp với route orders)
+        revalidatePath(`/orders/${photo.orderId}`);
+        revalidatePath("/orders");
 
         return { success: true };
     } catch (error: any) {

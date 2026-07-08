@@ -11,7 +11,8 @@ import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { isValidTransition } from "./transitions";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/permissions/guards";
-import { OrderDelivery, OrderType } from "@prisma/client";
+import { OrderDelivery, OrderType, PhotoType } from "@prisma/client";
+import { formatDateTime } from "@/shared/utils/data";
 
 
 // check auth validation and permission when creating order 
@@ -252,6 +253,7 @@ export async function updateOrderStatusAction(formData: any) {
                 error: "Bạn không được phép cập nhật trạng thái thanh toán.",
             };
         }
+
         // 3.2 check validate đơn hàng đã được thanh toán
         if (isUpdatingPayment && order.paymentStatus === "PAID") {
             return {
@@ -259,19 +261,19 @@ export async function updateOrderStatusAction(formData: any) {
                 error: "Đơn hàng đã được thanh toán, không thể thay đổi trạng thái thanh toán.",
             }
         }
-        // 3.3 check pass paid with image
-        const isExistPassPaidWithImage = await prisma.deliveryPhoto.findUnique({
+
+        // 3.3 check pass paid with image (nếu đang muốn thanh toán và không có ảnh trong DB trước đó thì báo lỗi)
+        const isExistPassPaidWithImage = await prisma.deliveryPhoto.findFirst({
             where: {
-                orderId_photoType: {
-                    orderId: data.orderId,
-                    photoType: "CONFIRM_RECEIPT_PAYMENT"
-                }
+                orderId: data.orderId,
+                photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
             }
         })
+        // k được update thanh toán khi chưa có ảnh xác nhận thanh toán
         if (isUpdatingPayment && data.toPayment === "PAID" && !isExistPassPaidWithImage) {
             return {
                 success: false,
-                error: "Vui lòng upload ảnh chứng từ thanh toán.",
+                error: "Vui lòng upload ảnh chứng từ thanh toán trước khi cập nhật thanh toán.",
             }
         }
 
@@ -294,7 +296,10 @@ export async function updateOrderStatusAction(formData: any) {
 
         // trước khi chuyển sang đã soạn, cần kiểm tra xem đơn hàng đã nhập thông tin vận chuyển chưa, nếu chưa thì báo lỗi.
         // điều phối cập nhật từ điều phối sang đã soạn ( không phải admin ), address, vehicle , deliveryPersonId là thông tin bắc buộc
-        if (data.toStatus === "PREPARED" && hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR) && (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId)) {
+        if (data.toStatus === "PREPARED" &&
+            order.orderDelivery === "DELIVERY" &&
+            hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR) &&
+            (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId)) {
             return {
                 success: false,
                 error: (
@@ -416,7 +421,28 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
     }
 
     // nếu đổi sla thì tính lại sla
-    const slaDeadline = await calculateSlaDeadline(new Date(), formData.orderType);
+    const order = await prisma.order.findUnique({
+        where: { id: orderId },
+        select: {
+            createdAt: true,
+            slaDeadline: true,
+            orderCode: true,
+            customerName: true,
+            orderType: true,
+            orderDelivery: true,
+            salesNote: true
+        }
+    });
+
+    if (!order) {
+        return { success: false, error: "Không tìm thấy đơn hàng." };
+    }
+
+    // nếu đổi sla thì tính lại sla
+    let slaDeadline = order.slaDeadline;
+    if (formData.orderType !== order.orderType) {
+        slaDeadline = await calculateSlaDeadline(new Date(order.createdAt), formData.orderType);
+    }
 
     try {
         // update thông tin cơ bản đơn hàng
@@ -428,6 +454,7 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
                 orderType: formData.orderType,
                 orderDelivery: formData.orderDelivery,
                 salesNote: formData.salesNote,
+                slaDeadline: slaDeadline,
             },
         });
 
@@ -435,8 +462,19 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
         await prisma.orderStatusLog.create({
             data: {
                 orderId: orderId,
-                note: `Cập nhật thông tin cơ bản đơn hàng: \n
-                ${JSON.stringify(formData)}`,
+                // ghi note những thông tin đã thay đổi, k ghi nếu k thay đổi
+                note: [
+                    "Cập nhật thông tin đơn hàng:",
+                    formData.orderCode !== order.orderCode && `Mã đơn hàng: ${formData.orderCode}`,
+                    formData.customerName !== order.customerName && `Khách hàng: ${formData.customerName}`,
+                    formData.orderType !== order.orderType && `Loại đơn hàng: ${formData.orderType}`,
+                    formData.orderDelivery !== order.orderDelivery && `Hình thức giao hàng: ${formData.orderDelivery}`,
+                    formData.salesNote !== order.salesNote && `Ghi chú bán hàng: ${formData.salesNote}`,
+                    // Lưu ý: Đối với Date, nên so sánh bằng getTime() để chính xác tuyệt đối
+                    new Date(slaDeadline).getTime() !== new Date(order.slaDeadline).getTime() && `Thời hạn giao hàng: ${formatDateTime(slaDeadline)}`
+                ]
+                    .filter(Boolean) // Xóa sạch các trường trả về 'false' (không thay đổi)
+                    .join('\n'),
                 changedById: session!.user!.id,
                 fromStatus: "CREATED",
                 toStatus: "CREATED",

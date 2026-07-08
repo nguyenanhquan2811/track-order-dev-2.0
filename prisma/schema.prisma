@@ -30,7 +30,9 @@ enum PaymentStatus {
 }
 
 enum OrderType {
-  NORMAL
+  NORMAL4
+  NORMAL6
+  NORMAL8
   URGENT
 }
 
@@ -119,7 +121,7 @@ model Order {
   id               Int           @id @default(autoincrement())
   orderCode        String        @unique
   customerName     String
-  orderType        OrderType     @default(NORMAL)
+  orderType        OrderType     @default(NORMAL4)
   orderDelivery    OrderDelivery
   salesNote        String?
   orderStatus      OrderStatus   @default(CREATED)
@@ -195,7 +197,6 @@ model DeliveryPhoto {
   order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   uploadedBy User? @relation("PhotoUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
 
-  @@unique([orderId, photoType])
   @@index([orderId])
   @@map("delivery_photos")
 }

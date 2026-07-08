@@ -1,5 +1,5 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import styles from "@/shared/components/order/detail.module.css";
 
@@ -40,17 +40,9 @@ type Props = {
     })[]
 }
 
-// định nghĩa label thanh toán 
-const paymentLabels: Record<PaymentStatus, string> = {
-    PAID: "Đã thanh toán",
-    PAY_LATER: "Thanh toán sau",
-    NOT_CONFIRMED: "Chưa chốt",
-    DEBT: "Công nợ",
-};
-
 export default function OrderTimeline({ statusLogs }: Props) {
     return (
-        <div className={styles.card}>
+        <div className={styles.card} style={{ maxWidth: "300px" }}>
             <h3 className={styles.cardTitle}>Lịch sử cập nhật (Timeline)</h3>
 
             <div className={styles.timeline}>
@@ -66,7 +58,7 @@ export default function OrderTimeline({ statusLogs }: Props) {
                                 <span className={styles.timelineTitle}>
                                     {log.fromStatus && log.toStatus && log.fromStatus !== log.toStatus
                                         ? `${STATUS_LABELS[log.fromStatus]} ➜ ${STATUS_LABELS[log.toStatus]}`
-                                        : STATUS_LABELS[log.toStatus]}
+                                        : log.fromStatus === log.toStatus ? "Thay đổi thông tin đơn hàng" : `${STATUS_LABELS[log.toStatus]}`}
                                 </span>
                                 <span className={styles.timelineTime}>
                                     {formatDateTime(log.createdAt)}
@@ -81,7 +73,7 @@ export default function OrderTimeline({ statusLogs }: Props) {
                             {/* Thay đổi thanh toán */}
                             {log.toPayment && log.fromPayment !== log.toPayment && (
                                 <span className={styles.timelineNote}>
-                                    🔄 Thanh toán: {paymentLabels[log.fromPayment || "NOT_CONFIRMED"]} ➜ {paymentLabels[log.toPayment]}
+                                    🔄 Thanh toán: {PAYMENT_LABELS[log.fromPayment || "NOT_CONFIRMED"]} ➜ {PAYMENT_LABELS[log.toPayment]}
                                 </span>
                             )}
 

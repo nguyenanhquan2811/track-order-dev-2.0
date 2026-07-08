@@ -6,7 +6,7 @@ import { Clock, AlertCircle, CheckCircle, Loader2, ArrowLeft, Image as ImageIcon
 import styles from "./page.module.css";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
-// import { ViewImage } from "@/app/(dashboard)/orders/[id]/UploadImage"
+import { DisplayPhotos } from "@/shared/components/order/DeliveryInfor";
 
 interface PublicOrder {
     orderCode: string;
@@ -113,20 +113,6 @@ export default function PublicTrackingPage() {
                     <p style={{ color: "var(--color-muted)", marginBottom: "1.5rem", lineHeight: 1.6 }}>
                         {error.message}
                     </p>
-                    {/* <Link
-                        href="/"
-                        className={styles.btnGenerate}
-                        style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.5rem",
-                            textDecoration: "none",
-                            padding: "0.75rem 1.5rem"
-                        }}
-                    >
-                        <ArrowLeft size={18} />
-                        Về trang chủ
-                    </Link> */}
                 </div>
             </div>
         );
@@ -195,6 +181,10 @@ export default function PublicTrackingPage() {
                 </div>
 
                 {/* Photos Section */}
+                {/* <div className={styles.photosSection}>
+                    <DisplayPhotos photos={order.photos} />
+                </div> */}
+
                 <div className={styles.photosSection}>
                     <div className={styles.photosTitle}>
                         <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />

@@ -41,3 +41,10 @@ export interface UpdateOrderStatusInput {
     deliveryPersonId?: number;
     dispatchNote?: string;
 }
+
+/** Định nghĩa interface cho Shipper */
+export interface Shipper {
+    id: number;
+    name: string;
+    phone_number: string;
+}

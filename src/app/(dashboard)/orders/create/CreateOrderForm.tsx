@@ -13,7 +13,7 @@ export default function CreateOrderForm() {
     const router = useRouter();
     const [orderCode, setOrderCode] = useState("");
     const [customerName, setCustomerName] = useState("");
-    const [orderType, setOrderType] = useState<OrderType>("NORMAL");
+    const [orderType, setOrderType] = useState<OrderType>("NORMAL4");
     const [orderDelivery, setOrderDelivery] = useState<OrderDelivery>("DELIVERY");
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("NOT_CONFIRMED");
     const [salesNote, setSalesNote] = useState("");
@@ -126,8 +126,10 @@ export default function CreateOrderForm() {
                         className={styles.select}
                         disabled={isSubmitting}
                     >
-                        <option value="NORMAL">Bình thường</option>
-                        <option value="URGENT">Gấp</option>
+                        <option value="URGENT">Gấp 2h</option>
+                        <option value="NORMAL4">Thường 4h</option>
+                        <option value="NORMAL6">Thường 6h</option>
+                        <option value="NORMAL8">Thường 8h</option>
                     </select>
                 </div>
 

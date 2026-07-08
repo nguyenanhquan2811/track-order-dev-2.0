@@ -1,8 +1,9 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { prisma } from '@/infrastructure/db';
 import { decryptOrderCode } from '@/lib/crypto';
+import { PhotoType } from '@prisma/client'
 
-/** Số ngày sau khi giao thành công thì link hết hạn */
+// Số ngày sau khi giao thành công thì link hết hạn
 const EXPIRY_DAYS = 7;
 
 type PublicOrder = {
@@ -56,7 +57,17 @@ export async function GET(
       where: { orderCode },
       include: {
         deliveryPerson: { select: { name: true } },
-        photos: { select: { filePath: true }, take: 3 },
+        photos: {
+          select: {
+            filePath: true
+          },
+          // k được lấy ảnh có phototype là CONFIRM_RECEIPT_PAYMENT 
+          where: {
+            photoType: {
+              not: PhotoType.CONFIRM_RECEIPT_PAYMENT,
+            }
+          }
+        },
       },
     });
 

@@ -1,5 +1,5 @@
-import { OrderStatus } from "@prisma/client";
-
+import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma } from "@prisma/client";
+import { Clock, Ban, CheckCircle, AlertTriangle } from "lucide-react";
 /**
  * Định nghĩa danh sách các trạng thái kế tiếp hợp lệ từ một trạng thái hiện tại,
  * tương ứng với từng vai trò (Role Slug).
@@ -116,3 +116,79 @@ export const STATUS_COLORS: Record<OrderStatus, string> = {
     [OrderStatus.DELIVERED]: "var(--color-status-delivered, #00ff00)",
     [OrderStatus.CANCELLED]: "var(--color-status-cancelled, #718096)",
 };
+
+
+export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+    URGENT: "⚡ Gấp(2h)",
+    NORMAL4: "📦 (4h)",
+    NORMAL6: "📦 (6h)",
+    NORMAL8: "📦 (8h)",
+};
+
+export const ORDER_DELIVERY_LABELS: Record<OrderDelivery, string> = {
+    SELF_PICKUP: "🏠 Khách tự đến lấy",
+    DELIVERY: "🚚 Nhà máy vận chuyển",
+};
+
+export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
+    PAID: "Đã thanh toán",
+    PAY_LATER: "Thanh toán sau",
+    NOT_CONFIRMED: "Chưa chốt",
+    DEBT: "Công nợ",
+};
+
+export const PAYMENT_COLORS: Record<PaymentStatus, string> = {
+    [PaymentStatus.PAID]: "#16a34a",
+    [PaymentStatus.PAY_LATER]: "#ca8a04",
+    [PaymentStatus.NOT_CONFIRMED]: "#64748b",
+    [PaymentStatus.DEBT]: "#dc2626",
+}
+
+
+/**
+ * Lấy chỉ báo SLA (Service Level Agreement) dựa trên thời hạn bàn giao và trạng thái hiện tại của đơn hàng.
+ * 
+ * @param deadline - Thời hạn bàn giao (Date) của đơn hàng
+ * @param status - Trạng thái hiện tại của đơn hàng (OrderStatus)
+ * @returns Object chứa thông tin hiển thị SLA bao gồm: văn bản (text), mã màu (color) và icon tương ứng
+ */
+export function getSlaIndicator(deadline: Date, status: OrderStatus) {
+    const isCompleted = ["DELIVERED", "SELF_PICKUP", "CANCELLED"].includes(status);
+
+    if (isCompleted) {
+        return {
+            text: "✅ Đã hoàn thành",
+            color: "#16a34a",
+            icon: CheckCircle,
+            fontWeight: 400
+        };
+    }
+
+    const now = new Date();
+    const diff = deadline.getTime() - now.getTime();
+
+    if (diff < 0) {
+        return {
+            text: "⚠ Đã trễ",
+            color: "#dc2626",
+            icon: Ban,
+            fontWeight: 1000
+        };
+    }
+
+    if (diff < 1 * 60 * 60 * 1000) {
+        return {
+            text: "⏳ Sắp trễ (Dưới 1h)",
+            color: "#ea580c",
+            icon: AlertTriangle,
+            fontWeight: 800
+        };
+    }
+
+    return {
+        text: "⏳ Trong thời hạn",
+        color: "#2563eb",
+        icon: Clock,
+        fontWeight: 500
+    };
+}

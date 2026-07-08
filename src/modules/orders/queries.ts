@@ -1,9 +1,9 @@
 import { prisma } from "@/infrastructure/db";
-import { OrderFilterParams, OrderStatus, PaymentStatus, OrderType } from "./types";
 import { hasPermission } from "@/permissions/guards";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
-import { Ruler } from "lucide-react";
+import { OrderFilterParams, Shipper } from "./types";
+
 
 /**
  * Lấy danh sách đơn hàng có áp dụng phân quyền và bộ lọc (Filters)
@@ -180,27 +180,71 @@ export async function getOrderById(orderId: number, userSession: any) {
         return null;
     }
 
-    // Kiểm tra quyền xem chi tiết đơn hàng (Data Isolation Guard)
+    // check permission view:detail
     if (!hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL)) {
-        throw new Error("FORBIDDEN");
-    }
-
-
-    // check role delivery and order owner is not self
-    if (roleSlug === "delivery" && order.deliveryPersonId !== userId) {
         throw new Error("FORBIDDEN");
     }
 
     return order;
 }
 
-// Lấy danh sách các shipper (User có vai trò là Giao hàng) để hiển thị trong form gán shipper của Điều phối
-export async function getShippersList() {
+/**
+ * Lấy danh sách các shipper (User có permission là order:update:delivery) 
+ * để hiển thị trong form gán shipper của Điều phối
+ * @param userSession Session của người dùng hiện tại
+ */
+// export async function getShippersList(userSession: any) {
+//     // check auth
+//     if (!userSession || !userSession.user) {
+//         throw new Error("UNAUTHORIZED");
+//     }
+//     // check permission 
+//     requirePermission(userSession, PERMISSIONS.ORDER.UPDATE_DELIVERY);
+
+//     // const permissions = await prisma.permission.findFirst({
+//     //     where: {
+//     //         code: "order:update:delivery",
+//     //     },
+//     // });
+
+//     // if (!permissions) {
+//     //     throw new Error("PERMISSION_NOT_FOUND");
+//     // }
+
+//     // trả về danh sách những user có quyền là order:update:delivery
+//     return await prisma.user.findMany({
+//         where: {
+//             isActive: true,
+
+//         },
+//         select: {
+//             id: true,
+//             name: true,
+//             phone_number: true,
+//         },
+//         orderBy: {
+//             name: "asc",
+//         },
+//     });
+// }
+
+/**
+ * Lấy danh sách shipper (users có permission order:update:delivery)
+ * Dùng khi assign delivery person cho đơn hàng
+ */
+
+export async function getShippers(): Promise<Shipper[]> {
     return await prisma.user.findMany({
         where: {
             isActive: true,
             role: {
-                slug: "delivery",
+                rolePermissions: {
+                    some: {
+                        permission: {
+                            code: PERMISSIONS.ORDER.UPDATE_DELIVERY,
+                        },
+                    },
+                },
             },
         },
         select: {
@@ -208,8 +252,6 @@ export async function getShippersList() {
             name: true,
             phone_number: true,
         },
-        orderBy: {
-            name: "asc",
-        },
+        orderBy: { name: "asc" },
     });
 }

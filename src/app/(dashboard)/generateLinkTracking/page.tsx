@@ -20,14 +20,16 @@ export default function GenerateLinkTrackingPage() {
         setExpiresAt(null);
         setCopied(false);
 
-        if (!orderCode.trim()) {
+        const formattedOrderCode = orderCode.trim().toUpperCase().startsWith('BH') ? orderCode.trim().toUpperCase() : 'BH' + orderCode.trim().toUpperCase();
+
+        if (!formattedOrderCode.trim()) {
             setError("Vui lòng nhập mã đơn hàng.");
             return;
         }
 
         setLoading(true);
         try {
-            const result = await generateTrackingLinkAction(orderCode);
+            const result = await generateTrackingLinkAction(formattedOrderCode);
             if (result.success && result.link) {
                 setLink(result.link);
                 setExpiresAt(result.expiresAt ?? null);

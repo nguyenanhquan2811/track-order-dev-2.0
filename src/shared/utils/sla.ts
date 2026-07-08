@@ -49,7 +49,7 @@ export function isSundayOrHoliday(
  * 
  * Quy tắc:
  * 1. Đơn "Gấp" (URGENT): Dự kiến giao = Thời điểm tạo đơn + 2 giờ (tính thẳng, không check hành chính)
- * 2. Đơn "Bình thường" (NORMAL): Dự kiến giao = Thời điểm tạo đơn + 4 giờ làm việc hành chính
+ * 2. Đơn "Bình thường" (NORMAL): Dự kiến giao = Thời điểm tạo đơn + (4,6,8) giờ làm việc hành chính tuỳ option khi tạo đơn
  *    - Thời gian và ngày làm việc được cấu hình động từ database.
  *    - Nếu tạo ngoài giờ hành chính, thời điểm bắt đầu được điều chỉnh:
  *      + Trước giờ bắt đầu => Bắt đầu tính từ giờ bắt đầu cùng ngày.
@@ -124,8 +124,8 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
         startTime.setUTCHours(startHour, startMinute, 0, 0);
     }
 
-    // 3. Tính expected = start + 4 giờ làm việc (4 * 60 * 60 * 1000 ms)
-    let expected = new Date(startTime.getTime() + 4 * 60 * 60 * 1000);
+    // 3. Tính expected = start + 4/6/8 giờ làm việc (4 * 60 * 60 * 1000 ms)
+    let expected = new Date(startTime.getTime() + (orderType === "NORMAL4" ? 4 : orderType === "NORMAL6" ? 6 : 8) * 60 * 60 * 1000);
 
     // 4. Nếu expected vẫn trong ngày (trước giờ kết thúc hành chính)
     const endOfDay = new Date(startTime);

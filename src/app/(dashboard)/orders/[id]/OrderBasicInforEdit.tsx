@@ -111,8 +111,10 @@ export default function OrderBasicInforEdit({
                             value={localOrderType} // SỬA: Dùng State thay vì Props
                             onChange={(e) => setLocalOrderType(e.target.value as OrderType)}
                         >
-                            <option value="NORMAL">Bình thường</option>
-                            <option value="URGENT">Gấp</option>
+                            <option value="NORMAL4">📦 Bình thường 4h</option>
+                            <option value="NORMAL6">📦 Bình thường 6h</option>
+                            <option value="NORMAL8">📦 Bình thường 8h</option>
+                            <option value="URGENT">⚡ Gấp 2h</option>
                         </select>
                     </div>
 
@@ -122,8 +124,8 @@ export default function OrderBasicInforEdit({
                             value={localOrderDelivery} // SỬA: Dùng State thay vì Props
                             onChange={(e) => setLocalOrderDelivery(e.target.value as OrderDelivery)}
                         >
-                            <option value="DELIVERY">Nhà máy vận chuyển</option>
-                            <option value="SELF_PICKUP">Khách tự đến lấy</option>
+                            <option value="DELIVERY">🚚 Nhà máy vận chuyển</option>
+                            <option value="SELF_PICKUP">🏠 Khách tự đến lấy</option>
                         </select>
                     </div>
 

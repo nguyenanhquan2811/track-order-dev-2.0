@@ -1,9 +1,10 @@
-import { OrderStatus, PaymentStatus } from "@prisma/client";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@prisma/client";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import OrderBasicInforEdit from "@/app/(dashboard)/orders/[id]/OrderBasicInforEdit";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
+import { CopyButton } from "@/shared/components/order/Copy";
 
 import styles from "@/shared/components/order/detail.module.css";
 
@@ -14,19 +15,12 @@ type orderProps = {
     createdAt: Date;
     createdBy: { name: string };
     customerName: string;
-    orderType: string;
-    orderDelivery: string;
+    orderType: OrderType;
+    orderDelivery: OrderDelivery;
     paymentStatus: PaymentStatus;
     salesNote: string | null;
     // Permissions array from session – used to conditionally show edit buttons
     permissions: string[];
-};
-
-const paymentLabels: Record<PaymentStatus, string> = {
-    PAID: "Đã thanh toán",
-    PAY_LATER: "Thanh toán sau",
-    NOT_CONFIRMED: "Chưa chốt",
-    DEBT: "Công nợ",
 };
 
 export default async function OrderBasicInfor({
@@ -45,16 +39,16 @@ export default async function OrderBasicInfor({
     return (
         <div className={styles.card}>
             <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
-                <div>
-                    <h2 className={styles.orderTitle}>
+                <div style={{ width: "70%" }}>
+                    <h2 className={styles.orderTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         Đơn hàng: {orderCode}
+                        <CopyButton text={orderCode} />
+
                     </h2>
                     <p className={styles.createdInfo}>
                         Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}
                     </p>
                 </div>
-
-
                 {hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) && (
                     <div style={{ width: "30%" }}>
                         <OrderBasicInforEdit
@@ -88,21 +82,23 @@ export default async function OrderBasicInfor({
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Loại đơn hàng</span>
                     <span className={styles.value}>
-                        {orderType === "URGENT" ? "⚡ Gấp (SLA 2 giờ)" : "📦 Bình thường (SLA 4 giờ)"}
+                        {ORDER_TYPE_LABELS[orderType]}
                     </span>
                 </div>
 
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Phương thức nhận hàng</span>
                     <span className={styles.value}>
-                        {orderDelivery === "SELF_PICKUP" ? "🏠 Khách tự đến lấy" : "🚚 Nhà máy vận chuyển"}
+                        {ORDER_DELIVERY_LABELS[orderDelivery]}
                     </span>
                 </div>
 
                 {/*  */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Trạng thái thanh toán</span>
-                    <span className={styles.value}>{paymentLabels[paymentStatus]}</span>
+                    <span className={styles.value}>
+                        {PAYMENT_LABELS[paymentStatus]}
+                    </span>
                 </div>
 
                 {/*  */}

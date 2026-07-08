@@ -158,7 +158,7 @@ export default function OrderActionPanel({
     return (
         <div>
 
-            {/* tấm phủ lên toàn component khi submitting */}
+            {/* display Loading khi submitting */}
             {isSubmitting &&
                 <Loading />
             }
@@ -198,7 +198,7 @@ export default function OrderActionPanel({
                                         style={{ padding: "0.4rem 0.5rem" }}
                                         disabled={isSubmitting}
                                     >
-                                        <option value="">-- Chưa gán --</option>
+                                        <option value="">-- BookShip --</option>
                                         {shippers.map((s) => (
                                             <option key={s.id} value={s.id}>
                                                 {s.name} ({s.phone_number})
@@ -271,7 +271,7 @@ export default function OrderActionPanel({
                                 orderId={orderId}
                                 photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
                                 label="Ảnh thanh toán"
-                                existingPhoto={photos?.find((p) => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
+                                existingPhotos={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
                                 disabled={isSubmitting}
                             />
                         </div>

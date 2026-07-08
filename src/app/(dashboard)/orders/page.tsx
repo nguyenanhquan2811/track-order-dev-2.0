@@ -5,12 +5,13 @@ import { requirePermission } from "@/permissions/server";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getOrders } from "@/modules/orders/queries";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, PAYMENT_COLORS, getSlaIndicator } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import { OrderStatus, PaymentStatus, OrderType } from "@prisma/client";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { Search, Plus, RotateCcw, Clock, AlertTriangle, CheckCircle, Ban } from "lucide-react";
+
 
 export default async function OrdersPage({
   searchParams,
@@ -53,14 +54,6 @@ export default async function OrdersPage({
   // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
 
-  // Nhãn thanh toán tiếng Việt
-  const paymentLabels: Record<PaymentStatus, string> = {
-    PAID: "Đã thanh toán",
-    PAY_LATER: "Thanh toán sau",
-    NOT_CONFIRMED: "Chưa chốt",
-    DEBT: "Công nợ",
-  };
-
   return (
     <section className={styles.container}>
       {/* Tiêu đề & Nút Tạo đơn */}
@@ -88,6 +81,7 @@ export default async function OrdersPage({
                 <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng.</p>
               </div>
             )}
+            {/* {filterParams.taskStatus} */}
           </div>
 
           {/* link tạo đơn hàng */}
@@ -118,10 +112,13 @@ export default async function OrdersPage({
             </div>
           </div>
 
-          {/* Lọc theo nhóm công việc */}
+          {/* Lọc theo nhóm công việc, hiển thị mặc định theo URL */}
           <div className={styles.inputGroup}>
             <span>Nhóm đơn</span>
-            <select name="taskStatus" defaultValue={filterParams.taskStatus || "all"} className={styles.select}>
+            <select name="taskStatus"
+              defaultValue={filterParams.taskStatus || "all"}
+              className={styles.select}
+            >
               <option value="all">Tất cả đơn</option>
               <option value="action_needed">Cần thao tác</option>
               <option value="completed">Đã hoàn thành</option>
@@ -146,7 +143,7 @@ export default async function OrdersPage({
             <span>Thanh toán</span>
             <select name="paymentStatus" defaultValue={filterParams.paymentStatus || ""} className={styles.select}>
               <option value="">Tất cả</option>
-              {Object.entries(paymentLabels).map(([key, label]) => (
+              {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
@@ -159,8 +156,11 @@ export default async function OrdersPage({
             <span>Loại đơn</span>
             <select name="orderType" defaultValue={filterParams.orderType || ""} className={styles.select}>
               <option value="">Tất cả</option>
-              <option value="NORMAL">Bình thường</option>
-              <option value="URGENT">Gấp</option>
+              {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -231,10 +231,10 @@ export default async function OrdersPage({
                   {orders.map((order) => {
                     const sla = getSlaIndicator(order.slaDeadline, order.orderStatus);
                     return (
-                      <tr key={order.id}>
+                      <tr key={order.id} style={order.orderStatus === "DELIVERED" ? { backgroundColor: "#006e00ff" } : {}}>
                         {/* Số chứng từ */}
                         <td>
-                          <Link href={`/orders/${order.id}?returnTo=${returnToUrl}`} className={styles.orderLink}>
+                          <Link href={`/orders/${order.id}?returnTo=${returnToUrl}`} className={styles.orderLink} >
                             {order.orderCode}
                           </Link>
                         </td>
@@ -244,28 +244,24 @@ export default async function OrdersPage({
 
                         {/* Loại đơn */}
                         <td>
-                          {order.orderType === "URGENT" ? (
-                            <span className={styles.badge} style={{ backgroundColor: "#fee2e2", color: "#dc2626" }}>
-                              Gấp
-                            </span>
-                          ) : (
-                            <span className={styles.badge} style={{ backgroundColor: "#f1f5f9", color: "var(--color-muted)" }}>
-                              Thường
-                            </span>
-                          )}
+                          <span className={styles.badge} style={{}}>
+                            {ORDER_TYPE_LABELS[order.orderType]}
+                          </span>
                         </td>
 
                         {/* Phương thức nhận hàng */}
-                        <td>{order.orderDelivery === "SELF_PICKUP" ? "Khách tự lấy" : "Giao tận nơi"}</td>
+                        <td>
+                          {ORDER_DELIVERY_LABELS[order.orderDelivery]}
+                        </td>
 
                         {/* Trạng thái đơn */}
                         <td>
                           <span
                             className={styles.badge}
                             style={{
-                              backgroundColor: STATUS_COLORS[order.orderStatus] + "22",
-                              color: STATUS_COLORS[order.orderStatus],
-                              border: `1px solid ${STATUS_COLORS[order.orderStatus]}33`,
+                              backgroundColor: STATUS_COLORS[order.orderStatus],
+                              color: "#fff",
+                              border: `6px solid ${STATUS_COLORS[order.orderStatus]}`,
                             }}
                           >
                             {STATUS_LABELS[order.orderStatus]}
@@ -273,31 +269,34 @@ export default async function OrdersPage({
                         </td>
 
                         {/* Thanh toán */}
-                        <td>
-                          <span className={styles.badge} style={getPaymentBadgeStyle(order.paymentStatus)}>
-                            {paymentLabels[order.paymentStatus]}
-                          </span>
+                        <td style={{
+                          color: order.paymentStatus !== "PAID" ? "#006e00ff" : "#fff",
+                          backgroundColor: order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff",
+                          border: `1px solid ${order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff"}`,
+                          fontSize: "1rem",
+                        }}>
+                          {PAYMENT_LABELS[order.paymentStatus]}
                         </td>
 
                         {/* SLA Deadline */}
                         <td>
                           <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                            <span className={sla.className} style={{ fontSize: "0.85rem" }}>
+                            <span style={{ fontSize: "0.85rem" }}>
                               {formatDateTime(order.slaDeadline)}
                             </span>
-                            <span style={{ fontSize: "0.75rem", color: "var(--color-muted)" }}>
+                            <span style={{ fontSize: "0.75rem", color: sla.color, fontWeight: sla.fontWeight }}>
                               {sla.text}
                             </span>
                           </div>
                         </td>
 
                         {/* Người tạo */}
-                        <td style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>{order.createdBy.name}</td>
+                        <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>{order.createdBy.name}</td>
 
                         {/* Người giao */}
                         <td style={{ fontSize: "0.85rem" }}>
                           {order.deliveryPerson ? (
-                            <span style={{ color: "var(--color-text)", fontWeight: "500" }}>{order.deliveryPerson.name}</span>
+                            <span style={{ color: "var(--color-text)" }}>{order.deliveryPerson.name}</span>
                           ) : (
                             <span style={{ color: "var(--color-muted)", fontStyle: "italic" }}>Chưa gán</span>
                           )}
@@ -326,58 +325,6 @@ function whereParams(p: any) {
   if (!res.endDate) delete res.endDate;
   if (!res.taskStatus || res.taskStatus === "all") delete res.taskStatus;
   return res;
-}
-
-function getPaymentBadgeStyle(status: PaymentStatus): React.CSSProperties {
-  switch (status) {
-    case "PAID":
-      return { backgroundColor: "#dcfce7", color: "#16a34a" };
-    case "PAY_LATER":
-      return { backgroundColor: "#fef9c3", color: "#ca8a04" };
-    case "NOT_CONFIRMED":
-      return { backgroundColor: "#f1f5f9", color: "#64748b" };
-    case "DEBT":
-      return { backgroundColor: "#fee2e2", color: "#dc2626" };
-    default:
-      return {};
-  }
-}
-
-function getSlaIndicator(deadline: Date, status: OrderStatus) {
-  const isCompleted = ["DELIVERED", "SELF_PICKUP", "CANCELLED"].includes(status);
-  if (isCompleted) {
-    return {
-      className: styles.slaActive,
-      text: "Đã hoàn thành",
-      icon: CheckCircle,
-    };
-  }
-
-  const now = new Date();
-  const diff = deadline.getTime() - now.getTime();
-
-  if (diff < 0) {
-    return {
-      className: styles.slaOverdue,
-      text: "Trễ SLA ⚠",
-      icon: Ban,
-    };
-  }
-
-  // Nếu còn dưới 1 giờ
-  if (diff < 1 * 60 * 60 * 1000) {
-    return {
-      className: styles.slaNear,
-      text: "Sắp trễ (Dưới 1h) ⏳",
-      icon: AlertTriangle,
-    };
-  }
-
-  return {
-    className: styles.slaActive,
-    text: "Trong thời hạn",
-    icon: Clock,
-  };
 }
 
 // Inline styles

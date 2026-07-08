@@ -1,8 +1,10 @@
 "use client";
 
 import styles from "@/shared/components/order/detail.module.css";
-import { useState, useEffect } from "react";
-import { ImageIcon, Image as ImageUpload } from "lucide-react";
+import { useState } from "react";
+import { ImageIcon } from "lucide-react";
+import { ViewImage } from "@/app/(dashboard)/orders/[id]/UploadImage";
+import { PhotoType } from "@prisma/client";
 
 type Props = {
     deliveryAddress: string | null;
@@ -12,7 +14,7 @@ type Props = {
         phone_number: string;
     } | null;
     dispatchNote: string | null;
-    filePaths: string[];
+    photos: any[];
 };
 
 export default function DeliveryInfo({
@@ -20,18 +22,8 @@ export default function DeliveryInfo({
     vehicleInfo,
     deliveryPerson,
     dispatchNote,
-    filePaths
+    photos = []
 }: Props) {
-
-    const [selectedImage, setSelectedImage] = useState<string | null>(null);
-
-
-    // xử lý phóng to ảnh
-    const handleViewImage = (filePath: string) => {
-        if (filePath.startsWith("http")) return setSelectedImage(filePath);
-        return setSelectedImage(`/api/uploads/${filePath}`);
-    };
-
 
     return (
         <div className={styles.card}>
@@ -67,7 +59,45 @@ export default function DeliveryInfo({
                     </span>
                 </div>
             </div>
+            <DisplayPhotos photos={photos} />
+        </div>
+    );
+}
 
+export function DisplayPhotos({ photos }: {
+    photos: any[],
+}) {
+    const deliveryPhotos = photos.filter((photo) =>
+        photo.photoType === PhotoType.BEFORE_DELIVERY ||
+        photo.photoType === PhotoType.AFTER_DELIVERY ||
+        photo.photoType === PhotoType.RECEIPT
+    );
+    const paymentPhotos = photos.filter((photo) =>
+        photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT
+    );
+
+    const [selectedImage, setSelectedImage] = useState<string | null>(null);
+
+    // xử lý phóng to ảnh (hỗ trợ cả string và object photo)
+    const handleViewImage = (filePathOrPhoto: string | any) => {
+        let filePath: string;
+        if (typeof filePathOrPhoto === 'string') {
+            filePath = filePathOrPhoto;
+        } else {
+            filePath = filePathOrPhoto.filePath;
+        }
+
+        if (!filePath) return;
+
+        if (filePath.startsWith("http")) {
+            setSelectedImage(filePath);
+        } else {
+            setSelectedImage(`/api/uploads/${filePath}`);
+        }
+    };
+
+    return (
+        <div className={styles.card}>
             {/* hình ảnh đính kèm */}
             <div className={styles.infoGroup} style={{ marginTop: "1rem" }}>
                 <span className={styles.label}>File đính kèm</span>
@@ -76,23 +106,25 @@ export default function DeliveryInfo({
 
                 <div className={styles.label}>
                     <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />
-                    HÌNH ẢNH({filePaths?.length})
+                    HÌNH ẢNH GIAO HÀNG({deliveryPhotos?.length || 0})
                 </div>
 
-                {filePaths.filter(Boolean).length > 0 ? (
+                {deliveryPhotos?.length > 0 ? (
                     <div style={{
                         display: "flex",
                         gap: "12px",
                         flexWrap: "wrap",
                         marginTop: "0.75rem",
                     }}>
-                        {filePaths.filter(Boolean).map((filePath, index) => {
-                            const fileUrl = filePath.startsWith("http") ? filePath : `/api/uploads/${filePath}`;
+                        {/* Hiển thị từ photos array (new multiple photos support) */}
+                        {deliveryPhotos?.map((photo: any, index: number) => {
+                            if (!photo?.filePath) return null;
+                            const fileUrl = photo.filePath.startsWith("http") ? photo.filePath : `/api/uploads/${photo.filePath}`;
                             return (
                                 <div
-                                    key={index}
+                                    key={`photo-${photo.id || index}`}
                                     className={styles.photo}
-                                    onClick={() => handleViewImage(filePath)}
+                                    onClick={() => handleViewImage(photo.filePath)}
                                     style={{ cursor: "pointer" }}
                                 >
                                     <img
@@ -119,86 +151,60 @@ export default function DeliveryInfo({
                         Chưa có hình ảnh minh chứng cho đơn hàng này.
                     </div>
                 )}
+                <div className={styles.label}>
+                    <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />
+                    HÌNH ẢNH THANH TOÁN({paymentPhotos?.length || 0})
+                </div>
+                {paymentPhotos?.length > 0 ? (
+                    <div style={{
+                        display: "flex",
+                        gap: "12px",
+                        flexWrap: "wrap",
+                        marginTop: "0.75rem",
+                    }}>
+                        {/* Hiển thị từ photos array (new multiple photos support) */}
+                        {paymentPhotos?.map((photo: any, index: number) => {
+                            if (!photo?.filePath) return null;
+                            const fileUrl = photo.filePath.startsWith("http") ? photo.filePath : `/api/uploads/${photo.filePath}`;
+                            return (
+                                <div
+                                    key={`photo-${photo.id || index}`}
+                                    className={styles.photo}
+                                    onClick={() => handleViewImage(photo.filePath)}
+                                    style={{ cursor: "pointer" }}
+                                >
+                                    <img
+                                        src={fileUrl}
+                                        alt="Hình ảnh minh chứng"
+                                        style={{
+                                            width: "120px",
+                                            height: "120px",
+                                            objectFit: "cover",
+                                            borderRadius: "0.5rem",
+                                            border: "1px solid var(--color-border)",
+                                            transition: "transform 0.2s, box-shadow 0.2s"
+                                        }}
+                                        onError={(e) => {
+                                            (e.target as HTMLImageElement).src = '/file.svg';
+                                        }}
+                                    />
+                                </div>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
+                        Chưa có hình ảnh thanh toán cho đơn hàng này.
+                    </div>
+                )}
             </div>
 
             {/* hiển thị modal ảnh */}
             {selectedImage && (
-                <div
-                    style={{
-                        position: "fixed",
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        backgroundColor: "rgba(0, 0, 0, 0.95)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        zIndex: 10000,
-                        padding: "1rem",
-                    }}
-                    onClick={() => setSelectedImage(null)}
-                >
-                    <div
-                        style={{
-                            position: "relative",
-                            maxWidth: "100%",
-                            maxHeight: "100vh",
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center"
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <button
-                            onClick={() => setSelectedImage(null)}
-                            style={{
-                                position: "absolute",
-                                top: "-50px",
-                                right: "10px",
-                                background: "rgba(255,255,255,0.1)",
-                                color: "white",
-                                border: "none",
-                                padding: "8px 16px",
-                                borderRadius: "9999px",
-                                cursor: "pointer",
-                                fontSize: "0.9rem",
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                zIndex: 10,
-                            }}
-                        >
-                            ✕ Đóng
-                        </button>
-
-                        <img
-                            src={selectedImage}
-                            alt="Preview"
-                            style={{
-                                maxWidth: "100%",
-                                maxHeight: "85vh",
-                                borderRadius: "12px",
-                                boxShadow: "0 25px 50px -12px rgb(0 0 0 / 0.4)",
-                                objectFit: "contain",
-                            }}
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = 'none';
-                            }}
-                        />
-
-                        <div style={{
-                            color: "#aaa",
-                            fontSize: "0.8rem",
-                            marginTop: "1rem",
-                            textAlign: "center"
-                        }}>
-                            Nhấn ngoài để đóng • Ảnh có thể được tải về bằng cách click chuột phải
-                        </div>
-                    </div>
-                </div>
+                <ViewImage
+                    filePath={selectedImage}
+                />
             )}
-
         </div>
     );
 }

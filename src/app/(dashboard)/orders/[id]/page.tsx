@@ -6,7 +6,7 @@
 import { auth } from "@/infrastructure/auth";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
-import { getOrderById, getShippersList } from "@/modules/orders/queries";
+import { getOrderById, getShippers } from "@/modules/orders/queries";
 import { getAllowedTransitions } from "@/modules/orders/transitions";
 import { PhotoType, OrderStatus } from "@prisma/client";
 import { ArrowLeft, Upload, Trash2 } from "lucide-react";
@@ -61,15 +61,15 @@ export default async function OrderDetailPage({
     const allowedTransitions = getAllowedTransitions(order.orderStatus, roleSlug);
 
     // 5. Lấy danh sách Shipper phục vụ khâu điều phối gán người giao
-    const shippers = await getShippersList();
+    const shippers = await getShippers();
 
-    // 6. Xử lý dữ liệu photos để render ra UI
-    const photosByType: Record<PhotoType, any> = {
-        BEFORE_DELIVERY: order.photos.find(p => p.photoType === PhotoType.BEFORE_DELIVERY),
-        AFTER_DELIVERY: order.photos.find(p => p.photoType === PhotoType.AFTER_DELIVERY),
-        RECEIPT: order.photos.find(p => p.photoType === PhotoType.RECEIPT),
-        CONFIRM_RECEIPT_PAYMENT: order.photos.find(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT),
-    } as any;
+    // 6. Xử lý dữ liệu photos để render ra UI - Hỗ trợ nhiều ảnh cùng 1 photoType
+    const photosByType: Record<PhotoType, any[]> = {
+        BEFORE_DELIVERY: order.photos.filter(p => p.photoType === PhotoType.BEFORE_DELIVERY),
+        AFTER_DELIVERY: order.photos.filter(p => p.photoType === PhotoType.AFTER_DELIVERY),
+        RECEIPT: order.photos.filter(p => p.photoType === PhotoType.RECEIPT),
+        CONFIRM_RECEIPT_PAYMENT: order.photos.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT),
+    };
 
     // convert photos list => files list
     // const files = order.photos.map(photo => ({
@@ -145,7 +145,7 @@ export default async function OrderDetailPage({
                                 orderId={order.id}
                                 photoType={PhotoType.BEFORE_DELIVERY}
                                 label="Ảnh trước khi giao (bắt buộc trước DELIVERING)"
-                                existingPhoto={photosByType[PhotoType.BEFORE_DELIVERY]}
+                                existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
                                 disabled={order.orderStatus !== OrderStatus.PREPARED}
                             />
 
@@ -154,7 +154,7 @@ export default async function OrderDetailPage({
                                 orderId={order.id}
                                 photoType={PhotoType.AFTER_DELIVERY}
                                 label="Ảnh sau khi giao (bắt buộc trước DELIVERED)"
-                                existingPhoto={photosByType[PhotoType.AFTER_DELIVERY]}
+                                existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
                                 disabled={order.orderStatus !== OrderStatus.DELIVERING}
                             />
 
@@ -163,7 +163,7 @@ export default async function OrderDetailPage({
                                 orderId={order.id}
                                 photoType={PhotoType.RECEIPT}
                                 label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước DELIVERED)"
-                                existingPhoto={photosByType[PhotoType.RECEIPT]}
+                                existingPhotos={photosByType[PhotoType.RECEIPT]}
                                 disabled={order.orderStatus !== OrderStatus.DELIVERING}
                             />
                         </div>)}
@@ -175,12 +175,17 @@ export default async function OrderDetailPage({
                             vehicleInfo={order.vehicleInfo}
                             deliveryPerson={order.deliveryPerson}
                             dispatchNote={order.dispatchNote}
-                            filePaths={[
-                                photosByType[PhotoType.BEFORE_DELIVERY]?.filePath,
-                                photosByType[PhotoType.AFTER_DELIVERY]?.filePath,
-                                photosByType[PhotoType.RECEIPT]?.filePath,
-                                photosByType[PhotoType.CONFIRM_RECEIPT_PAYMENT]?.filePath,
-                            ]}
+                            photos={order.photos}
+                        // {{
+                        // deliveryPhotos: order.photos.filter((photo) =>
+                        //     photo.photoType === PhotoType.BEFORE_DELIVERY ||
+                        //     photo.photoType === PhotoType.AFTER_DELIVERY ||
+                        //     photo.photoType === PhotoType.RECEIPT
+                        // ),
+                        // paymentPhotos: order.photos.filter((photo) =>
+                        //     photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT
+                        // ),
+                        // }}
                         />
                     </div>
                     {/* )} */}
