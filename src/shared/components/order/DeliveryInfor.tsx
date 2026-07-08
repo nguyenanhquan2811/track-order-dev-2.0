@@ -3,7 +3,7 @@
 import styles from "@/shared/components/order/detail.module.css";
 import { useState } from "react";
 import { ImageIcon } from "lucide-react";
-import { ViewImage } from "@/app/(dashboard)/orders/[id]/UploadImage";
+import { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
 import { PhotoType } from "@prisma/client";
 
 type Props = {
@@ -72,9 +72,12 @@ export function DisplayPhotos({ photos }: {
         photo.photoType === PhotoType.AFTER_DELIVERY ||
         photo.photoType === PhotoType.RECEIPT
     );
+    const deliveryPhotoIds = deliveryPhotos.map((photo: any) => photo.id);
+
     const paymentPhotos = photos.filter((photo) =>
         photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT
     );
+    const paymentPhotoIds = paymentPhotos.map((photo: any) => photo.id);
 
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
@@ -110,42 +113,7 @@ export function DisplayPhotos({ photos }: {
                 </div>
 
                 {deliveryPhotos?.length > 0 ? (
-                    <div style={{
-                        display: "flex",
-                        gap: "12px",
-                        flexWrap: "wrap",
-                        marginTop: "0.75rem",
-                    }}>
-                        {/* Hiển thị từ photos array (new multiple photos support) */}
-                        {deliveryPhotos?.map((photo: any, index: number) => {
-                            if (!photo?.filePath) return null;
-                            const fileUrl = photo.filePath.startsWith("http") ? photo.filePath : `/api/uploads/${photo.filePath}`;
-                            return (
-                                <div
-                                    key={`photo-${photo.id || index}`}
-                                    className={styles.photo}
-                                    onClick={() => handleViewImage(photo.filePath)}
-                                    style={{ cursor: "pointer" }}
-                                >
-                                    <img
-                                        src={fileUrl}
-                                        alt="Hình ảnh minh chứng"
-                                        style={{
-                                            width: "100px",
-                                            height: "100px",
-                                            objectFit: "cover",
-                                            borderRadius: "0.5rem",
-                                            border: "1px solid var(--color-border)",
-                                            transition: "transform 0.2s, box-shadow 0.2s"
-                                        }}
-                                        onError={(e) => {
-                                            (e.target as HTMLImageElement).src = '/file.svg';
-                                        }}
-                                    />
-                                </div>
-                            );
-                        })}
-                    </div>
+                    <ViewImageMulti filePaths={deliveryPhotos?.map((photo: any) => photo.filePath)} photoIds={deliveryPhotoIds} />
                 ) : (
                     <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
                         Chưa có hình ảnh minh chứng cho đơn hàng này.
@@ -156,42 +124,7 @@ export function DisplayPhotos({ photos }: {
                     HÌNH ẢNH THANH TOÁN({paymentPhotos?.length || 0})
                 </div>
                 {paymentPhotos?.length > 0 ? (
-                    <div style={{
-                        display: "flex",
-                        gap: "5px",
-                        flexWrap: "wrap",
-                        marginTop: "0.75rem",
-                    }}>
-                        {/* Hiển thị từ photos array (new multiple photos support) */}
-                        {paymentPhotos?.map((photo: any, index: number) => {
-                            if (!photo?.filePath) return null;
-                            const fileUrl = photo.filePath.startsWith("http") ? photo.filePath : `/api/uploads/${photo.filePath}`;
-                            return (
-                                <div
-                                    key={`photo-${photo.id || index}`}
-                                    className={styles.photo}
-                                    onClick={() => handleViewImage(photo.filePath)}
-                                    style={{ cursor: "pointer" }}
-                                >
-                                    <img
-                                        src={fileUrl}
-                                        alt="Hình ảnh minh chứng"
-                                        style={{
-                                            width: "100px",
-                                            height: "100px",
-                                            objectFit: "cover",
-                                            borderRadius: "0.5rem",
-                                            border: "1px solid var(--color-border)",
-                                            transition: "transform 0.2s, box-shadow 0.2s"
-                                        }}
-                                        onError={(e) => {
-                                            (e.target as HTMLImageElement).src = '/file.svg';
-                                        }}
-                                    />
-                                </div>
-                            );
-                        })}
-                    </div>
+                    <ViewImageMulti filePaths={paymentPhotos?.map((photo: any) => photo.filePath)} photoIds={paymentPhotoIds} />
                 ) : (
                     <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
                         Chưa có hình ảnh thanh toán cho đơn hàng này.
@@ -200,11 +133,7 @@ export function DisplayPhotos({ photos }: {
             </div>
 
             {/* hiển thị modal ảnh */}
-            {selectedImage && (
-                <ViewImage
-                    filePath={selectedImage}
-                />
-            )}
+
         </div>
     );
 }
