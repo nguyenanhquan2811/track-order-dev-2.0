@@ -8,6 +8,7 @@ import { Upload, Trash2, Camera } from "lucide-react";
 import Link from "next/link";
 import styles from "@/app/(dashboard)/orders/[id]/detail.module.css"
 import { uploadDeliveryPhotoAction, deleteDeliveryPhotoAction } from "@/modules/deliveries/actions";
+import { is } from "zod/v4/locales";
 
 
 // Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
@@ -62,7 +63,7 @@ export default function PhotoUploadSection({
     photoType,
     label,
     existingPhotos = [],
-    disabled
+    disabled = false,
 }: {
     orderId: number;
     photoType: string;
@@ -71,52 +72,20 @@ export default function PhotoUploadSection({
     disabled?: boolean;
 }) {
     const [isUploading, setIsUploading] = useState(false);
+    const [isDeletingId, setIsDeletingId] = useState<number | null>(null);
 
     // Xử lý upload nhiều ảnh cùng lúc (multiple files)
-    const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        setIsUploading(true);
-
-        try {
-            const formElement = e.currentTarget;
-            const originalFormData = new FormData(formElement);
-            const files = originalFormData.getAll("file") as File[];
-
-            if (!files || files.length === 0) {
-                alert("Vui lòng chọn ảnh hợp lệ.");
-                setIsUploading(false);
-                return;
-            }
-
-            for (const file of files) {
-                if (file.size === 0) continue;
-
-                // Nén từng ảnh trước khi upload
-                const compressedFile = await compressImage(file, 1280, 0.8);
-
-                const finalFormData = new FormData();
-                finalFormData.append("orderId", orderId.toString());
-                finalFormData.append("photoType", photoType);
-                finalFormData.append("file", compressedFile);
-
-                await uploadDeliveryPhotoAction(finalFormData);
-            }
-
-            formElement.reset(); // Reset form sau khi upload xong
-
-        } catch (error: any) {
-            alert("Lỗi tải ảnh: " + (error.message || error));
-        } finally {
-            setIsUploading(false);
-        }
-    };
-
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
-
+        setIsUploading(true);
         // Chuyển FileList thành Array để xử lý
         const fileArray = Array.from(files);
+
+        // nén ảnh 
+        const compressedFiles = await Promise.all(
+            fileArray.map((file) => compressImage(file, 1280, 0.4))
+        );
 
         // Tạo FormData để gửi lên Server
         const formData = new FormData();
@@ -124,28 +93,26 @@ export default function PhotoUploadSection({
         formData.append("photoType", photoType);
 
         // Đưa toàn bộ các file đã chọn vào FormData
-        fileArray.forEach((file) => {
-            formData.append("file", file); // Tên field "file" phải trùng với Backend xử lý
+        compressedFiles.forEach((file) => {
+            formData.append("file", file);
         });
 
         try {
-            // Thực hiện logic upload của bạn ở đây
-            // Ví dụ gọi hàm upload cũ của bạn bằng cách truyền formData:
             await uploadDeliveryPhotoAction(formData);
-            // Hoặc nếu bạn dùng hàm handleFormSubmit cũ, hãy sửa nó để nhận formData trực tiếp
         } catch (error: any) {
             alert("Lỗi tải ảnh: " + (error.message || error));
         } finally {
-            // QUAN TRỌNG CHO UX: Reset giá trị input để người dùng có thể chọn lại chính những ảnh đó nếu muốn
-            e.target.value = "";
+            setIsUploading(false);
+            e.target.value = ""; // Reset input
         }
     };
 
     return (
-        <div style={{ marginBottom: "1.25rem", opacity: (disabled || isUploading) ? 0.6 : 1 }}>
+        <div style={{ marginBottom: "1.25rem", opacity: isUploading ? 0.6 : 1 }}>
             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
             {/* Hiển thị danh sách nhiều ảnh đã upload cho photoType này */}
+
             {existingPhotos.map((photo: any) => {
                 const deleteThisPhoto = deleteDeliveryPhotoAction.bind(null, photo.id);
                 return (
@@ -156,31 +123,51 @@ export default function PhotoUploadSection({
                         borderRadius: "0.375rem",
                         backgroundColor: "#f9fafb"
                     }}>
+
                         <div style={{ fontSize: "0.8rem", color: "#16a34a", marginBottom: "0.25rem" }}>
                             ✓ {photo.filePath.split("/").pop()}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
                             <ViewImage filePath={photo.filePath || "#"} />
-                            {isUploading ? null :
-                                (<button
-                                    type="button"
-                                    className={styles.uploadBtn}
-                                    disabled={disabled}
-                                    onClick={() => deleteThisPhoto()}
-                                    style={{
-                                        backgroundColor: "#ef4444",
-                                        color: "white",
-                                        border: "none",
-                                        padding: "0.6rem 1rem",
-                                        borderRadius: "0.25rem",
-                                        cursor: "pointer",
-                                        fontSize: "1rem",
-                                        fontWeight: 800,
-                                    }}
-                                >
-                                    <Trash2 size={18} style={{ margin: "0 0 -2px 0" }} /> Xóa
-                                </button>)}
+
+                            <button
+                                type="button"
+                                className={styles.uploadBtn}
+                                disabled={isDeletingId === photo.id}
+                                // onClick={() => deleteThisPhoto()}
+                                onClick={async () => {
+                                    try {
+                                        setIsDeletingId(photo.id);
+                                        await deleteThisPhoto();
+                                        setIsDeletingId(null);
+                                    } catch (error) {
+                                        console.error("Lỗi khi xóa ảnh:", error);
+                                        setIsDeletingId(null);
+                                    }
+                                }}
+
+                                style={{
+                                    backgroundColor: "#ef4444",
+                                    color: "white",
+                                    border: "none",
+                                    padding: "0.6rem 1rem",
+                                    borderRadius: "0.25rem",
+                                    cursor: "pointer",
+                                    fontSize: "1rem",
+                                    fontWeight: 800,
+                                }}
+                            >
+                                <Trash2 size={18} style={{
+                                    margin: "0 0 -2px 0"
+                                }} />
+                                {isDeletingId === photo.id ? (
+                                    "Đang xóa..."
+                                ) : (
+                                    "Xóa"
+                                )}
+                            </button>
                         </div>
+
                     </div>
                 );
             })}
@@ -191,13 +178,13 @@ export default function PhotoUploadSection({
                     name="file"
                     accept="image/jpeg,image/png,image/webp"
                     multiple // chọn nhiều ảnh một lúc trong thư viện
-                    disabled={disabled || isUploading}
+                    disabled={disabled}
                     style={{ display: "none" }}
                     onChange={handleFileChange}
-                    id="file-upload-input"
+                    id={`upload-${photoType}`}
                 />
                 <label
-                    htmlFor="file-upload-input"
+                    htmlFor={`upload-${photoType}`}
                     style={{
                         display: "flex",
                         alignItems: "center",
@@ -211,25 +198,20 @@ export default function PhotoUploadSection({
                         fontSize: "0.95rem",
                         transition: "all 0.3s ease",
 
-                        // BIẾN ĐỔI GIAO DIỆN RÕ RỆT KHI ĐANG UPLOADING HOẶC DISABLED
-                        backgroundColor: (disabled || isUploading)
-                            ? "#6b7280" // Đổi hẳn sang màu xám đậm khi bận
-                            : "var(--color-primary, #0070f3)", // Màu xanh mặc định ban đầu
+                        // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
+                        backgroundColor: disabled
+                            ? "#6b7280"
+                            : "var(--color-primary, #0070f3)",
 
-                        cursor: (disabled || isUploading) ? "not-allowed" : "pointer",
-                        opacity: (disabled || isUploading) ? 0.6 : 1,
-                        pointerEvents: (disabled || isUploading) ? "none" : "auto", // Khóa hoàn toàn hành vi click chuột/chạm tay
-                        boxShadow: (disabled || isUploading) ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.1)"
+                        cursor: disabled ? "not-allowed" : "pointer",
+                        opacity: disabled ? 0.6 : 1,
+                        pointerEvents: disabled ? "none" : "auto",
+                        boxShadow: disabled ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)"
                     }}
                 >
-                    <Camera size={18} />
-                    <span>{isUploading ? "Đang tải ảnh..." : "Chọn hoặc chụp ảnh"}</span>
+                    <Camera size={28} />
+                    <span>{isUploading ? "Đang nén & Upload ..." : "Chọn hoặc chụp ảnh"}</span>
                 </label>
-                {isUploading && (
-                    <span style={{ fontSize: "0.8rem", color: "#666", display: "flex", alignItems: "center", gap: "4px" }}>
-                        Đang nén & Upload {isUploading ? "..." : ""}
-                    </span>
-                )}
             </div>
             <div style={{ borderTop: "2px solid #00000040", marginTop: "1rem", width: "100%", height: "1px" }}></div>
         </div>
@@ -263,3 +245,41 @@ export function ViewImage({ filePath }: { filePath: string }) {
 
 
 
+
+// const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+//     e.preventDefault();
+//     setIsUploading(true);
+
+//     try {
+//         const formElement = e.currentTarget;
+//         const originalFormData = new FormData(formElement);
+//         const files = originalFormData.getAll("file") as File[];
+
+//         if (!files || files.length === 0) {
+//             alert("Vui lòng chọn ảnh hợp lệ.");
+//             setIsUploading(false);
+//             return;
+//         }
+
+//         for (const file of files) {
+//             if (file.size === 0) continue;
+
+//             // Nén từng ảnh trước khi upload
+//             const compressedFile = await compressImage(file, 1280, 0.8);
+
+//             const finalFormData = new FormData();
+//             finalFormData.append("orderId", orderId.toString());
+//             finalFormData.append("photoType", photoType);
+//             finalFormData.append("file", compressedFile);
+
+//             await uploadDeliveryPhotoAction(finalFormData);
+//         }
+
+//         formElement.reset(); // Reset form sau khi upload xong
+
+//     } catch (error: any) {
+//         alert("Lỗi tải ảnh: " + (error.message || error));
+//     } finally {
+//         setIsUploading(false);
+//     }
+// }; 

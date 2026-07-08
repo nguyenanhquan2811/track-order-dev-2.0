@@ -41,7 +41,7 @@ export default async function OrderBasicInfor({
             <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
                 <div style={{ width: "70%" }}>
                     <h2 className={styles.orderTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        Đơn hàng: {orderCode}
+                        {orderCode}
                         <CopyButton text={orderCode} />
 
                     </h2>

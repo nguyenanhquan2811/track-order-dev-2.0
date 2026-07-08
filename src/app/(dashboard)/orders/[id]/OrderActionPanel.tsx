@@ -198,10 +198,10 @@ export default function OrderActionPanel({
                                         style={{ padding: "0.4rem 0.5rem" }}
                                         disabled={isSubmitting}
                                     >
-                                        <option value="">-- BookShip --</option>
+                                        <option value="">-- Để trống --</option>
                                         {shippers.map((s) => (
                                             <option key={s.id} value={s.id}>
-                                                {s.name} ({s.phone_number})
+                                                {s.id === session.user?.id ? "-- BookShip --" : `${s.name} - ${s.phone_number}`}
                                             </option>
                                         ))}
                                     </select>
@@ -266,13 +266,11 @@ export default function OrderActionPanel({
 
                         {/* add image payment for paid */}
                         <div className={styles.field} style={{ gap: "0.25rem" }}>
-                            {/* <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán *</label> */}
                             <PhotoUploadSection
                                 orderId={orderId}
                                 photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
                                 label="Ảnh thanh toán"
                                 existingPhotos={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
-                                disabled={isSubmitting}
                             />
                         </div>
 

@@ -8,6 +8,7 @@ import { OrderType, OrderDelivery, PaymentStatus } from "@prisma/client";
 import Link from "next/link";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
+import PhotoUploadSection from "../[id]/UploadImage";
 
 export default function CreateOrderForm() {
     const router = useRouter();
@@ -165,7 +166,6 @@ export default function CreateOrderForm() {
                 >
                     <option value="NOT_CONFIRMED">Chưa chốt thanh toán</option>
                     <option value="PAY_LATER">Thanh toán sau (Trả sau)</option>
-                    <option value="PAID">Đã thanh toán xong (PAID)</option>
                     <option value="DEBT">Công nợ khách hàng (DEBT)</option>
                 </select>
             </div>

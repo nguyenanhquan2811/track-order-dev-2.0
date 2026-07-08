@@ -96,7 +96,7 @@ export default function GenerateLinkTrackingPage() {
                             id="orderCodeInput"
                             className={styles.input}
                             type="text"
-                            placeholder="VD: BH0025"
+                            placeholder="VD: BH76486"
                             value={orderCode}
                             onChange={(e) => setOrderCode(e.target.value)}
                             onKeyDown={(e) => {
