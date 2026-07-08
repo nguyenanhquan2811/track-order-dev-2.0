@@ -131,8 +131,8 @@ export function DisplayPhotos({ photos }: {
                                         src={fileUrl}
                                         alt="Hình ảnh minh chứng"
                                         style={{
-                                            width: "120px",
-                                            height: "120px",
+                                            width: "100px",
+                                            height: "100px",
                                             objectFit: "cover",
                                             borderRadius: "0.5rem",
                                             border: "1px solid var(--color-border)",
@@ -158,7 +158,7 @@ export function DisplayPhotos({ photos }: {
                 {paymentPhotos?.length > 0 ? (
                     <div style={{
                         display: "flex",
-                        gap: "12px",
+                        gap: "5px",
                         flexWrap: "wrap",
                         marginTop: "0.75rem",
                     }}>
@@ -177,8 +177,8 @@ export function DisplayPhotos({ photos }: {
                                         src={fileUrl}
                                         alt="Hình ảnh minh chứng"
                                         style={{
-                                            width: "120px",
-                                            height: "120px",
+                                            width: "100px",
+                                            height: "100px",
                                             objectFit: "cover",
                                             borderRadius: "0.5rem",
                                             border: "1px solid var(--color-border)",
