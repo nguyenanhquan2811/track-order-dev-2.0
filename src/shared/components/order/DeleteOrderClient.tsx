@@ -4,6 +4,13 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteOrderAction } from "@/modules/orders/actions";
 
+/**
+ * component UI hiển thị nút xóa đơn hàng tại trang chi tiết đơn hàng,
+ * chỉ hiển thị khi User có quyền xóa đơn hàng
+ * 
+ * @param orderId - ID của đơn hàng cần xóa
+ * @returns component UI hiển thị nút xóa đơn hàng
+ */
 export function DeleteOrderClient({ orderId }: { orderId: number }) {
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState("");

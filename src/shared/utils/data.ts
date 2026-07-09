@@ -1,7 +1,7 @@
 import { OrderStatus } from "@prisma/client";
 import { ArrowLeft, Clock, AlertTriangle, CheckCircle, Ban } from "lucide-react";
 
-
+// format date time ( UTC +7 )
 export function formatDateTime(date: Date): string {
     const local = new Date(date.getTime() + 7 * 60 * 60 * 1000);
     const d = String(local.getUTCDate()).padStart(2, "0");
@@ -13,7 +13,7 @@ export function formatDateTime(date: Date): string {
 }
 
 
-
+// display sla indicator (label , color, icon)
 export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     const isCompleted = ["DELIVERED", "SELF_PICKUP"].includes(status);
     if (isCompleted) {

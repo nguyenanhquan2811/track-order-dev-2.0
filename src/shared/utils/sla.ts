@@ -1,14 +1,15 @@
 import { prisma } from "@/infrastructure/db";
 import { OrderType } from "@prisma/client";
 
+
 // Định dạng ngày thành chuỗi YYYY-MM-DD theo múi giờ Việt Nam (UTC+7)
-export function formatDateLocal(date: Date): string {
-    const local = new Date(date.getTime() + 7 * 60 * 60 * 1000);
-    const y = local.getUTCFullYear();
-    const m = String(local.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(local.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-}
+// export function formatDateLocal(date: Date): string {
+//     const local = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+//     const y = local.getUTCFullYear();
+//     const m = String(local.getUTCMonth() + 1).padStart(2, "0");
+//     const d = String(local.getUTCDate()).padStart(2, "0");
+//     return `${y}-${m}-${d}`;
+// }
 
 // Kiểm tra xem ngày chỉ định có phải là ngày nghỉ hay không (bao gồm ngày nghỉ tuần và ngày lễ)
 export function isSundayOrHoliday(
@@ -49,16 +50,15 @@ export function isSundayOrHoliday(
  * 
  * Quy tắc:
  * 1. Đơn "Gấp" (URGENT): Dự kiến giao = Thời điểm tạo đơn + 2 giờ (tính thẳng, không check hành chính)
- * 2. Đơn "Bình thường" (NORMAL): Dự kiến giao = Thời điểm tạo đơn + (4,6,8) giờ làm việc hành chính tuỳ option khi tạo đơn
- *    - Thời gian và ngày làm việc được cấu hình động từ database.
+ * 2. Đơn "Bình thường" (NORMAL4,NORMAL6,NORMAL8): Thời gian dự kiến giao = Thời điểm tạo đơn + (4,8,72) giờ làm việc hành chính tuỳ option khi tạo đơn
  *    - Nếu tạo ngoài giờ hành chính, thời điểm bắt đầu được điều chỉnh:
- *      + Trước giờ bắt đầu => Bắt đầu tính từ giờ bắt đầu cùng ngày.
- *      + Sau giờ kết thúc => Bắt đầu tính từ giờ bắt đầu ngày làm việc kế tiếp.
- *    - Nếu Dự kiến giao (+4h) <= giờ kết thúc cùng ngày => lấy thời điểm này.
- *    - Nếu Dự kiến giao (+4h) > giờ kết thúc => Số giờ dư ra (overdue) sẽ được cộng dồn vào giờ bắt đầu ngày làm việc tiếp theo.
+ *        * Trước giờ bắt đầu => Bắt đầu tính từ giờ bắt đầu cùng ngày.
+ *        * Sau giờ kết thúc => Bắt đầu tính từ giờ bắt đầu ngày làm việc kế tiếp.
+ *    - Nếu Dự kiến giao (+4h,8h,72h) trong giờ hành chính => lấy thời điểm này.
+ *    - Nếu Dự kiến giao (+4h,8h,72h) > giờ kết thúc ngày hôm đó => Số giờ dư ra (overdue) sẽ được cộng dồn vào giờ bắt đầu ngày làm việc tiếp theo.
  * 
  * @param createdAt Thời điểm tạo đơn hàng (Date)
- * @param orderType Loại đơn hàng (NORMAL / URGENT)
+ * @param orderType Loại đơn hàng (NORMAL4,NORMAL6,NORMAL8 / URGENT)
  * @returns Date thời điểm hết hạn SLA
  */
 export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType): Promise<Date> {
@@ -92,12 +92,16 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
         }
     });
 
+    // gán vào biến để thực hiện tính toán, nếu k có thì set mặc định
     const workDaysSetting = settings.find(s => s.key === "work_days")?.value ?? "1,2,3,4,5,6";
     const workStartSetting = settings.find(s => s.key === "work_start_time")?.value ?? "07:30";
     const workEndSetting = settings.find(s => s.key === "work_end_time")?.value ?? "17:00";
 
+    // convert sang array number và set
     const workDays = new Set(workDaysSetting.split(",").map(Number));
+    // convert sang array number và set giờ bắt đầu
     const [startHour, startMinute] = workStartSetting.split(":").map(Number);
+    // convert sang array number và set giờ kết thúc
     const [endHour, endMinute] = workEndSetting.split(":").map(Number);
 
     // Chuyển sang local time (UTC+7) để tính toán
@@ -124,8 +128,14 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
         startTime.setUTCHours(startHour, startMinute, 0, 0);
     }
 
-    // 3. Tính expected = start + 4/6/8 giờ làm việc (4 * 60 * 60 * 1000 ms)
-    let expected = new Date(startTime.getTime() + (orderType === "NORMAL4" ? 4 : orderType === "NORMAL6" ? 6 : 8) * 60 * 60 * 1000);
+    // tính giờ làm việc 1 ngày 
+    const workMinutes = endMinutes - startMinutes;
+    const workHours = workMinutes / 60;
+
+    // 3. ===== Tính expected = start + 4/8/72 giờ làm việc (4 * 60 * 60 * 1000 ms) ================================================================
+    let expected = new Date(startTime.getTime() + (orderType === "NORMAL4" ? 4 : orderType === "NORMAL6" ? 8 : workHours * 3) * 60 * 60 * 1000);
+    // =============================================================================================================================================
+
 
     // 4. Nếu expected vẫn trong ngày (trước giờ kết thúc hành chính)
     const endOfDay = new Date(startTime);

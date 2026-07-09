@@ -13,6 +13,9 @@ import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/permissions/guards";
 import { OrderDelivery, OrderType, PhotoType } from "@prisma/client";
 import { formatDateTime } from "@/shared/utils/data";
+import { deleteDeliveryPhotoAction } from "../deliveries/actions";
+import { supabaseAdmin } from "@/lib/supabaseServer";
+
 
 
 // check auth validation and permission when creating order 
@@ -523,7 +526,45 @@ export async function deleteOrderAction(formData: FormData) {
         return { success: false, error: "ID đơn hàng không hợp lệ." };
     }
 
+    const order = await prisma.order.findUnique({
+        where: { id: orderId },
+        include: { photos: true }
+    });
+
+    if (!order) {
+        return { success: false, error: "Không tìm thấy đơn hàng." };
+    }
+
     try {
+        // xoá folder ảnh trong supabase 
+        const folderPath = `orders/${orderId}`;
+
+        const { error: deleteError } = await supabaseAdmin.storage
+            .from("photos")
+            .remove([folderPath]);
+
+        if (deleteError) {
+            console.error("Lỗi khi xóa folder ảnh:", deleteError);
+            return {
+                success: false,
+                error: "Đã xảy ra lỗi hệ thống khi xóa folder ảnh. Vui lòng thử lại.",
+            };
+        }
+
+        for (const photo of order.photos) {
+            if (photo.filePath) {
+                await deleteDeliveryPhotoAction(photo.id)
+            }
+        }
+
+
+        // xoá trạng thái log
+        await prisma.orderStatusLog.deleteMany({
+            where: { orderId: orderId }
+        });
+
+        // xoá đơn hàng
+        // delete order where id = orderId
         await prisma.order.delete({
             where: { id: orderId }
         });

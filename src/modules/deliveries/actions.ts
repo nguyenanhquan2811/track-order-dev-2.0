@@ -2,19 +2,17 @@
 
 import { auth } from "@/infrastructure/auth";
 import { requirePermission } from "@/permissions/server";
-import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { prisma } from "@/infrastructure/db";
 
 import { OrderStatus, PhotoType } from "@prisma/client";
 
 // import { isValidTransition } from "@/modules/orders/transitions";
-import { uploadPhotoSchema, updateDeliveryStatusSchema } from "./schema";
+import { uploadPhotoSchema } from "./schema";
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
-import { file } from "zod";
 
 // avaiable upload dir
 // const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads";
@@ -25,6 +23,9 @@ import { file } from "zod";
  * - Validate row-level security (chỉ upload cho đơn được assign)
  * - Validate business rule: BEFORE_DELIVERY trước DELIVERING, AFTER_DELIVERY + RECEIPT trước DELIVERED
  * - Lưu file vào disk, tạo record DeliveryPhoto
+ * 
+ * @param formData - Dữ liệu từ form
+ * @returns
  */
 export async function uploadDeliveryPhotoAction(formData: FormData) {
     const session = await auth();
@@ -162,9 +163,13 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
 }
 
 
-// delete image uploaded    
-// modules/deliveries/actions.ts
-
+/**
+ * delete image uploaded   
+ *
+ * @param photoId - ID của ảnh cần xóa
+ * @returns
+ * @throws Error
+ */
 export async function deleteDeliveryPhotoAction(photoId: number) {
     try {
         // 1. Tìm bản ghi để lấy thông tin đường dẫn ảnh
@@ -176,7 +181,7 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
 
         // 2. Bóc tách lấy đường dẫn relativePath từ chuỗi Public URL của Supabase
         // Ví dụ: từ "https://supabase.co"
-        // Cần lấy đoạn: "orders/123/proof.jpg"
+        // Cần lấy đoạn: "orders/123/proof.jpg" 
         const bucketName = "photos";
         const urlParts = photo.filePath.split(`${bucketName}/`);
         const relativePathOnStorage = urlParts[1];

@@ -5,15 +5,20 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./login.module.css";
 import { loginAction } from "./actions";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 
 // login form component
 export default function LoginPage() {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") ?? "/";
-  
+
   const [state, formAction, isPending] = useActionState(loginAction, { error: null });
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  // toggle password visibility
+  const togglePassword = () => setShowPassword(!showPassword);
 
   // render login form
   return (
@@ -27,7 +32,7 @@ export default function LoginPage() {
 
         <form className={styles.form} action={formAction}>
           <input type="hidden" name="callbackUrl" value={callbackUrl} />
-          
+
           <label className={styles.field}>
             <span>Số điện thoại</span>
             <input
@@ -44,7 +49,7 @@ export default function LoginPage() {
           <label className={styles.field}>
             <span>Mật khẩu</span>
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               name="password"
               autoComplete="current-password"
               placeholder="Nhập mật khẩu"
@@ -52,6 +57,13 @@ export default function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               required
             />
+            <div className={styles.eyeIcon}>
+              {showPassword ? (
+                <EyeIcon onClick={togglePassword} />
+              ) : (
+                <EyeOffIcon onClick={togglePassword} />
+              )}
+            </div>
           </label>
 
           {state?.error ? <p className={styles.error}>{state.error}</p> : null}
@@ -60,10 +72,6 @@ export default function LoginPage() {
             {isPending ? "Đang đăng nhập..." : "Đăng nhập"}
           </button>
         </form>
-
-        <div className={styles.demoHint}>
-          <p>Demo Admin: 0987654321 / Admin@123</p>
-        </div>
 
         <div className={styles.footer}>
           <p>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createOrderAction } from "@/modules/orders/actions";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { OrderType, OrderDelivery, PaymentStatus } from "@prisma/client";
+import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import Link from "next/link";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
@@ -127,10 +128,10 @@ export default function CreateOrderForm() {
                         className={styles.select}
                         disabled={isSubmitting}
                     >
-                        <option value="URGENT">Gấp 2h</option>
-                        <option value="NORMAL4">Thường 4h</option>
-                        <option value="NORMAL6">Thường 6h</option>
-                        <option value="NORMAL8">Thường 8h</option>
+                        <option value="URGENT">{ORDER_TYPE_DETAIL_LABELS[OrderType.URGENT]}</option>
+                        <option value="NORMAL4">{ORDER_TYPE_DETAIL_LABELS[OrderType.NORMAL4]}</option>
+                        <option value="NORMAL6">{ORDER_TYPE_DETAIL_LABELS[OrderType.NORMAL6]}</option>
+                        <option value="NORMAL8">{ORDER_TYPE_DETAIL_LABELS[OrderType.NORMAL8]}</option>
                     </select>
                 </div>
 
@@ -146,8 +147,8 @@ export default function CreateOrderForm() {
                         className={styles.select}
                         disabled={isSubmitting}
                     >
-                        <option value="DELIVERY">Giao tận nơi</option>
-                        <option value="SELF_PICKUP">Khách đến lấy</option>
+                        <option value="DELIVERY">{ORDER_DELIVERY_LABELS[OrderDelivery.DELIVERY]}</option>
+                        <option value="SELF_PICKUP">{ORDER_DELIVERY_LABELS[OrderDelivery.SELF_PICKUP]}</option>
                     </select>
                 </div>
             </div>
@@ -164,9 +165,9 @@ export default function CreateOrderForm() {
                     className={styles.select}
                     disabled={isSubmitting}
                 >
-                    <option value="NOT_CONFIRMED">Chưa chốt thanh toán</option>
-                    <option value="PAY_LATER">Thanh toán sau (Trả sau)</option>
-                    <option value="DEBT">Công nợ khách hàng (DEBT)</option>
+                    <option value="NOT_CONFIRMED">{PAYMENT_LABELS[PaymentStatus.NOT_CONFIRMED]}</option>
+                    <option value="PAY_LATER">{PAYMENT_LABELS[PaymentStatus.PAY_LATER]}</option>
+                    <option value="PAID">{PAYMENT_LABELS[PaymentStatus.DEBT]}</option>
                 </select>
             </div>
 

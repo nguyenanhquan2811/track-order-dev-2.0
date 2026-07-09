@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { updateOrderBasicInforAction } from "@/modules/orders/actions";
 import { OrderDelivery, OrderType } from "@prisma/client";
+import { ORDER_TYPE_DETAIL_LABELS, ORDER_DELIVERY_LABELS } from "@/modules/orders/transitions";
 // import styles from "./detail.module.css";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
@@ -111,10 +112,10 @@ export default function OrderBasicInforEdit({
                             value={localOrderType} // SỬA: Dùng State thay vì Props
                             onChange={(e) => setLocalOrderType(e.target.value as OrderType)}
                         >
-                            <option value="NORMAL4">📦 Bình thường 4h</option>
-                            <option value="NORMAL6">📦 Bình thường 6h</option>
-                            <option value="NORMAL8">📦 Bình thường 8h</option>
-                            <option value="URGENT">⚡ Gấp 2h</option>
+                            <option value="NORMAL4">{ORDER_TYPE_DETAIL_LABELS.NORMAL4}</option>
+                            <option value="NORMAL6">{ORDER_TYPE_DETAIL_LABELS.NORMAL6}</option>
+                            <option value="NORMAL8">{ORDER_TYPE_DETAIL_LABELS.NORMAL8}</option>
+                            <option value="URGENT">{ORDER_TYPE_DETAIL_LABELS.URGENT}</option>
                         </select>
                     </div>
 

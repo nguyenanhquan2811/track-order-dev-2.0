@@ -3,12 +3,10 @@
     this component use to upload photos, delete photos, and view photos
 */
 
-import { useState } from "react";
-import { Upload, Trash2, Camera } from "lucide-react";
-import Link from "next/link";
+import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent } from "react";
+import { Upload, Trash2, Camera, Loader2 } from "lucide-react";
 import styles from "@/app/(dashboard)/orders/[id]/detail.module.css"
 import { uploadDeliveryPhotoAction, deleteDeliveryPhotoAction } from "@/modules/deliveries/actions";
-import { is } from "zod/v4/locales";
 
 
 // Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
@@ -77,74 +75,111 @@ export default function PhotoUploadSection({
     disabled?: boolean;
 }) {
     const [isUploading, setIsUploading] = useState(false);
+    const [isOver, setIsOver] = useState(false);
 
-    // Xử lý upload nhiều ảnh cùng lúc (multiple files)
-    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = e.target.files;
-        if (!files || files.length === 0) return;
+    // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
+    // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
+    const uploadFiles = async (files: FileList | File[]) => {
+        if (disabled || !files || files.length === 0) return;
+
+        // Lọc chỉ lấy các file là hình ảnh
+        const fileArray = Array.from(files).filter(file => file.type.startsWith("image/"));
+        if (fileArray.length === 0) {
+            alert("Hệ thống chỉ nhận file ảnh thôi bạn ơi!");
+            return;
+        }
+
         setIsUploading(true);
-        // Chuyển FileList thành Array để xử lý
-        const fileArray = Array.from(files);
-
-        // nén ảnh 
-        const compressedFiles = await Promise.all(
-            fileArray.map((file) => compressImage(file, 1280, 0.4))
-        );
-
-        // Tạo FormData để gửi lên Server
-        const formData = new FormData();
-        formData.append("orderId", orderId.toString());
-        formData.append("photoType", photoType);
-
-        // Đưa toàn bộ các file đã chọn vào FormData
-        compressedFiles.forEach((file) => {
-            formData.append("file", file);
-        });
-
         try {
+            // Nén toàn bộ ảnh song song
+            const compressedFiles = await Promise.all(
+                fileArray.map((file) => compressImage(file, 1280, 0.4))
+            );
+
+            // Tạo FormData gửi lên Server Action
+            const formData = new FormData();
+            formData.append("orderId", orderId.toString());
+            formData.append("photoType", photoType);
+
+            compressedFiles.forEach((file) => {
+                formData.append("file", file);
+            });
+
             await uploadDeliveryPhotoAction(formData);
         } catch (error: any) {
             alert("Lỗi tải ảnh: " + (error.message || error));
         } finally {
             setIsUploading(false);
-            e.target.value = ""; // Reset input
         }
     };
 
+    // 1. Xử lý khi chọn file truyền thống qua nút bấm (input change)
+    const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files) {
+            await uploadFiles(e.target.files);
+            e.target.value = ""; // Reset input để có thể chọn lại cùng 1 file
+        }
+    };
 
-    // 
+    // 2. Xử lý KÉO THẢ (Drag & Drop)
+    const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        if (!disabled) setIsOver(true);
+    };
+
+    const handleDragLeave = () => {
+        setIsOver(false);
+    };
+
+    const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setIsOver(false);
+        if (!disabled && e.dataTransfer.files) {
+            await uploadFiles(e.dataTransfer.files);
+        }
+    };
+
+    // 3. Xử lý DÁN ẢNH (Ctrl + V / Paste)
+    const handlePaste = async (e: ClipboardEvent<HTMLDivElement>) => {
+        if (disabled) return;
+        const items = e.clipboardData.items;
+        const filesToUpload: File[] = [];
+
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].kind === "file") {
+                const file = items[i].getAsFile();
+                if (file && file.type.startsWith("image/")) {
+                    filesToUpload.push(file);
+                }
+            }
+        }
+
+        if (filesToUpload.length > 0) {
+            e.preventDefault(); // Chặn hành vi dán text mặc định nếu có ảnh
+            await uploadFiles(filesToUpload);
+        }
+    };
     const photoIds = existingPhotos.map((photo: any) => Number(photo.id));
 
     return (
-        <div style={{ marginBottom: "1.25rem", opacity: isUploading ? 0.6 : 1 }}>
+        <div style={{
+            marginBottom: "1.25rem",
+            opacity: isUploading ? 0.6 : 1,
+            outline: isOver ? "2px dashed #2775FF" : "none"
+        }}
+            // Bắt buộc phải có thuộc tính này để thẻ div có thể "Focus", từ đó mới nhận được lệnh Paste
+            tabIndex={disabled ? -1 : 0}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onPaste={handlePaste}
+        >
             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
-
-            {/* Hiển thị danh sách nhiều ảnh đã upload cho photoType này */}
-
-            {/* {existingPhotos.map((photo: any) => { 
-                // const deleteThisPhoto = deleteDeliveryPhotoAction.bind(null, photo.id);
-                // return (
-                //     <div key={photo.id} style={{
-                //         marginBottom: "0.75rem",
-                //         padding: "0.5rem",
-                //         border: "1px solid #e5e7eb",
-                //         borderRadius: "0.375rem",
-                //         backgroundColor: "#f9fafb"
-                //     }}>
-
-                //         <div style={{ fontSize: "0.8rem", color: "#16a34a", marginBottom: "0.25rem" }}>
-                //             ✓ {photo.filePath.split("/").pop()}
-                //         </div>
-                //         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                //         </div>
-
-                //     </div>
-                // );
-            // })}*/}
-
-
-            <ViewImageMulti filePaths={existingPhotos.map((photo: any) => photo.filePath)} photoIds={photoIds} />
+            <ViewImageMulti
+                filePaths={existingPhotos.map((photo: any) => photo.filePath)}
+                photoIds={photoIds}
+            />
 
             {/* Form upload */}
             <div style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -176,16 +211,32 @@ export default function PhotoUploadSection({
                         // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
                         backgroundColor: disabled
                             ? "#6b7280"
-                            : "var(--color-primary, #0070f3)",
+                            : isOver
+                                ? "#10b981" // Màu xanh lá khi đang giữ ảnh đè lên vùng chọn
+                                : "var(--color-primary, #0070f3)",
 
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
                         pointerEvents: disabled ? "none" : "auto",
-                        boxShadow: disabled ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)"
+                        boxShadow: disabled ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
+                        transform: isOver ? "scale(1.02)" : "none"
                     }}
                 >
-                    <Camera size={28} />
-                    <span>{isUploading ? "Đang nén & Upload ..." : "Chọn hoặc chụp ảnh"}</span>
+
+                    {isUploading ?
+                        <>
+                            <Loader2 size={28} />
+                            <span>Đang nén & Upload ...</span>
+                        </> :
+                        isOver ?
+                            <>
+                                <Upload size={28} />
+                                <span>Thả ảnh vào đây ...</span>
+                            </> :
+                            <>
+                                <Camera size={28} />
+                                <span>Chọn hoặc chụp ảnh</span>
+                            </>}
                 </label>
             </div>
             <div style={{ borderTop: "2px solid #00000040", marginTop: "1rem", width: "100%", height: "1px" }}></div>
@@ -474,24 +525,51 @@ export function ViewImageMulti(
     const [isOpen, setIsOpen] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
 
-    if (!filePaths || filePaths.length === 0) return null;
 
-    const nextImage = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    // bắt khi click và nhấn phím mũi tên phải để qua ảnh tiếp theo
+    // const nextImage = (e: React.MouseEvent) => {
+    //     e.stopPropagation();
+    //     if (currentIndex < filePaths.length - 1) {
+    //         setCurrentIndex(currentIndex + 1);
+    //     }
+    // };
+
+    const nextImage = () => {
         if (currentIndex < filePaths.length - 1) {
             setCurrentIndex(currentIndex + 1);
         }
-    };
+    }
 
-    const prevImage = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    const prevImage = () => {
         if (currentIndex > 0) {
             setCurrentIndex(currentIndex - 1);
         }
-    };
+    }
+
+    // bắt khi click và nhấn phím mũi tên trái để quay lại ảnh
+    // const prevImage = (e: React.MouseEvent) => {
+    //     e.stopPropagation();
+    //     if (currentIndex > 0) {
+    //         setCurrentIndex(currentIndex - 1);
+    //     }
+    // };
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "ArrowLeft") { prevImage(); }
+            else if (e.key === "ArrowRight") { nextImage(); }
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, currentIndex, filePaths.length]);
+    // Thêm dependencies để tránh bug stale closure khi ấn phím
+
+    // Phải để ở đây để tránh lỗi infinite render khi chưa có filePaths
+    if (!filePaths || filePaths.length === 0) return null;
 
     const handleDelete = async (e: React.MouseEvent) => {
-        e.stopPropagation(); // KHẮC PHỤC: Ngăn đóng modal khi click xóa
+        e.stopPropagation(); // Ngăn đóng modal khi click xóa
         const currentId = photoIds[currentIndex];
         if (!currentId || isDeletingId !== null) return;
 
@@ -559,14 +637,42 @@ export function ViewImageMulti(
                         justifyContent: "center"
                     }}
                 >
+                    {/* Khu vực nút xóa */}
+                    <button
+                        type="button"
+                        className={styles.uploadBtn}
+                        disabled={isDeletingId === photoIds[currentIndex]}
+                        onClick={handleDelete}
+                        style={{
+                            backgroundColor: "rgba(255, 50, 50, 0.6)",
+                            color: "white",
+                            border: "none",
+                            padding: "20px 10px",
+                            borderRadius: "0.25rem",
+                            cursor: isDeletingId === photoIds[currentIndex] ? "not-allowed" : "pointer",
+                            fontSize: "1rem",
+                            fontWeight: 800,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            opacity: isDeletingId === photoIds[currentIndex] ? 0.7 : 1,
+                            zIndex: 10002,
+                            position: "absolute",
+                            top: "1%",
+                            left: "5%",
+                        }}
+                    >
+                        <Trash2 size={18} />
+                        {isDeletingId === photoIds[currentIndex] ? "Đang xóa..." : "Xóa ảnh này"}
+                    </button>
                     {/* Nút Đóng (Close) */}
                     <button
                         onClick={() => setIsOpen(false)}
                         style={{
                             position: "absolute",
-                            top: "20px",
-                            right: "30px",
-                            fontSize: "24px",
+                            top: "1%",
+                            right: "5%",
+                            fontSize: "48px",
                             color: "white",
                             background: "transparent",
                             border: "none",
@@ -579,11 +685,11 @@ export function ViewImageMulti(
                     {/* Nút Previous */}
                     {currentIndex > 0 && (
                         <button
-                            onClick={prevImage}
+                            onClick={(e) => { e.stopPropagation(); prevImage(); }} // ngăn đóng modal vì onClick của div overlay
                             style={{
                                 position: "absolute",
-                                left: "20px",
-                                top: "90%",
+                                left: "5%",
+                                bottom: "-6%",
                                 transform: "translateY(-50%)",
                                 padding: "30px",
                                 fontSize: "30px",
@@ -600,44 +706,16 @@ export function ViewImageMulti(
                     {/* Ảnh Fullscreen */}
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "20px" }}>
                         <ViewImage filePath={filePaths[currentIndex]} photoId={photoIds[currentIndex]} />
-
-                        {/* Khu vực nút xóa */}
-                        <button
-                            type="button"
-                            className={styles.uploadBtn}
-                            disabled={isDeletingId === photoIds[currentIndex]}
-                            onClick={handleDelete}
-                            style={{
-                                backgroundColor: "rgba(255, 50, 50, 0.6)",
-                                color: "white",
-                                border: "none",
-                                padding: "20px 30px",
-                                borderRadius: "0.25rem",
-                                cursor: isDeletingId === photoIds[currentIndex] ? "not-allowed" : "pointer",
-                                fontSize: "1rem",
-                                fontWeight: 800,
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "8px",
-                                opacity: isDeletingId === photoIds[currentIndex] ? 0.7 : 1,
-                                zIndex: 10002,
-                                position: "fixed",
-                                bottom: "7%",
-                            }}
-                        >
-                            <Trash2 size={18} />
-                            {isDeletingId === photoIds[currentIndex] ? "Đang xóa..." : "Xóa ảnh này"}
-                        </button>
                     </div>
 
                     {/* Nút Next */}
                     {currentIndex < filePaths.length - 1 && (
                         <button
-                            onClick={nextImage}
+                            onClick={(e) => { e.stopPropagation(); nextImage(); }} // ngăn đóng modal vì onClick của div overlay
                             style={{
                                 position: "absolute",
-                                right: "20px",
-                                top: "90%",
+                                right: "5%",
+                                bottom: "-6%",
                                 transform: "translateY(-50%)",
                                 padding: "35px",
                                 fontSize: "30px",

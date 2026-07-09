@@ -121,8 +121,15 @@ export const STATUS_COLORS: Record<OrderStatus, string> = {
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
     URGENT: "⚡ Gấp(2h)",
     NORMAL4: "📦 (4h)",
-    NORMAL6: "📦 (6h)",
-    NORMAL8: "📦 (8h)",
+    NORMAL6: "📦 (8h)",
+    NORMAL8: "📦 (3N)",
+};
+
+export const ORDER_TYPE_DETAIL_LABELS: Record<OrderType, string> = {
+    URGENT: "⚡ Gấp (2h)",
+    NORMAL4: "📦 Khổ chuẩn (4h)",
+    NORMAL6: "📦 Khổ chuẩn (8h)",
+    NORMAL8: "📦 Khổ cắt (3 Ngày)",
 };
 
 export const ORDER_DELIVERY_LABELS: Record<OrderDelivery, string> = {
@@ -133,17 +140,16 @@ export const ORDER_DELIVERY_LABELS: Record<OrderDelivery, string> = {
 export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
     PAID: "Đã thanh toán",
     PAY_LATER: "Thanh toán sau",
-    NOT_CONFIRMED: "Chưa chốt",
+    NOT_CONFIRMED: "Chưa thanh toán",
     DEBT: "Công nợ",
 };
 
 export const PAYMENT_COLORS: Record<PaymentStatus, string> = {
-    [PaymentStatus.PAID]: "#16a34a",
-    [PaymentStatus.PAY_LATER]: "#ca8a04",
-    [PaymentStatus.NOT_CONFIRMED]: "#64748b",
-    [PaymentStatus.DEBT]: "#dc2626",
+    PAID: "#16a34a",
+    PAY_LATER: "#ca8a04",
+    NOT_CONFIRMED: "#64748b",
+    DEBT: "#dc2626",
 }
-
 
 /**
  * Lấy chỉ báo SLA (Service Level Agreement) dựa trên thời hạn bàn giao và trạng thái hiện tại của đơn hàng.
