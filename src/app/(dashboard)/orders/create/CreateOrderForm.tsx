@@ -92,7 +92,7 @@ export default function CreateOrderForm() {
                     disabled={isSubmitting}
                 />
                 <span style={{ fontSize: "0.75rem", color: "var(--color-muted)" }}>
-                    Mã số hóa đơn, ví dụ BH0025 (Chỉ dùng chữ in hoa, số và dấu gạch ngang/gạch dưới).
+                    Mã số hóa đơn, ví dụ BH06868 (Chỉ cần nhập số hóa đơn, hệ thống sẽ tự động thêm BH vào đầu nếu chưa có).
                 </span>
             </div>
 

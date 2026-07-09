@@ -126,8 +126,8 @@ export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
 };
 
 export const ORDER_DELIVERY_LABELS: Record<OrderDelivery, string> = {
-    SELF_PICKUP: "🏠 Khách tự đến lấy",
-    DELIVERY: "🚚 Nhà máy vận chuyển",
+    SELF_PICKUP: "🏠 Khách lấy",
+    DELIVERY: "🚚 Vận chuyển",
 };
 
 export const PAYMENT_LABELS: Record<PaymentStatus, string> = {

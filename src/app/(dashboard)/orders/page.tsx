@@ -64,7 +64,7 @@ export default async function OrdersPage({
             {filterParams.taskStatus === "action_needed" && (
               <div>
                 <h2 className={styles.title}>Đơn cần hoàn thành</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác.</p>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác của bạn.</p>
               </div>
             )}
             {/* nếu nhóm đơn là đã hoàn thành thì hiển thị header theo nhóm đơn là đã hoàn thành */}
@@ -95,6 +95,7 @@ export default async function OrdersPage({
 
       {/* Bộ lọc (Filters) */}
       <div className={styles.filterCard}>
+
         <form method="GET" action="/orders" className={styles.filterForm}>
           {/* Tìm kiếm */}
           <div className={styles.inputGroup}>

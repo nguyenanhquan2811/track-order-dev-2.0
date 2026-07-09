@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 
 export async function registerAction(prevState: any, formData: FormData) {
     try {
-        const name = formData.get("name")?.toString().trim();
+        const name = formData.get("name")?.toString().trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
         const phone = formData.get("phone")?.toString().trim();
         const password = formData.get("password")?.toString();
         const confirmPassword = formData.get("confirmPassword")?.toString();
@@ -21,6 +21,13 @@ export async function registerAction(prevState: any, formData: FormData) {
 
         if (password.length < 6) {
             return { error: "Mật khẩu phải có ít nhất 6 ký tự." };
+        }
+
+        // KIỂM TRA SỐ ĐIỆN THOẠI ĐÚNG ĐỊNH DẠNG VIỆT NAM
+        const phoneRegex = /^(0[3|5|7|8|9])+([0-9]{8})$/;
+
+        if (!phoneRegex.test(phone)) {
+            return { error: "Số điện thoại không đúng định dạng." };
         }
 
         // Kiểm tra số điện thoại đã tồn tại

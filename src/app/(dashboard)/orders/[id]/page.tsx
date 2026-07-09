@@ -144,7 +144,7 @@ export default async function OrderDetailPage({
                             <PhotoUploadSection
                                 orderId={order.id}
                                 photoType={PhotoType.BEFORE_DELIVERY}
-                                label="Ảnh trước khi giao (bắt buộc trước DELIVERING)"
+                                label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)"
                                 existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
                                 disabled={order.orderStatus !== OrderStatus.PREPARED}
                             />
@@ -153,7 +153,7 @@ export default async function OrderDetailPage({
                             <PhotoUploadSection
                                 orderId={order.id}
                                 photoType={PhotoType.AFTER_DELIVERY}
-                                label="Ảnh sau khi giao (bắt buộc trước DELIVERED)"
+                                label="Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)"
                                 existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
                                 disabled={order.orderStatus !== OrderStatus.DELIVERING}
                             />
@@ -162,7 +162,7 @@ export default async function OrderDetailPage({
                             <PhotoUploadSection
                                 orderId={order.id}
                                 photoType={PhotoType.RECEIPT}
-                                label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước DELIVERED)"
+                                label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước ĐÃ GIAO)"
                                 existingPhotos={photosByType[PhotoType.RECEIPT]}
                                 disabled={order.orderStatus !== OrderStatus.DELIVERING}
                             />

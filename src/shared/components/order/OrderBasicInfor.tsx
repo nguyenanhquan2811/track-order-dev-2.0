@@ -43,7 +43,6 @@ export default async function OrderBasicInfor({
                     <h2 className={styles.orderTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         {orderCode}
                         <CopyButton text={orderCode} />
-
                     </h2>
                     <p className={styles.createdInfo}>
                         Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}

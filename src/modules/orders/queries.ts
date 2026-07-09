@@ -23,21 +23,13 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
     }
     // check permission
     requirePermission(userSession, PERMISSIONS.ORDER.VIEW);
-    const { id: userId, roleSlug } = userSession.user;
+    const { id: userId } = userSession.user;
 
     // Khởi tạo điều kiện where của Prisma
     const whereClause: any = {};
 
-    // 1. Áp dụng phân quyền xem dữ liệu (trang danh sách đơn hàng)
-    // if (roleSlug === "sales") {
-    //     whereClause.createdById = userId;
-    // } else    
-    if (roleSlug === "delivery") {
-        // có quyền update_delivery thì được xem đơn hàng của mình giao
-        whereClause.deliveryPersonId = userId;
-    }
 
-    // 2. Áp dụng các bộ lọc từ client
+    // lọc theo trạng thái đơn hàng
     if (params.status) {
         whereClause.orderStatus = params.status;
     } else if (params.taskStatus === "completed") {
@@ -50,10 +42,12 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         }
     }
 
+    // lọc theo trạng thái thanh toán
     if (params.paymentStatus) {
         whereClause.paymentStatus = params.paymentStatus;
     }
 
+    // lọc theo loại đơn hàng
     if (params.orderType) {
         whereClause.orderType = params.orderType;
     }
@@ -102,6 +96,12 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         },
     });
 
+    // nếu có quyền update:delivery thì check xem có updata:infor k, nếu k thì filter chỉ đơn được gán.
+    if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
+        && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+        return orders.filter((order) => order.deliveryPersonId === userId);
+    }
+
     return orders;
 }
 
@@ -116,9 +116,14 @@ export async function getOrderById(orderId: number, userSession: any) {
     if (!userSession || !userSession.user) {
         throw new Error("UNAUTHORIZED");
     }
-    // check permission
-    requirePermission(userSession, PERMISSIONS.ORDER.VIEW);
-    const { id: userId, roleSlug } = userSession.user;
+    const { id: userId } = userSession.user;
+
+    // check permission view:detail 
+    if (!hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL)) {
+        throw new Error("FORBIDDEN");
+    }
+
+
 
     const order = await prisma.order.findUnique({
         where: { id: orderId },
@@ -180,9 +185,14 @@ export async function getOrderById(orderId: number, userSession: any) {
         return null;
     }
 
-    // check permission view:detail
-    if (!hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL)) {
-        throw new Error("FORBIDDEN");
+    // check permission update:delivery and order is assigned to this user if user has update_delivery
+    if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
+        && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)
+    ) {
+        // chặn truy cập đối với tài xế nếu họ k được gán cho đơn.
+        if (order.deliveryPersonId !== userId) {
+            throw new Error("FORBIDDEN");
+        }
     }
 
     return order;
