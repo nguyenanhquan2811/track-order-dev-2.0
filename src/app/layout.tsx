@@ -17,8 +17,19 @@ const geistMono = Geist_Mono({
 
 // metadata của nextjs, có thể thêm title, description, favicon, Open Graph tags...
 export const metadata: Metadata = {
-  title: "Track Order Status",
+  title: "Track Order",
   description: "Hệ thống quản lý và theo dõi đơn hàng nội bộ",
+
+  icons: {
+    apple: '/apple-touch-icon.png',
+  },
+  // ép safari ẩn thanh URL
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Track Order',
+    startupImage: "/splash.png"
+  },
 };
 
 export const viewport = {
@@ -38,7 +49,7 @@ export default function RootLayout({
     <html lang="vi" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body>
         {children}
-        <Analytics/>
+        <Analytics />
       </body>
     </html>
   );
