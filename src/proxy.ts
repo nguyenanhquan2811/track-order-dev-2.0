@@ -1,107 +1,186 @@
 import { auth } from "@/infrastructure/auth";
 import { NextResponse } from "next/server";
+import isRateLimited, { CleanupRateLimitStore } from "@/lib/rateLimit";
 
-// In-memory rate limiting store (for dev/single instance only)
-const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
 
-// Rate limit config: 30 requests per 60 seconds per IP for public routes
-const RATE_LIMIT = 30;
-const RATE_WINDOW_MS = 60 * 1000;
-
-// Public routes that need rate limiting to prevent scraping
-const publicRateLimitedPaths = [
-  "/api/public/",
-  "/track/",
-];
-
-// Check if request should be rate limited
-function isRateLimited(ip: string, pathname: string): boolean {
-  const now = Date.now();
-  const key = `${ip}:${pathname.split('/')[1] || 'public'}`; // Group by top level path
-
-  const record = rateLimitStore.get(key);
-
-  if (!record || now > record.resetTime) {
-    // Reset or initialize
-    rateLimitStore.set(key, {
-      count: 1,
-      resetTime: now + RATE_WINDOW_MS,
-    });
-    return false;
-  }
-
-  if (record.count >= RATE_LIMIT) {
-    return true;
-  }
-
-  record.count++;
-  return false;
-}
-
+console.log("========================= đã chạy proxy ===========================");
 /**
- * Clean up old entries periodically (simple memory management)
+ * In-memory rate limiting store.
+ * WARNING: Chỉ hoạt động cho single-instance deployment.
+ * Với multi-instance (load balancer), cần dùng Redis hoặc external store.
  */
-function cleanupRateLimitStore() {
-  const now = Date.now();
-  for (const [key, record] of rateLimitStore.entries()) {
-    if (now > record.resetTime) {
-      rateLimitStore.delete(key);
-    }
-  }
-}
 
-// danh sách các route được bảo vệ (yêu cầu login)
+const PUBLIC_RATE_LIMIT = 30; // 30 requests / 60s cho public routes
+const AUTH_RATE_LIMIT = 7; //  requests / 60s cho auth routes (login, register)
+
+
+// Public routes cần rate limit để chống scraping
+const publicRateLimitedPaths = ["/api/public/", "/track/"];
+
+// Auth pages cần rate limit riêng (brute-force protection)
+const authPaths = ["/api/auth/"];
+
+// Protected routes (yêu cầu đăng nhập)
 const protectedPrefixes = [
   "/",
   "/orders",
   "/generateLinkTracking",
   "/users",
   "/roles",
-  "/audit-logs",
+  "/audit",
+  "/settings",
 ];
 
-// middleware của nextjs, dùng để bảo vệ các route và redirect user
-export default auth((request) => {
+
+// helper function to cleanup expired entries (throttled)
+let requestsSinceCleanup = 0;
+const CLEANUP_INTERVAL = 100;
+
+function maybeCleanup() {
+  requestsSinceCleanup++;
+  if (requestsSinceCleanup < CLEANUP_INTERVAL) return;
+  requestsSinceCleanup = 0;
+  CleanupRateLimitStore();
+}
+
+/**
+ * Tạo response 429 Too Many Requests với Retry-After chính xác
+ */
+function rateLimitResponse(limit: number, retryAfterMs: number): NextResponse {
+  const retryAfterSec = Math.ceil(retryAfterMs / 1000) || 1;
+  const html = `
+  <!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Lỗi 429 - Quá nhiều yêu cầu</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: #f4f4f9;
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      text-align: center;
+    }
+    .container {
+      background: #fff;
+      padding: 40px;
+      border-radius: 10px;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+      max-width: 500px;
+    }
+    h1 {
+      color: #e67e22;
+      font-size: 72px;
+      margin-bottom: 10px;
+    }
+    p {
+      font-size: 18px;
+      margin-bottom: 20px;
+    }
+    .retry-timer {
+      font-weight: bold;
+      color: #d35400;
+      font-size: 20px;
+    }
+    a {
+      color: #3498db;
+      text-decoration: none;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>429</h1>
+    <p>Quá nhiều yêu cầu</p>
+    <p>Chúng tôi đã nhận quá nhiều yêu cầu từ địa chỉ IP của bạn trong thời gian ngắn.</p>
+    <p class="retry-timer">Vui lòng thử lại sau: <span id="retryTime">30</span> giây</p>
+    <p>
+      <a href="/">Quay về trang chủ</a>
+    </p>
+  </div>
+
+  <script>
+    (function () {
+      const timerEl = document.getElementById('retryTime');
+      let seconds = parseInt(timerEl.textContent, 10);
+      
+      const interval = setInterval(() => {
+        seconds--;
+        timerEl.textContent = seconds;
+        if (seconds <= 0) {
+          clearInterval(interval);
+          window.location.reload();
+        }
+      }, 1000);
+    })();
+  </script>
+</body>
+</html>
+  `;
+  return new NextResponse(html, {
+    status: 429,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": String(retryAfterSec) },
+  });
+}
+
+// Next.js Proxy (file convention renamed from middleware → proxy)
+export const proxy = auth((request) => {
   const { pathname } = request.nextUrl;
-  // Get client IP safely (NextAuth middleware types don't expose .ip directly)
+  console.log("pathname", pathname);
+  console.log("request", request.nextUrl);
+  // Lấy client IP
   const ip =
-    (request.headers.get("x-forwarded-for")?.split(",")[0] || "") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip") ||
     "unknown";
 
-  // Rate limiting for public tracking routes
-  const isPublicRoute = publicRateLimitedPaths.some((prefix) =>
-    pathname === prefix || pathname.startsWith(prefix)
+  // Cleanup expired entries (throttled)
+  maybeCleanup();
+
+  // 1. Rate limit cho public routes (tracking, public API)
+  const isPublicRoute = publicRateLimitedPaths.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix)
   );
 
-  // Check rate limit for public routes and api login page
-  if (isPublicRoute || pathname === "/api/auth/login") {
-    cleanupRateLimitStore();
+  if (isPublicRoute) {
+    const result = isRateLimited(ip, "public", PUBLIC_RATE_LIMIT);
+    if (result.limited) {
+      return rateLimitResponse(PUBLIC_RATE_LIMIT, result.retryAfterMs);
+    }
+    // Public routes không cần auth → cho đi tiếp
+    return NextResponse.next();
+  }
 
-    // Check rate limit for public routes
-    if (isRateLimited(ip, pathname)) {
-      return new NextResponse(
-        JSON.stringify({
-          error: "Too many requests. Vui lòng thử lại sau.",
-          retryAfter: Math.ceil(RATE_WINDOW_MS / 1000),
-        }),
-        {
-          status: 429,
-          headers: {
-            "Content-Type": "application/json",
-            "Retry-After": String(Math.ceil(RATE_WINDOW_MS / 1000)),
-            "X-RateLimit-Limit": String(RATE_LIMIT),
-            "X-RateLimit-Remaining": "0",
-          },
-        }
-      );
+  // 2. Rate limit cho auth pages (chống brute-force)
+  const isAuthRoute = authPaths.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix)
+  );
+
+  // proxy.ts — bỏ qua rate-limit ở proxy nếu là Server Action request
+  const isServerAction = request.headers.get("next-action") !== null;
+  if (!isServerAction) {
+    if (isAuthRoute) {
+      const result = isRateLimited(ip, "auth", AUTH_RATE_LIMIT);
+      if (result.limited) {
+        return rateLimitResponse(AUTH_RATE_LIMIT, result.retryAfterMs);
+      }
     }
   }
 
-  // các route được bảo vệ để kiểm tra xem có phải là route cần login không
-  // tức là user phải đăng nhập thì mới được truy cập các route này
+  // // 3. Nếu đã login rồi mà vào /login → redirect về /orders
+  // if (pathname === "/login" && request.auth) {
+  //   return NextResponse.redirect(new URL("/orders", request.nextUrl.origin));
+  // }
+
+  // 4. Protected routes: chưa login → redirect về /login
   const isProtected = protectedPrefixes.some((prefix) => {
-    // nếu prefix là "/" thì chỉ kiểm tra khi pathname là "/", tức là trang chủ
+    // khi vào trang chủ / thì không redirect
     if (prefix === "/") {
       return pathname === "/";
     }
@@ -109,7 +188,7 @@ export default auth((request) => {
     return pathname === prefix || pathname.startsWith(`${prefix}/`);
   });
 
-  // nếu route được bảo vệ và user chưa đăng nhập thì redirect sang trang login
+  // // nếu route được bảo vệ và user chưa đăng nhập thì redirect sang trang login
   if (isProtected && !request.auth) {
     // tạo login url và set callbackUrl bằng pathname để sau khi login xong thì redirect user về đúng pathname
     const loginUrl = new URL("/login", request.nextUrl.origin);
@@ -120,26 +199,25 @@ export default auth((request) => {
     return NextResponse.redirect(loginUrl);
   }
 
-  // nếu route là login và user đã đăng nhập thì redirect sang trang dashboard
-  if (pathname === "/login" && request.auth) {
-    return NextResponse.redirect(new URL("/orders", request.nextUrl.origin));
-  }
-
   // cho phép request đi tiếp
   return NextResponse.next();
 });
 
-// config cho middleware để chỉ chạy middleware với các route được chỉ định, không chạy với các route khác
+// Matcher config: chỉ chạy middleware trên các route cần thiết
 export const config = {
   matcher: [
     "/",
-    "/login",
+    // "/login", // đã có trong login server action
+    // "/register",
     "/orders/:path*",
     "/generateLinkTracking/:path*",
     "/users/:path*",
     "/roles/:path*",
-    "/audit-logs/:path*",
+    "/settings/:path*",
+    "/audit/:path*",
     "/track/:path*",
     "/api/public/:path*",
+    "/api/auth/:path*",
   ],
 };
+

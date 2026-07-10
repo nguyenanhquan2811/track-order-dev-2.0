@@ -78,7 +78,6 @@ export default function PhotoUploadSection({
     const [isOver, setIsOver] = useState(false);
 
     // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
-    // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
     const uploadFiles = async (files: FileList | File[]) => {
         if (disabled || !files || files.length === 0) return;
 

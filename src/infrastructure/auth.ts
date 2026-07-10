@@ -60,7 +60,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // check trạng thái hoạt động
         if (!user.isActive || !user.roleId || !user.role) {
-          throw new Error("INACTIVE_ACCOUNT");
+          throw new InactiveAccountError();
         }
 
         // trả về thông tin user

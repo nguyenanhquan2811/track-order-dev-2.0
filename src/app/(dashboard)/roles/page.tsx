@@ -98,13 +98,13 @@ export default async function RolesPage() {
                                 </div>
 
                                 <div className={styles.cardFooter}>
-                                    {canUpdate && (
+                                    {canUpdate && (role.slug !== 'admin') && (
                                         <EditRoleButton
                                             role={role}
                                             groupedPermissions={groupedPermissions}
                                         />
                                     )}
-                                    {canDelete && (
+                                    {canDelete && (role.slug !== 'admin') && (
                                         <DeleteRoleButton role={role} />
                                     )}
                                 </div>

@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '50mb', // giới hạn của supabase free tier
     },
+
+  },
+  turbopack: {
+    root: __dirname,
   },
 
   // deploy standalone, tự động tách các file cần thiết để chạy mà không cần toàn bộ mã nguồn ban đầu.

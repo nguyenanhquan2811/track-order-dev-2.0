@@ -65,6 +65,8 @@ export default function LoginPage() {
               )}
             </div>
           </label>
+          {/* Capcha Turnstile */}
+          <div className="cf-turnstile" data-sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY} />
 
           {state?.error ? <p className={styles.error}>{state.error}</p> : null}
 

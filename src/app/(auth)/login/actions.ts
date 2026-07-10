@@ -2,8 +2,48 @@
 
 import { signIn } from "@/infrastructure/auth";
 import { AuthError } from "next-auth";
+import { headers } from "next/headers";
+import isRateLimited from "@/lib/rateLimit";
+
+
+// verify turnstile
+async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      secret: process.env.TURNSTILE_SECRET_KEY,
+      response: token,
+      remoteip: ip,
+    }),
+  });
+  const data = await res.json();
+  return data.success === true;
+}
+
+const LOGIN_RATE_LIMIT = 7;
 
 export async function loginAction(prevState: any, formData: FormData) {
+  // get turnstile token
+  const token = formData.get("cf-turnstile-response") as string;
+
+  // get ip address
+  const headersList = await headers();
+  const ip = headersList.get("x-forwarded-for")?.split(",")[0]?.trim() || headersList.get("x-real-ip") || "unknown";
+
+  // verify turnstile
+  const isHuman = await verifyTurnstile(token, ip);
+  if (!isHuman) {
+    return { error: "Xác thực thất bại, vui lòng thử lại." };
+  }
+
+  // check rate limit
+  const rl = isRateLimited(ip, "login", LOGIN_RATE_LIMIT);
+  if (rl.limited) {
+    return { error: `Quá nhiều lần thử. Vui lòng đợi ${Math.ceil(rl.retryAfterMs / 1000)}s.` };
+  }
+
+  // login
   try {
     const callbackUrl = formData.get("callbackUrl")?.toString() || "/";
 
@@ -11,6 +51,7 @@ export async function loginAction(prevState: any, formData: FormData) {
       phone: formData.get("phone"),
       password: formData.get("password"),
       redirectTo: callbackUrl,
+
     });
 
     return { error: null };

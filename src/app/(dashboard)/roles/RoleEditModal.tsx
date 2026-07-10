@@ -18,7 +18,7 @@ export function EditRoleButton({
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
-    
+
     // Khởi tạo state selected permissions từ role hiện tại
     const initialPerms = new Set(role.rolePermissions.map(rp => rp.permission.id));
     const [selectedPerms, setSelectedPerms] = useState<Set<number>>(initialPerms);
@@ -102,18 +102,18 @@ export function EditRoleButton({
 
                             <div className={styles.formGroup} style={{ marginTop: "1rem" }}>
                                 <label className={styles.formLabel}>Quyền hạn (Permissions) ({selectedPerms.size})</label>
-                                
+
                                 <div className={styles.permCheckSection}>
                                     {Object.entries(groupedPermissions).map(([group, perms]) => {
                                         const isAllSelected = perms.every(p => selectedPerms.has(p.id));
-                                        
+
                                         return (
                                             <div key={group} className={styles.permCheckGroup}>
                                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                                     <div className={styles.permCheckGroupLabel}>{group}</div>
                                                     <div className={styles.permCheckActions}>
-                                                        <button 
-                                                            type="button" 
+                                                        <button
+                                                            type="button"
                                                             className={styles.btnSmall}
                                                             onClick={() => handleSelectGroup(perms, !isAllSelected)}
                                                         >
@@ -121,11 +121,11 @@ export function EditRoleButton({
                                                         </button>
                                                     </div>
                                                 </div>
-                                                
+
                                                 {perms.map(p => (
                                                     <label key={p.id} className={styles.permCheckItem}>
-                                                        <input 
-                                                            type="checkbox" 
+                                                        <input
+                                                            type="checkbox"
                                                             checked={selectedPerms.has(p.id)}
                                                             onChange={() => handleTogglePerm(p.id)}
                                                         />
@@ -224,8 +224,8 @@ export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
                                 <p style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
                                     Bạn có muốn hệ thống tự động gỡ vai trò này khỏi tất cả người dùng không?
                                 </p>
-                                <button 
-                                    type="button" 
+                                <button
+                                    type="button"
                                     className={styles.btnUnassign}
                                     onClick={handleUnassignAll}
                                     disabled={pending}
@@ -238,10 +238,10 @@ export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
 
                         <div className={styles.modalActions}>
                             <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
-                            <button 
-                                type="button" 
-                                className={styles.btnDangerModal} 
-                                onClick={handleDelete} 
+                            <button
+                                type="button"
+                                className={styles.btnDangerModal}
+                                onClick={handleDelete}
                                 disabled={pending || hasUsersError}
                             >
                                 {pending ? "Đang xử lý..." : "Xóa Vai trò"}

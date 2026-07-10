@@ -33,7 +33,7 @@
 /* ── Card container ── */
 .card {
   width: 100%;
-  max-width: 640px;
+  max-width: 640px !important;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 1rem;

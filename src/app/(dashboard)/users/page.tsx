@@ -17,9 +17,9 @@ import {
 
 // trang quản lý người dùng của admin
 export default async function UsersPage({
-  searchParams,
+    searchParams,
 }: {
-  searchParams: Promise<{ search?: string }>;
+    searchParams: Promise<{ search?: string }>;
 }) {
     // b1: lấy session
     const session = await auth();

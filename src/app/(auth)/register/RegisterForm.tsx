@@ -1,40 +1,19 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import styles from "./register.module.css";
-import { registerAction } from "@/app/(auth)/register/actions";
-
-// interface Role {
-//     id: number;
-//     name: string;
-// }
+import { registerAction, type FormState } from "@/app/(auth)/register/actions";
 
 export default function RegisterForm() {
-    const [state, formAction, isPending] = useActionState(registerAction, {} as { error?: string; success?: string });
+    const [state, formAction, isPending] = useActionState(registerAction, {} as FormState);
 
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
+    const [sms, setSms] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
-    // const [roleId, setRoleId] = useState("");
-    // const [roles, setRoles] = useState<Role[]>([]);
-
-    // Fetch roles
-    // useEffect(() => {
-    //     async function fetchRoles() {
-    //         try {
-    //             const res = await fetch("/api/roles");
-    //             if (res.ok) {
-    //                 const data = await res.json();
-    //                 setRoles(data);
-    //             }
-    //         } catch (err) {
-    //             console.error("Failed to fetch roles", err);
-    //         }
-    //     }
-    //     fetchRoles();
-    // }, []);
+    const [renderedAt] = useState(() => Date.now());
 
     return (
         <main className={styles.page}>
@@ -70,23 +49,20 @@ export default function RegisterForm() {
                         />
                     </label>
 
-                    {/* role */}
-                    {/* <label className={styles.field}>
-                        <span>Vai trò</span>
-                        <select
-                            name="roleId"
-                            value={roleId}
-                            onChange={(e) => setRoleId(e.target.value)}
-                            required
-                        >
-                            <option value="">-- Chọn vai trò --</option>
-                            {roles.map((role) => (
-                                <option key={role.id} value={role.id}>
-                                    {role.name}
-                                </option>
-                            ))}
-                        </select>
-                    </label> */}
+                    {/* honeypot field :)) */}
+                    <input type="hidden" name="rendered_at" value={renderedAt} />
+                    <label className={styles.field}>
+                        <input
+                            type="text"
+                            name="SMS"
+                            value={sms}
+                            onChange={(e) => setSms(e.target.value)}
+                            autoComplete="sms-token"
+                            tabIndex={-1}
+                            style={{ position: "absolute", left: "-9999px" }}
+                            aria-hidden="true"
+                        />
+                    </label>
 
                     <label className={styles.field}>
                         <span>Mật khẩu</span>
@@ -111,6 +87,8 @@ export default function RegisterForm() {
                             required
                         />
                     </label>
+                    {/* Capcha Turnstile */}
+                    <div className="cf-turnstile" data-sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY} />
 
                     {state?.error ? <p className={styles.error}>{state.error}</p> : null}
                     {state?.success ? <p className={styles.success}>{state.success}</p> : null}
