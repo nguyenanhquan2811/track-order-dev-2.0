@@ -1,11 +1,20 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./login.module.css";
 import { loginAction } from "./actions";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
+import Script from "next/script";
+
+
+// báo cho TypeScript biết window có chứa turnstile dạng bất kỳ (any)
+declare global {
+  interface Window {
+    turnstile: any;
+  }
+}
 
 // login form component
 export default function LoginPage() {
@@ -16,6 +25,40 @@ export default function LoginPage() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
+  // state cho việc xử lý capcha
+  const [isMounted, setIsMounted] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<string | null>(null); // Lưu lại ID của widget để xóa
+
+  // render capcha khi component được mount
+  useEffect(() => {
+    setIsMounted(true);
+    const timer = setTimeout(() => {
+      // kích hoạt lại Turnstile thủ công khi Component được render
+      if (typeof window !== 'undefined' && window.turnstile && containerRef.current) {
+        // Xóa bỏ nội dung cũ bên trong (nếu có) trước khi render lại
+        containerRef.current.innerHTML = '';
+
+        window.turnstile.render(containerRef.current, {
+          sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+          callback: (token: string) => {
+            widgetIdRef.current = token; // Lưu lại token
+            console.log("✓ Captcha token:", token);
+          },
+        });
+      }
+    }, 50); // đợi 1 nhịp ngắn để React kịp dựng thẻ div ra DOM rồi mới vẽ
+
+
+    return () => {
+      clearTimeout(timer);
+      // Xóa widget khi component unmount để tránh lỗi rò rỉ bộ nhớ
+      if (typeof window !== 'undefined' && window.turnstile && widgetIdRef.current) {
+        window.turnstile.remove(widgetIdRef.current);
+      }
+    };
+  }, []); // Chạy lại mỗi khi chuyển trang và Form này được lặp lại 
 
   // toggle password visibility
   const togglePassword = () => setShowPassword(!showPassword);
@@ -66,7 +109,9 @@ export default function LoginPage() {
             </div>
           </label>
           {/* Capcha Turnstile */}
-          <div className="cf-turnstile" data-sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY} />
+          {isMounted && (
+            <div ref={containerRef} />
+          )}
 
           {state?.error ? <p className={styles.error}>{state.error}</p> : null}
 
@@ -80,6 +125,9 @@ export default function LoginPage() {
             Chưa có tài khoản? <Link href="/register">Đăng ký ngay</Link>
           </p>
         </div>
+
+        {/* Capcha script */}
+        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
       </section>
     </main>
   );
