@@ -89,10 +89,10 @@ export default async function OrderDetailPage({
                 </Link>
             </div>
 
-            <RefreshButton
+            {/* <RefreshButton
                 url={`/orders/${orderId}?returnTo=${returnTo}`}
                 label="Làm mới trang"
-            />
+            /> */}
 
             {/* display permission of user */}
             {/* <div className={styles.container} style={{ gridTemplateColumns: `0.5fr 0.5fr 0.5fr 0.5fr 0.5fr`, width: "100%", fontSize: "0.75rem" }}>

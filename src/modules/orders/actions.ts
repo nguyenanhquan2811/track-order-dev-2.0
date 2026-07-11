@@ -15,6 +15,7 @@ import { OrderDelivery, OrderType, PhotoType } from "@prisma/client";
 import { formatDateTime } from "@/shared/utils/data";
 import { deleteDeliveryPhotoAction } from "../deliveries/actions";
 import { supabaseAdmin } from "@/lib/supabaseServer";
+import { STATUS_LABELS } from "./transitions";
 
 
 
@@ -234,7 +235,7 @@ export async function updateOrderStatusAction(formData: any) {
         if (isStatusChanging && !isValidTransition(order.orderStatus, data.toStatus, roleSlug)) {
             return {
                 success: false,
-                error: `Không cho phép chuyển trạng thái từ "${order.orderStatus}" sang "${data.toStatus}" với vai trò của bạn.`,
+                error: `Không cho phép chuyển trạng thái từ "${STATUS_LABELS[order.orderStatus]}" sang "${STATUS_LABELS[data.toStatus]}" với vai trò của bạn.`,
             };
         }
         // 2.2. Check validate orderdelivery === SELF_PICKUP và toStatus === DELIVERING thì không được giao hàng

@@ -2,6 +2,7 @@
 import { auth } from "@/infrastructure/auth";
 import { Navbar } from "@/shared/components/Narbar";
 import styles from "./layout.module.css";
+import { RefreshButton } from "@/shared/components/RefreshButton";
 
 // layout dashboard, được dùng cho các route con trong src/app/(dashboard)/...
 export default async function DashboardLayout({
@@ -23,6 +24,7 @@ export default async function DashboardLayout({
         {/* content of page */}
         <div className={styles.content}>
           {children}
+          <RefreshButton />
         </div>
       </div>
     </div>

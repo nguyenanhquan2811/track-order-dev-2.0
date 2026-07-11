@@ -6,7 +6,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import Loading from "./Loading";
 
 interface RefreshButtonProps {
-  url: string;
+  url?: string;
   className?: string;
   label?: string;
 }
@@ -20,8 +20,11 @@ export function RefreshButton({
 
   const handleRefresh = () => {
     setIsRefreshing(true);
-    // Hard refresh to the specified URL
-    window.location.href = url;
+    if (url) {
+      window.location.href = url;
+    } else {
+      window.location.reload();
+    }
   };
 
   useEffect(() => {
