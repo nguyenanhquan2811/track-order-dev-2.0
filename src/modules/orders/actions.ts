@@ -256,12 +256,12 @@ export async function updateOrderStatusAction(formData: any) {
         }
 
         // 3.2 check validate đơn hàng đã được thanh toán
-        if (isUpdatingPayment && order.paymentStatus === "PAID") {
-            return {
-                success: false,
-                error: "Đơn hàng đã được thanh toán, không thể thay đổi trạng thái thanh toán.",
-            }
-        }
+        // if (isUpdatingPayment && order.paymentStatus === "PAID") {
+        //     return {
+        //         success: false,
+        //         error: "Đơn hàng đã được thanh toán, không thể thay đổi trạng thái thanh toán.",
+        //     }
+        // }
 
         // 3.3 check pass paid with image (nếu đang muốn thanh toán và không có ảnh trong DB trước đó thì báo lỗi)
         const isExistPassPaidWithImage = await prisma.deliveryPhoto.findFirst({
