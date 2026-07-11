@@ -47,17 +47,7 @@ export function RefreshButton({
       className={`${styles.button} ${className || ""}`.trim()}
       onClick={handleRefresh}
       disabled={isRefreshing}
-      style={{
-        position: "fixed",
-        bottom: "2%",
-        right: "5%",
-        zIndex: 9999,
-        borderRadius: "30px",
-        width: "70px",
-        height: "70px",
-        backgroundColor: "var(--color-primary)",
-        color: "white",
-      }}
+
     >
       {isRefreshing ? <Loading /> : <RefreshCw size={24} />}
     </button>

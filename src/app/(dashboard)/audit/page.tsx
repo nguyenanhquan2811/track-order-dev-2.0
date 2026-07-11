@@ -3,18 +3,11 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getAuditLogs } from "@/modules/audit/queries";
 import { formatDateTime } from "@/shared/utils/data";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
-import { OrderStatus, PaymentStatus } from "@prisma/client";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import styles from "./page.module.css";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
-const PAYMENT_LABELS: Record<PaymentStatus, string> = {
-    PAID: "Đã thanh toán",
-    PAY_LATER: "Thanh toán sau",
-    NOT_CONFIRMED: "Chưa chốt",
-    DEBT: "Công nợ",
-};
 
 export default async function AuditLogPage({
     searchParams,
