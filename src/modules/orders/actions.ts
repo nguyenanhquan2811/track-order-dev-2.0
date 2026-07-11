@@ -133,10 +133,7 @@ export async function createOrderAction(formData: any) {
 
         // 3. Tự động tính toán SLA Deadline
         const createdAt = new Date();
-        let slaDeadline = createdAt;
-        if (data.orderDelivery !== "SELF_PICKUP") {
-            slaDeadline = await calculateSlaDeadline(createdAt, data.orderType);
-        }
+        const slaDeadline = await calculateSlaDeadline(createdAt, data.orderType);
 
         // 4. Chạy Prisma Transaction để đảm bảo tính toàn vẹn dữ liệu
         const order = await prisma.$transaction(async (tx) => {
@@ -280,7 +277,7 @@ export async function updateOrderStatusAction(formData: any) {
             }
         }
 
-        // 3.4 Kiểm tra phân quyền cập nhật vận chuyển.
+        // 3.4 Kiểm tra phân quyền cập nhật thông tin vận chuyển.
         // deliveryAddress, vehicleInfo, dispatchNote, deliveryPersonId đều được update khi đã có phân quyền
         // nhưng deliveryPersonId không được update khi đang giao hàng
         const isUpdatingShipping =

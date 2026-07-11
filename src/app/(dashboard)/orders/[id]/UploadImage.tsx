@@ -569,6 +569,11 @@ export function ViewImageMulti(
 
     const handleDelete = async (e: React.MouseEvent) => {
         e.stopPropagation(); // Ngăn đóng modal khi click xóa
+        // check confirm
+        if (!window.confirm("Bạn có chắc chắn muốn xóa ảnh này?")) {
+            return;
+        }
+
         const currentId = photoIds[currentIndex];
         if (!currentId || isDeletingId !== null) return;
 
@@ -716,7 +721,7 @@ export function ViewImageMulti(
                                 right: "5%",
                                 bottom: "-6%",
                                 transform: "translateY(-50%)",
-                                padding: "35px",
+                                padding: "30px",
                                 fontSize: "30px",
                                 cursor: "pointer",
                                 backgroundColor: 'rgba(255, 255, 255, 0.2)',
