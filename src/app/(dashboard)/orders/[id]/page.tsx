@@ -24,6 +24,7 @@ import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
 import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage"
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
+import { RefreshButton } from "@/shared/components/RefreshButton";
 
 // 
 export default async function OrderDetailPage({
@@ -87,6 +88,11 @@ export default async function OrderDetailPage({
                     <ArrowLeft size={16} /> Quay lại
                 </Link>
             </div>
+
+            <RefreshButton
+                url={`/orders/${orderId}?returnTo=${returnTo}`}
+                label="Làm mới trang"
+            />
 
             {/* display permission of user */}
             {/* <div className={styles.container} style={{ gridTemplateColumns: `0.5fr 0.5fr 0.5fr 0.5fr 0.5fr`, width: "100%", fontSize: "0.75rem" }}>
