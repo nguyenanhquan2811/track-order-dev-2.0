@@ -36,7 +36,61 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
 
     return (
         <div>
-            <button onClick={() => handleAssignOrder()} style={{ color: "white", backgroundColor: "var(--color-primary)", padding: "0.75rem 0.75rem", borderRadius: "0.375rem", border: "none", cursor: "pointer", fontSize: "0.85rem" }}>Nhận đơn</button>
+            <button
+                onClick={() => handleAssignOrder()}
+                style={{
+                    color: "white",
+                    backgroundColor: "var(--color-primary)",
+                    padding: "0.75rem 0.75rem",
+                    borderRadius: "0.375rem",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.85rem"
+                }}>
+                Nhận đơn
+            </button>
+        </div>
+    );
+}
+
+export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderProps) {
+    const router = useRouter();
+
+    async function handleUnassignOrder() {
+        try {
+            const result = await (updateOrderStatusAction({
+                orderId,
+                toStatus: currentStatus,
+                deliveryPersonId: null,
+                note: "Hủy giao hàng",
+            }));
+            if (result?.success) {
+                alert(result?.message);
+                // tự động nhảy đến đơn đã chọn
+                // router.push(`/orders`);
+            } else {
+                alert(result?.error);
+            }
+        } catch (error) {
+            console.error("Lỗi khi hủy nhận đơn:", error);
+        }
+
+    };
+
+    return (
+        <div>
+            <button
+                onClick={() => handleUnassignOrder()}
+                style={{
+                    color: "white",
+                    backgroundColor: "var(--color-danger)",
+                    padding: "0.75rem 0.75rem",
+                    borderRadius: "0.375rem",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "0.85rem"
+                }}>
+                Hủy đơn</button>
         </div>
     );
 }

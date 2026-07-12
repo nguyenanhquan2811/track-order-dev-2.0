@@ -13,7 +13,7 @@ import { Search, User } from "lucide-react";
 import { OrderFilterParams } from "@/modules/orders/types";
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 import { refresh } from "next/cache";
-import ReceiptOrder from "./receipt_order";
+import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
 
 
 export default async function OrdersPage({
@@ -326,17 +326,28 @@ export default async function OrdersPage({
 
                         {/* Người giao */}
                         {viewDeliveryPerson && <td style={{ fontSize: "0.85rem" }}>
-                          {order.deliveryPerson ? (
-                            <span style={{ color: "var(--color-text)" }}>{order.deliveryPerson.name}</span>
-                          ) : (
-                            hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ?
+                          {order.orderStatus === "DELIVERED" ? (
+                            <span style={{ color: "var(--color-text)" }}>{order.deliveryPerson?.name}</span>) : order.deliveryPerson
+                            ? (order.deliveryPerson.id == session?.user?.id ?
+                              // người này là người đã nhận đơn hàng 
+                              (<UnReciptOrder
+                                orderId={order.id}
+                                userId={Number(session?.user?.id)}
+                                currentStatus={order.orderStatus}
+                              />)
+                              // người khác giao đơn hàng 
+                              : (<span style={{ color: "var(--color-text)" }}>{order.deliveryPerson.name}</span>))
+                            // nếu chưa có người giao đơn hàng 
+                            : (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ?
+                              // tự gán cho mình
                               <ReceiptOrder
                                 orderId={order.id}
                                 userId={Number(session?.user?.id)}
                                 currentStatus={order.orderStatus}
                               />
-                              : <span style={{ color: "var(--color-text)", fontStyle: "italic", opacity: "0.4" }}>chưa gán</span>
-                          )}
+                              // nếu k có quyền giao hàng thì hiện chưa gán đơn
+                              : <span style={{ color: "var(--color-text)", fontStyle: "italic", opacity: "0.4" }}>chưa gán đơn</span>
+                            )}
                         </td>}
 
                         {/* Ngày tạo */}

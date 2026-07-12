@@ -199,7 +199,7 @@ export default function PhotoUploadSection({
                 <input
                     type="file"
                     name="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,image/tiff,image/bmp,image/svg+xml,image/gif"
                     multiple // chọn nhiều ảnh một lúc trong thư viện
                     disabled={disabled}
                     style={{ display: "none" }}
