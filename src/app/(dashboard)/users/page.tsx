@@ -67,7 +67,7 @@ export default async function UsersPage({
 
                 {canUpdate && (
                     <div style={{ marginLeft: "auto" }}>
-                        <CreateUserButton roles={roles} />
+                        {/* <CreateUserButton roles={roles} /> */}
                     </div>
                 )}
             </div>
@@ -113,9 +113,9 @@ export default async function UsersPage({
                                             )}
                                         </td>
                                         {/* VAI TRÒ  */}
-                                        <td>
+                                        {/* <td>
                                             {canUpdate ? (
-                                                <AssignRoleSelect user={user} roles={roles} />
+                                                // <AssignRoleSelect user ={user} roles={roles} />
                                             ) : user.role ? (
                                                 <span className={`${styles.badge} ${styles.badgeRole}`}>
                                                     {user.role.name}
@@ -123,7 +123,7 @@ export default async function UsersPage({
                                             ) : (
                                                 <span className={styles.badgeNoRole}>—</span>
                                             )}
-                                        </td>
+                                        </td> */}
                                         {/* NGÀY TẠO */}
                                         <td>{formatDateTime(user.createdAt)}</td>
                                         {/* THAO TÁC */}
