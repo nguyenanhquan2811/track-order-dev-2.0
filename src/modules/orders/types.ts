@@ -6,14 +6,16 @@ export { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType };
  * Interface cho tham số lọc danh sách đơn hàng (Filters)
  */
 export interface OrderFilterParams {
-    search?: string;        // Lọc theo mã đơn hàng hoặc tên khách hàng
-    status?: OrderStatus;   // Lọc theo trạng thái đơn hàng
-    paymentStatus?: PaymentStatus; // Lọc theo trạng thái thanh toán
-    orderType?: OrderType;   // Lọc theo loại đơn hàng (Bình thường / Gấp)
-    startDate?: string;     // Ngày tạo từ (YYYY-MM-DD)
-    endDate?: string;       // Ngày tạo đến (YYYY-MM-DD)
-    taskStatus?: "all" | "action_needed" | "completed"; // Lọc theo trạng thái công việc
+    search?: string | undefined;        // Lọc theo mã đơn hàng hoặc tên khách hàng
+    ownByMe?: "all" | "own" | "notassigned" | undefined;      // Lọc theo đơn hàng do mình tạo/ giao
+    taskStatus?: "all" | "action_needed" | "completed" | undefined; // Lọc theo trạng thái công việc
+    status?: OrderStatus | undefined;   // Lọc theo trạng thái đơn hàng
+    paymentStatus?: PaymentStatus | undefined; // Lọc theo trạng thái thanh toán
+    orderType?: OrderType | undefined;   // Lọc theo loại đơn hàng (Bình thường / Gấp)
+    startDate?: string | undefined;     // Ngày tạo từ (YYYY-MM-DD)
+    endDate?: string | undefined;       // Ngày tạo đến (YYYY-MM-DD)
 }
+
 
 /**
  * Kiểu dữ liệu đầu vào khi tạo đơn hàng mới (DTO)

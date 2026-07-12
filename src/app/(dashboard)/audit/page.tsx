@@ -12,16 +12,14 @@ import { Search } from "lucide-react";
 export default async function AuditLogPage({
     searchParams,
 }: {
-    searchParams: Promise<{ orderCode?: string }>;
+    searchParams: Promise<{ search?: string }>;
 }) {
     const session = await auth();
     // Chỉ cho phép tài khoản có quyền ORDER_STATUS_HISTORY_VIEW
     requirePermission(session, PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW);
 
     const params = await searchParams;
-    const orderCode = params.orderCode?.trim().toUpperCase() || "";
-
-    const logs = await getAuditLogs(orderCode);
+    const logs = await getAuditLogs(params.search);
 
     return (
         <section className={styles.container}>
@@ -39,31 +37,31 @@ export default async function AuditLogPage({
                         <Search size={16} className={styles.searchIcon} />
                         <input
                             type="text"
-                            name="orderCode"
-                            defaultValue={orderCode}
-                            placeholder="Lọc theo mã đơn, VD: BH0025"
+                            name="search"
+                            defaultValue={params.search || ""}
+                            placeholder="Lọc theo mã đơn hoặc tên khách hàng, VD: BH86868... Lê Chi..."
                             className={styles.searchInput}
                             autoFocus
                         />
                     </div>
                     <button type="submit" className={styles.searchBtn}>Tìm kiếm</button>
-                    {orderCode && (
+                    {params.search && (
                         <Link href="/audit" className={styles.resetLink}>
                             Xóa bộ lọc
                         </Link>
                     )}
                 </form>
 
-                {orderCode && (
+                {params.search && (
                     <span className={styles.filterBadge}>
-                        🔍 Đang lọc: {orderCode}
+                        🔍 Đang lọc: {params.search}
                     </span>
                 )}
             </div>
 
             <div className={styles.statsBar}>
-                {orderCode
-                    ? `Tìm thấy ${logs.length} bản ghi cho mã đơn "${orderCode}"`
+                {params.search
+                    ? `Tìm thấy ${logs.length} bản ghi cho mã đơn "${params.search}"`
                     : `Hiển thị ${logs.length} bản ghi gần nhất`}
             </div>
 
@@ -71,7 +69,7 @@ export default async function AuditLogPage({
                 {logs.length === 0 ? (
                     <div className={styles.emptyState}>
                         <h3 className={styles.emptyTitle}>Không tìm thấy lịch sử</h3>
-                        <p>Không có bản ghi nào khớp với mã đơn "{orderCode}".</p>
+                        <p>Không có bản ghi nào khớp với mã đơn "{params.search}".</p>
                     </div>
                 ) : (
                     <div className={styles.tableScroll}>

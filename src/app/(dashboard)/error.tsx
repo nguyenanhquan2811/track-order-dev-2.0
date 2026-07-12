@@ -55,7 +55,7 @@ export default function DashboardError({ error, reset }: ErrorProps) {
 
                 <p style={descriptionStyle}>
                     {isForbidden
-                        ? "Tài khoản của bạn không được cấp quyền để truy cập trang này. Vui lòng liên hệ với Quản trị viên để biết thêm chi tiết."
+                        ? "Tài khoản của bạn không được cấp quyền hoặc được gán để truy cập trang này. Vui lòng liên hệ với Quản trị viên để biết thêm chi tiết."
                         : isUnauthorized
                             ? "Phiên làm việc của bạn đã hết hạn hoặc bạn chưa đăng nhập. Vui lòng đăng nhập lại."
                             : "Hệ thống gặp sự cố ngoài ý muốn trong lúc tải trang này. Bạn có thể thử lại hoặc quay lại Dashboard chính."}

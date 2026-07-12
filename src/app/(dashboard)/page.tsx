@@ -2,35 +2,144 @@ import styles from "./page.module.css";
 import { prisma } from "@/infrastructure/db";
 import { formatDateTime } from "@/shared/utils/data";
 import Link from "next/link";
-import { Package, Truck, CheckCircle, Clock } from "lucide-react";
+import { Package, Truck, CheckCircle, Clock, AlertTriangle, CreditCard, ShoppingBag } from "lucide-react";
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { auth } from "@/infrastructure/auth";
+import DashboardDateFilter from "./DashboardDateFilter";
 
-export default async function DashboardHomePage() {
+
+export default async function DashboardHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string }>;
+}) {
   const session = await auth();
+  const params = await searchParams;
 
-  // Thống kê đơn hàng (tổng quan)
-  const totalOrders = await prisma.order.count();
+  // Lấy ngày tạo từ query params hoặc mặc định là ngày hôm nay (tránh timezone shift)
+  const localDate = new Date();
+  const offset = localDate.getTimezoneOffset();
+  const localToday = new Date(localDate.getTime() - (offset * 60 * 1000));
+  const defaultDateStr = localToday.toISOString().split('T')[0];
+  const filterDateStr = params.date || defaultDateStr;
+
+  const [year, month, day] = filterDateStr.split('-').map(Number);
+  const startOfDay = new Date(year, month - 1, day, 0, 0, 0, 0);
+  const endOfDay = new Date(year, month - 1, day, 23, 59, 59, 999);
+
+  // Thống kê đơn hàng (tổng quan của ngày được lọc)
+  const totalOrders = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
+  });
 
   const deliveringOrders = await prisma.order.count({
-    where: { orderStatus: OrderStatus.DELIVERING }
+    where: {
+      orderStatus: OrderStatus.DELIVERING,
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
   });
 
   const deliveredOrders = await prisma.order.count({
-    where: { orderStatus: OrderStatus.DELIVERED }
+    where: {
+      orderStatus: OrderStatus.DELIVERED,
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
   });
 
   const pendingOrders = await prisma.order.count({
     where: {
       orderStatus: {
         in: [OrderStatus.CREATED, OrderStatus.PREPARING, OrderStatus.PREPARED]
+      },
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
+  });
+
+  // Thống kê chi tiết khác
+  // 1. Trễ SLA (chưa hoàn thành và quá hạn)
+  const now = new Date();
+  const slaViolatedOrders = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      slaDeadline: {
+        lt: now,
+      },
+      orderStatus: {
+        notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED]
       }
     }
   });
 
-  // Lấy 5 đơn hàng mới nhất
+  // 2. Tình trạng thanh toán
+  const paidOrders = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      paymentStatus: PaymentStatus.PAID
+    }
+  });
+
+  const unpaidOrders = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      paymentStatus: {
+        in: [PaymentStatus.NOT_CONFIRMED, PaymentStatus.PAY_LATER, PaymentStatus.DEBT]
+      }
+    }
+  });
+
+  // 3. Phương thức vận chuyển
+  const deliveryOrdersCount = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      orderDelivery: "DELIVERY"
+    }
+  });
+
+  const selfPickupOrdersCount = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      orderDelivery: "SELF_PICKUP"
+    }
+  });
+
+  // Lấy 15 đơn hàng của ngày lọc
   const recentOrders = await prisma.order.findMany({
-    take: 5,
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
+    take: 15,
     orderBy: { createdAt: "desc" },
     include: {
       deliveryPerson: { select: { name: true } }
@@ -63,53 +172,105 @@ export default async function DashboardHomePage() {
 
   return (
     <section className={styles.page}>
-      <div className={styles.hero}>
-        <h2 className={styles.title}>Tổng quan hệ thống</h2>
-        <p className={styles.description}>
-          Xin chào <strong>{session?.user?.name}</strong>, dưới đây là tình hình hoạt động của các đơn hàng trong hệ thống hôm nay.
-        </p>
+      <div className={styles.hero} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
+        <div>
+          <h2 className={styles.title} style={{ margin: 0, fontSize: "1.75rem" }}>Tổng quan hệ thống</h2>
+          <p className={styles.description} style={{ margin: "0.5rem 0 0 0" }}>
+            Xin chào <strong>{session?.user?.name}</strong>, dưới đây là tình hình hoạt động của các đơn hàng trong hệ thống.
+          </p>
+        </div>
+        <DashboardDateFilter defaultDate={filterDateStr} />
       </div>
 
       {/* Thống kê nhanh */}
       <div className={styles.cards}>
-        <article className={styles.card}>
+        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}`} style={{ textDecoration: "none" }}>
+          <article className={styles.card}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+              <Package size={20} color="#3b82f6" />
+              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Tổng đơn hàng</h3>
+            </div>
+            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{totalOrders}</p>
+          </article>
+        </Link>
+
+        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}&taskStatus=action_needed`} style={{ textDecoration: "none" }}>
+          <article className={styles.card}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+              <Clock size={20} color="#8b5cf6" />
+              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang chờ xử lý</h3>
+            </div>
+            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{pendingOrders}</p>
+          </article>
+        </Link>
+
+        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}&status=DELIVERING`} style={{ textDecoration: "none" }}>
+          <article className={styles.card}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+              <Truck size={20} color="#eab308" />
+              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang vận chuyển</h3>
+            </div>
+            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveringOrders}</p>
+          </article>
+        </Link>
+
+        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}&status=DELIVERED`} style={{ textDecoration: "none" }}>
+          <article className={styles.card}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+              <CheckCircle size={20} color="#22c55e" />
+              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đã hoàn thành</h3>
+            </div>
+            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveredOrders}</p>
+          </article>
+        </Link>
+      </div>
+
+      {/* Thống kê chi tiết bổ sung */}
+      <div className={styles.cards} style={{ marginTop: "0.25rem" }}>
+        <article className={styles.card} style={{ borderColor: slaViolatedOrders > 0 ? "#ef4444" : "var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <Package size={20} color="#3b82f6" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Tổng đơn hàng</h3>
+            <AlertTriangle size={20} color="#ef4444" />
+            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Trễ hạn SLA</h3>
           </div>
-          <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{totalOrders}</p>
+          <p style={{ fontSize: "2rem", fontWeight: "700", color: slaViolatedOrders > 0 ? "#ef4444" : "var(--color-text)", margin: 0 }}>{slaViolatedOrders}</p>
         </article>
 
-        <article className={styles.card}>
+        <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <Clock size={20} color="#8b5cf6" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang chờ xử lý</h3>
+            <CreditCard size={20} color="#06b6d4" />
+            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Thanh toán</h3>
           </div>
-          <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{pendingOrders}</p>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>
+            <span style={{ color: "var(--color-muted)" }}>Đã thu:</span>
+            <strong style={{ color: "#22c55e" }}>{paidOrders} đơn</strong>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>
+            <span style={{ color: "var(--color-muted)" }}>Chưa thu:</span>
+            <strong style={{ color: "#ef4444" }}>{unpaidOrders} đơn</strong>
+          </div>
         </article>
 
-        <article className={styles.card}>
+        <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <Truck size={20} color="#eab308" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang vận chuyển</h3>
+            <ShoppingBag size={20} color="#f43f5e" />
+            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Hình thức nhận</h3>
           </div>
-          <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveringOrders}</p>
-        </article>
-
-        <article className={styles.card}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <CheckCircle size={20} color="#22c55e" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đã hoàn thành</h3>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>
+            <span style={{ color: "var(--color-muted)" }}>Giao hàng:</span>
+            <strong>{deliveryOrdersCount} đơn</strong>
           </div>
-          <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveredOrders}</p>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>
+            <span style={{ color: "var(--color-muted)" }}>Khách tự lấy:</span>
+            <strong>{selfPickupOrdersCount} đơn</strong>
+          </div>
         </article>
       </div>
 
       {/* Đơn hàng gần đây */}
       <div className={styles.recentOrdersSection} style={{ marginTop: "1rem", background: "var(--color-surface)", border: "1px solid var(--color-border)", padding: "1.5rem", borderRadius: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-          <h3 style={{ fontSize: "1.25rem", margin: 0 }}>Đơn hàng mới nhất</h3>
-          <Link href="/orders" style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: "600", textDecoration: "none" }}>
+          <h3 style={{ fontSize: "1.25rem", margin: 0 }}>Đơn hàng trong ngày ({recentOrders.length})</h3>
+          <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}`} style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: "600", textDecoration: "none" }}>
             Xem tất cả &rarr;
           </Link>
         </div>

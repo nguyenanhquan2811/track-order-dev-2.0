@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 import { OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, PAYMENT_COLORS } from "@/modules/orders/transitions";
 import styles from "./detail.module.css";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
@@ -68,7 +68,7 @@ export default function OrderActionPanel({
     const hasUpdatePaymentPermission = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(currentPaymentStatus);
 
-
+    // gửi update trạng thái đơn hàng về server
     async function handleTransition(toStatus: OrderStatus) {
         // Reset error state
         setError(null);
@@ -110,19 +110,24 @@ export default function OrderActionPanel({
 
         // Gửi thông tin vận chuyển kèm theo nếu có
         if (hasCoordinatorPermission) {
+            // nếu đơn hàng đang được giao thì không được cập nhật shipper, có lỗi thì submit nhưng k cập nhật shipper
+            // if (currentStatus === "DELIVERING" && String(deliveryPersonId) != String(initialShipperId)) {
+            //     setError("Không thể thay đổi shipper khi đơn hàng đang được giao!");
+            // } else {
+            //     payload.deliveryPersonId = deliveryPersonId ? Number(deliveryPersonId) : null;
+            // }
+
+            payload.deliveryPersonId = deliveryPersonId ? Number(deliveryPersonId) : null;
+
             payload.deliveryAddress = deliveryAddress.trim() || null;
             payload.vehicleInfo = vehicleInfo.trim() || null;
-            // nếu đơn hàng đang được giao thì không được cập nhật shipper, có lỗi thì submit nhưng k cập nhật shipper
-            if (currentStatus === "DELIVERING" && String(deliveryPersonId) != String(initialShipperId)) {
-                setError("Không thể thay đổi shipper khi đơn hàng đang được giao!");
-            } else {
-                payload.deliveryPersonId = deliveryPersonId ? Number(deliveryPersonId) : null;
-            }
             payload.dispatchNote = dispatchNote.trim() || null;
         }
 
         try {
+            // check permission: cập nhật trạng thái đơn hàng
             requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
+
             // Gửi yêu cầu cập nhật trạng thái đơn hàng, cập nhật vận chuyển, thanh toán
             const result = await updateOrderStatusAction(payload);
             // Nếu có lỗi thì hiển thị lỗi
@@ -168,13 +173,15 @@ export default function OrderActionPanel({
                 {/* auto hide when no error or after 5s */}
                 {error && setTimeout(() => setError(null), 5000) && <div className={styles.errorText}>⚠ {error}</div>}
 
-                {/* Form điền thông tin vận chuyển dành riêng cho Điều phối / Admin */}
+                {/* Form điền thông tin vận chuyển với quyền UPDATE_INFOR + UPDATE_STATUS*/}
                 {hasCoordinatorPermission && currentStatus !== "DELIVERED" && (
                     <div className={styles.subActionCard}>
                         {hasCoordinatorPermission && (<div>
                             <span style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--color-primary)" }}>
                                 THÔNG TIN ĐIỀU PHỐI VẬN CHUYỂN
                             </span>
+
+                            {/* địa chỉ giao hàng */}
                             <div className={styles.field} style={{ gap: "0.25rem" }}>
                                 <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Địa chỉ giao hàng *</label>
                                 <input
@@ -187,7 +194,9 @@ export default function OrderActionPanel({
                                     disabled={isSubmitting}
                                 />
                             </div>
-                            {currentStatus !== "DELIVERING" && (<div>
+
+                            {/* đổi tài xế */}
+                            <div>
                                 {/* <div className={styles.gridInfo} style={{ gap: "0.75rem" }}> */}
                                 <div className={styles.field} style={{ gap: "0.25rem" }}>
                                     <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Chọn Shipper *</label>
@@ -198,16 +207,17 @@ export default function OrderActionPanel({
                                         style={{ padding: "0.4rem 0.5rem" }}
                                         disabled={isSubmitting}
                                     >
-                                        <option value="">-- Để trống --</option>
+                                        <option value={""} key={""} style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
                                         {shippers.map((s) => (
                                             <option key={s.id} value={s.id}>
-                                                {s.id === session.user?.id ? "-- BookShip --" : `${s.name} - ${s.phone_number}`}
+                                                {s.name} - {s.phone_number}
                                             </option>
                                         ))}
                                     </select>
                                 </div>
-                            </div>)}
+                            </div>
 
+                            {/* thông tin xe */}
                             <div className={styles.field} style={{ gap: "0.25rem" }}>
                                 <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Thông tin xe *</label>
                                 <input
@@ -258,10 +268,10 @@ export default function OrderActionPanel({
                             className={styles.select}
                             disabled={isSubmitting}
                         >
-                            <option value="NOT_CONFIRMED">Chưa chốt thanh toán</option>
-                            <option value="PAY_LATER">Thanh toán sau (Trả sau)</option>
-                            <option value="PAID">Đã thanh toán (PAID)</option>
-                            <option value="DEBT">Công nợ khách hàng (DEBT)</option>
+                            <option value="NOT_CONFIRMED" style={{ color: PAYMENT_COLORS.NOT_CONFIRMED }}>{PAYMENT_LABELS.NOT_CONFIRMED}</option>
+                            <option value="PAY_LATER" style={{ color: PAYMENT_COLORS.PAY_LATER }}>{PAYMENT_LABELS.PAY_LATER}</option>
+                            <option value="PAID" style={{ color: PAYMENT_COLORS.PAID }}>{PAYMENT_LABELS.PAID}</option>
+                            <option value="DEBT" style={{ color: PAYMENT_COLORS.DEBT }}>{PAYMENT_LABELS.DEBT}</option>
                         </select>
 
                         {/* add image payment for paid */}

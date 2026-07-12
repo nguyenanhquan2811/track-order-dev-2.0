@@ -13,9 +13,10 @@ import { uploadPhotoSchema } from "./schema";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
+import { getAllowedTransitions, PHOTO_TYPE_LABELS } from "../orders/transitions";
 
 // avaiable upload dir
-// const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads";
+// const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads"; 
 
 /**
  * Upload ảnh minh chứng cho đơn hàng
@@ -36,12 +37,14 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     } else {
         requirePermission(session, PERMISSIONS.ORDER.UPDATE_DELIVERY);
     }
+
+
     const userId = session!.user.id;
     const orderId = Number(formData.get("orderId"));
     const files = formData.getAll("file") as File[]; // get multiple files (name="file" from form)
 
-    // Validate input
-    const parsed = uploadPhotoSchema.safeParse({ orderId, photoType });
+    // Validate input 
+    const parsed = uploadPhotoSchema.safeParse({ changeById: Number(userId), orderId: Number(orderId), photoType });
     if (!parsed.success) {
         throw new Error("Dữ liệu không hợp lệ");
     }
@@ -51,26 +54,32 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         throw new Error("Vui lòng chọn ít nhất 1 ảnh");
     }
 
+
     // gioi han kich thuoc mỗi ảnh
     // if (files.some((file) => file.size > 3 * 1024 * 1024)) {
     //     throw new Error("Kích thước mỗi ảnh không được vượt quá 3MB sau khi nén tự động");
     // }
 
     //  check dinh dang anh
-    if (files.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+    // if (files.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+    //     throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");
+    // }
+    if (files.some((file) => {
+        if (!file.type) return false; // Cho phép Android camera (type rỗng, detect qua extension)
+        return !["image/jpeg", "image/png", "image/webp"].includes(file.type);
+    })) {
         throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");
     }
 
     // upload payment proof photo
     if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
-        // check order exists
+        // Row-level security: chỉ upload ảnh cho đơn được assign cho mình
         const order = await prisma.order.findFirst({
-            where: { id: orderId },
+            where: { id: orderId, createdById: userId },
         });
         if (!order) {
-            throw new Error("Không tìm thấy đơn hàng!");
+            throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!");
         }
-
         // check if payment status == PAID throw error
         const paymentProof = await prisma.order.findFirst({
             where: { id: orderId, paymentStatus: "PAID" },
@@ -87,16 +96,22 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         if (!order) {
             throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!");
         }
+        const permissions = session!.user.permissions;
+        const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
 
-        // Business rule validation
-        if (photoType === PhotoType.BEFORE_DELIVERY && order.orderStatus !== OrderStatus.PREPARED) {
-            throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái Đã soạn!");
+        // check before delivery
+        if (photoType === PhotoType.BEFORE_DELIVERY) {
+            throw new Error("Ảnh này chỉ được upload khi đơn được vận chuyển!");
         }
+
+
+        //  chụp ảnh khi khách đến lấy hàng hoặc giao thành công.
         if (
-            (photoType === PhotoType.AFTER_DELIVERY || photoType === PhotoType.RECEIPT) &&
-            order.orderStatus !== OrderStatus.DELIVERING
+            (photoType === PhotoType.AFTER_DELIVERY ||
+                photoType === PhotoType.RECEIPT) &&
+            !allowedTransitions.includes(OrderStatus.DELIVERED)
         ) {
-            throw new Error("Ảnh này chỉ được upload khi đơn đang giao!");
+            throw new Error("Ảnh này chỉ được upload khi giao hàng cho khách!");
         }
     }
 
@@ -150,6 +165,22 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
             createdPhotos.push(photo);
         }
 
+        // get order status
+        const orderStatus = await prisma.order.findUnique({
+            where: { id: orderId },
+            select: { orderStatus: true },
+        });
+
+        // ghi order log
+        await prisma.orderStatusLog.create({
+            data: {
+                orderId,
+                changedById: Number(userId),
+                toStatus: orderStatus!.orderStatus,
+                note: `Upload ${PHOTO_TYPE_LABELS[photoType]} photo`,
+            },
+        });
+
         // 6. Làm mới lại giao diện các trang liên quan
         revalidatePath(`/orders/${orderId}`);
         revalidatePath("/orders");
@@ -175,6 +206,7 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
         // 1. Tìm bản ghi để lấy thông tin đường dẫn ảnh
         const photo = await prisma.deliveryPhoto.findUnique({
             where: { id: photoId },
+            include: { order: true }
         });
 
         if (!photo) throw new Error("Không tìm thấy dữ liệu ảnh.");
@@ -196,11 +228,22 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
                 console.error("Lỗi xóa file trên Supabase Storage:", deleteStorageError);
             }
         }
+        const session = await auth();
+        await prisma.orderStatusLog.create({
+            data: {
+                orderId: photo.orderId,
+                changedById: session!.user.id,
+                toStatus: photo.order.orderStatus,
+                note: `Xóa ${PHOTO_TYPE_LABELS[photo.photoType]}`,
+            },
+        });
 
         // 3. Xóa bản ghi trong Database bằng Prisma
         await prisma.deliveryPhoto.delete({
             where: { id: photoId },
         });
+
+
 
         // 4. Làm mới lại giao diện (sửa để khớp với route orders)
         revalidatePath(`/orders/${photo.orderId}`);

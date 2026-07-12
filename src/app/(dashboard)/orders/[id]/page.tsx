@@ -8,7 +8,7 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getOrderById, getShippers } from "@/modules/orders/queries";
 import { getAllowedTransitions } from "@/modules/orders/transitions";
-import { PhotoType, OrderStatus } from "@prisma/client";
+import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
 import { ArrowLeft, Upload, Trash2 } from "lucide-react";
 import { hasPermission } from "@/permissions/guards";
 
@@ -24,7 +24,6 @@ import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
 import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage"
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
-import { RefreshButton } from "@/shared/components/RefreshButton";
 
 // 
 export default async function OrderDetailPage({
@@ -52,14 +51,12 @@ export default async function OrderDetailPage({
     if (!order) {
         return (
             <NotFound href={returnTo} />
-            // order.console.error(" dsadf ");
-
         );
     }
 
     // 4. Lấy danh sách trạng thái tiếp theo hợp lệ dựa trên State Machine
-    const roleSlug = session!.user!.roleSlug;
-    const allowedTransitions = getAllowedTransitions(order.orderStatus, roleSlug);
+    const permissions = session!.user!.permissions;
+    const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
 
     // 5. Lấy danh sách Shipper phục vụ khâu điều phối gán người giao
     const shippers = await getShippers();
@@ -150,9 +147,12 @@ export default async function OrderDetailPage({
                             <PhotoUploadSection
                                 orderId={order.id}
                                 photoType={PhotoType.BEFORE_DELIVERY}
-                                label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)"
+                                label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO/CHỜ KHÁCH NHẬN)"
                                 existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
-                                disabled={order.orderStatus !== OrderStatus.PREPARED}
+                                disabled={
+                                    !(allowedTransitions.includes(OrderStatus.DELIVERING)) &&
+                                    !(order.orderDelivery === OrderDelivery.SELF_PICKUP && allowedTransitions.includes(OrderStatus.DELIVERED))
+                                }
                             />
 
                             {/* AFTER_DELIVERY */}
@@ -161,7 +161,7 @@ export default async function OrderDetailPage({
                                 photoType={PhotoType.AFTER_DELIVERY}
                                 label="Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)"
                                 existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
-                                disabled={order.orderStatus !== OrderStatus.DELIVERING}
+                                disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
                             />
 
                             {/* RECEIPT */}
@@ -170,7 +170,7 @@ export default async function OrderDetailPage({
                                 photoType={PhotoType.RECEIPT}
                                 label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước ĐÃ GIAO)"
                                 existingPhotos={photosByType[PhotoType.RECEIPT]}
-                                disabled={order.orderStatus !== OrderStatus.DELIVERING}
+                                disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
                             />
                         </div>)}
 

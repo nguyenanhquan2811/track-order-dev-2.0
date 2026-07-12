@@ -1,5 +1,5 @@
 "use client";
-/*
+/* 
     this component use to upload photos, delete photos, and view photos
 */
 
@@ -35,17 +35,23 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
                 if (!ctx) return reject(new Error("Không có ảnh để nén."));
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // xử lý định dạng đầu ra nếu là ảnh png thì chuyển sang webp
-                const outputType = file.type === "image/png" ? "image/webp" : file.type;
-
+                // xử lý định dạng đầu ra nếu là ảnh png hoặc heic thì chuyển sang webp
+                const outputType = file.type === "image/png"
+                    ? "image/webp"
+                    : (file.type || "image/jpeg") // trong trường hợp không có type thì mặc định là jpeg để fallback
 
                 // Xuất canvas thành file blob định dạng webp hoặc jpeg để giảm dung lượng tối đa
                 canvas.toBlob(
                     (blob) => {
                         if (!blob) return reject(new Error("Không xuất được file sau khi nén."));
+
+                        // Kiểm tra xem trình duyệt có thực sự xuất ra đúng định dạng webp không
+                        // Nếu trình duyệt không hỗ trợ webp, blob.type sẽ tự động là image/png hoặc jpeg
+                        const finalType = blob.type || outputType;
+
                         // Tạo lại thực thể File từ Blob đã nén
                         const compressedFile = new File([blob], file.name, {
-                            type: outputType,
+                            type: finalType,
                             lastModified: Date.now(),
                         });
                         resolve(compressedFile);
@@ -82,7 +88,14 @@ export default function PhotoUploadSection({
         if (disabled || !files || files.length === 0) return;
 
         // Lọc chỉ lấy các file là hình ảnh
-        const fileArray = Array.from(files).filter(file => file.type.startsWith("image/"));
+        const fileArray = Array.from(files).filter(file => {
+            // trên ios hoặc desktop
+            if (file.type.startsWith("image/")) return true;
+
+            // trên android camera
+            const ext = file.name.split(".").pop()?.toLowerCase();
+            return ["jpg", "jpeg", "png", "webp", "heic"].includes(ext || "");
+        });
         if (fileArray.length === 0) {
             alert("Hệ thống chỉ nhận file ảnh thôi bạn ơi!");
             return;
@@ -126,6 +139,7 @@ export default function PhotoUploadSection({
         if (!disabled) setIsOver(true);
     };
 
+    // handle drag leave
     const handleDragLeave = () => {
         setIsOver(false);
     };
@@ -234,7 +248,7 @@ export default function PhotoUploadSection({
                             </> :
                             <>
                                 <Camera size={28} />
-                                <span>Chọn hoặc chụp ảnh</span>
+                                <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
                             </>}
                 </label>
             </div>

@@ -50,7 +50,6 @@ export default function LoginPage() {
       }
     }, 50); // đợi 1 nhịp ngắn để React kịp dựng thẻ div ra DOM rồi mới vẽ
 
-
     return () => {
       clearTimeout(timer);
       // Xóa widget khi component unmount để tránh lỗi rò rỉ bộ nhớ
@@ -58,7 +57,35 @@ export default function LoginPage() {
         window.turnstile.remove(widgetIdRef.current);
       }
     };
-  }, []); // Chạy lại mỗi khi chuyển trang và Form này được lặp lại 
+  }, []); // Chạy lại mỗi khi render đầu tiên
+
+  // tự động reset captcha khi có lỗi (vd: sai mật khẩu)
+  useEffect(() => {
+    // Chỉ chạy khi có lỗi VÀ container đã sẵn sàng
+    if (!state.error || !containerRef.current) return;
+
+    // Dọn dẹp widget cũ nếu có
+    if (widgetIdRef.current) {
+      try {
+        window.turnstile.remove(widgetIdRef.current);
+      } catch (e) {
+        console.error(e);
+      }
+      widgetIdRef.current = null;
+    }
+
+    containerRef.current.innerHTML = '';
+
+    // Render widget mới và lưu ID
+    widgetIdRef.current = window.turnstile.render(containerRef.current, {
+      sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+      callback: (token: string) => {
+        // Xử lý token tại đây
+        console.log("✓ Captcha token:", token);
+      },
+    });
+
+  }, [state.error]); // Chỉ chạy lại khi giá trị 'state.error' THAY ĐỔI
 
   // toggle password visibility
   const togglePassword = () => setShowPassword(!showPassword);

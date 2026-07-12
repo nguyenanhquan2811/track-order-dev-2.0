@@ -30,7 +30,9 @@ export default function CreateOrderForm() {
         // 1. Validate phía Client bằng Zod schema
         const formData = {
             // Tự động hóa viết hoa mã đơn, thêm 'BH' ở đầu mã nếu mã chỉ có số.
-            orderCode: orderCode.trim().toUpperCase().startsWith('BH') ? orderCode.trim().toUpperCase() : 'BH' + orderCode.trim().toUpperCase(),
+            orderCode: orderCode.trim().toUpperCase().startsWith('BH') ?
+                orderCode.trim().toUpperCase() :
+                'BH' + orderCode.trim().toUpperCase(),
             // auto uppercase for customer name
             customerName: customerName.trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' '),
             orderType,
@@ -87,13 +89,13 @@ export default function CreateOrderForm() {
                     id="orderCode"
                     value={orderCode}
                     onChange={(e) => setOrderCode(e.target.value)}
-                    placeholder="VD: BH00025"
+                    placeholder="VD: BH86868"
                     className={styles.input}
                     required
                     disabled={isSubmitting}
                 />
                 <span style={{ fontSize: "0.75rem", color: "var(--color-muted)" }}>
-                    Mã số hóa đơn, ví dụ BH06868 (Chỉ cần nhập số hóa đơn, hệ thống sẽ tự động thêm BH vào đầu nếu chưa có).
+                    Chỉ cần nhập số hóa đơn, hệ thống sẽ tự động thêm BH vào đầu.
                 </span>
             </div>
 

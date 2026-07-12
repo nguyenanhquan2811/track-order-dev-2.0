@@ -7,24 +7,19 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { getOrders } from "@/modules/orders/queries";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, PAYMENT_COLORS, getSlaIndicator } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
-import { OrderStatus, PaymentStatus, OrderType } from "@prisma/client";
 import Link from "next/link";
 import styles from "./page.module.css";
-import { Search, Plus, RotateCcw, Clock, AlertTriangle, CheckCircle, Ban } from "lucide-react";
+import { Search, User } from "lucide-react";
+import { OrderFilterParams } from "@/modules/orders/types";
+import { updateOrderStatusAction } from "@/modules/orders/actions";
+import { refresh } from "next/cache";
+import ReceiptOrder from "./receipt_order";
 
 
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    search?: string;
-    status?: string;
-    paymentStatus?: string;
-    orderType?: string;
-    startDate?: string;
-    endDate?: string;
-    taskStatus?: string;
-  }>;
+  searchParams: Promise<OrderFilterParams>;
 }) {
   const session = await auth();
   // 1. Double check permission phía Server
@@ -34,25 +29,37 @@ export default async function OrdersPage({
   const params = await searchParams;
 
   // Lấy thông tin filter từ URL query params
-  const filterParams = {
-    search: params.search || "",
-    status: params.status as OrderStatus || undefined,
-    paymentStatus: params.paymentStatus as PaymentStatus || undefined,
-    orderType: params.orderType as OrderType || undefined,
-    startDate: params.startDate || undefined,
-    endDate: params.endDate || undefined,
-    taskStatus: (params.taskStatus as "all" | "action_needed" | "completed") || undefined,
-  };
+  // ...
 
   // Tạo URL để quay lại
   const currentQueryString = new URLSearchParams(params as Record<string, string>).toString();
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
 
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
-  const orders = await getOrders(whereParams(filterParams), session);
+  const orders = await getOrders(whereParams(params), session);
 
   // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
+
+  // true = ORDER.VIEW
+  const viewSearch = true;
+  const viewOrderDelivery = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
+  const viewOrderStatus = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS));
+  const viewPaymentStatus = (hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.VIEW));
+  const viewOrderType = true;
+  const viewOrderSLA = true;
+  const viewCreateBy = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
+  const viewDeliveryPerson = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
+    || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
+  const viewCreateAt = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
+
+
+  // xem chi tiết 
+
+  // header hiển thị tùy theo sở hữu
+  const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "chưa gán" : "của Hệ thống";
+
+
 
   return (
     <section className={styles.container}>
@@ -61,24 +68,24 @@ export default async function OrdersPage({
         <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
           <div>
             {/* nếu nhóm đơn là cần thao tác thì hiển thị header theo nhóm đơn là cần thao tác */}
-            {filterParams.taskStatus === "action_needed" && (
+            {params.taskStatus === "action_needed" && (
               <div>
-                <h2 className={styles.title}>Đơn cần hoàn thành</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác của bạn.</p>
+                <h2 className={styles.title}>Đơn cần hoàn thành {ownByMe}</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác {ownByMe}.</p>
               </div>
             )}
             {/* nếu nhóm đơn là đã hoàn thành thì hiển thị header theo nhóm đơn là đã hoàn thành */}
-            {filterParams.taskStatus === "completed" && (
+            {params.taskStatus === "completed" && (
               <div>
-                <h2 className={styles.title}>Đơn đã hoàn thành</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã hoàn thành.</p>
+                <h2 className={styles.title}>Đơn đã hoàn thành {ownByMe}</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã hoàn thành {ownByMe}.</p>
               </div>
             )}
             {/* nếu nhóm đơn là tất cả thì hiển thị header theo nhóm đơn là tất cả */}
-            {(filterParams.taskStatus === "all" || !filterParams.taskStatus) && (
+            {(params.taskStatus === "all" || !params.taskStatus) && (
               <div>
-                <h2 className={styles.title}>Danh sách Đơn hàng</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng.</p>
+                <h2 className={styles.title}>Danh sách Đơn hàng {ownByMe}</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng {ownByMe}.</p>
               </div>
             )}
             {/* {filterParams.taskStatus} */}
@@ -98,26 +105,38 @@ export default async function OrdersPage({
 
         <form method="GET" action="/orders" className={styles.filterForm}>
           {/* Tìm kiếm */}
-          <div className={styles.inputGroup}>
-            <span>Tìm kiếm</span>
-            <div style={{ position: "relative" }}>
-              <input
-                type="text"
-                name="search"
-                defaultValue={filterParams.search}
-                placeholder="Mã đơn, tên khách..."
-                className={styles.input}
-                style={{ paddingLeft: "2.25rem" }}
-              />
-              <Search size={16} style={searchIconStyle} />
+          {viewSearch && (
+            <div className={styles.inputGroup}>
+              <span>Tìm kiếm</span>
+              <div style={{ position: "relative" }}>
+                <input
+                  type="text"
+                  name="search"
+                  defaultValue={params.search}
+                  placeholder="Mã đơn, tên khách..."
+                  className={styles.input}
+                  style={{ paddingLeft: "2.25rem" }}
+                />
+                <Search size={16} style={searchIconStyle} />
+              </div>
             </div>
+          )}
+
+          {/* lọc theo sở hữu */}
+          <div className={styles.inputGroup}>
+            <span>Sở hữu</span>
+            <select name="ownByMe" defaultValue={params.ownByMe || "all"} className={styles.select}>
+              <option value="all">Tất cả</option>
+              <option value="own">Đơn của tôi</option>
+              <option value="notassigned">Chưa gán</option>
+            </select>
           </div>
 
           {/* Lọc theo nhóm công việc, hiển thị mặc định theo URL */}
           <div className={styles.inputGroup}>
             <span>Nhóm đơn</span>
             <select name="taskStatus"
-              defaultValue={filterParams.taskStatus || "all"}
+              defaultValue={params.taskStatus || "all"}
               className={styles.select}
             >
               <option value="all">Tất cả đơn</option>
@@ -127,43 +146,49 @@ export default async function OrdersPage({
           </div>
 
           {/* Lọc trạng thái */}
-          <div className={styles.inputGroup}>
-            <span>Trạng thái đơn</span>
-            <select name="status" defaultValue={filterParams.status || ""} className={styles.select}>
-              <option value="">Tất cả trạng thái</option>
-              {Object.entries(STATUS_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {viewOrderStatus && (
+            <div className={styles.inputGroup}>
+              <span>Trạng thái đơn</span>
+              <select name="status" defaultValue={params.status || ""} className={styles.select}>
+                <option value="">Tất cả trạng thái</option>
+                {Object.entries(STATUS_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Lọc thanh toán */}
-          <div className={styles.inputGroup}>
-            <span>Thanh toán</span>
-            <select name="paymentStatus" defaultValue={filterParams.paymentStatus || ""} className={styles.select}>
-              <option value="">Tất cả</option>
-              {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {viewPaymentStatus && (
+            <div className={styles.inputGroup}>
+              <span>Thanh toán</span>
+              <select name="paymentStatus" defaultValue={params.paymentStatus || ""} className={styles.select}>
+                <option value="">Tất cả</option>
+                {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Lọc loại đơn */}
-          <div className={styles.inputGroup}>
-            <span>Loại đơn</span>
-            <select name="orderType" defaultValue={filterParams.orderType || ""} className={styles.select}>
-              <option value="">Tất cả</option>
-              {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {viewOrderType && (
+            <div className={styles.inputGroup}>
+              <span>Loại đơn</span>
+              <select name="orderType" defaultValue={params.orderType || ""} className={styles.select}>
+                <option value="">Tất cả</option>
+                {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Lọc ngày từ */}
           <div className={styles.inputGroup}>
@@ -171,7 +196,7 @@ export default async function OrdersPage({
             <input
               type="date"
               name="startDate"
-              defaultValue={params.startDate || ""}
+              defaultValue={params.startDate || formatDateTime(new Date())}
               className={styles.input}
               style={dateInputStyle}
             />
@@ -217,15 +242,16 @@ export default async function OrdersPage({
                 <thead>
                   {/* thêm đủ các cột của bảng đơn hàng  */}
                   <tr>
-                    <th>Số BH</th>
-                    <th>Khách hàng</th>
-                    <th>Loại đơn</th>
-                    <th>Nhận hàng</th>
-                    <th>Trạng thái đơn</th>
-                    <th>Thanh toán</th>
-                    <th>Hạn SLA</th>
-                    <th>Người tạo</th>
-                    <th>Người giao</th>
+                    {viewSearch && <th>Số BH</th>}
+                    {viewSearch && <th>Khách hàng</th>}
+                    {viewOrderType && <th>Loại đơn</th>}
+                    {viewOrderDelivery && <th>Nhận hàng</th>}
+                    {viewOrderStatus && <th>Trạng thái đơn</th>}
+                    {viewPaymentStatus && <th>Thanh toán</th>}
+                    {viewOrderSLA && <th>Hạn SLA</th>}
+                    {viewCreateBy && <th>Người tạo</th>}
+                    {viewDeliveryPerson && <th>Người giao</th>}
+                    {viewCreateAt && <th>Ngày tạo</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -234,29 +260,32 @@ export default async function OrdersPage({
                     return (
                       <tr key={order.id} style={order.orderStatus === "DELIVERED" ? { backgroundColor: "#006e00ff" } : {}}>
                         {/* Số chứng từ */}
-                        <td>
+                        {viewSearch && <td>
                           <Link href={`/orders/${order.id}?returnTo=${returnToUrl}`} className={styles.orderLink} >
                             {order.orderCode}
                           </Link>
-                        </td>
+                        </td>}
 
                         {/* Khách hàng */}
-                        <td style={{ fontWeight: "500" }}>{order.customerName}</td>
+                        {viewSearch && <td style={{ fontWeight: "500" }}>
+                          {order.customerName}
+                          <br /> Địa chỉ: {order.deliveryAddress ? order.deliveryAddress : "chưa có"}
+                        </td>}
 
                         {/* Loại đơn */}
-                        <td>
+                        {viewOrderType && <td>
                           <span className={styles.badge} style={{}}>
                             {ORDER_TYPE_LABELS[order.orderType]}
                           </span>
-                        </td>
+                        </td>}
 
                         {/* Phương thức nhận hàng */}
-                        <td>
+                        {viewOrderDelivery && <td>
                           {ORDER_DELIVERY_LABELS[order.orderDelivery]}
-                        </td>
+                        </td>}
 
                         {/* Trạng thái đơn */}
-                        <td>
+                        {viewOrderStatus && <td>
                           <span
                             className={styles.badge}
                             style={{
@@ -267,20 +296,20 @@ export default async function OrdersPage({
                           >
                             {STATUS_LABELS[order.orderStatus]}
                           </span>
-                        </td>
+                        </td>}
 
                         {/* Thanh toán */}
-                        <td style={{
+                        {viewPaymentStatus && <td style={{
                           color: order.paymentStatus !== "PAID" ? "#006e00ff" : "#fff",
                           backgroundColor: order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff",
                           border: `1px solid ${order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff"}`,
                           fontSize: "1rem",
                         }}>
                           {PAYMENT_LABELS[order.paymentStatus]}
-                        </td>
+                        </td>}
 
                         {/* SLA Deadline */}
-                        <td>
+                        {viewOrderSLA && <td>
                           <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
                             <span style={{ fontSize: "0.85rem" }}>
                               {formatDateTime(order.slaDeadline)}
@@ -289,19 +318,29 @@ export default async function OrdersPage({
                               {sla.text}
                             </span>
                           </div>
-                        </td>
+                        </td>}
+
 
                         {/* Người tạo */}
-                        <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>{order.createdBy.name}</td>
+                        {viewCreateBy && <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>{order.createdBy.name}</td>}
 
                         {/* Người giao */}
-                        <td style={{ fontSize: "0.85rem" }}>
+                        {viewDeliveryPerson && <td style={{ fontSize: "0.85rem" }}>
                           {order.deliveryPerson ? (
                             <span style={{ color: "var(--color-text)" }}>{order.deliveryPerson.name}</span>
                           ) : (
-                            <span style={{ color: "var(--color-muted)", fontStyle: "italic" }}>Chưa gán</span>
+                            hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ?
+                              <ReceiptOrder
+                                orderId={order.id}
+                                userId={Number(session?.user?.id)}
+                                currentStatus={order.orderStatus}
+                              />
+                              : <span style={{ color: "var(--color-text)", fontStyle: "italic", opacity: "0.4" }}>chưa gán</span>
                           )}
-                        </td>
+                        </td>}
+
+                        {/* Ngày tạo */}
+                        {viewCreateAt && <td style={{ fontSize: "0.85rem" }}>{formatDateTime(order.createdAt)}</td>}
                       </tr>
                     );
                   })}

@@ -7,13 +7,11 @@ import { formatDateTime } from "@/shared/utils/data";
 import styles from "./page.module.css";
 import { Search } from "lucide-react";
 import Link from "next/link";
-import {
-    ToggleActiveButton,
-    AssignRoleSelect,
-    ResetPasswordButton,
-    DeleteUserButton,
-    CreateUserButton,
-} from "./UserActionsClient";
+// import {
+//     AssignRoleSelect,
+//     CreateUserButton,
+//     EditUserDetails,
+// } from "./UserActionsClient";
 
 // trang quản lý người dùng của admin
 export default async function UsersPage({
@@ -38,6 +36,7 @@ export default async function UsersPage({
 
     return (
         <section className={styles.container}>
+            {/* HEADER */}
             <div className={styles.header}>
                 <div className={styles.titleBlock}>
                     <h1 className={styles.title}>Quản lý Người dùng</h1>
@@ -45,6 +44,7 @@ export default async function UsersPage({
                 </div>
             </div>
 
+            {/* TOOLBAR  */}
             <div className={styles.toolbar}>
                 <form method="GET" action="/users" className={styles.searchForm}>
                     <div className={styles.searchWrapper}>
@@ -72,6 +72,7 @@ export default async function UsersPage({
                 )}
             </div>
 
+            {/* TABLE */}
             <div className={styles.tableCard}>
                 <div className={styles.statsBar}>
                     Hiển thị {users.length} người dùng
@@ -87,7 +88,7 @@ export default async function UsersPage({
                             <thead>
                                 <tr>
                                     <th>Thông tin</th>
-                                    <th>Trạng thái</th>
+                                    {/* <th>Trạng thái</th> */}
                                     <th>Vai trò (Role)</th>
                                     <th>Ngày tạo</th>
                                     <th>Thao tác</th>
@@ -96,12 +97,14 @@ export default async function UsersPage({
                             <tbody>
                                 {users.map(user => (
                                     <tr key={user.id}>
+                                        {/* THÔNG TIN */}
                                         <td>
                                             <div className={styles.userCell}>
                                                 <span className={styles.userName}>{user.name}</span>
                                                 <span className={styles.userPhone}>{user.phone_number}</span>
                                             </div>
                                         </td>
+                                        {/* TRẠNG THÁI */}
                                         <td>
                                             {user.isActive ? (
                                                 <span className={`${styles.badge} ${styles.badgeActive}`}>Hoạt động</span>
@@ -109,6 +112,7 @@ export default async function UsersPage({
                                                 <span className={`${styles.badge} ${styles.badgeInactive}`}>Bị khóa</span>
                                             )}
                                         </td>
+                                        {/* VAI TRÒ  */}
                                         <td>
                                             {canUpdate ? (
                                                 <AssignRoleSelect user={user} roles={roles} />
@@ -120,15 +124,18 @@ export default async function UsersPage({
                                                 <span className={styles.badgeNoRole}>—</span>
                                             )}
                                         </td>
+                                        {/* NGÀY TẠO */}
                                         <td>{formatDateTime(user.createdAt)}</td>
+                                        {/* THAO TÁC */}
                                         <td>
                                             <div className={styles.actionGroup}>
-                                                {canUpdate && <ToggleActiveButton user={user} />}
-                                                {canReset && <ResetPasswordButton user={user} />}
-                                                {canDelete && <DeleteUserButton user={user} />}
-                                                {!canUpdate && !canReset && !canDelete && (
-                                                    <span style={{ color: "var(--color-muted)", fontSize: "0.8rem" }}>—</span>
-                                                )}
+                                                {/* <EditUserDetails
+                                                    user={user}
+                                                    role={roles}
+                                                    canUpdate={canUpdate}
+                                                    canReset={canReset}
+                                                    canDelete={canDelete}
+                                                /> */}
                                             </div>
                                         </td>
                                     </tr>

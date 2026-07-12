@@ -7,11 +7,10 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import {
-    assignRoleSchema,
-    resetPasswordSchema,
     toggleActiveSchema,
     deleteUserSchema,
     createUserSchema,
+    editUserDetailsSchema,
 } from "./schema";
 
 // ─── Toggle Active ────────────────────────────────────────────────────────────
@@ -61,34 +60,34 @@ export async function toggleUserActiveAction(formData: FormData) {
  * Gán hoặc gỡ role khỏi user.
  * Yêu cầu quyền USER.UPDATE.
  */
-export async function assignRoleAction(formData: FormData) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.USER.UPDATE);
+// export async function assignRoleAction(formData: FormData) {
+//     const session = await auth();
+//     requirePermission(session, PERMISSIONS.USER.UPDATE);
 
-    const rawRoleId = formData.get("roleId");
-    const parsed = assignRoleSchema.safeParse({
-        userId: formData.get("userId"),
-        roleId: rawRoleId === "" || rawRoleId === "null" ? null : rawRoleId,
-    });
-    if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
-    }
+//     const rawRoleId = formData.get("roleId");
+//     const parsed = assignRoleSchema.safeParse({
+//         userId: formData.get("userId"),
+//         roleId: rawRoleId === "" || rawRoleId === "null" ? null : rawRoleId,
+//     });
+//     if (!parsed.success) {
+//         return { success: false, error: parsed.error.issues[0].message };
+//     }
 
-    const { userId, roleId } = parsed.data;
+//     const { userId, roleId } = parsed.data;
 
-    try {
-        await prisma.user.update({
-            where: { id: userId },
-            data: { roleId: roleId ?? null },
-        });
+//     try {
+//         await prisma.user.update({
+//             where: { id: userId },
+//             data: { roleId: roleId ?? null },
+//         });
 
-        revalidatePath("/users");
-        return { success: true };
-    } catch (err) {
-        console.error("assignRoleAction error:", err);
-        return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
-    }
-}
+//         revalidatePath("/users");
+//         return { success: true };
+//     } catch (err) {
+//         console.error("assignRoleAction error:", err);
+//         return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
+//     }
+// }
 
 // ─── Reset Password ───────────────────────────────────────────────────────────
 
@@ -96,31 +95,33 @@ export async function assignRoleAction(formData: FormData) {
  * Admin tự nhập mật khẩu mới cho user.
  * Yêu cầu quyền USER.RESET_PASSWORD.
  */
-export async function resetPasswordAction(formData: FormData) {
+export async function editUserDetailsAction(formData: FormData) {
     const session = await auth();
-    requirePermission(session, PERMISSIONS.USER.RESET_PASSWORD);
+    requirePermission(session, PERMISSIONS.USER.UPDATE);
 
-    const parsed = resetPasswordSchema.safeParse({
+    const parsed = editUserDetailsSchema.safeParse({
         userId: formData.get("userId"),
-        newPassword: formData.get("newPassword"),
+        name: formData.get("name"),
+        phone_number: formData.get("phone_number"),
+        password: formData.get("password"),
+        roleId: formData.get("roleId"),
     });
     if (!parsed.success) {
         return { success: false, error: parsed.error.issues[0].message };
     }
 
-    const { userId, newPassword } = parsed.data;
+    const { userId, name, phone_number, password, roleId } = parsed.data;
 
     try {
-        const hashed = await bcrypt.hash(newPassword, 12);
         await prisma.user.update({
             where: { id: userId },
-            data: { password: hashed },
+            data: { name, phone_number, password, roleId },
         });
 
         revalidatePath("/users");
         return { success: true };
     } catch (err) {
-        console.error("resetPasswordAction error:", err);
+        console.error("editUserDetailsAction error:", err);
         return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
     }
 }

@@ -1,14 +1,12 @@
-
-
 "use server";
 
 import { auth } from "@/infrastructure/auth";
 import { prisma } from "@/infrastructure/db";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
-import { createOrderSchema, updateOrderStatusSchema, updateOrderBasicInfoSchema } from "./schema";
+import { createOrderSchema, updateOrderStatusSchema } from "./schema";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
-import { isValidTransition } from "./transitions";
+import { isValidTransition, PAYMENT_LABELS } from "./transitions";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/permissions/guards";
 import { OrderDelivery, OrderType, PhotoType } from "@prisma/client";
@@ -110,14 +108,27 @@ export async function createOrderAction(formData: any) {
         };
     }
 
+    // lấy data sạch
+    const data = validated.data;
+    const userId = session!.user!.id;
+
+    // 2.1 check order code sau BH không được chứa ký tự đặc biệt, chỉ được chứa số
+    const orderCode = data.orderCode.trim().toUpperCase();
+    const orderCodeWithoutBH = orderCode.replace(/^BH/, "");
+    if (!/^[0-9]+$/.test(orderCodeWithoutBH)) {
+        return {
+            success: false,
+            error: "Mã đơn hàng (Số chứng từ) sau BH chỉ được chứa số.",
+        };
+    }
+
     // // check auth validate 
     // const validatedAuth = await checkAuthValidation(formData, createOrderSchema);
     // if (!validatedAuth.success) {
     //     return validatedAuth;
     // }
 
-    const data = validated.data;
-    const userId = session!.user!.id;
+
 
     try {
         // Kiểm tra xem mã đơn hàng (Số BH) đã tồn tại chưa
@@ -135,6 +146,19 @@ export async function createOrderAction(formData: any) {
         // 3. Tự động tính toán SLA Deadline
         const createdAt = new Date();
         const slaDeadline = await calculateSlaDeadline(createdAt, data.orderType);
+
+        // 4. nếu trạng thái thanh toán là PAID thì check ảnh
+
+        if (data.paymentStatus === PAYMENT_LABELS.PAID) {
+            // check ảnh
+            const files = formData.getAll("files");
+            if (files.length === 0) {
+                return {
+                    success: false,
+                    error: "Vui lòng tải lên ảnh minh chứng",
+                };
+            }
+        }
 
         // 4. Chạy Prisma Transaction để đảm bảo tính toàn vẹn dữ liệu
         const order = await prisma.$transaction(async (tx) => {
@@ -192,7 +216,7 @@ export async function createOrderAction(formData: any) {
  */
 export async function updateOrderStatusAction(formData: any) {
     const session = await auth();
-    // 1. Double check permission phía Server
+    // 1. Double check permission
     requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
 
     // 2. Validate dữ liệu đầu vào bằng Zod
@@ -212,7 +236,10 @@ export async function updateOrderStatusAction(formData: any) {
 
     const data = validated.data;
     const userId = session!.user!.id;
-    const roleSlug = session!.user!.roleSlug;
+    const permissions = session!.user!.permissions;
+    const hasUpdateInf = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
+    const hasUpdatePayment = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE);
+    const hasUpdateDeliveryPerson = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY);
 
 
     // ========= main logic =========
@@ -231,24 +258,33 @@ export async function updateOrderStatusAction(formData: any) {
 
         // 2.1 Kiểm tra tính hợp lệ của bước chuyển trạng thái
         const isStatusChanging = order.orderStatus !== data.toStatus;
-        // nếu đang muốn thay đổi trạng thái thì check isValidTransition (hàm này để check xem role có được phép chuyển trạng thái không)
-        if (isStatusChanging && !isValidTransition(order.orderStatus, data.toStatus, roleSlug)) {
+
+        // 2.2 check đơn hàng khách đến lấy
+        // 2.2.1 Check validate orderdelivery === SELF_PICKUP và toStatus === DELIVERING thì không được giao hàng
+        if (order.orderDelivery === "SELF_PICKUP") {
+            if (data.toStatus === "DELIVERING") {
+                return {
+                    success: false,
+                    error: "Khách đến lấy đơn này, vui lòng không giao hàng❌",
+                };
+            } else if (data.toStatus === "DELIVERED") {
+
+            }
+        }
+
+        // 2.3 nếu đang muốn thay đổi trạng thái thì check isValidTransition (hàm này để check xem role có được phép chuyển trạng thái không)
+        if (isStatusChanging && !isValidTransition(order.orderStatus, data.toStatus, order.orderDelivery, permissions)) {
             return {
                 success: false,
                 error: `Không cho phép chuyển trạng thái từ "${STATUS_LABELS[order.orderStatus]}" sang "${STATUS_LABELS[data.toStatus]}" với vai trò của bạn.`,
             };
         }
-        // 2.2. Check validate orderdelivery === SELF_PICKUP và toStatus === DELIVERING thì không được giao hàng
-        if (order.orderDelivery === "SELF_PICKUP" && data.toStatus === "DELIVERING") {
-            return {
-                success: false,
-                error: "Khách đến lấy đơn này, vui lòng không giao hàng",
-            };
-        }
+
+
 
         // 3.1 Kiểm tra phân quyền cập nhật thanh toán
         const isUpdatingPayment = data.toPayment && data.toPayment !== order.paymentStatus;
-        if (isUpdatingPayment && !hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE)) {
+        if (isUpdatingPayment && !hasUpdatePayment) {
             return {
                 success: false,
                 error: "Bạn không được phép cập nhật trạng thái thanh toán.",
@@ -256,12 +292,12 @@ export async function updateOrderStatusAction(formData: any) {
         }
 
         // 3.2 check validate đơn hàng đã được thanh toán
-        // if (isUpdatingPayment && order.paymentStatus === "PAID") {
-        //     return {
-        //         success: false,
-        //         error: "Đơn hàng đã được thanh toán, không thể thay đổi trạng thái thanh toán.",
-        //     }
-        // }
+        if (isUpdatingPayment && order.paymentStatus === "PAID") {
+            return {
+                success: false,
+                error: "Đơn hàng đã được thanh toán, không thể thay đổi trạng thái thanh toán.❌",
+            }
+        }
 
         // 3.3 check pass paid with image (nếu đang muốn thanh toán và không có ảnh trong DB trước đó thì báo lỗi)
         const isExistPassPaidWithImage = await prisma.deliveryPhoto.findFirst({
@@ -274,24 +310,35 @@ export async function updateOrderStatusAction(formData: any) {
         if (isUpdatingPayment && data.toPayment === "PAID" && !isExistPassPaidWithImage) {
             return {
                 success: false,
-                error: "Vui lòng upload ảnh chứng từ thanh toán trước khi cập nhật thanh toán.",
+                error: "Vui lòng upload ảnh chứng từ thanh toán trước khi cập nhật thanh toán.📸",
             }
         }
 
         // 3.4 Kiểm tra phân quyền cập nhật thông tin vận chuyển.
         // deliveryAddress, vehicleInfo, dispatchNote, deliveryPersonId đều được update khi đã có phân quyền
-        // nhưng deliveryPersonId không được update khi đang giao hàng
         const isUpdatingShipping =
             (data.deliveryAddress !== undefined && data.deliveryAddress !== order.deliveryAddress) ||
             (data.vehicleInfo !== undefined && data.vehicleInfo !== order.vehicleInfo) ||
-            (data.deliveryPersonId !== undefined && data.deliveryPersonId !== order.deliveryPersonId && order.orderStatus !== "DELIVERING") ||
             (data.dispatchNote !== undefined && data.dispatchNote !== order.dispatchNote);
 
+        const isUpdatingDeliveryPersonId =
+            data.deliveryPersonId !== undefined && data.deliveryPersonId !== order.deliveryPersonId && order.orderStatus !== "DELIVERING";
+
         // check permission có được phép cập nhật thông tin vận chuyển
-        if (isUpdatingShipping && !hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+        if (isUpdatingShipping && !hasUpdateInf) {
             return {
                 success: false,
-                error: "Bạn không được phép cập nhật thông tin vận chuyển.",
+                error: "Bạn không được phép cập nhật thông tin vận chuyển.❌",
+            };
+        }
+
+        // trước khi update deliveryPersonId thì check quyền có được phép update thông tin người giao hàng hay không
+        if (isUpdatingDeliveryPersonId && (!hasUpdateInf && !hasUpdateDeliveryPerson)) {
+            return {
+                success: false,
+                error: "Bạn không được phép cập nhật thông tin người giao hàng.❌"
+                    + ` \n Người giao hàng mới: ${data.deliveryPersonId}, \n người giao hàng cũ: ${order.deliveryPersonId}
+                \n hasUpdateInf: ${hasUpdateInf}, hasUpdateDeliveryPerson: ${hasUpdateDeliveryPerson}`,
             };
         }
 
@@ -299,7 +346,7 @@ export async function updateOrderStatusAction(formData: any) {
         // điều phối cập nhật từ điều phối sang đã soạn ( không phải admin ), address, vehicle , deliveryPersonId là thông tin bắc buộc
         if (data.toStatus === "PREPARED" &&
             order.orderDelivery === "DELIVERY" &&
-            hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR) &&
+            hasUpdateInf &&
             (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId)) {
             return {
                 success: false,
@@ -310,10 +357,10 @@ export async function updateOrderStatusAction(formData: any) {
         }
 
         // nếu thông tin cập nhật không thay đổi thì k cập nhật log.
-        if (!isUpdatingShipping && !isStatusChanging && !isUpdatingPayment) {
+        if (!isUpdatingShipping && !isUpdatingDeliveryPersonId && !isStatusChanging && !isUpdatingPayment) {
             return {
                 success: false,
-                error: "Không có thông tin cập nhật.",
+                error: "Không có thông tin cập nhật!",
             };
         }
 
@@ -335,7 +382,7 @@ export async function updateOrderStatusAction(formData: any) {
             }
 
             // Nếu là điều phối cập nhật thông tin vận chuyển
-            if (isUpdatingShipping) {
+            if (isUpdatingShipping || isUpdatingDeliveryPersonId) {
                 if (data.deliveryAddress !== undefined && data.deliveryAddress !== order.deliveryAddress) {
                     updateData.deliveryAddress = data.deliveryAddress;
                 }
@@ -384,12 +431,13 @@ export async function updateOrderStatusAction(formData: any) {
 
         return {
             success: true,
+            message: "Cập nhật trạng thái đơn thành công🎉"
         };
     } catch (err: any) {
-        console.error("Lỗi khi cập nhật trạng thái đơn:\n", err);
+        console.error("❌Lỗi khi cập nhật trạng thái đơn:\n", err);
         return {
             success: false,
-            error: "Đã xảy ra lỗi hệ thống khi cập nhật trạng thái đơn. Vui lòng thử lại.",
+            error: "Đã xảy ra lỗi hệ thống khi cập nhật trạng thái đơn. Vui lòng thử lại ❌",
         };
     }
 }

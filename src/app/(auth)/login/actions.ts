@@ -34,6 +34,7 @@ export async function loginAction(prevState: any, formData: FormData) {
   // verify turnstile
   const isHuman = await verifyTurnstile(token, ip);
   if (!isHuman) {
+
     return { error: "Xác thực thất bại, vui lòng thử lại." };
   }
 
@@ -57,6 +58,7 @@ export async function loginAction(prevState: any, formData: FormData) {
     return { error: null };
   } catch (error: any) {
     if (error instanceof AuthError) {
+      // 
 
       // Xử lý lỗi từ authorize()
       switch (error.type) {

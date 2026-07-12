@@ -1,65 +1,67 @@
-import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma } from "@prisma/client";
+import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma, PhotoType } from "@prisma/client";
 import { Clock, Ban, CheckCircle, AlertTriangle } from "lucide-react";
+import { PERMISSIONS } from "@/permissions/registry";
+
 /**
  * Định nghĩa danh sách các trạng thái kế tiếp hợp lệ từ một trạng thái hiện tại,
  * tương ứng với từng vai trò (Role Slug).
  * nên render từ database, 
- */
-const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
-    // 
-    [OrderStatus.CREATED]: {
-        admin: [OrderStatus.PREPARING, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
-        sales: [OrderStatus.CANCELLED],
-        coordinator: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
-        delivery: [],
-        accountant: [],
-    },
-    // 
-    [OrderStatus.NO_STOCK]: {
-        admin: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
-        sales: [OrderStatus.CANCELLED],
-        coordinator: [OrderStatus.PREPARING],
-        delivery: [],
-        accountant: [],
-    },
-    // 
-    [OrderStatus.PREPARING]: {
-        admin: [OrderStatus.PREPARED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
-        sales: [OrderStatus.CANCELLED],
-        coordinator: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
-        delivery: [],
-        accountant: [],
-    },
-    // 
-    [OrderStatus.PREPARED]: {
-        admin: [OrderStatus.DELIVERING, OrderStatus.CANCELLED],
-        sales: [OrderStatus.CANCELLED],
-        coordinator: [],
-        delivery: [OrderStatus.DELIVERING],
-        accountant: [],
-    },
-    [OrderStatus.DELIVERING]: {
-        admin: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
-        sales: [OrderStatus.CANCELLED],
-        coordinator: [],
-        delivery: [OrderStatus.DELIVERED],
-        accountant: [],
-    },
-    [OrderStatus.DELIVERED]: {
-        admin: [],
-        sales: [],
-        coordinator: [],
-        delivery: [],
-        accountant: [],
-    },
-    [OrderStatus.CANCELLED]: {
-        admin: [OrderStatus.CREATED],
-        sales: [OrderStatus.CREATED],
-        coordinator: [],
-        delivery: [],
-        accountant: [],
-    },
-};
+//  */
+// const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
+//     // 
+//     [OrderStatus.CREATED]: {
+//         admin: [OrderStatus.PREPARING, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
+//         sales: [OrderStatus.CANCELLED],
+//         coordinator: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
+//         delivery: [],
+//         accountant: [],
+//     },
+//     // 
+//     [OrderStatus.NO_STOCK]: {
+//         admin: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
+//         sales: [OrderStatus.CANCELLED],
+//         coordinator: [OrderStatus.PREPARING],
+//         delivery: [],
+//         accountant: [],
+//     },
+//     // 
+//     [OrderStatus.PREPARING]: {
+//         admin: [OrderStatus.PREPARED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
+//         sales: [OrderStatus.CANCELLED],
+//         coordinator: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
+//         delivery: [],
+//         accountant: [],
+//     },
+//     // 
+//     [OrderStatus.PREPARED]: {
+//         admin: [OrderStatus.DELIVERING, OrderStatus.CANCELLED],
+//         sales: [OrderStatus.CANCELLED],
+//         coordinator: [],
+//         delivery: [OrderStatus.DELIVERING],
+//         accountant: [],
+//     },
+//     [OrderStatus.DELIVERING]: {
+//         admin: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+//         sales: [OrderStatus.CANCELLED],
+//         coordinator: [],
+//         delivery: [OrderStatus.DELIVERED],
+//         accountant: [],
+//     },
+//     [OrderStatus.DELIVERED]: {
+//         admin: [],
+//         sales: [],
+//         coordinator: [],
+//         delivery: [],
+//         accountant: [],
+//     },
+//     [OrderStatus.CANCELLED]: {
+//         admin: [OrderStatus.CREATED],
+//         sales: [OrderStatus.CREATED],
+//         coordinator: [],
+//         delivery: [],
+//         accountant: [],
+//     },
+// };
 
 /**
  * Lấy danh sách các trạng thái tiếp theo hợp lệ dựa trên trạng thái hiện tại và vai trò người dùng
@@ -68,11 +70,11 @@ const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
  * @param roleSlug Slug của vai trò người dùng (admin, sales, coordinator, delivery, accountant)
  * @returns Mảng các trạng thái hợp lệ tiếp theo
  */
-export function getAllowedTransitions(currentStatus: OrderStatus, roleSlug: string): OrderStatus[] {
-    const roleRules = TRANSITION_RULES[currentStatus];
-    if (!roleRules) return [];
-    return roleRules[roleSlug] || [];
-}
+// export function getAllowedTransitions(currentStatus: OrderStatus, roleSlug: string): OrderStatus[] {
+//     const roleRules = TRANSITION_RULES[currentStatus];
+//     if (!roleRules) return [];
+//     return roleRules[roleSlug] || []; // trả về mảng 1 chiều(phần tử của mảng 2 chiều ) các trạng thái hợp lệ tiếp theo, cấu trúc là mảng dựa theo Role và CurrentStatus
+// }
 
 /**
  * Kiểm tra xem một bước chuyển trạng thái có hợp lệ hay không
@@ -82,14 +84,101 @@ export function getAllowedTransitions(currentStatus: OrderStatus, roleSlug: stri
  * @param roleSlug Vai trò của người thực hiện
  * @returns boolean
  */
+// export function isValidTransition(
+//     currentStatus: OrderStatus,
+//     nextStatus: OrderStatus,
+//     roleSlug: string
+// ): boolean {
+//     const allowed = getAllowedTransitions(currentStatus, roleSlug);
+//     return allowed.includes(nextStatus);
+// }
+
+// ==============================================================================================================
+// ==============================================================================================================
+const TRANSITION_PERMISSION: Record<OrderStatus, Record<string, OrderStatus[]>> = {
+    [OrderStatus.CREATED]: {
+        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
+    },
+    [OrderStatus.NO_STOCK]: {
+        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.PREPARING],
+    },
+    [OrderStatus.PREPARING]: {
+        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
+    },
+    [OrderStatus.PREPARED]: {
+        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.DELIVERING, OrderStatus.NO_STOCK],
+    },
+    [OrderStatus.DELIVERING]: {
+        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.DELIVERED, OrderStatus.PREPARED],
+    },
+    [OrderStatus.DELIVERED]: {
+        [PERMISSIONS.ORDER.DELETE]: [],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [],
+    },
+    [OrderStatus.CANCELLED]: {
+        [PERMISSIONS.ORDER.CREATE]: [OrderStatus.CREATED],
+        [PERMISSIONS.ORDER.UPDATE_STATUS]: [],
+    },
+}
+
+/**
+ * @description: 
+ * lấy danh sách các trạng thái có thể chuyển tới từ trạng thái hiện tại của đơn hàng dựa trên Permission của người dùng
+ * 
+ * @param currentStatus Trạng thái hiện tại của đơn hàng
+ * @param orderDelivery Hình thức giao hàng (SELF_PICKUP, DELIVERED)
+ * @param permissions của người dùng (order:create, order:update:status , order:update:infor, order:update:delivery)
+ * @returns Mảng các trạng thái hợp lệ tiếp theo
+ */
+export function getAllowedTransitions(currentStatus: OrderStatus, orderDelivery: OrderDelivery, permissions: string[]): OrderStatus[] {
+    // check nếu là dơn khách đến lấy
+    if (currentStatus === OrderStatus.PREPARED && orderDelivery === OrderDelivery.SELF_PICKUP) {
+        return [OrderStatus.DELIVERED];
+    }
+
+    const permissionRules = TRANSITION_PERMISSION[currentStatus];
+
+    // nếu không có permissionRules thì trả về mảng rỗng
+    if (!permissionRules) return [];
+
+    let allowedTransitions: OrderStatus[] = [];
+
+    for (const permission of permissions) {   // lấy permission
+        const transitions = permissionRules[permission]; // lấy danh sách các trạng thái có thể chuyển tới từ permission đó
+        if (transitions) { // nếu có permission đó thì
+            allowedTransitions = [...allowedTransitions, ...transitions]; // cộng dồn các trạng thái tiếp theo vào mảng
+        }
+    } // hết permission trong permisions thì dừng
+
+    return [...new Set(allowedTransitions)]; // trả về mảng các trạng thái hợp lệ tiếp theo, cấu trúc là mảng dựa theo Permission và CurrentStatus
+}
+
+/**
+ * Kiểm tra xem một bước chuyển trạng thái có hợp lệ hay không
+ * 
+ * @param currentStatus Trạng thái hiện tại
+ * @param nextStatus Trạng thái muốn chuyển đến
+ * @param permissions của người dùng (order:create, order:update:status , order:update:infor, order:update:delivery)
+ * @returns boolean
+ */
 export function isValidTransition(
     currentStatus: OrderStatus,
     nextStatus: OrderStatus,
-    roleSlug: string
+    orderDelivery: OrderDelivery,
+    permissions: string[]
 ): boolean {
-    const allowed = getAllowedTransitions(currentStatus, roleSlug);
+    const allowed = getAllowedTransitions(currentStatus, orderDelivery, permissions);
     return allowed.includes(nextStatus);
 }
+
+
+// ==============================================================================================================
+// ==============================================================================================================
 
 /**
  * Lấy nhãn hiển thị tiếng Việt tương ứng cho từng trạng thái đơn hàng
@@ -151,12 +240,19 @@ export const PAYMENT_COLORS: Record<PaymentStatus, string> = {
     DEBT: "#dc2626",
 }
 
+export const PHOTO_TYPE_LABELS: Record<PhotoType, string> = {
+    [PhotoType.BEFORE_DELIVERY]: "Ảnh trước khi giao hàng",
+    [PhotoType.AFTER_DELIVERY]: "Ảnh sau khi giao hàng",
+    [PhotoType.RECEIPT]: "Ảnh chụp biên nhận",
+    [PhotoType.CONFIRM_RECEIPT_PAYMENT]: "Ảnh xác nhận thanh toán",
+}
+
 /**
  * Lấy chỉ báo SLA (Service Level Agreement) dựa trên thời hạn bàn giao và trạng thái hiện tại của đơn hàng.
  * 
  * @param deadline - Thời hạn bàn giao (Date) của đơn hàng
  * @param status - Trạng thái hiện tại của đơn hàng (OrderStatus)
- * @returns Object chứa thông tin hiển thị SLA bao gồm: văn bản (text), mã màu (color) và icon tương ứng
+ * @returns Object chứa thông tin hiển thị SLA bao gồm: văn bản (text), mã màu (color), icon, fontWeight tương ứng
  */
 export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     const isCompleted = ["DELIVERED", "SELF_PICKUP", "CANCELLED"].includes(status);

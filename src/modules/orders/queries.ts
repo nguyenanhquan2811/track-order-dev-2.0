@@ -13,7 +13,7 @@ import { OrderFilterParams, Shipper } from "./types";
  * - delivery: Chỉ nhìn thấy đơn hàng được gán cho mình giao (deliveryPersonId = userId)
  * - coordinator, accountant, admin: Nhìn thấy toàn bộ đơn hàng trong hệ thống
  * 
- * @param params Tham số lọc gửi từ client (search, status, paymentStatus, orderType, startDate, endDate)
+ * @param params Tham số lọc gửi từ client (search, ownByMe, status, paymentStatus, orderType, startDate, endDate)
  * @param userSession Session của người dùng hiện tại
  */
 export async function getOrders(params: OrderFilterParams, userSession: any) {
@@ -25,8 +25,19 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
     requirePermission(userSession, PERMISSIONS.ORDER.VIEW);
     const { id: userId } = userSession.user;
 
+    // ============================================= Lọc đơn hàng theo filter =============================================
     // Khởi tạo điều kiện where của Prisma
     const whereClause: any = {};
+
+    // Lọc theo từ khóa tìm kiếm (mã đơn hàng hoặc tên khách hàng)
+    if (params.search && params.search.trim() !== "") {
+        const searchTrimmed = params.search.trim();
+        whereClause.OR = [
+            { orderCode: { contains: searchTrimmed, mode: "insensitive" } },
+            { customerName: { contains: searchTrimmed, mode: "insensitive" } },
+        ];
+    }
+
 
 
     // lọc theo trạng thái đơn hàng
@@ -52,14 +63,7 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         whereClause.orderType = params.orderType;
     }
 
-    // Lọc theo từ khóa tìm kiếm (mã đơn hàng hoặc tên khách hàng)
-    if (params.search && params.search.trim() !== "") {
-        const searchTrimmed = params.search.trim();
-        whereClause.OR = [
-            { orderCode: { contains: searchTrimmed, mode: "insensitive" } },
-            { customerName: { contains: searchTrimmed, mode: "insensitive" } },
-        ];
-    }
+
 
     // Lọc theo khoảng ngày tạo đơn
     if (params.startDate || params.endDate) {
@@ -71,6 +75,7 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
             whereClause.createdAt.lte = new Date(params.endDate + "T23:59:59.999Z");
         }
     }
+
 
     // Truy vấn database
     const orders = await prisma.order.findMany({
@@ -96,14 +101,39 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         },
     });
 
-    // nếu có quyền update:delivery thì check xem có updata:infor k, nếu k thì filter chỉ đơn được gán.
-    if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
-        && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)) {
-        return orders.filter((order) => order.deliveryPersonId === userId);
+    // ============================================= lọc theo đơn hàng do mình tạo / giao =============================================
+    if (params.ownByMe === "own") {
+        return orders.filter((order) => order.createdBy.id === userId || order.deliveryPerson?.id === userId);
+    } else if (params.ownByMe === "notassigned") {
+        return orders.filter((order) => order.deliveryPerson?.id === undefined);
     }
+
+    // ============================================= Lọc đơn hàng theo quyền khi filter ownByMe === true =============================================
+
+    // // nếu có quyền update:delivery thì check xem có updata:infor k, nếu k thì filter chỉ đơn được gán.
+    // if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
+    //     && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+    //     return orders.filter((order) => order.deliveryPersonId === userId);
+    // }
+
+    // // nếu có quyền order:create thì filter đơn của chính mình ngoại trừ role có thẩm quyền đủ để update info và update delivery
+    // if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.CREATE)
+    //     && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)
+    //     && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
+    // ) {
+    //     return orders.filter((order) => order.createdBy.id === userId);
+    // }
 
     return orders;
 }
+
+/**
+ * lấy toàn bộ đơn hàng từ hệ thống
+ * Không áp dụng phân quyền
+ * filter: từ khoá, trạng thái đơn, 
+ */
+
+
 
 /**
  * Lấy chi tiết đơn hàng theo ID có áp dụng kiểm tra quyền sở hữu đơn hàng

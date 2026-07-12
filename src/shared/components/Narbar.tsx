@@ -12,11 +12,13 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import Loading from "@/shared/components/Loading";
 
+
+
 // menu cho dashboard
 const navItems = [
     { href: "/", label: "Dashboard", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders", label: "Tất Cả Đơn hàng", permission: PERMISSIONS.ORDER.VIEW },
-    { href: "/orders?taskStatus=action_needed", label: "Đơn Cần Hoàn Thành", permission: PERMISSIONS.ORDER.VIEW },
+    { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
     { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
     { href: "/users", label: "Người dùng", permission: PERMISSIONS.USER.VIEW_LIST },

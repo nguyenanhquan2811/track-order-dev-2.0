@@ -6,14 +6,15 @@ import { OrderStatus, PaymentStatus } from "@prisma/client";
  * Bao gồm: ai thay đổi, thuộc role nào, trước/sau trạng thái đơn, trước/sau thanh toán,
  * thay đổi shipper, địa chỉ, xe, ghi chú, thời điểm.
  */
-export async function getAuditLogs(orderCode?: string) {
+export async function getAuditLogs(search?: string) {
     const whereClause: any = {};
 
-    if (orderCode && orderCode.trim().length > 0) {
+    if (search && search.trim().length > 0) {
         whereClause.order = {
-            orderCode: {
-                contains: orderCode.trim().toUpperCase(),
-            },
+            OR: [
+                { orderCode: { contains: search.trim().toUpperCase(), } },
+                { customerName: { contains: search.trim().toUpperCase() } },
+            ],
         };
     }
 
