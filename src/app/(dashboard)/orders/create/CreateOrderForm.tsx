@@ -60,8 +60,8 @@ export default function CreateOrderForm() {
             }
             // if orderDelivery is SELF_PICKUP, auto set status order to self pickup
 
-            // Tạo thành công: chuyển hướng về trang danh sách
-            router.push("/orders");
+            // Tạo thành công: chuyển hướng đến đơn mới tạo
+            router.push(`/orders/${result.orderId}`);
             router.refresh();
         } catch (err) {
             console.error("Lỗi submit form:", err);

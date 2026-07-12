@@ -95,67 +95,135 @@ import { PERMISSIONS } from "@/permissions/registry";
 
 // ==============================================================================================================
 // ==============================================================================================================
-const TRANSITION_PERMISSION: Record<OrderStatus, Record<string, OrderStatus[]>> = {
-    [OrderStatus.CREATED]: {
-        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
-    },
-    [OrderStatus.NO_STOCK]: {
-        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.PREPARING],
-    },
-    [OrderStatus.PREPARING]: {
-        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
-    },
-    [OrderStatus.PREPARED]: {
-        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.DELIVERING, OrderStatus.NO_STOCK],
-    },
-    [OrderStatus.DELIVERING]: {
-        [PERMISSIONS.ORDER.DELETE]: [OrderStatus.CANCELLED],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [OrderStatus.DELIVERED, OrderStatus.PREPARED],
-    },
-    [OrderStatus.DELIVERED]: {
-        [PERMISSIONS.ORDER.DELETE]: [],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [],
-    },
-    [OrderStatus.CANCELLED]: {
-        [PERMISSIONS.ORDER.CREATE]: [OrderStatus.CREATED],
-        [PERMISSIONS.ORDER.UPDATE_STATUS]: [],
-    },
-}
 
 /**
- * @description: 
- * lấy danh sách các trạng thái có thể chuyển tới từ trạng thái hiện tại của đơn hàng dựa trên Permission của người dùng
- * 
+ * Mỗi TransitionRule định nghĩa:
+ * - requiredPermissions: user phải có TẤT CẢ các quyền này mới được chuyển sang allowedStatuses
+ * - allowedStatuses: danh sách trạng thái được phép chuyển tới nếu đủ quyền
+ *
+ * Ví dụ: chuyển CREATED → PREPARING yêu cầu CẢ HAI quyền UPDATE_STATUS + UPDATE_INFOR
+ */
+type TransitionRule = {
+    requiredPermissions: string[];
+    allowedStatuses: OrderStatus[];
+};
+
+const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
+    [OrderStatus.CREATED]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
+        },
+        {
+            // Cần CẢ HAI quyền: UPDATE_STATUS + UPDATE_INFOR để chuyển sang PREPARING
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR],
+            allowedStatuses: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
+            allowedStatuses: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
+        },
+    ],
+    [OrderStatus.NO_STOCK]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            allowedStatuses: [OrderStatus.PREPARING],
+        },
+    ],
+    [OrderStatus.PREPARING]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            allowedStatuses: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
+        },
+    ],
+    [OrderStatus.PREPARED]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            allowedStatuses: [OrderStatus.DELIVERING, OrderStatus.NO_STOCK],
+        },
+    ],
+    [OrderStatus.DELIVERING]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            allowedStatuses: [OrderStatus.DELIVERED, OrderStatus.PREPARED],
+        },
+    ],
+    [OrderStatus.DELIVERED]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            allowedStatuses: [],
+        },
+    ],
+    [OrderStatus.CANCELLED]: [
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.CREATE],
+            allowedStatuses: [OrderStatus.CREATED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            allowedStatuses: [],
+        },
+    ],
+};
+
+/**
+ * @description:
+ * Lấy danh sách các trạng thái có thể chuyển tới từ trạng thái hiện tại của đơn hàng,
+ * dựa trên danh sách Permission của người dùng.
+ *
+ * Mỗi TransitionRule yêu cầu user phải có TẤT CẢ các quyền trong `requiredPermissions`
+ * thì mới được phép chuyển sang các trạng thái trong `allowedStatuses`.
+ *
  * @param currentStatus Trạng thái hiện tại của đơn hàng
- * @param orderDelivery Hình thức giao hàng (SELF_PICKUP, DELIVERED)
- * @param permissions của người dùng (order:create, order:update:status , order:update:infor, order:update:delivery)
- * @returns Mảng các trạng thái hợp lệ tiếp theo
+ * @param orderDelivery Hình thức giao hàng (SELF_PICKUP, DELIVERY)
+ * @param permissions Danh sách quyền của người dùng
+ * @returns Mảng các trạng thái hợp lệ tiếp theo (đã deduplicate)
  */
 export function getAllowedTransitions(currentStatus: OrderStatus, orderDelivery: OrderDelivery, permissions: string[]): OrderStatus[] {
-    // check nếu là dơn khách đến lấy
+    // Đơn khách đến lấy khi đã soạn xong -> chỉ được chuyển sang DELIVERED
     if (currentStatus === OrderStatus.PREPARED && orderDelivery === OrderDelivery.SELF_PICKUP) {
         return [OrderStatus.DELIVERED];
     }
 
-    const permissionRules = TRANSITION_PERMISSION[currentStatus];
+    const rules = TRANSITION_PERMISSION[currentStatus];
+    if (!rules || rules.length === 0) return [];
 
-    // nếu không có permissionRules thì trả về mảng rỗng
-    if (!permissionRules) return [];
+    const allowedTransitions: OrderStatus[] = [];
 
-    let allowedTransitions: OrderStatus[] = [];
+    // loop rules (TRANSITION_PERMISSION) và kiểm tra  
+    for (const rule of rules) {
+        // User phải có TẤT CẢ các quyền trong requiredPermissions
+        const hasAllPermissions = rule.requiredPermissions.every(
+            (requiredPerm) => permissions.includes(requiredPerm)
+        );
 
-    for (const permission of permissions) {   // lấy permission
-        const transitions = permissionRules[permission]; // lấy danh sách các trạng thái có thể chuyển tới từ permission đó
-        if (transitions) { // nếu có permission đó thì
-            allowedTransitions = [...allowedTransitions, ...transitions]; // cộng dồn các trạng thái tiếp theo vào mảng
+        if (hasAllPermissions) {
+            allowedTransitions.push(...rule.allowedStatuses);
         }
-    } // hết permission trong permisions thì dừng
+    }
 
-    return [...new Set(allowedTransitions)]; // trả về mảng các trạng thái hợp lệ tiếp theo, cấu trúc là mảng dựa theo Permission và CurrentStatus
+    // Deduplicate: loại bỏ trùng lặp nếu nhiều rule trả về cùng 1 status
+    return [...new Set(allowedTransitions)];
 }
 
 /**
