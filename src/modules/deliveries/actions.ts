@@ -134,16 +134,28 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
 
         for (let i = 0; i < files.length; i++) {
             const file = files[i];
-            const ext = file.name.split(".").pop() || "jpg";
+            const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
             const filename = `${photoType.toLowerCase()}_${nanoid(10)}_${i}.${ext}`;
             const relativePath = `orders/${orderId}/${filename}`;
 
             const buffer = Buffer.from(await file.arrayBuffer());
 
+            // FIX ANDROID: file.type có thể rỗng khi chụp ảnh từ camera Android
+            // Fallback: detect MIME type từ extension tên file
+            const MIME_MAP: Record<string, string> = {
+                jpg: "image/jpeg",
+                jpeg: "image/jpeg",
+                png: "image/png",
+                webp: "image/webp",
+                heic: "image/heic",
+                heif: "image/heif",
+            };
+            const contentType = file.type || MIME_MAP[ext] || "image/jpeg";
+
             const { error: uploadError } = await supabaseAdmin.storage
                 .from(bucketName)
                 .upload(relativePath, buffer, {
-                    contentType: file.type,
+                    contentType,
                     upsert: true
                 });
 

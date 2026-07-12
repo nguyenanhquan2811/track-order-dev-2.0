@@ -17,6 +17,14 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
         reader.onload = (event) => {
             const img = new Image();
             img.src = event.target?.result as string;
+
+            // FIX ANDROID: img.onerror xảy ra khi trình duyệt không decode được ảnh
+            // (ví dụ: HEIC trên Android Chrome). Thay vì treo Promise, resolve luôn file gốc.
+            img.onerror = () => {
+                console.warn("[compressImage] Không decode được ảnh, gửi file gốc:", file.name);
+                resolve(file);
+            };
+
             img.onload = () => {
                 const canvas = document.createElement("canvas");
                 let width = img.width;
@@ -35,22 +43,33 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
                 if (!ctx) return reject(new Error("Không có ảnh để nén."));
                 ctx.drawImage(img, 0, 0, width, height);
 
-                // xử lý định dạng đầu ra nếu là ảnh png hoặc heic thì chuyển sang webp
+                // xử lý định dạng đầu ra:
+                // - png → webp
+                // - jpeg/webp → giữ nguyên
+                // - rỗng (Android camera) → fallback về image/jpeg
                 const outputType = file.type === "image/png"
                     ? "image/webp"
-                    : (file.type || "image/jpeg") // trong trường hợp không có type thì mặc định là jpeg để fallback
+                    : (file.type || "image/jpeg");
 
-                // Xuất canvas thành file blob định dạng webp hoặc jpeg để giảm dung lượng tối đa
+                // Xuất canvas thành file blob
                 canvas.toBlob(
                     (blob) => {
-                        if (!blob) return reject(new Error("Không xuất được file sau khi nén."));
+                        if (!blob) {
+                            // Nếu toBlob fail (hiếm), resolve file gốc thay vì throw
+                            console.warn("[compressImage] toBlob thất bại, gửi file gốc");
+                            return resolve(file);
+                        }
 
-                        // Kiểm tra xem trình duyệt có thực sự xuất ra đúng định dạng webp không
-                        // Nếu trình duyệt không hỗ trợ webp, blob.type sẽ tự động là image/png hoặc jpeg
+                        // blob.type luôn được set bởi trình duyệt sau toBlob
                         const finalType = blob.type || outputType;
 
                         // Tạo lại thực thể File từ Blob đã nén
-                        const compressedFile = new File([blob], file.name, {
+                        // Đổi extension tên file cho khớp nếu convert sang webp
+                        const originalName = file.name.replace(/\.[^.]+$/, "");
+                        const newExt = finalType === "image/webp" ? ".webp" : finalType === "image/jpeg" ? ".jpg" : ".jpg";
+                        const newName = originalName + newExt;
+
+                        const compressedFile = new File([blob], newName, {
                             type: finalType,
                             lastModified: Date.now(),
                         });
@@ -61,7 +80,11 @@ function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File
                 );
             };
         };
-        reader.onerror = (error) => reject(error);
+        reader.onerror = () => {
+            // Nếu FileReader lỗi (quyền truy cập, file bị xóa,...) → resolve file gốc
+            console.warn("[compressImage] FileReader lỗi, gửi file gốc:", file.name);
+            resolve(file);
+        };
     });
 }
 
@@ -199,8 +222,8 @@ export default function PhotoUploadSection({
                 <input
                     type="file"
                     name="file"
-                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,image/tiff,image/bmp,image/svg+xml,image/gif"
-                    multiple // chọn nhiều ảnh một lúc trong thư viện
+                    accept="image/*"
+                    multiple
                     disabled={disabled}
                     style={{ display: "none" }}
                     onChange={handleFileChange}

@@ -47,7 +47,7 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
                     cursor: "pointer",
                     fontSize: "0.85rem"
                 }}>
-                Nhận đơn
+                Nhận giao hàng
             </button>
         </div>
     );
@@ -90,7 +90,7 @@ export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderPr
                     cursor: "pointer",
                     fontSize: "0.85rem"
                 }}>
-                Hủy đơn</button>
+                Hủy giao hàng</button>
         </div>
     );
 }
