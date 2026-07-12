@@ -1,6 +1,7 @@
 import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma, PhotoType } from "@prisma/client";
 import { Clock, Ban, CheckCircle, AlertTriangle } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
+import { permission } from "process";
 
 /**
  * Định nghĩa danh sách các trạng thái kế tiếp hợp lệ từ một trạng thái hiện tại,
@@ -150,7 +151,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.CANCELLED],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.DELIVERING, OrderStatus.NO_STOCK],
         },
     ],
@@ -160,7 +161,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.CANCELLED],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.DELIVERED, OrderStatus.PREPARED],
         },
     ],
