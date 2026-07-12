@@ -11,7 +11,7 @@ import DashboardDateFilter from "./DashboardDateFilter";
 export default async function DashboardHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string }>;
+  searchParams: Promise<{ startDate?: string; endDate?: string }>;
 }) {
   const session = await auth();
   const params = await searchParams;
@@ -21,11 +21,13 @@ export default async function DashboardHomePage({
   const offset = localDate.getTimezoneOffset();
   const localToday = new Date(localDate.getTime() - (offset * 60 * 1000));
   const defaultDateStr = localToday.toISOString().split('T')[0];
-  const filterDateStr = params.date || defaultDateStr;
+  const startDateStr = params.startDate || defaultDateStr;
+  const endDateStr = params.endDate || defaultDateStr;
 
-  const [year, month, day] = filterDateStr.split('-').map(Number);
+  const [year, month, day] = startDateStr.split('-').map(Number);
   const startOfDay = new Date(year, month - 1, day, 0, 0, 0, 0);
-  const endOfDay = new Date(year, month - 1, day, 23, 59, 59, 999);
+  const [endYear, endMonth, endDay] = endDateStr.split('-').map(Number);
+  const endOfDay = new Date(endYear, endMonth - 1, endDay, 23, 59, 59, 999);
 
   // Thống kê đơn hàng (tổng quan của ngày được lọc)
   const totalOrders = await prisma.order.count({
@@ -179,12 +181,12 @@ export default async function DashboardHomePage({
             Xin chào <strong>{session?.user?.name}</strong>, dưới đây là tình hình hoạt động của các đơn hàng trong hệ thống.
           </p>
         </div>
-        <DashboardDateFilter defaultDate={filterDateStr} />
+        <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} />
       </div>
 
       {/* Thống kê nhanh */}
       <div className={styles.cards}>
-        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}`} style={{ textDecoration: "none" }}>
+        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
               <Package size={20} color="#3b82f6" />
@@ -194,7 +196,7 @@ export default async function DashboardHomePage({
           </article>
         </Link>
 
-        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}&taskStatus=action_needed`} style={{ textDecoration: "none" }}>
+        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=action_needed`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
               <Clock size={20} color="#8b5cf6" />
@@ -204,7 +206,7 @@ export default async function DashboardHomePage({
           </article>
         </Link>
 
-        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}&status=DELIVERING`} style={{ textDecoration: "none" }}>
+        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERING`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
               <Truck size={20} color="#eab308" />
@@ -214,7 +216,7 @@ export default async function DashboardHomePage({
           </article>
         </Link>
 
-        <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}&status=DELIVERED`} style={{ textDecoration: "none" }}>
+        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERED`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
               <CheckCircle size={20} color="#22c55e" />
@@ -270,7 +272,7 @@ export default async function DashboardHomePage({
       <div className={styles.recentOrdersSection} style={{ marginTop: "1rem", background: "var(--color-surface)", border: "1px solid var(--color-border)", padding: "1.5rem", borderRadius: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
           <h3 style={{ fontSize: "1.25rem", margin: 0 }}>Đơn hàng trong ngày ({recentOrders.length})</h3>
-          <Link href={`/orders?startDate=${filterDateStr}&endDate=${filterDateStr}`} style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: "600", textDecoration: "none" }}>
+          <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`} style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: "600", textDecoration: "none" }}>
             Xem tất cả &rarr;
           </Link>
         </div>
