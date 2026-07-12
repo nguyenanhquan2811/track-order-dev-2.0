@@ -13,7 +13,7 @@ import { uploadPhotoSchema } from "./schema";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
-import { getAllowedTransitions, PHOTO_TYPE_LABELS } from "../orders/transitions";
+import { getAllowedTransitions, PHOTO_TYPE_LABELS, STATUS_LABELS } from "../orders/transitions";
 
 // avaiable upload dir
 // const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads"; 
@@ -99,9 +99,11 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         const permissions = session!.user.permissions;
         const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
 
-        // check before delivery
+        // check before delivery allowd orderstatus.delivered
         if (photoType === PhotoType.BEFORE_DELIVERY) {
-            throw new Error("Ảnh này chỉ được upload khi đơn được vận chuyển!");
+            if (allowedTransitions.includes(OrderStatus.DELIVERED)) {
+                throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái " + STATUS_LABELS[OrderStatus.DELIVERED] + "!");
+            }
         }
 
 
