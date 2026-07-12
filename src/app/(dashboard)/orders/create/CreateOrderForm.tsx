@@ -170,7 +170,7 @@ export default function CreateOrderForm() {
                     <option value="NOT_CONFIRMED">{PAYMENT_LABELS[PaymentStatus.NOT_CONFIRMED]}</option>
                     <option value="PAY_LATER">{PAYMENT_LABELS[PaymentStatus.PAY_LATER]}</option>
                     <option value="DEBT">{PAYMENT_LABELS[PaymentStatus.DEBT]}</option>
-                    <option value="PAID">{PAYMENT_LABELS[PaymentStatus.PAID]}</option>
+                    {/* <option value="PAID">{PAYMENT_LABELS[PaymentStatus.PAID]}</option> */}
                 </select>
             </div>
 

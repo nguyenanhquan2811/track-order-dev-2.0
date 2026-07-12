@@ -3,8 +3,8 @@
     this component use to upload photos, delete photos, and view photos
 */
 
-import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent } from "react";
-import { Upload, Trash2, Camera, Loader2 } from "lucide-react";
+import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent, CSSProperties } from "react";
+import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/app/(dashboard)/orders/[id]/detail.module.css"
 import { uploadDeliveryPhotoAction, deleteDeliveryPhotoAction } from "@/modules/deliveries/actions";
 
@@ -703,22 +703,10 @@ export function ViewImageMulti(
                     {/* Nút Previous */}
                     {currentIndex > 0 && (
                         <button
+                            className={styles.buttonPrevNext}
+                            style={{ left: "1%" }}
                             onClick={(e) => { e.stopPropagation(); prevImage(); }} // ngăn đóng modal vì onClick của div overlay
-                            style={{
-                                position: "absolute",
-                                left: "5%",
-                                bottom: "-6%",
-                                transform: "translateY(-50%)",
-                                padding: "30px",
-                                fontSize: "30px",
-                                cursor: "pointer",
-                                backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                                border: 'none',
-                                borderRadius: '30%',
-                                color: "white",
-                                zIndex: 10001
-                            }}
-                        > ◀ </button>
+                        > <ChevronLeft size={18} /> </button>
                     )}
 
                     {/* Ảnh Fullscreen */}
@@ -729,25 +717,15 @@ export function ViewImageMulti(
                     {/* Nút Next */}
                     {currentIndex < filePaths.length - 1 && (
                         <button
+                            className={styles.buttonPrevNext}
+                            style={{ right: "1%" }}
                             onClick={(e) => { e.stopPropagation(); nextImage(); }} // ngăn đóng modal vì onClick của div overlay
-                            style={{
-                                position: "absolute",
-                                right: "5%",
-                                bottom: "-6%",
-                                transform: "translateY(-50%)",
-                                padding: "30px",
-                                fontSize: "30px",
-                                cursor: "pointer",
-                                backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                                border: 'none',
-                                borderRadius: '30%',
-                                color: "white",
-                                zIndex: 10001
-                            }}
-                        > ▶ </button>
+                        > <ChevronRight size={18} /> </button>
                     )}
                 </div>
-            )}
-        </div>
+            )
+            }
+        </div >
     );
 }
+
