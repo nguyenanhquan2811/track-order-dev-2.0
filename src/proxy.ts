@@ -200,17 +200,17 @@ export const proxy = auth((request) => {
   }
 
 
-  if (request.auth) {
-    const user = request.auth.user;   // hoặc request.auth (tùy cấu hình Auth.js)
+  // if (request.auth) {
+  //   const user = request.auth.user;   // hoặc request.auth (tùy cấu hình Auth.js)
 
-    // Cách 1: Kiểm tra nếu bạn đã lưu isActive trong token/session
-    if (!user.active) {
-      // User bị deactivate → logout và redirect về login
-      return NextResponse.redirect(
-        new URL("/login?error=account_deactivated", request.nextUrl.origin)
-      );
-    }
-  }
+  //   // Cách 1: Kiểm tra nếu bạn đã lưu isActive trong token/session
+  //   if (!user.active) {
+  //     // User bị deactivate → logout và redirect về login
+  //     return NextResponse.redirect(
+  //       new URL("/login?error=account_deactivated", request.nextUrl.origin)
+  //     );
+  //   }
+  // }
 
 
 

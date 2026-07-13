@@ -68,7 +68,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: String(user.id),
           name: user.name,
           phone: user.phone_number,
-          active: user.isActive,
+          // active: user.isActive,
           roleId: user.roleId,
           roleSlug: user.role.slug as RoleSlug,
           permissions: user.role.rolePermissions.map((item) => item.permission.code),
