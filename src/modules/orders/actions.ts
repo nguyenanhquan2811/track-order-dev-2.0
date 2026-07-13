@@ -322,7 +322,8 @@ export async function updateOrderStatusAction(formData: any) {
             (data.dispatchNote !== undefined && data.dispatchNote !== order.dispatchNote);
 
         const isUpdatingDeliveryPersonId =
-            data.deliveryPersonId !== undefined && data.deliveryPersonId !== order.deliveryPersonId && order.orderStatus !== "DELIVERING";
+            data.deliveryPersonId !== undefined &&
+            data.deliveryPersonId !== order.deliveryPersonId;
 
         // check permission có được phép cập nhật thông tin vận chuyển
         if (isUpdatingShipping && !hasUpdateInf) {
@@ -339,6 +340,14 @@ export async function updateOrderStatusAction(formData: any) {
                 error: "Bạn không được phép cập nhật thông tin người giao hàng.❌"
                     + ` \n Người giao hàng mới: ${data.deliveryPersonId}, \n người giao hàng cũ: ${order.deliveryPersonId}
                 \n hasUpdateInf: ${hasUpdateInf}, hasUpdateDeliveryPerson: ${hasUpdateDeliveryPerson}`,
+            };
+        }
+
+        // báo lỗi nếu đang giao thì k đổi tài xế
+        if (isUpdatingDeliveryPersonId && order.orderStatus === "DELIVERING") {
+            return {
+                success: false,
+                error: "Bạn không được phép thay đổi tài xế khi đang giao hàng.❌",
             };
         }
 

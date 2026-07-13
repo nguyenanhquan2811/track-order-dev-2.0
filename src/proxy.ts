@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import isRateLimited, { CleanupRateLimitStore } from "@/lib/rateLimit";
 
 
-console.log("========================= đã chạy proxy ===========================");
+// console.log("========================= đã chạy proxy ===========================");
 /**
  * In-memory rate limiting store.
  * WARNING: Chỉ hoạt động cho single-instance deployment.
@@ -132,8 +132,8 @@ function rateLimitResponse(limit: number, retryAfterMs: number): NextResponse {
 // Next.js Proxy (file convention renamed from middleware → proxy)
 export const proxy = auth((request) => {
   const { pathname } = request.nextUrl;
-  console.log("pathname", pathname);
-  console.log("request", request.nextUrl);
+  // console.log("pathname", pathname);
+  // console.log("request", request.nextUrl);
   // Lấy client IP
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -173,12 +173,12 @@ export const proxy = auth((request) => {
     }
   }
 
-  // // 3. Nếu đã login rồi mà vào /login → redirect về /orders
+  // // 3. Nếu đã login rồi mà vào /login -> redirect về /orders
   // if (pathname === "/login" && request.auth) {
   //   return NextResponse.redirect(new URL("/orders", request.nextUrl.origin));
   // }
 
-  // 4. Protected routes: chưa login → redirect về /login
+  // 4. Protected routes: chưa login -> redirect về /login
   const isProtected = protectedPrefixes.some((prefix) => {
     // khi vào trang chủ / thì không redirect
     if (prefix === "/") {
@@ -198,6 +198,21 @@ export const proxy = auth((request) => {
     // redirect sang trang login
     return NextResponse.redirect(loginUrl);
   }
+
+
+  if (request.auth) {
+    const user = request.auth.user;   // hoặc request.auth (tùy cấu hình Auth.js)
+
+    // Cách 1: Kiểm tra nếu bạn đã lưu isActive trong token/session
+    if (!user.active) {
+      // User bị deactivate → logout và redirect về login
+      return NextResponse.redirect(
+        new URL("/login?error=account_deactivated", request.nextUrl.origin)
+      );
+    }
+  }
+
+
 
   // cho phép request đi tiếp
   return NextResponse.next();

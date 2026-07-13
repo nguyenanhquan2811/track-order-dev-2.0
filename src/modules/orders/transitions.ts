@@ -131,9 +131,14 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.CANCELLED],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR],
             allowedStatuses: [OrderStatus.PREPARING],
         },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
+            allowedStatuses: [OrderStatus.PREPARING],
+        },
+
     ],
     [OrderStatus.PREPARING]: [
         {
@@ -141,7 +146,11 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.CANCELLED],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR],
+            allowedStatuses: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
         },
     ],

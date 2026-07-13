@@ -11,6 +11,7 @@ declare module "next-auth" {
     roleId: number;
     roleSlug: RoleSlug;
     permissions: string[];
+    active: boolean;
   }
 
   interface Session {
@@ -21,6 +22,7 @@ declare module "next-auth" {
       roleId: number;
       roleSlug: RoleSlug;
       permissions: string[];
+      active: boolean;
     };
   }
 }
@@ -32,6 +34,7 @@ declare module "next-auth/jwt" {
     roleId: number;
     roleSlug: RoleSlug;
     permissions: string[];
+    active: boolean;
   }
 }
 

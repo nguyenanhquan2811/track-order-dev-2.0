@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['*'],
   experimental: {
     serverActions: {
-      bodySizeLimit: '50mb', // giới hạn của supabase free tier
+      bodySizeLimit: '50mb', // giới hạn của vercel free tier
     },
 
   },

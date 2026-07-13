@@ -140,9 +140,14 @@ export default function PhotoUploadSection({
                 formData.append("file", file);
             });
 
-            await uploadDeliveryPhotoAction(formData);
+            const result = await uploadDeliveryPhotoAction(formData);
+            if (result?.success) {
+                alert("Đã tải ảnh lên thành công!🎉");
+            } else {
+                alert("Đã có lỗi xảy ra! ❌\n Vui lòng thử lại sau! 🙏\n " + (result?.error || "Không rõ nguyên nhân"));
+            }
         } catch (error: any) {
-            alert("Lỗi tải ảnh: " + (error.message || error));
+            alert("Lỗi tải ảnh: \n" + (error.message || error || "Không rõ nguyên nhân"));
         } finally {
             setIsUploading(false);
         }
