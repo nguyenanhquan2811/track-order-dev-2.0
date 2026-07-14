@@ -32,11 +32,11 @@ export async function loginAction(prevState: any, formData: FormData) {
   const ip = headersList.get("x-forwarded-for")?.split(",")[0]?.trim() || headersList.get("x-real-ip") || "unknown";
 
   // verify turnstile
-  // const isHuman = await verifyTurnstile(token, ip);
-  // if (!isHuman) {
+  const isHuman = await verifyTurnstile(token, ip);
+  if (!isHuman) {
 
-  //   return { error: "Xác thực thất bại, vui lòng thử lại." };
-  // }
+    return { error: "Xác thực thất bại, vui lòng thử lại." };
+  }
 
   // check rate limit
   const rl = isRateLimited(ip, "login", LOGIN_RATE_LIMIT);

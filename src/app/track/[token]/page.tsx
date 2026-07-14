@@ -6,7 +6,6 @@ import { Clock, AlertCircle, CheckCircle, Loader2, ArrowLeft, Image as ImageIcon
 import styles from "./page.module.css";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
-import { DisplayPhotos } from "@/shared/components/order/DeliveryInfor";
 
 interface PublicOrder {
     orderCode: string;
