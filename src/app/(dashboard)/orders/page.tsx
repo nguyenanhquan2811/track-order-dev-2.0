@@ -302,7 +302,6 @@ export default async function OrdersPage({
                         {viewPaymentStatus && <td style={{
                           color: order.paymentStatus !== "PAID" ? "#006e00ff" : "#fff",
                           backgroundColor: order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff",
-                          border: `1px solid ${order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff"}`,
                           fontSize: "1rem",
                         }}>
                           {PAYMENT_LABELS[order.paymentStatus]}
