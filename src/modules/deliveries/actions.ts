@@ -64,8 +64,11 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
     // if (files.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
     //     throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");
     // }
+
+
     if (files.some((file) => {
         if (!file.type) return false; // Cho phép Android camera (type rỗng, detect qua extension)
+
         return !["image/jpeg", "image/png", "image/webp"].includes(file.type);
     })) {
         throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");

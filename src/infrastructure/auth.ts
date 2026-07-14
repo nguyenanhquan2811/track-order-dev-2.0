@@ -68,10 +68,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: String(user.id),
           name: user.name,
           phone: user.phone_number,
-          // active: user.isActive,
           roleId: user.roleId,
           roleSlug: user.role.slug as RoleSlug,
           permissions: user.role.rolePermissions.map((item) => item.permission.code),
+          active: user.isActive,
         };
       },
     }),
@@ -102,7 +102,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.roleId = user.roleId;
         token.roleSlug = user.roleSlug;
         token.permissions = user.permissions;
-        // token.active = user.active;
+        token.active = user.active;
       }
 
       return token;
@@ -117,7 +117,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           roleId: token.roleId as number,
           roleSlug: token.roleSlug as RoleSlug,
           permissions: token.permissions as string[],
-          // active: token.active as boolean,
+          active: token.active as boolean,
         },
       };
     },

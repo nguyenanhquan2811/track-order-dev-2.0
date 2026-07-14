@@ -115,7 +115,7 @@ export default async function UsersPage({
                                         {/* VAI TRÒ  */}
                                         {/* <td>
                                             {canUpdate ? (
-                                                // <AssignRoleSelect user ={user} roles={roles} />
+                                                <AssignRoleSelect user ={user} roles={roles} />
                                             ) : user.role ? (
                                                 <span className={`${styles.badge} ${styles.badgeRole}`}>
                                                     {user.role.name}

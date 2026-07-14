@@ -9,84 +9,6 @@ import styles from "@/app/(dashboard)/orders/[id]/detail.module.css"
 import { uploadDeliveryPhotoAction, deleteDeliveryPhotoAction } from "@/modules/deliveries/actions";
 
 
-// Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
-function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target?.result as string;
-
-            // FIX ANDROID: img.onerror xảy ra khi trình duyệt không decode được ảnh
-            // (ví dụ: HEIC trên Android Chrome). Thay vì treo Promise, resolve luôn file gốc.
-            img.onerror = () => {
-                console.warn("[compressImage] Không decode được ảnh, gửi file gốc:", file.name);
-                resolve(file);
-            };
-
-            img.onload = () => {
-                const canvas = document.createElement("canvas");
-                let width = img.width;
-                let height = img.height;
-
-                // Tính toán lại tỷ lệ theo chiều rộng tối đa (HD/Full HD)
-                if (width > maxWidth) {
-                    height = Math.round((height * maxWidth) / width);
-                    width = maxWidth;
-                }
-
-                canvas.width = width;
-                canvas.height = height;
-
-                const ctx = canvas.getContext("2d");
-                if (!ctx) return reject(new Error("Không có ảnh để nén."));
-                ctx.drawImage(img, 0, 0, width, height);
-
-                // xử lý định dạng đầu ra:
-                // - png → webp
-                // - jpeg/webp → giữ nguyên
-                // - rỗng (Android camera) → fallback về image/jpeg
-                const outputType = file.type === "image/png"
-                    ? "image/webp"
-                    : (file.type || "image/jpeg");
-
-                // Xuất canvas thành file blob
-                canvas.toBlob(
-                    (blob) => {
-                        if (!blob) {
-                            // Nếu toBlob fail (hiếm), resolve file gốc thay vì throw
-                            console.warn("[compressImage] toBlob thất bại, gửi file gốc");
-                            return resolve(file);
-                        }
-
-                        // blob.type luôn được set bởi trình duyệt sau toBlob
-                        const finalType = blob.type || outputType;
-
-                        // Tạo lại thực thể File từ Blob đã nén
-                        // Đổi extension tên file cho khớp nếu convert sang webp
-                        const originalName = file.name.replace(/\.[^.]+$/, "");
-                        const newExt = finalType === "image/webp" ? ".webp" : finalType === "image/jpeg" ? ".jpg" : ".jpg";
-                        const newName = originalName + newExt;
-
-                        const compressedFile = new File([blob], newName, {
-                            type: finalType,
-                            lastModified: Date.now(),
-                        });
-                        resolve(compressedFile);
-                    },
-                    outputType,
-                    quality
-                );
-            };
-        };
-        reader.onerror = () => {
-            // Nếu FileReader lỗi (quyền truy cập, file bị xóa,...) → resolve file gốc
-            console.warn("[compressImage] FileReader lỗi, gửi file gốc:", file.name);
-            resolve(file);
-        };
-    });
-}
 
 
 // UI upload photos component - Hỗ trợ nhiều ảnh cùng 1 photoType
@@ -233,6 +155,7 @@ export default function PhotoUploadSection({
                     style={{ display: "none" }}
                     onChange={handleFileChange}
                     id={`upload-${photoType}`}
+                    capture="environment"
                 />
                 <label
                     htmlFor={`upload-${photoType}`}
@@ -285,262 +208,87 @@ export default function PhotoUploadSection({
     );
 }
 
+// Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
+function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (event) => {
+            const img = new Image();
+            img.src = event.target?.result as string;
+
+            // FIX ANDROID: img.onerror xảy ra khi trình duyệt không decode được ảnh
+            // (ví dụ: HEIC trên Android Chrome). Thay vì treo Promise, resolve luôn file gốc.
+            img.onerror = () => {
+                console.warn("[compressImage] Không decode được ảnh, gửi file gốc:", file.name);
+                resolve(file);
+            };
+
+            img.onload = () => {
+                const canvas = document.createElement("canvas");
+                let width = img.width;
+                let height = img.height;
+
+                // Tính toán lại tỷ lệ theo chiều rộng tối đa (HD/Full HD)
+                if (width > maxWidth) {
+                    height = Math.round((height * maxWidth) / width);
+                    width = maxWidth;
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+
+                const ctx = canvas.getContext("2d");
+                if (!ctx) return reject(new Error("Không có ảnh để nén."));
+                ctx.drawImage(img, 0, 0, width, height);
+
+                // xử lý định dạng đầu ra:
+                // - png → webp
+                // - jpeg/webp → giữ nguyên
+                // - rỗng (Android camera) → fallback về image/jpeg
+                const outputType = file.type === "image/png"
+                    ? "image/webp"
+                    : (file.type || "image/jpeg");
+
+                // Xuất canvas thành file blob
+                canvas.toBlob(
+                    (blob) => {
+                        if (!blob) {
+                            // Nếu toBlob fail (hiếm), resolve file gốc thay vì throw
+                            console.warn("[compressImage] toBlob thất bại, gửi file gốc");
+                            return resolve(file);
+                        }
+
+                        // blob.type luôn được set bởi trình duyệt sau toBlob
+                        const finalType = blob.type || outputType;
+
+                        // Tạo lại thực thể File từ Blob đã nén
+                        // Đổi extension tên file cho khớp nếu convert sang webp
+                        const originalName = file.name.replace(/\.[^.]+$/, "");
+                        const newExt = finalType === "image/webp" ? ".webp" : finalType === "image/jpeg" ? ".jpg" : ".jpg";
+                        const newName = originalName + newExt;
+
+                        const compressedFile = new File([blob], newName, {
+                            type: finalType,
+                            lastModified: Date.now(),
+                        });
+                        resolve(compressedFile);
+                    },
+                    outputType,
+                    quality
+                );
+            };
+        };
+        reader.onerror = () => {
+            // Nếu FileReader lỗi (quyền truy cập, file bị xóa,...) → resolve file gốc
+            console.warn("[compressImage] FileReader lỗi, gửi file gốc:", file.name);
+            resolve(file);
+        };
+    });
+}
+
+
 // xem 1 ảnh full screen
-// export function ViewImage({
-//     filePath,
-//     photoId
-// }: {
-//     filePath: string;
-//     photoId: number;
-// }) {
-//     const [isDeletingId, setIsDeletingId] = useState<number | null>(null);
-//     const [isOpen, setIsOpen] = useState(true);
-
-//     if (!filePath || filePath === "#") return null;
-//     return (
-//         <div style={{
-//             backgroundColor: "rgba(0, 0, 0, 0.95)",
-//             display: "flex",
-//             alignItems: "center",
-//             justifyContent: "center",
-//             zIndex: 10000,
-//             padding: "1rem",
-//         }}
-//             onClick={() => setIsOpen(false)}
-//         >
-//             <Link href="#">
-//                 <img
-//                     src={filePath}
-//                     alt="Uploaded Thumbnail"
-//                     style={{
-//                         width: "100vw",
-//                         height: "100vh",
-//                         objectFit: "contain",
-//                         borderRadius: "0.375rem"
-//                     }}
-//                 />
-//             </Link>
-
-//         </div>
-
-//     );
-// }
-
-// xem nhiều ảnh cùng lúc
-// export function ViewImageMulti(
-//     { filePaths, photoIds }: { filePaths: string[], photoIds: number[] }
-// ) {
-//     const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
-
-//     const [isOpen, setIsOpen] = useState(false);
-//     const [currentIndex, setCurrentIndex] = useState(0);
-//     const [currentPhotoId, setCurrentPhotoId] = useState<number>(0);
-
-//     if (!filePaths || filePaths.length === 0) return null;
-
-//     // Các hàm xử lý
-
-//     const nextImage = (e: React.MouseEvent) => {
-//         e.stopPropagation(); // Ngăn chặn sự kiện click lan ra ngoài gây đóng modal
-//         if (currentIndex < filePaths.length - 1) {
-//             setCurrentIndex(currentIndex + 1);
-//         }
-//     };
-
-//     const prevImage = (e: React.MouseEvent) => {
-//         e.stopPropagation();
-//         if (currentIndex > 0) {
-//             setCurrentIndex(currentIndex - 1);
-//         }
-//     };
-
-//     return (
-//         <div>
-//             {/* 1. Hiển thị danh sách ảnh thu nhỏ (Thumbnails) */}
-//             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
-//                 {filePaths.map((path, index) => (<>
-//                     <img
-//                         key={index}
-//                         src={path}
-//                         alt={`Thumbnail ${index}`}
-//                         onClick={() => {
-//                             setCurrentIndex(index);
-//                             setIsOpen(true);
-//                             setCurrentPhotoId(photoIds[index]);
-//                         }}
-//                         style={{
-//                             width: "100px",
-//                             height: "100px",
-//                             objectFit: "cover",
-//                             borderRadius: "0.375rem",
-//                             cursor: "pointer",
-//                             border: "1px solid #ccc"
-//                         }}
-//                     />
-//                     {/* <img
-//                         src={path}
-//                         alt="Hình ảnh minh chứng"
-//                         style={{
-//                             width: "100px",
-//                             height: "100px",
-//                             objectFit: "cover",
-//                             borderRadius: "0.5rem",
-//                             border: "1px solid var(--color-border)",
-//                             transition: "transform 0.2s, box-shadow 0.2s"
-//                         }}
-//                         onError={(e) => {
-//                             (e.target as HTMLImageElement).src = '/file.svg';
-//                         }}
-//                     /> */}
-//                 </>))}
-//             </div>
-
-
-//             {/* 2. Trạng thái Full (Modal) */}
-//             {isOpen && (
-//                 <div
-//                     onClick={() => setIsOpen(false)} // Click ra ngoài nền đen sẽ đóng ảnh
-//                     style={{
-//                         position: "fixed",
-//                         top: 0,
-//                         left: 0,
-//                         width: "100vw",
-//                         height: "100vh",
-//                         backgroundColor: "rgba(0, 0, 0, 0.85)",
-//                         zIndex: 9999, // Đảm bảo nổi lên trên tất cả thành phần khác
-//                         display: "flex",
-//                         alignItems: "center",
-//                         justifyContent: "center"
-//                     }}
-//                 >
-//                     {/* Nút Đóng (Close) */}
-//                     <button
-//                         onClick={() => setIsOpen(false)}
-//                         style={{
-//                             position: "absolute",
-//                             top: "20px",
-//                             right: "30px",
-//                             fontSize: "24px",
-//                             color: "white",
-//                             background: "transparent",
-//                             border: "none",
-//                             cursor: "pointer",
-//                             fontWeight: 1000,
-//                             zIndex: 10000
-//                         }}
-//                     > ✕ </button>
-
-//                     {/* Nút Previous */}
-//                     {currentIndex > 0 && (
-//                         <button
-//                             onClick={prevImage}
-//                             style={{
-//                                 position: "absolute",
-//                                 left: "0",
-//                                 padding: "90vh 10%",
-//                                 fontSize: "16px",
-//                                 cursor: "pointer",
-//                                 backgroundColor: 'rgba(0, 0, 0, 0.2)',
-//                                 border: 'none',
-//                                 borderRadius: '4px',
-//                                 transition: 'background-color 0.2s',
-//                                 color: "white"
-//                             }}
-//                         > ◀ </button>
-//                     )}
-
-//                     {/* Ảnh Fullscreen */}
-//                     {/* <img
-//                         src={filePaths[currentIndex]}
-//                         alt={`Full screen ${currentIndex}`}
-//                         onClick={(e) => e.stopPropagation()} // Click vào ảnh không bị đóng modal
-//                         style={{
-//                             maxWidth: "80vw",
-//                             maxHeight: "85vh",
-//                             objectFit: "contain", // Giữ nguyên tỷ lệ gốc của ảnh
-//                             borderRadius: "8px",
-//                             boxShadow: "0 4px 15px rgba(0,0,0,0.5)"
-//                         }}
-//                     /> */}
-
-//                     <ViewImage filePath={filePaths[currentIndex]} photoId={photoIds[currentIndex] as number} />
-
-//                     <Trash2 size={18} style={{
-//                         position: "fixed",
-//                         bottom: "10px",
-
-//                         margin: "0 0 -2px 0"
-//                     }} />
-
-//                     <button
-//                         type="button"
-//                         className={styles.uploadBtn}
-//                         // disabled={isDeletingId === photoIds[currentIndex]}
-//                         // onClick={() => deleteThisPhoto()}
-//                         onClick={async () => {
-//                             try {
-//                                 setIsDeletingId(photoIds[currentIndex]);
-//                                 await deleteDeliveryPhotoAction.bind(null, photoIds[currentIndex])();
-
-//                                 setIsDeletingId(null);
-//                             } catch (error) {
-//                                 console.error("Lỗi khi xóa ảnh:", error);
-//                                 setIsDeletingId(null);
-//                             }
-//                         }}
-
-//                         style={{
-//                             backgroundColor: "#ef4444",
-//                             color: "white",
-//                             border: "none",
-//                             padding: "0.8rem 2rem",
-//                             borderRadius: "0.25rem",
-//                             cursor: "pointer",
-//                             fontSize: "1rem",
-//                             fontWeight: 800,
-//                             position: "fixed",
-//                             bottom: "10px",
-//                             left: "50%",
-//                             transform: "translateX(-50%)",
-//                             zIndex: 10000
-//                         }}
-//                     >
-//                         {/*  */}
-//                         {photoIds[currentIndex] ? (
-//                             "Đang xóa..."
-//                         ) : (
-//                             "Xóa"
-//                         )}
-//                     </button>
-
-//                     {/* Nút Next */}
-//                     {currentIndex < filePaths.length - 1 && (
-//                         <button
-//                             onClick={nextImage}
-//                             style={{
-//                                 position: "absolute",
-//                                 right: "0",
-//                                 padding: "90vh 10%",
-//                                 fontSize: "16px",
-//                                 cursor: "pointer",
-//                                 backgroundColor: 'rgba(0, 0, 0, 0.2)',
-//                                 border: 'none',
-//                                 borderRadius: '4px',
-//                                 transition: 'background-color 0.2s',
-//                                 color: "white"
-//                             }}
-//                         >
-//                             ▶
-//                         </button>
-//                     )}
-
-//                 </div>
-//             )}
-//         </div>
-//     );
-// }
-
-// Giả sử đây là component ViewImage của bạn, bỏ thẻ <Link> nếu không muốn bị chuyển trang khi đang xem full nhé!
 export function ViewImage({ filePath, photoId }: { filePath: string; photoId: number }) {
     return (
         <img
@@ -558,6 +306,7 @@ export function ViewImage({ filePath, photoId }: { filePath: string; photoId: nu
     );
 }
 
+// xem nhiều ảnh cùng lúc
 export function ViewImageMulti(
     { filePaths, photoIds }: { filePaths: string[], photoIds: number[] }
 ) {
