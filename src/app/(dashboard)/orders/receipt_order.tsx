@@ -2,6 +2,7 @@
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 import { OrderStatus } from "@prisma/client";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 interface ReceiptOrderProps {
     orderId: number;
@@ -12,6 +13,7 @@ interface ReceiptOrderProps {
 export default function ReceiptOrder({ orderId, userId, currentStatus }: ReceiptOrderProps) {
 
     const router = useRouter();
+    const [message, setMessage] = useState<string | undefined>();
 
     async function handleAssignOrder() {
         try {
@@ -22,20 +24,31 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
                 note: "Tài xế tự nhận đơn",
             }));
             if (result?.success) {
-                alert(result?.message);
+                setMessage(result?.message);
                 // tự động nhảy đến đơn đã chọn
                 router.push(`/orders/${orderId}`);
             } else {
-                alert(result?.error);
+                setMessage(result?.error);
             }
         } catch (error) {
-            console.error("Lỗi khi nhận đơn:", error);
+            setMessage("Lỗi khi nhận đơn: " + error);
         }
 
     };
 
     return (
-        <div>
+        <div >
+            {message && <p style={{
+                backgroundColor: "var(--color-primary)",
+                color: "yellow",
+                padding: "10px",
+                position: "fixed",
+                top: "10%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                zIndex: 9999
+            }}>{message}</p>}
+
             <button
                 onClick={() => handleAssignOrder()}
                 style={{
@@ -55,6 +68,7 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
 
 export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderProps) {
     const router = useRouter();
+    const [message, setMessage] = useState<string | undefined>();
 
     async function handleUnassignOrder() {
         try {
@@ -65,20 +79,28 @@ export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderPr
                 note: "Hủy giao hàng",
             }));
             if (result?.success) {
-                alert(result?.message);
-                // tự động nhảy đến đơn đã chọn
-                // router.push(`/orders`);
+                setMessage(result?.message);
+                router.push(`/orders`);
             } else {
-                alert(result?.error);
+                setMessage(result?.error);
             }
         } catch (error) {
-            console.error("Lỗi khi hủy nhận đơn:", error);
+            setMessage("Lỗi khi hủy nhận đơn");
         }
-
     };
 
     return (
         <div>
+            {message && <p style={{
+                backgroundColor: "var(--color-danger)",
+                color: "#fff",
+                padding: "10px",
+                position: "fixed",
+                top: "10%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                zIndex: 9999
+            }}>{message}</p>}
             <button
                 onClick={() => handleUnassignOrder()}
                 style={{

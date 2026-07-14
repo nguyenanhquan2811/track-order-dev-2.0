@@ -73,7 +73,6 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
   sales: [
     "order:view",
     "order:create",
-    "order:update:status",
     "order:view:detail",
     "payment:view",
     "payment:view:detail",
@@ -107,31 +106,31 @@ const DEMO_USERS = [
   {
     name: "Admin Demo",
     phone: "0987654321",
-    password: "Admin@123",
+    password: "123456",
     roleSlug: "admin"
   },
   {
     name: "Sales Demo",
     phone: "0987654322",
-    password: "Sales@123",
+    password: "123456",
     roleSlug: "sales"
   },
   {
     name: "Coordinator Demo",
     phone: "0987654323",
-    password: "Coord@123",
+    password: "123456",
     roleSlug: "coordinator",
   },
   {
     name: "Delivery Demo",
     phone: "0987654324",
-    password: "Delivery@123",
+    password: "123456",
     roleSlug: "delivery",
   },
   {
     name: "Accountant Demo",
     phone: "0987654325",
-    password: "Account@123",
+    password: "123456",
     roleSlug: "accountant",
   },
 ] as const;

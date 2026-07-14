@@ -94,13 +94,22 @@ import { STATUS_LABELS } from "./transitions";
 /**
  * Server Action để tạo mới một đơn hàng (chỉ dành cho Sales / Admin)
  */
-export async function createOrderAction(formData: any) {
+export async function createOrderAction(formData: FormData | any) {
     const session = await auth();
     // 1. Double check permission phía Server
     requirePermission(session, PERMISSIONS.ORDER.CREATE);
 
+    const inputData = formData instanceof FormData ? {
+        orderCode: formData.get("orderCode")?.toString() || "",
+        customerName: formData.get("customerName")?.toString() || "",
+        orderType: formData.get("orderType")?.toString() || "",
+        orderDelivery: formData.get("orderDelivery")?.toString() || "",
+        paymentStatus: formData.get("paymentStatus")?.toString() || "",
+        salesNote: formData.get("salesNote")?.toString() || undefined,
+    } : formData;
+
     // 2. Validate dữ liệu đầu vào bằng Zod
-    const validated = createOrderSchema.safeParse(formData);
+    const validated = createOrderSchema.safeParse(inputData);
     if (!validated.success) {
         return {
             success: false,
@@ -148,14 +157,37 @@ export async function createOrderAction(formData: any) {
         const slaDeadline = await calculateSlaDeadline(createdAt, data.orderType);
 
         // 4. nếu trạng thái thanh toán là PAID thì check ảnh
-
-        if (data.paymentStatus === PAYMENT_LABELS.PAID) {
-            // check ảnh
-            const files = formData.getAll("files");
+        let files: File[] = [];
+        if (data.paymentStatus === "PAID") {
+            if (formData instanceof FormData) {
+                files = formData.getAll("files") as File[];
+            }
             if (files.length === 0) {
                 return {
                     success: false,
                     error: "Vui lòng tải lên ảnh minh chứng",
+                };
+            }
+
+            // Kiểm tra dung lượng (tối đa 3MB)
+            if (files.some((file) => file.size > 3 * 1024 * 1024)) {
+                return {
+                    success: false,
+                    error: "Kích thước mỗi ảnh không được vượt quá 3MB sau khi nén",
+                };
+            }
+
+            // Kiểm tra định dạng
+            if (files.some((file) => {
+                if (!file.type) {
+                    const ext = file.name.split(".").pop()?.toLowerCase();
+                    return !["jpg", "jpeg", "png", "webp", "heic", "heif"].includes(ext || "");
+                }
+                return !["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(file.type);
+            })) {
+                return {
+                    success: false,
+                    error: "Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP, HEIC",
                 };
             }
         }
@@ -194,6 +226,60 @@ export async function createOrderAction(formData: any) {
 
             return newOrder;
         });
+
+        // 5. Upload files to supabase if PAID
+        if (data.paymentStatus === "PAID" && files.length > 0) {
+            try {
+                const { nanoid } = await import("nanoid");
+                const bucketName = "photos";
+
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+                    const filename = `confirm_receipt_payment_${nanoid(10)}_${i}.${ext}`;
+                    const relativePath = `orders/${order.id}/${filename}`;
+
+                    const buffer = Buffer.from(await file.arrayBuffer());
+
+                    const MIME_MAP: Record<string, string> = {
+                        jpg: "image/jpeg",
+                        jpeg: "image/jpeg",
+                        png: "image/png",
+                        webp: "image/webp",
+                        heic: "image/heic",
+                        heif: "image/heif",
+                    };
+                    const contentType = file.type || MIME_MAP[ext] || "image/jpeg";
+
+                    const { error: uploadError } = await supabaseAdmin.storage
+                        .from(bucketName)
+                        .upload(relativePath, buffer, {
+                            contentType,
+                            upsert: true
+                        });
+
+                    if (uploadError) throw uploadError;
+
+                    const { data: { publicUrl } } = supabaseAdmin.storage
+                        .from(bucketName)
+                        .getPublicUrl(relativePath);
+
+                    await prisma.deliveryPhoto.create({
+                        data: {
+                            orderId: order.id,
+                            photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT,
+                            filePath: publicUrl,
+                            fileSize: file.size,
+                            mimeType: file.type || contentType,
+                            uploadedById: userId,
+                        },
+                    });
+                }
+            } catch (uploadErr) {
+                console.error("Lỗi khi upload ảnh lúc tạo đơn:", uploadErr);
+                // We do not fail the order creation if photo upload fails, but we log the error.
+            }
+        }
 
         // Refresh cache trang danh sách đơn hàng
         revalidatePath("/orders");

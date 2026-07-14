@@ -1,15 +1,16 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useEffect, DragEvent, ClipboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createOrderAction } from "@/modules/orders/actions";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { OrderType, OrderDelivery, PaymentStatus } from "@prisma/client";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
+import { Camera, Upload, Loader2 } from "lucide-react";
 import Link from "next/link";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
-import PhotoUploadSection from "../[id]/UploadImage";
+import { compressImage } from "../[id]/UploadImage";
 
 export default function CreateOrderForm() {
     const router = useRouter();
@@ -19,41 +20,147 @@ export default function CreateOrderForm() {
     const [orderDelivery, setOrderDelivery] = useState<OrderDelivery>("DELIVERY");
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("NOT_CONFIRMED");
     const [salesNote, setSalesNote] = useState("");
+    const [files, setFiles] = useState<File[]>([]);
 
     const [error, setError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isOver, setIsOver] = useState(false);
+    const [isMobile, setIsMobile] = useState(false);
 
+    useEffect(() => {
+        setIsMobile(window.innerWidth < 768);
+        const handleResize = () => setIsMobile(window.innerWidth < 768);
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, []);
+
+    // Xử lý khi thêm ảnh vào form
+    const handleAddFiles = async (newFiles: FileList | File[]) => {
+        if (isSubmitting || !newFiles || newFiles.length === 0) return;
+
+        // lọc các file không phải ảnh
+        const fileArray = Array.from(newFiles).filter(file => {
+            // ios vs Desktop trình duyệt 
+            if (file.type.startsWith("image/")) return true;
+
+            // android khi chọn ảnh
+            const ext = file.name.split(".").pop()?.toLowerCase();
+            return ["jpg", "jpeg", "png", "webp", "heic"].includes(ext || "");
+        });
+
+        setIsSubmitting(true);
+        // nén ảnh
+        const compressedFiles = await Promise.all(
+            fileArray.map(async (file) => {
+                // Only compress images to reduce upload size (especially HEIC/HEIF)
+                return compressImage(file, 1280, 0.4);
+            })
+        );
+
+        // Update danh sách ảnh
+        if (compressedFiles.length > 0) {
+            setFiles(prev => [...prev, ...compressedFiles]);
+        }
+        setIsSubmitting(false);
+    };
+
+    // Xử lý khi kéo thả ảnh
+    const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        if (!isSubmitting) setIsOver(true);
+    };
+
+    // Xử lý khi kéo thả ảnh
+    const handleDragLeave = () => {
+        setIsOver(false);
+    };
+
+    // Xử lý khi kéo thả ảnh
+    const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+        e.preventDefault();
+        setIsOver(false);
+        if (!isSubmitting && e.dataTransfer.files) {
+            handleAddFiles(e.dataTransfer.files);
+        }
+    };
+
+    // Xử lý khi paste ảnh vào form
+    const handlePaste = (e: ClipboardEvent<HTMLDivElement>) => {
+        if (isSubmitting) return;
+        const items = e.clipboardData.items;
+        const filesToUpload: File[] = [];
+
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].kind === "file") {
+                const file = items[i].getAsFile();
+                if (file && file.type.startsWith("image/")) {
+                    filesToUpload.push(file);
+                }
+            }
+        }
+
+        if (filesToUpload.length > 0) {
+            e.preventDefault();
+            handleAddFiles(filesToUpload);
+        }
+    };
+
+    // Xử lý khi xóa ảnh khỏi form
+    const handleRemoveFile = (index: number) => {
+        setFiles(prev => prev.filter((_, i) => i !== index));
+    };
+
+    // Xử lý khi submit form
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError(null);
 
         // 1. Validate phía Client bằng Zod schema
-        const formData = {
-            // Tự động hóa viết hoa mã đơn, thêm 'BH' ở đầu mã nếu mã chỉ có số.
-            orderCode: orderCode.trim().toUpperCase().startsWith('BH') ?
-                orderCode.trim().toUpperCase() :
-                'BH' + orderCode.trim().toUpperCase(),
-            // auto uppercase for customer name
-            customerName: customerName.trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' '),
+        const code = orderCode.trim().toUpperCase().startsWith('BH') ?
+            orderCode.trim().toUpperCase() :
+            'BH' + orderCode.trim().toUpperCase();
+        const name = customerName.trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
+
+        const formDataForZod = {
+            orderCode: code,
+            customerName: name,
             orderType,
             orderDelivery,
             paymentStatus,
             salesNote: salesNote.trim() || undefined,
         };
 
-        // 1.1 Zod sẽ check xem có lỗi hay không , nếu có lỗi thì sẽ return về ngay lập tức 
-        // Điều này giúp tránh gọi API khi dữ liệu không hợp lệ
-        // validated.success là true nếu không có lỗi, false nếu có lỗi
-        const validated = createOrderSchema.safeParse(formData);
+        const validated = createOrderSchema.safeParse(formDataForZod);
         if (!validated.success) {
             setError(validated.error.issues[0].message);
             return;
         }
 
-        // 2. Gọi Server Action để tạo đơn hàng
+        // 2. Tạo FormData để gửi lên Server Action
+        const submitData = new FormData();
+        submitData.append("orderCode", code);
+        submitData.append("customerName", name);
+        submitData.append("orderType", orderType);
+        submitData.append("orderDelivery", orderDelivery);
+        submitData.append("paymentStatus", paymentStatus);
+        if (salesNote.trim()) {
+            submitData.append("salesNote", salesNote.trim());
+        }
+
+        if (paymentStatus === "PAID") {
+            if (files.length === 0) {
+                setError("Vui lòng chọn ảnh minh chứng thanh toán");
+                return;
+            }
+            files.forEach(file => {
+                submitData.append("files", file);
+            });
+        }
+
+        // 3. Gọi Server Action để tạo đơn hàng
         setIsSubmitting(true);
         try {
-            const result = await createOrderAction(formData);
+            const result = await createOrderAction(submitData);
             if (!result.success) {
                 setError(result.error || "Có lỗi xảy ra khi tạo đơn hàng.");
                 return;
@@ -170,9 +277,137 @@ export default function CreateOrderForm() {
                     <option value="NOT_CONFIRMED">{PAYMENT_LABELS[PaymentStatus.NOT_CONFIRMED]}</option>
                     <option value="PAY_LATER">{PAYMENT_LABELS[PaymentStatus.PAY_LATER]}</option>
                     <option value="DEBT">{PAYMENT_LABELS[PaymentStatus.DEBT]}</option>
-                    {/* <option value="PAID">{PAYMENT_LABELS[PaymentStatus.PAID]}</option> */}
+                    <option value="CASH">{PAYMENT_LABELS[PaymentStatus.CASH]}</option>
+                    <option value="PAID">{PAYMENT_LABELS[PaymentStatus.PAID]}</option>
                 </select>
             </div>
+
+            {/* Upload ảnh khi chọn PAID */}
+            {paymentStatus === "PAID" && (
+                <div
+                    className={styles.field}
+                    style={{
+                        outline: isOver ? "2px dashed #2775FF" : "none",
+                        padding: "0.5rem",
+                        borderRadius: "8px",
+                        backgroundColor: isOver ? "rgba(39, 117, 255, 0.05)" : "transparent"
+                    }}
+                    tabIndex={isSubmitting ? -1 : 0}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onPaste={handlePaste}
+                >
+                    <label className={styles.label} style={{ marginBottom: "0.5rem" }}>
+                        Ảnh chứng từ thanh toán <span style={{ color: "var(--color-danger)" }}>*</span>
+                    </label>
+
+                    {/* Hiển thị ảnh đã chọn */}
+                    {files.length > 0 && (
+                        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "1rem" }}>
+                            {files.map((file, index) => (
+                                <div key={index} style={{ position: "relative" }}>
+                                    <img
+                                        src={URL.createObjectURL(file)}
+                                        alt={`Thumbnail ${index}`}
+                                        style={{
+                                            width: "80px",
+                                            height: "80px",
+                                            objectFit: "cover",
+                                            borderRadius: "0.375rem",
+                                            border: "1px solid #ccc"
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => handleRemoveFile(index)}
+                                        style={{
+                                            position: "absolute",
+                                            top: "-5px",
+                                            right: "-5px",
+                                            backgroundColor: "red",
+                                            color: "white",
+                                            border: "none",
+                                            borderRadius: "50%",
+                                            width: "20px",
+                                            height: "20px",
+                                            cursor: "pointer",
+                                            fontSize: "12px",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center"
+                                        }}
+                                    >✕</button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Form upload */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            disabled={isSubmitting}
+                            style={{ display: "none" }}
+                            onChange={(e) => {
+                                if (e.target.files) {
+                                    handleAddFiles(e.target.files);
+                                    e.target.value = "";
+                                }
+                            }}
+                            id="upload-payment"
+                            capture="environment"
+                        />
+                        <label
+                            htmlFor="upload-payment"
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: "0.5rem",
+                                width: "100%",
+                                height: "70px",
+                                borderRadius: "8px",
+                                color: "white",
+                                fontWeight: "500",
+                                fontSize: "0.95rem",
+                                transition: "all 0.3s ease",
+                                backgroundColor: isSubmitting
+                                    ? "#6b7280"
+                                    : isOver
+                                        ? "#10b981"
+                                        : "var(--color-primary, #0070f3)",
+                                cursor: isSubmitting ? "not-allowed" : "pointer",
+                                opacity: isSubmitting ? 0.6 : 1,
+                                pointerEvents: isSubmitting ? "none" : "auto",
+                                boxShadow: isSubmitting ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
+                                transform: isOver ? "scale(1.02)" : "none"
+                            }}
+                        >
+                            {isSubmitting ?
+                                <>
+                                    <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} />
+                                    <span>Đang tải ảnh...</span>
+                                </>
+                                : isOver ?
+                                    <>
+                                        <Upload size={28} />
+                                        <span>Thả ảnh vào đây ...</span>
+                                    </> :
+                                    <>
+                                        <Camera size={28} />
+                                        {isMobile ? (
+                                    <span>Chọn/Chụp ảnh</span>
+                                ) : (
+                                    <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
+                                )}
+                                    </>}
+                        </label>
+                    </div>
+                </div>
+            )}
 
             {/* Ghi chú của Sales */}
             <div className={styles.field}>

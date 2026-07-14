@@ -27,6 +27,15 @@ export default function PhotoUploadSection({
 }) {
     const [isUploading, setIsUploading] = useState(false);
     const [isOver, setIsOver] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [isMobile, setIsMobile] = useState(false);
+
+    useEffect(() => {
+        setIsMobile(window.innerWidth < 768);
+        const handleResize = () => setIsMobile(window.innerWidth < 768);
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, []);
 
     // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
     const uploadFiles = async (files: FileList | File[]) => {
@@ -42,7 +51,7 @@ export default function PhotoUploadSection({
             return ["jpg", "jpeg", "png", "webp", "heic"].includes(ext || "");
         });
         if (fileArray.length === 0) {
-            alert("Hệ thống chỉ nhận file ảnh thôi bạn ơi!");
+            setError("Hệ thống chỉ nhận file ảnh thôi bạn ơi!");
             return;
         }
 
@@ -64,12 +73,12 @@ export default function PhotoUploadSection({
 
             const result = await uploadDeliveryPhotoAction(formData);
             if (result?.success) {
-                alert("Đã tải ảnh lên thành công!🎉");
+                setError("Đã tải ảnh lên thành công!🎉");
             } else {
-                alert("Đã có lỗi xảy ra! ❌\n Vui lòng thử lại sau! 🙏\n " + (result?.error || "Không rõ nguyên nhân"));
+                setError("Đã có lỗi xảy ra! ❌\n Vui lòng thử lại sau! 🙏\n " + (result?.error || "Không rõ nguyên nhân"));
             }
         } catch (error: any) {
-            alert("Lỗi tải ảnh: \n" + (error.message || error || "Không rõ nguyên nhân"));
+            setError("Lỗi tải ảnh: \n" + (error.message || error || "Không rõ nguyên nhân"));
         } finally {
             setIsUploading(false);
         }
@@ -137,6 +146,23 @@ export default function PhotoUploadSection({
             onDrop={handleDrop}
             onPaste={handlePaste}
         >
+            {error && setTimeout(() => setError(null), 5000) &&
+                <div style={{
+                    position: "sticky",
+                    top: "24px",
+                    zIndex: 1000,
+                    padding: "0.75rem 1rem",
+                    fontSize: "0.875rem",
+                    fontWeight: 500,
+                    lineHeight: "1.5",
+                    color: "#7f1d1d",
+                    backgroundColor: "#fee2e2",
+                    borderBottom: "1px solid #fecaca",
+                    textAlign: "center",
+                    boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)"
+                }}>
+                    {error}
+                </div>}
             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
             <ViewImageMulti
@@ -199,7 +225,11 @@ export default function PhotoUploadSection({
                             </> :
                             <>
                                 <Camera size={28} />
-                                <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
+                                {isMobile ? (
+                                    <span>Chọn/Chụp ảnh</span>
+                                ) : (
+                                    <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
+                                )}
                             </>}
                 </label>
             </div>
@@ -209,7 +239,34 @@ export default function PhotoUploadSection({
 }
 
 // Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
-function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+
+export async function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+    try {
+        const fileType = file.type || "";
+        const ext = file.name.split(".").pop()?.toLowerCase();
+        
+        // Chuyển đổi định dạng HEIC/HEIF sang JPEG trước khi nén bằng Canvas
+        if (fileType === "image/heic" || fileType === "image/heif" || ext === "heic" || ext === "heif") {
+            console.log("Detect HEIC file, converting to JPEG...");
+            const heic2any = (await import("heic2any")).default;
+            const convertedBlob = await heic2any({
+                blob: file,
+                toType: "image/jpeg",
+                quality: quality
+            });
+            
+            const blob = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
+            
+            // Gán lại biến file thành file JPEG vừa convert để nén kích thước bằng Canvas
+            file = new File([blob], file.name.replace(/\.(heic|heif)$/i, ".jpg"), {
+                type: "image/jpeg",
+                lastModified: Date.now(),
+            });
+        }
+    } catch (err) {
+        console.error("Lỗi convert HEIC, sẽ tiếp tục dùng file gốc fallback:", err);
+    }
+
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.readAsDataURL(file);
@@ -358,14 +415,14 @@ export function ViewImageMulti(
     // Phải để ở đây để tránh lỗi infinite render khi chưa có filePaths
     if (!filePaths || filePaths.length === 0) return null;
 
-    const handleDelete = async (e: React.MouseEvent) => {
-        e.stopPropagation(); // Ngăn đóng modal khi click xóa
+    const handleDelete = async (index: number) => {
+        // e.stopPropagation(); // Ngăn đóng modal khi click xóa
         // check confirm
         if (!window.confirm("Bạn có chắc chắn muốn xóa ảnh này?")) {
             return;
         }
 
-        const currentId = photoIds[currentIndex];
+        const currentId = photoIds[index];
         if (!currentId || isDeletingId !== null) return;
 
         try {
@@ -392,26 +449,47 @@ export function ViewImageMulti(
             {/* 1. Hiển thị danh sách ảnh thu nhỏ (Thumbnails) */}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
                 {filePaths.map((path, index) => (
-                    <img
-                        key={index}
-                        src={path}
-                        alt={`Thumbnail ${index}`}
-                        onClick={() => {
-                            setCurrentIndex(index);
-                            setIsOpen(true);
-                        }}
-                        onError={(e) => {
-                            (e.target as HTMLImageElement).src = '/file.svg';
-                        }}
-                        style={{
-                            width: "100px",
-                            height: "100px",
-                            objectFit: "cover",
-                            borderRadius: "0.375rem",
-                            cursor: "pointer",
-                            border: "1px solid #ccc"
-                        }}
-                    />
+                    <div key={index} style={{ position: "relative" }}>
+                        <img
+                            src={path}
+                            alt={`Thumbnail ${index}`}
+                            onClick={() => {
+                                setCurrentIndex(index);
+                                setIsOpen(true);
+                            }}
+                            onError={(e) => {
+                                (e.target as HTMLImageElement).src = '/file.svg';
+                            }}
+                            style={{
+                                width: "100px",
+                                height: "100px",
+                                objectFit: "cover",
+                                borderRadius: "0.375rem",
+                                cursor: "pointer",
+                                border: "1px solid #ccc"
+                            }}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleDelete(index)}
+                            style={{
+                                position: "absolute",
+                                top: "-5px",
+                                right: "-5px",
+                                backgroundColor: "red",
+                                color: "white",
+                                border: "none",
+                                borderRadius: "50%",
+                                width: "20px",
+                                height: "20px",
+                                cursor: "pointer",
+                                fontSize: "12px",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center"
+                            }}
+                        >✕</button>
+                    </div>
                 ))}
             </div>
 
@@ -437,7 +515,7 @@ export function ViewImageMulti(
                         type="button"
                         className={styles.uploadBtn}
                         disabled={isDeletingId === photoIds[currentIndex]}
-                        onClick={handleDelete}
+                        onClick={() => handleDelete(currentIndex)}
                         style={{
                             backgroundColor: "rgba(255, 50, 50, 0.6)",
                             color: "white",

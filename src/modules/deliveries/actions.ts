@@ -5,7 +5,7 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { prisma } from "@/infrastructure/db";
 
-import { OrderStatus, PhotoType } from "@prisma/client";
+import { OrderDelivery, OrderStatus, PhotoType } from "@prisma/client";
 
 // import { isValidTransition } from "@/modules/orders/transitions";
 import { uploadPhotoSchema } from "./schema";
@@ -14,6 +14,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
 import { getAllowedTransitions, PHOTO_TYPE_LABELS, STATUS_LABELS } from "../orders/transitions";
+import { hasPermission } from "@/permissions/guards";
 
 // avaiable upload dir
 // const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads"; 
@@ -56,22 +57,21 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
 
 
     // gioi han kich thuoc mỗi ảnh
-    // if (files.some((file) => file.size > 3 * 1024 * 1024)) {
-    //     throw new Error("Kích thước mỗi ảnh không được vượt quá 3MB sau khi nén tự động");
-    // }
+    if (files.some((file) => file.size > 3 * 1024 * 1024)) {
+        throw new Error("Kích thước mỗi ảnh không được vượt quá 3MB sau khi nén tự động");
+    }
 
-    //  check dinh dang anh
-    // if (files.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
-    //     throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");
-    // }
-
-
+    // check type and extension
     if (files.some((file) => {
-        if (!file.type) return false; // Cho phép Android camera (type rỗng, detect qua extension)
+        if (!file.type) {
+            // Cho phép Android camera (type rỗng), nhưng PHẢI check bằng đuôi file (extension)
+            const ext = file.name.split(".").pop()?.toLowerCase();
+            return !["jpg", "jpeg", "png", "webp", "heic", "heif"].includes(ext || "");
+        }
 
-        return !["image/jpeg", "image/png", "image/webp"].includes(file.type);
+        return !["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(file.type);
     })) {
-        throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP");
+        throw new Error("Chỉ chấp nhận định dạng ảnh JPEG, PNG, WebP, HEIC");
     }
 
     // upload payment proof photo
@@ -103,9 +103,9 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
 
         // check before delivery allowd orderstatus.delivered
-        if (photoType === PhotoType.BEFORE_DELIVERY) {
+        if (photoType === PhotoType.BEFORE_DELIVERY && order.orderDelivery === OrderDelivery.DELIVERY) {
             if (allowedTransitions.includes(OrderStatus.DELIVERED)) {
-                throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái " + STATUS_LABELS[OrderStatus.DELIVERED] + "!");
+                throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái " + STATUS_LABELS[OrderStatus.PREPARED] + "!");
             }
         }
 
@@ -219,6 +219,10 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
  * @throws Error
  */
 export async function deleteDeliveryPhotoAction(photoId: number) {
+    // check row level security
+    const session = await auth();
+
+
     try {
         // 1. Tìm bản ghi để lấy thông tin đường dẫn ảnh
         const photo = await prisma.deliveryPhoto.findUnique({
@@ -227,6 +231,12 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
         });
 
         if (!photo) throw new Error("Không tìm thấy dữ liệu ảnh.");
+
+        // rls check user upload photo
+        if (session?.user.id !== photo.uploadedById) {
+            // check permission if not owner
+            requirePermission(session!, PERMISSIONS.ORDER.DELETE);
+        }
 
         // 2. Bóc tách lấy đường dẫn relativePath từ chuỗi Public URL của Supabase
         // Ví dụ: từ "https://supabase.co"
@@ -245,7 +255,6 @@ export async function deleteDeliveryPhotoAction(photoId: number) {
                 console.error("Lỗi xóa file trên Supabase Storage:", deleteStorageError);
             }
         }
-        const session = await auth();
         await prisma.orderStatusLog.create({
             data: {
                 orderId: photo.orderId,

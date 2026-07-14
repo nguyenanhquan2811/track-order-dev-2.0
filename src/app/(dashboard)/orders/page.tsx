@@ -307,6 +307,8 @@ export default async function OrdersPage({
                         }}>
                           {PAYMENT_LABELS[order.paymentStatus]}
                         </td>}
+                        {/* Ngày tạo */}
+                        {viewCreateAt && <td style={{ fontSize: "0.85rem" }}>{formatDateTime(order.createdAt)}</td>}
 
                         {/* SLA Deadline */}
                         {viewOrderSLA && <td>
@@ -350,8 +352,7 @@ export default async function OrdersPage({
                             )}
                         </td>}
 
-                        {/* Ngày tạo */}
-                        {viewCreateAt && <td style={{ fontSize: "0.85rem" }}>{formatDateTime(order.createdAt)}</td>}
+
                       </tr>
                     );
                   })}

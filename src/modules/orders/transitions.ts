@@ -305,14 +305,16 @@ export const ORDER_DELIVERY_LABELS: Record<OrderDelivery, string> = {
 };
 
 export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
-    PAID: "Đã thanh toán",
-    PAY_LATER: "Thanh toán sau",
-    NOT_CONFIRMED: "Chưa thanh toán",
-    DEBT: "Công nợ",
+    CASH: "💰 Tiền mặt",
+    PAID: "✅ Đã thanh toán",
+    PAY_LATER: "⏳ Thanh toán sau",
+    NOT_CONFIRMED: "❌ Chưa thanh toán",
+    DEBT: "📉 Công nợ",
 };
 
 export const PAYMENT_COLORS: Record<PaymentStatus, string> = {
-    PAID: "#16a34a",
+    CASH: "#0044ffff",
+    PAID: "#00ff26ff",
     PAY_LATER: "#ca8a04",
     NOT_CONFIRMED: "#64748b",
     DEBT: "#dc2626",
@@ -338,7 +340,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (isCompleted) {
         return {
             text: "✅ Đã hoàn thành",
-            color: "#16a34a",
+            color: "#01aa3fff",
             icon: CheckCircle,
             fontWeight: 400
         };
@@ -359,7 +361,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (diff < 1 * 60 * 60 * 1000) {
         return {
             text: "⏳ Sắp trễ (Dưới 1h)",
-            color: "#ea580c",
+            color: "#ff5900ff",
             icon: AlertTriangle,
             fontWeight: 800
         };

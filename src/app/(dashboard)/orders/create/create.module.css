@@ -6,6 +6,7 @@
     border: 1px solid var(--color-border);
     border-radius: 0.5rem;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    max-width: fit-content !important;
 }
 
 .title {
@@ -27,7 +28,6 @@
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    max-width: 300px;
 }
 
 .field {

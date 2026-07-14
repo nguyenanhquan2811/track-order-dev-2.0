@@ -23,6 +23,7 @@ enum OrderStatus {
 }
 
 enum PaymentStatus {
+  CASH
   PAID
   PAY_LATER
   NOT_CONFIRMED

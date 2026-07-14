@@ -162,7 +162,6 @@ export default function OrderActionPanel({
 
     return (
         <div>
-
             {/* display Loading khi submitting */}
             {isSubmitting &&
                 <Loading />
@@ -270,19 +269,22 @@ export default function OrderActionPanel({
                         >
                             <option value="NOT_CONFIRMED" style={{ color: PAYMENT_COLORS.NOT_CONFIRMED }}>{PAYMENT_LABELS.NOT_CONFIRMED}</option>
                             <option value="PAY_LATER" style={{ color: PAYMENT_COLORS.PAY_LATER }}>{PAYMENT_LABELS.PAY_LATER}</option>
-                            <option value="PAID" style={{ color: PAYMENT_COLORS.PAID }}>{PAYMENT_LABELS.PAID}</option>
                             <option value="DEBT" style={{ color: PAYMENT_COLORS.DEBT }}>{PAYMENT_LABELS.DEBT}</option>
+                            <option value="CASH" style={{ color: PAYMENT_COLORS.CASH }}>{PAYMENT_LABELS.CASH}</option>
+                            <option value="PAID" style={{ color: PAYMENT_COLORS.PAID }}>{PAYMENT_LABELS.PAID}</option>
                         </select>
 
                         {/* add image payment for paid */}
-                        <div className={styles.field} style={{ gap: "0.25rem" }}>
-                            <PhotoUploadSection
-                                orderId={orderId}
-                                photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
-                                label="Ảnh thanh toán"
-                                existingPhotos={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
-                            />
-                        </div>
+                        {paymentStatus === "PAID" && (
+                            <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                <PhotoUploadSection
+                                    orderId={orderId}
+                                    photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
+                                    label="Ảnh thanh toán"
+                                    existingPhotos={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
+                                />
+                            </div>
+                        )}
 
                         {/* Nếu Sales hoặc Admin muốn lưu trạng thái thanh toán mà KHÔNG thay đổi trạng thái đơn */}
                         <button
