@@ -15,6 +15,7 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
 import { getAllowedTransitions, PHOTO_TYPE_LABELS, STATUS_LABELS } from "../orders/transitions";
 import { hasPermission } from "@/permissions/guards";
+import { success } from "zod";
 
 // avaiable upload dir
 // const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads"; 
@@ -81,14 +82,22 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
             where: { id: orderId, createdById: userId },
         });
         if (!order) {
-            throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!");
+            return {
+                success: false,
+                error: "Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!",
+            };
+
         }
         // check if payment status == PAID throw error
         const paymentProof = await prisma.order.findFirst({
             where: { id: orderId, paymentStatus: "PAID" },
         });
         if (paymentProof) {
-            throw new Error("Đơn hàng đã được thanh toán!");
+            return {
+                success: false,
+                error: "Đơn hàng đã được thanh toán!",
+            };
+
         }
 
     } else {
@@ -97,7 +106,12 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
             where: { id: orderId, deliveryPersonId: userId },
         });
         if (!order) {
-            throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!");
+            return {
+                success: false,
+                error: "Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!",
+            };
+            // throw new Error("Không tìm thấy đơn hàng hoặc bạn không được gán cho đơn này!");
+
         }
         const permissions = session!.user.permissions;
         const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
@@ -105,7 +119,11 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
         // check before delivery allowd orderstatus.delivered
         if (photoType === PhotoType.BEFORE_DELIVERY && order.orderDelivery === OrderDelivery.DELIVERY) {
             if (allowedTransitions.includes(OrderStatus.DELIVERED)) {
-                throw new Error("Ảnh này chỉ được upload khi đơn ở trạng thái " + STATUS_LABELS[OrderStatus.PREPARED] + "!");
+                return {
+                    success: false,
+                    error: "Ảnh này chỉ được upload khi đơn ở trạng thái " + STATUS_LABELS[OrderStatus.PREPARED] + "!",
+                };
+
             }
         }
 
@@ -116,7 +134,11 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
                 photoType === PhotoType.RECEIPT) &&
             !allowedTransitions.includes(OrderStatus.DELIVERED)
         ) {
-            throw new Error("Ảnh này chỉ được upload khi giao hàng cho khách!");
+            return {
+                success: false,
+                error: "Ảnh này chỉ được upload khi giao hàng cho khách!",
+            };
+
         }
     }
 

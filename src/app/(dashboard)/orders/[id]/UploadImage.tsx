@@ -75,7 +75,7 @@ export default function PhotoUploadSection({
             if (result?.success) {
                 setError("Đã tải ảnh lên thành công!🎉");
             } else {
-                setError("Đã có lỗi xảy ra! ❌\n Vui lòng thử lại sau! 🙏\n " + (result?.error || "Không rõ nguyên nhân"));
+                setError(result?.error || "Không rõ nguyên nhân🙏");
             }
         } catch (error: any) {
             setError("Lỗi tải ảnh: \n" + (error.message || error || "Không rõ nguyên nhân"));
@@ -282,10 +282,10 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
                 lastModified: Date.now(),
             });
         }
-        
+
         // 1. Giải mã hình ảnh gốc
         const decodedImage = await getDecodedImage(file);
-        
+
         // 2. Nén hình ảnh bằng cơ chế Canvas lai an toàn cho WebView
         const canvas = document.createElement('canvas');
         let width = decodedImage.width;
@@ -312,11 +312,11 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
         const outputType = file.type === "image/png" ? "image/webp" : (file.type || "image/jpeg");
 
         let compressedBlob: Blob;
-        
+
         try {
             // Xuất chuỗi Base64 đồng bộ để bỏ qua luồng nén bất đồng bộ lỗi của WebView
             const base64Data = canvas.toDataURL(outputType, quality);
-            
+
             // Sử dụng fetch cục bộ để chuyển đổi ngược chuỗi Base64 thành đối tượng Blob
             const response = await fetch(base64Data);
             compressedBlob = await response.blob();
@@ -329,7 +329,7 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
                 }, outputType, quality);
             });
         }
-        
+
         // 3. Đóng gói lại thành đối tượng File
         const finalType = compressedBlob.type || outputType;
         const originalName = file.name.replace(/\.[^.]+$/, "");
@@ -340,7 +340,7 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
             type: finalType,
             lastModified: Date.now(),
         });
-        
+
     } catch (error) {
         console.error("Lỗi trong quá trình compressImage, trả về file gốc:", error);
         return file; // Trả về file gốc nếu có bất kỳ lỗi nào để không bị block upload
