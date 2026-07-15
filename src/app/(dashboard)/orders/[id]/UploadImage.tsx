@@ -238,8 +238,27 @@ export default function PhotoUploadSection({
     );
 }
 
-// Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
+// Hàm lấy ảnh đã giải mã, tương thích Android WebView
+async function getDecodedImage(file: File | Blob): Promise<ImageBitmap | HTMLImageElement> {
+    if (typeof window !== 'undefined' && 'createImageBitmap' in window) {
+        try {
+            // Giải mã luồng ảnh trực tiếp bằng GPU để giải phóng bộ nhớ CPU
+            return await window.createImageBitmap(file);
+        } catch (error) {
+            console.warn("createImageBitmap thất bại, chuyển hướng sang giải pháp dự phòng", error);
+        }
+    }
 
+    // Phương pháp dự phòng sử dụng đối tượng hình ảnh truyền thống (loại bỏ FileReader dễ bị treo)
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = (err) => reject(new Error("Lỗi nạp tệp tin ảnh vào bộ nhớ"));
+        img.src = URL.createObjectURL(file);
+    });
+}
+
+// Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
 export async function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
     try {
         const fileType = file.type || "";
@@ -263,87 +282,69 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
                 lastModified: Date.now(),
             });
         }
-    } catch (err) {
-        console.error("Lỗi convert HEIC, sẽ tiếp tục dùng file gốc fallback:", err);
+        
+        // 1. Giải mã hình ảnh gốc
+        const decodedImage = await getDecodedImage(file);
+        
+        // 2. Nén hình ảnh bằng cơ chế Canvas lai an toàn cho WebView
+        const canvas = document.createElement('canvas');
+        let width = decodedImage.width;
+        let height = decodedImage.height;
+
+        // Tính toán lại tỷ lệ theo chiều rộng tối đa
+        if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+            throw new Error("Không thể khởi tạo ngữ cảnh Canvas 2D");
+        }
+
+        // Tiến hành vẽ ảnh lên Canvas với kích thước đã chuẩn hóa
+        ctx.drawImage(decodedImage, 0, 0, width, height);
+
+        // Xử lý định dạng đầu ra
+        const outputType = file.type === "image/png" ? "image/webp" : (file.type || "image/jpeg");
+
+        let compressedBlob: Blob;
+        
+        try {
+            // Xuất chuỗi Base64 đồng bộ để bỏ qua luồng nén bất đồng bộ lỗi của WebView
+            const base64Data = canvas.toDataURL(outputType, quality);
+            
+            // Sử dụng fetch cục bộ để chuyển đổi ngược chuỗi Base64 thành đối tượng Blob
+            const response = await fetch(base64Data);
+            compressedBlob = await response.blob();
+        } catch (error) {
+            console.warn("Cơ chế lai gặp lỗi, kích hoạt phương án dự phòng toBlob", error);
+            compressedBlob = await new Promise((resolve, reject) => {
+                canvas.toBlob((blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error("Không thể trích xuất dữ liệu Blob từ Canvas"));
+                }, outputType, quality);
+            });
+        }
+        
+        // 3. Đóng gói lại thành đối tượng File
+        const finalType = compressedBlob.type || outputType;
+        const originalName = file.name.replace(/\.[^.]+$/, "");
+        const newExt = finalType === "image/webp" ? ".webp" : finalType === "image/jpeg" ? ".jpg" : ".jpg";
+        const newName = originalName + newExt;
+
+        return new File([compressedBlob], newName, {
+            type: finalType,
+            lastModified: Date.now(),
+        });
+        
+    } catch (error) {
+        console.error("Lỗi trong quá trình compressImage, trả về file gốc:", error);
+        return file; // Trả về file gốc nếu có bất kỳ lỗi nào để không bị block upload
     }
-
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target?.result as string;
-
-            // FIX ANDROID: img.onerror xảy ra khi trình duyệt không decode được ảnh
-            // (ví dụ: HEIC trên Android Chrome). Thay vì treo Promise, resolve luôn file gốc.
-            img.onerror = () => {
-                console.warn("[compressImage] Không decode được ảnh, gửi file gốc:", file.name);
-                resolve(file);
-            };
-
-            img.onload = () => {
-                const canvas = document.createElement("canvas");
-                let width = img.width;
-                let height = img.height;
-
-                // Tính toán lại tỷ lệ theo chiều rộng tối đa (HD/Full HD)
-                if (width > maxWidth) {
-                    height = Math.round((height * maxWidth) / width);
-                    width = maxWidth;
-                }
-
-                canvas.width = width;
-                canvas.height = height;
-
-                const ctx = canvas.getContext("2d");
-                if (!ctx) return reject(new Error("Không có ảnh để nén."));
-                ctx.drawImage(img, 0, 0, width, height);
-
-                // xử lý định dạng đầu ra:
-                // - png → webp
-                // - jpeg/webp → giữ nguyên
-                // - rỗng (Android camera) → fallback về image/jpeg
-                const outputType = file.type === "image/png"
-                    ? "image/webp"
-                    : (file.type || "image/jpeg");
-
-                // Xuất canvas thành file blob
-                canvas.toBlob(
-                    (blob) => {
-                        if (!blob) {
-                            // Nếu toBlob fail (hiếm), resolve file gốc thay vì throw
-                            console.warn("[compressImage] toBlob thất bại, gửi file gốc");
-                            return resolve(file);
-                        }
-
-                        // blob.type luôn được set bởi trình duyệt sau toBlob
-                        const finalType = blob.type || outputType;
-
-                        // Tạo lại thực thể File từ Blob đã nén
-                        // Đổi extension tên file cho khớp nếu convert sang webp
-                        const originalName = file.name.replace(/\.[^.]+$/, "");
-                        const newExt = finalType === "image/webp" ? ".webp" : finalType === "image/jpeg" ? ".jpg" : ".jpg";
-                        const newName = originalName + newExt;
-
-                        const compressedFile = new File([blob], newName, {
-                            type: finalType,
-                            lastModified: Date.now(),
-                        });
-                        resolve(compressedFile);
-                    },
-                    outputType,
-                    quality
-                );
-
-
-            };
-        };
-        reader.onerror = () => {
-            // Nếu FileReader lỗi (quyền truy cập, file bị xóa,...) → resolve file gốc
-            console.warn("[compressImage] FileReader lỗi, gửi file gốc:", file.name);
-            resolve(file);
-        };
-    });
 }
 
 /**
