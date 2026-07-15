@@ -97,12 +97,13 @@ import { permission } from "process";
 // ==============================================================================================================
 // ==============================================================================================================
 
+
 /**
  * Mỗi TransitionRule định nghĩa:
  * - requiredPermissions: user phải có TẤT CẢ các quyền này mới được chuyển sang allowedStatuses
  * - allowedStatuses: danh sách trạng thái được phép chuyển tới nếu đủ quyền
  *
- * Ví dụ: chuyển CREATED → PREPARING yêu cầu CẢ HAI quyền UPDATE_STATUS + UPDATE_INFOR
+ * Ví dụ: chuyển CREATED -> PREPARING yêu cầu CẢ HAI quyền UPDATE_STATUS + UPDATE_INFOR
  */
 type TransitionRule = {
     requiredPermissions: string[];

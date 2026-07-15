@@ -168,7 +168,7 @@ export default function CreateOrderForm() {
             // if orderDelivery is SELF_PICKUP, auto set status order to self pickup
 
             // Tạo thành công: chuyển hướng đến đơn mới tạo
-            router.push(`/orders/${result.orderId}`);
+            router.push(`/orders`);
             router.refresh();
         } catch (err) {
             console.error("Lỗi submit form:", err);
@@ -399,10 +399,10 @@ export default function CreateOrderForm() {
                                     <>
                                         <Camera size={28} />
                                         {isMobile ? (
-                                    <span>Chọn/Chụp ảnh</span>
-                                ) : (
-                                    <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
-                                )}
+                                            <span>Chọn/Chụp ảnh</span>
+                                        ) : (
+                                            <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
+                                        )}
                                     </>}
                         </label>
                     </div>
