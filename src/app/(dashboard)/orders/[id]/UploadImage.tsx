@@ -3,7 +3,7 @@
     this component use to upload photos, delete photos, and view photos
 */
 
-import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent, CSSProperties } from "react";
+import { useState, useEffect, useRef, DragEvent, ClipboardEvent, ChangeEvent, CSSProperties } from "react";
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/app/(dashboard)/orders/[id]/detail.module.css"
 import { uploadDeliveryPhotoAction, deleteDeliveryPhotoAction } from "@/modules/deliveries/actions";
@@ -28,6 +28,17 @@ export default function PhotoUploadSection({
     const [isUploading, setIsUploading] = useState(false);
     const [isOver, setIsOver] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    // Camera states cho máy tính
+    const [showWebcam, setShowWebcam] = useState(false);
+    const videoRef = useRef<HTMLVideoElement>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+
+    useEffect(() => {
+        if (showWebcam && videoRef.current && streamRef.current) {
+            videoRef.current.srcObject = streamRef.current;
+        }
+    }, [showWebcam]);
     const [isMobile, setIsMobile] = useState(false);
 
     useEffect(() => {
@@ -131,6 +142,76 @@ export default function PhotoUploadSection({
             await uploadFiles(filesToUpload);
         }
     };
+    const startWebcam = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+            streamRef.current = stream;
+            setShowWebcam(true);
+        } catch (error) {
+            try {
+                // Thử lại với camera mặc định (ví dụ camera trước hoặc webcam PC)
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                streamRef.current = stream;
+                setShowWebcam(true);
+            } catch (err) {
+                setError("Không thể mở camera trên thiết bị này. Vui lòng cấp quyền truy cập máy ảnh cho trình duyệt.");
+            }
+        }
+    };
+
+    const captureWebcam = () => {
+        if (videoRef.current) {
+            const canvas = document.createElement("canvas");
+            canvas.width = videoRef.current.videoWidth;
+            canvas.height = videoRef.current.videoHeight;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+                ctx.drawImage(videoRef.current, 0, 0);
+                canvas.toBlob((blob) => {
+                    if (blob) {
+                        const file = new File([blob], `webcam_${Date.now()}.jpg`, { type: "image/jpeg" });
+                        uploadFiles([file] as any);
+                    }
+                    closeWebcam();
+                }, "image/jpeg", 0.9);
+            }
+        }
+    };
+
+    const closeWebcam = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        setShowWebcam(false);
+    };
+
+    const handleOpenCamera = () => {
+        if (disabled || isUploading) return;
+
+        // Phát hiện thiết bị di động
+        const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        if (isMobileDevice) {
+            // Trên Mobile: Mở Native Camera App bằng thẻ input ảo
+            const input = document.createElement("input");
+            input.type = "file";
+            input.accept = "image/*";
+            input.capture = "environment";
+
+            input.onchange = (e: any) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    uploadFiles(e.target.files);
+                }
+            };
+
+            input.click();
+        } else {
+            // Trên Desktop/Laptop: Mở WebRTC Modal
+            startWebcam();
+        }
+    };
+
     const photoIds = existingPhotos.map((photo: any) => Number(photo.id));
 
     return (
@@ -181,23 +262,11 @@ export default function PhotoUploadSection({
                     style={{ display: "none" }}
                     onChange={handleFileChange}
                     id={`upload-${photoType}`}
-                // capture="environment"
                 />
                 <label
+                    className={styles.button_capture}
                     htmlFor={`upload-${photoType}`}
                     style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: "0.5rem",
-                        width: "70%",
-                        height: "70px",
-                        borderRadius: "8px",
-                        color: "white",
-                        fontWeight: "500",
-                        fontSize: "0.95rem",
-                        transition: "all 0.3s ease",
-
                         // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
                         backgroundColor: disabled
                             ? "#6b7280"
@@ -212,7 +281,6 @@ export default function PhotoUploadSection({
                         transform: isOver ? "scale(1.02)" : "none"
                     }}
                 >
-
                     {isUploading ?
                         <>
                             <Loader2 size={28} />
@@ -224,16 +292,72 @@ export default function PhotoUploadSection({
                                 <span>Thả ảnh vào đây ...</span>
                             </> :
                             <>
-                                <Camera size={28} />
+                                <Upload size={28} />
                                 {isMobile ? (
-                                    <span>Chọn/Chụp ảnh</span>
+                                    <span>Chọn ảnh</span>
                                 ) : (
-                                    <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
+                                    <span>Chọn/ Kéo thả<br /> Paste ảnh</span>
                                 )}
                             </>}
                 </label>
+
+                <button
+                    type="button"
+                    className={styles.button_capture}
+                    onClick={handleOpenCamera}
+                    disabled={disabled || isUploading}
+                    style={{
+                        backgroundColor: disabled
+                            ? "#6b7280"
+                            : "var(--color-primary, #0070f3)",
+                        cursor: disabled ? "not-allowed" : "pointer",
+                        opacity: disabled ? 0.6 : 1,
+                        pointerEvents: disabled ? "none" : "auto",
+                        border: "none",
+                        boxShadow: disabled ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
+                    }}
+                >
+                    {isUploading ?
+                        <>
+                            <Loader2 size={28} className="animate-spin" />
+                            <span>Đang nén & Upload ...</span>
+                        </> :
+                        <>
+                            <Camera size={28} />
+                            <span>Chụp ảnh</span>
+                        </>}
+                </button>
             </div>
             <div style={{ borderTop: "2px solid #00000040", marginTop: "1rem", width: "100%", height: "1px" }}></div>
+
+            {/* Modal hiển thị Camera WebRTC dành cho máy tính */}
+            {showWebcam && (
+                <div style={{
+                    position: "fixed",
+                    top: 0, left: 0, width: "100vw", height: "100vh",
+                    backgroundColor: "black", zIndex: 99999,
+                    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center"
+                }}>
+                    <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        style={{ width: "100%", maxHeight: "80vh", objectFit: "contain" }}
+                    />
+                    <div style={{ display: "flex", gap: "20px", marginTop: "20px" }}>
+                        <button
+                            type="button"
+                            onClick={closeWebcam}
+                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "#ef4444", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
+                        >Hủy</button>
+                        <button
+                            type="button"
+                            onClick={captureWebcam}
+                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "#10b981", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
+                        >📸 Chụp ảnh</button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
