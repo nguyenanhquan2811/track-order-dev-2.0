@@ -344,7 +344,6 @@ export async function updateOrderStatusAction(formData: any) {
 
         // 2.1 Kiểm tra tính hợp lệ của bước chuyển trạng thái
         const isStatusChanging = order.orderStatus !== data.toStatus;
-        const isDriver = order.deliveryPersonId === userId;
 
         // 2.2 check đơn hàng khách đến lấy
         // 2.2.1 Check validate orderdelivery === SELF_PICKUP và toStatus === DELIVERING thì không được giao hàng
@@ -357,6 +356,8 @@ export async function updateOrderStatusAction(formData: any) {
             }
         }
 
+
+        const isDriver = order.deliveryPersonId === userId;
         if (
             (data.toStatus === OrderStatus.DELIVERING ||
                 data.toStatus === OrderStatus.DELIVERED) &&
@@ -364,7 +365,7 @@ export async function updateOrderStatusAction(formData: any) {
         ) {
             return {
                 success: false,
-                error: "Bạn không được phép giao hàng❌",
+                error: "Bạn không phải tài xế được chỉ định nên không được phép giao hàng❌",
             };
         }
 
