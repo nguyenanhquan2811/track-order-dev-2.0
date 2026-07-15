@@ -9,7 +9,7 @@ import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { isValidTransition, PAYMENT_LABELS } from "./transitions";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/permissions/guards";
-import { OrderDelivery, OrderType, PhotoType } from "@prisma/client";
+import { OrderDelivery, OrderStatus, OrderType, PhotoType } from "@prisma/client";
 import { formatDateTime } from "@/shared/utils/data";
 import { deleteDeliveryPhotoAction } from "../deliveries/actions";
 import { supabaseAdmin } from "@/lib/supabaseServer";
@@ -344,6 +344,7 @@ export async function updateOrderStatusAction(formData: any) {
 
         // 2.1 Kiểm tra tính hợp lệ của bước chuyển trạng thái
         const isStatusChanging = order.orderStatus !== data.toStatus;
+        const isDriver = order.deliveryPersonId === userId;
 
         // 2.2 check đơn hàng khách đến lấy
         // 2.2.1 Check validate orderdelivery === SELF_PICKUP và toStatus === DELIVERING thì không được giao hàng
@@ -358,8 +359,21 @@ export async function updateOrderStatusAction(formData: any) {
             }
         }
 
+        if (
+            (data.toStatus === OrderStatus.DELIVERING ||
+                data.toStatus === OrderStatus.DELIVERED) &&
+            !isDriver
+        ) {
+            return {
+                success: false,
+                error: "Bạn không được phép giao hàng❌",
+            };
+        }
+
         // 2.3 nếu đang muốn thay đổi trạng thái thì check isValidTransition (hàm này để check xem role có được phép chuyển trạng thái không)
-        if (isStatusChanging && !isValidTransition(order.orderStatus, data.toStatus, order.orderDelivery, permissions)) {
+        if (isStatusChanging &&
+            !isValidTransition(order.orderStatus, data.toStatus, order.orderDelivery, permissions)
+        ) {
             return {
                 success: false,
                 error: `Không cho phép chuyển trạng thái từ "${STATUS_LABELS[order.orderStatus]}" sang "${STATUS_LABELS[data.toStatus]}" với vai trò của bạn.`,
@@ -430,7 +444,7 @@ export async function updateOrderStatusAction(formData: any) {
         }
 
         // báo lỗi nếu đang giao thì k đổi tài xế
-        if (isUpdatingDeliveryPersonId && order.orderStatus === "DELIVERING") {
+        if (isUpdatingDeliveryPersonId && order.orderStatus === OrderStatus.DELIVERING) {
             return {
                 success: false,
                 error: "Bạn không được phép thay đổi tài xế khi đang giao hàng.❌",
@@ -439,8 +453,9 @@ export async function updateOrderStatusAction(formData: any) {
 
         // trước khi chuyển sang đã soạn, cần kiểm tra xem đơn hàng đã nhập thông tin vận chuyển chưa, nếu chưa thì báo lỗi.
         // điều phối cập nhật từ điều phối sang đã soạn ( không phải admin ), address, vehicle , deliveryPersonId là thông tin bắc buộc
-        if (data.toStatus === "PREPARED" &&
-            order.orderDelivery === "DELIVERY" &&
+        if (data.toStatus === OrderStatus.PREPARED &&
+            order.orderStatus === OrderStatus.PREPARING &&
+            order.orderDelivery === OrderDelivery.DELIVERY &&
             hasUpdateInf &&
             (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId)) {
             return {
