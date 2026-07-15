@@ -354,8 +354,6 @@ export async function updateOrderStatusAction(formData: any) {
                     success: false,
                     error: "Khách đến lấy đơn này, vui lòng không giao hàng❌",
                 };
-            } else if (data.toStatus === "DELIVERED") {
-
             }
         }
 
