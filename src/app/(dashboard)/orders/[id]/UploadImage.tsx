@@ -200,11 +200,35 @@ export default function PhotoUploadSection({
             input.accept = "image/*";
             input.capture = "environment";
 
-            input.onchange = (e: any) => {
-                if (e.target.files && e.target.files.length > 0) {
-                    uploadFiles(e.target.files);
+            // BẮT BUỘC: append vào DOM để tránh bị garbage collect trên Android
+            input.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;";
+            document.body.appendChild(input);
+
+            const handleChange = (e: Event) => {
+                const target = e.target as HTMLInputElement;
+                if (target.files && target.files.length > 0) {
+                    uploadFiles(target.files);
+                }
+                // Cleanup sau khi xử lý xong
+                input.removeEventListener("change", handleChange);
+                if (document.body.contains(input)) {
+                    document.body.removeChild(input);
                 }
             };
+
+            const handleCancel = () => {
+                // Cleanup nếu user hủy không chọn file
+                setTimeout(() => {
+                    input.removeEventListener("change", handleChange);
+                    input.removeEventListener("cancel", handleCancel);
+                    if (document.body.contains(input)) {
+                        document.body.removeChild(input);
+                    }
+                }, 300);
+            };
+
+            input.addEventListener("change", handleChange);
+            input.addEventListener("cancel", handleCancel);
 
             input.click();
         } else {

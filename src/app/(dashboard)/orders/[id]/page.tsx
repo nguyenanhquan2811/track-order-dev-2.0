@@ -150,7 +150,7 @@ export default async function OrderDetailPage({
                                 <PhotoUploadSection
                                     orderId={order.id}
                                     photoType={PhotoType.BEFORE_DELIVERY}
-                                    label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO/CHỜ KHÁCH NHẬN)"
+                                    label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)"
                                     existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
                                     disabled={
                                         !(allowedTransitions.includes(OrderStatus.DELIVERING)) &&
