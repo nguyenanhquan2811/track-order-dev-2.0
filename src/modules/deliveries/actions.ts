@@ -14,8 +14,6 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { nanoid } from "nanoid";
 import { getAllowedTransitions, PHOTO_TYPE_LABELS, STATUS_LABELS } from "../orders/transitions";
-import { hasPermission } from "@/permissions/guards";
-import { success } from "zod";
 
 // avaiable upload dir
 // const UPLOAD_DIR = process.env.UPLOAD_DIR || "./uploads"; 

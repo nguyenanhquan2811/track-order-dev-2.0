@@ -113,10 +113,6 @@ type TransitionRule = {
 const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
     [OrderStatus.CREATED]: [
         {
-            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
-            allowedStatuses: [OrderStatus.CANCELLED],
-        },
-        {
             // Cần CẢ HAI quyền: UPDATE_STATUS + UPDATE_INFOR để chuyển sang PREPARING
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR],
             allowedStatuses: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
@@ -125,12 +121,12 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
         },
-    ],
-    [OrderStatus.NO_STOCK]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.DELETE],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
+    ],
+    [OrderStatus.NO_STOCK]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR],
             allowedStatuses: [OrderStatus.PREPARING],
@@ -138,15 +134,15 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
         {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.PREPARING],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
         },
 
     ],
     [OrderStatus.PREPARING]: [
         {
-            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
-            allowedStatuses: [OrderStatus.CANCELLED],
-        },
-        {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR],
             allowedStatuses: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
         },
@@ -154,25 +150,29 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
         },
-    ],
-    [OrderStatus.PREPARED]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.DELETE],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
+    ],
+    [OrderStatus.PREPARED]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.DELIVERING, OrderStatus.NO_STOCK],
         },
-    ],
-    [OrderStatus.DELIVERING]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.DELETE],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
+    ],
+    [OrderStatus.DELIVERING]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY],
             allowedStatuses: [OrderStatus.DELIVERED, OrderStatus.PREPARED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.DELETE],
+            allowedStatuses: [OrderStatus.CANCELLED],
         },
     ],
     [OrderStatus.DELIVERED]: [

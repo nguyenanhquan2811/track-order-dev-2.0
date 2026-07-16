@@ -5,25 +5,39 @@ import { useState } from "react";
 import { ImageIcon } from "lucide-react";
 import { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
 import { PhotoType } from "@prisma/client";
+import { hasPermission } from "@/permissions/guards";
+import { PERMISSIONS } from "@/permissions/registry";
 
 type Props = {
+    createById: number;
     deliveryAddress: string | null;
     vehicleInfo: string | null;
     deliveryPerson: {
         name: string;
         phone_number: string;
     } | null;
+    deliveryPersonId: number | null;
     dispatchNote: string | null;
     photos: any[];
+    permissions?: string[];
+    userId?: number;
 };
 
 export default function DeliveryInfo({
+    createById,
     deliveryAddress,
     vehicleInfo,
     deliveryPerson,
+    deliveryPersonId,
     dispatchNote,
-    photos = []
+    photos = [],
+    permissions,
+    userId,
 }: Props) {
+
+    // check xem user có quyền xóa ảnh giao hàng hay không
+    const hasDeleteDeliveryPhoto = hasPermission(permissions, PERMISSIONS.ORDER.DELETE) && userId === deliveryPersonId;
+    const hasDeletePaymentPhoto = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE) && userId === createById;
 
     return (
         <div className={styles.card}>
@@ -59,13 +73,19 @@ export default function DeliveryInfo({
                     </span>
                 </div>
             </div>
-            <DisplayPhotos photos={photos} />
+            <DisplayPhotos photos={photos} hasDeleteDeliveryPermission={hasDeleteDeliveryPhoto} hasDeletePaymentPermission={hasDeletePaymentPhoto} />
         </div>
     );
 }
 
-export function DisplayPhotos({ photos }: {
+function DisplayPhotos({
+    photos,
+    hasDeleteDeliveryPermission,
+    hasDeletePaymentPermission,
+}: {
     photos: any[],
+    hasDeleteDeliveryPermission: boolean,
+    hasDeletePaymentPermission: boolean,
 }) {
     const deliveryPhotos = photos.filter((photo) =>
         photo.photoType === PhotoType.BEFORE_DELIVERY ||
@@ -79,25 +99,25 @@ export function DisplayPhotos({ photos }: {
     );
     const paymentPhotoIds = paymentPhotos.map((photo: any) => photo.id);
 
-    const [selectedImage, setSelectedImage] = useState<string | null>(null);
+    // const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
-    // xử lý phóng to ảnh (hỗ trợ cả string và object photo)
-    const handleViewImage = (filePathOrPhoto: string | any) => {
-        let filePath: string;
-        if (typeof filePathOrPhoto === 'string') {
-            filePath = filePathOrPhoto;
-        } else {
-            filePath = filePathOrPhoto.filePath;
-        }
+    // // xử lý phóng to ảnh (hỗ trợ cả string và object photo)
+    // const handleViewImage = (filePathOrPhoto: string | any) => {
+    //     let filePath: string;
+    //     if (typeof filePathOrPhoto === 'string') {
+    //         filePath = filePathOrPhoto;
+    //     } else {
+    //         filePath = filePathOrPhoto.filePath;
+    //     }
 
-        if (!filePath) return;
+    //     if (!filePath) return;
 
-        if (filePath.startsWith("http")) {
-            setSelectedImage(filePath);
-        } else {
-            setSelectedImage(`/api/uploads/${filePath}`);
-        }
-    };
+    //     // if (filePath.startsWith("http")) {
+    //     //     setSelectedImage(filePath);
+    //     // } else {
+    //     //     setSelectedImage(`/api/uploads/${filePath}`);
+    //     // }
+    // };
 
     return (
         <div className={styles.card}>
@@ -112,8 +132,13 @@ export function DisplayPhotos({ photos }: {
                     HÌNH ẢNH GIAO HÀNG({deliveryPhotos?.length || 0})
                 </div>
 
+                {/* ảnh giao hàng chỉ có  mới có quyền xóa */}
                 {deliveryPhotos?.length > 0 ? (
-                    <ViewImageMulti filePaths={deliveryPhotos?.map((photo: any) => photo.filePath)} photoIds={deliveryPhotoIds} />
+                    <ViewImageMulti
+                        filePaths={deliveryPhotos?.map((photo: any) => photo.filePath)}
+                        photoIds={deliveryPhotoIds}
+                        deletePermission={hasDeleteDeliveryPermission}
+                    />
                 ) : (
                     <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
                         Chưa có hình ảnh minh chứng cho đơn hàng này.
@@ -123,8 +148,14 @@ export function DisplayPhotos({ photos }: {
                     <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />
                     HÌNH ẢNH THANH TOÁN({paymentPhotos?.length || 0})
                 </div>
+
+                {/* anh thanh toán */}
                 {paymentPhotos?.length > 0 ? (
-                    <ViewImageMulti filePaths={paymentPhotos?.map((photo: any) => photo.filePath)} photoIds={paymentPhotoIds} />
+                    <ViewImageMulti
+                        filePaths={paymentPhotos?.map((photo: any) => photo.filePath)}
+                        photoIds={paymentPhotoIds}
+                        deletePermission={hasDeletePaymentPermission}
+                    />
                 ) : (
                     <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
                         Chưa có hình ảnh thanh toán cho đơn hàng này.

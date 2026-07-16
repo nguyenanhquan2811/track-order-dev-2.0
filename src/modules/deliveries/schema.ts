@@ -28,3 +28,4 @@ export const deleteImageSchema = z.object({
     orderId: z.coerce.number().int().positive(),
     photoType: z.nativeEnum(PhotoType),
 });
+

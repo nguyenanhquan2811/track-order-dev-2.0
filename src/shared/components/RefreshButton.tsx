@@ -23,11 +23,13 @@ export function RefreshButton({
 
   const [showConfirm, setShowConfirm] = useState(false);
 
+  // reset dirty state khi chuyển pathname
   useEffect(() => {
     // Reset dirty state on navigation
     isDirtyRef.current = false;
   }, [pathname]);
 
+  // 1. thực hiện load lại trang khi không có dữ liệu chưa lưu
   const executeRefresh = () => {
     setIsRefreshing(true);
     if (url) {
@@ -37,15 +39,21 @@ export function RefreshButton({
     }
   };
 
+  // 2. thực hiện load lại trang khi có dữ liệu chưa lưu
   const handleRefresh = () => {
+    // nếu có dữ liệu chưa lưu
     if (isDirtyRef.current) {
+      // hiện confirm
       setShowConfirm(true);
       return;
     }
+    // nếu không có dữ liệu chưa lưu
     executeRefresh();
   };
 
+  // 3. thực hiện load lại trang khi người dùng đóng tab hoặc chuyển tab
   useEffect(() => {
+    // Theo dõi sự kiện nhập liệu
     const handleInput = (e: Event) => {
       const target = e.target as HTMLElement;
       if (
@@ -65,29 +73,37 @@ export function RefreshButton({
       }
     };
 
-    const handleSubmit = () => {
-      isDirtyRef.current = false;
-    };
+    // thực hiện load lại trang khi người dùng submit form
+    // const handleSubmit = () => {
+    //   // check đã save dữ liệu chưa, nếu rồi thì reset cờ
+    //   if (isDirtyRef.current) {
+    //     isDirtyRef.current = false;
+    //   }
+    // };
 
-    // Theo dõi các sự kiện nhập liệu
+    // Theo dõi sự kiện nhập liệu
     document.addEventListener("input", handleInput, true);
     document.addEventListener("change", handleInput, true);
-    document.addEventListener("submit", handleSubmit, true);
+    // document.addEventListener("submit", handleSubmit, true);
 
+    // thực hiện load lại trang khi người dùng đóng tab hoặc chuyển tab
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
+        // Nếu không có dữ liệu chưa lưu
         if (!isDirtyRef.current) {
           executeRefresh();
         }
       }
     };
 
+    // 7. thực hiện load lại trang khi người dùng đóng tab hoặc chuyển tab
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
+    // 8. Cleanup event listeners khi component unmount
     return () => {
       document.removeEventListener("input", handleInput, true);
       document.removeEventListener("change", handleInput, true);
-      document.removeEventListener("submit", handleSubmit, true);
+      // document.removeEventListener("submit", handleSubmit, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [url]);

@@ -248,10 +248,10 @@ export default async function OrdersPage({
                     {viewOrderDelivery && <th>Nhận hàng</th>}
                     {viewOrderStatus && <th>Trạng thái đơn</th>}
                     {viewPaymentStatus && <th>Thanh toán</th>}
+                    {viewCreateAt && <th>Ngày tạo</th>}
                     {viewOrderSLA && <th>Hạn SLA</th>}
                     {viewCreateBy && <th>Người tạo</th>}
                     {viewDeliveryPerson && <th>Người giao</th>}
-                    {viewCreateAt && <th>Ngày tạo</th>}
                   </tr>
                 </thead>
                 <tbody>

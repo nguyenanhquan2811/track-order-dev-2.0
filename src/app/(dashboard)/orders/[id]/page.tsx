@@ -139,62 +139,58 @@ export default async function OrderDetailPage({
                             />
                         </div>)}
 
-                    {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) && (order.orderStatus !== "DELIVERED") && (
-                        <div className={styles.card}>
-                            <h3 style={{ fontSize: "1.1rem", fontWeight: 600, marginBottom: "1rem" }}>Ảnh minh chứng</h3>
+                    {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
+                        && (order.orderStatus !== "DELIVERED")
+                        && (order.deliveryPersonId === session?.user.id)
+                        && (
+                            <div className={styles.card}>
+                                <h3 style={{ fontSize: "1.1rem", fontWeight: 600, marginBottom: "1rem" }}>Ảnh minh chứng</h3>
 
-                            {/* BEFORE_DELIVERY */}
-                            <PhotoUploadSection
-                                orderId={order.id}
-                                photoType={PhotoType.BEFORE_DELIVERY}
-                                label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO/CHỜ KHÁCH NHẬN)"
-                                existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
-                                disabled={
-                                    !(allowedTransitions.includes(OrderStatus.DELIVERING)) &&
-                                    !(order.orderDelivery === OrderDelivery.SELF_PICKUP && allowedTransitions.includes(OrderStatus.DELIVERED))
-                                }
-                            />
+                                {/* BEFORE_DELIVERY */}
+                                <PhotoUploadSection
+                                    orderId={order.id}
+                                    photoType={PhotoType.BEFORE_DELIVERY}
+                                    label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO/CHỜ KHÁCH NHẬN)"
+                                    existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
+                                    disabled={
+                                        !(allowedTransitions.includes(OrderStatus.DELIVERING)) &&
+                                        !(order.orderDelivery === OrderDelivery.SELF_PICKUP && allowedTransitions.includes(OrderStatus.DELIVERED))
+                                    }
+                                />
 
-                            {/* AFTER_DELIVERY */}
-                            <PhotoUploadSection
-                                orderId={order.id}
-                                photoType={PhotoType.AFTER_DELIVERY}
-                                label="Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)"
-                                existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
-                                disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
-                            />
+                                {/* AFTER_DELIVERY */}
+                                <PhotoUploadSection
+                                    orderId={order.id}
+                                    photoType={PhotoType.AFTER_DELIVERY}
+                                    label="Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)"
+                                    existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
+                                    disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
+                                />
 
-                            {/* RECEIPT */}
-                            <PhotoUploadSection
-                                orderId={order.id}
-                                photoType={PhotoType.RECEIPT}
-                                label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước ĐÃ GIAO)"
-                                existingPhotos={photosByType[PhotoType.RECEIPT]}
-                                disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
-                            />
-                        </div>)}
+                                {/* RECEIPT */}
+                                <PhotoUploadSection
+                                    orderId={order.id}
+                                    photoType={PhotoType.RECEIPT}
+                                    label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước ĐÃ GIAO)"
+                                    existingPhotos={photosByType[PhotoType.RECEIPT]}
+                                    disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
+                                />
+                            </div>)}
 
                     {/* Thông tin điều phối vận chuyển */}
                     <div className={styles.card}>
                         <DeliveryInfor
+                            createById={session?.user?.id ?? 0}
                             deliveryAddress={order.deliveryAddress}
                             vehicleInfo={order.vehicleInfo}
                             deliveryPerson={order.deliveryPerson}
+                            deliveryPersonId={order.deliveryPersonId}
                             dispatchNote={order.dispatchNote}
                             photos={order.photos}
-                        // {{
-                        // deliveryPhotos: order.photos.filter((photo) =>
-                        //     photo.photoType === PhotoType.BEFORE_DELIVERY ||
-                        //     photo.photoType === PhotoType.AFTER_DELIVERY ||
-                        //     photo.photoType === PhotoType.RECEIPT
-                        // ),
-                        // paymentPhotos: order.photos.filter((photo) =>
-                        //     photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT
-                        // ),
-                        // }}
+                            userId={session?.user?.id ?? 0}
+                            permissions={session?.user?.permissions ?? []}
                         />
                     </div>
-                    {/* )} */}
                 </div>
 
                 {/* Cột phụ: Xử lý trạng thái, SLA và Timeline Log */}

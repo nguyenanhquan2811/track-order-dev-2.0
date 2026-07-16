@@ -72,27 +72,6 @@ export default function OrderActionPanel({
     async function handleTransition(toStatus: OrderStatus) {
         // Reset error state
         setError(null);
-
-        // check nghiệp vụ chụp ảnh của Delivery trước khi chuyển trạng thái đơn hàng
-        const isDelivery = hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
-        if (isDelivery) {
-            const photoTypes = (photos || []).map(p => p.photoType);
-            if (toStatus === "DELIVERING") {
-                if (!photoTypes.includes("BEFORE_DELIVERY")) {
-                    setError("Bạn phải chụp ảnh nhận hàng trước khi giao hàng.");
-                    return;
-                }
-            }
-            if (toStatus === "DELIVERED") {
-                const hasAfter = photoTypes.includes("AFTER_DELIVERY");
-                const hasReceipt = photoTypes.includes("RECEIPT");
-                if (!hasAfter || !hasReceipt) {
-                    setError("Bạn phải chụp ảnh bàn giao và ảnh ký xác nhận trước khi hoàn thành giao hàng.");
-                    return;
-                }
-            }
-        }
-
         // set trạng thái loading để tránh double submit
         setIsSubmitting(true);
 
@@ -110,15 +89,7 @@ export default function OrderActionPanel({
 
         // Gửi thông tin vận chuyển kèm theo nếu có
         if (hasCoordinatorPermission) {
-            // nếu đơn hàng đang được giao thì không được cập nhật shipper, có lỗi thì submit nhưng k cập nhật shipper
-            // if (currentStatus === "DELIVERING" && String(deliveryPersonId) != String(initialShipperId)) {
-            //     setError("Không thể thay đổi shipper khi đơn hàng đang được giao!");
-            // } else {
-            //     payload.deliveryPersonId = deliveryPersonId ? Number(deliveryPersonId) : null;
-            // }
-
             payload.deliveryPersonId = deliveryPersonId ? Number(deliveryPersonId) : null;
-
             payload.deliveryAddress = deliveryAddress.trim() || null;
             payload.vehicleInfo = vehicleInfo.trim() || null;
             payload.dispatchNote = dispatchNote.trim() || null;

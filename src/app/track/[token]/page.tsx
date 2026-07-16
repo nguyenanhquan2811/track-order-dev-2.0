@@ -6,6 +6,7 @@ import { Clock, AlertCircle, CheckCircle, Loader2, ArrowLeft, Image as ImageIcon
 import styles from "./page.module.css";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
+import { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
 
 interface PublicOrder {
     orderCode: string;
@@ -14,7 +15,7 @@ interface PublicOrder {
     deliveryPerson?: { name: string } | null;
     deliveryAddress?: string | null;
     deadline: string;
-    photos: { filePath: string }[];
+    photos: { filePath: string, id: number }[];
 }
 
 interface ErrorState {
@@ -30,6 +31,7 @@ export default function PublicTrackingPage() {
     const [error, setError] = useState<ErrorState | null>(null);
     const [loading, setLoading] = useState(true);
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
+    // const [photos, setPhotos] = useState<{ filePath: string, id: number }[]>([]);
 
     // check link 
     useEffect(() => {
@@ -59,6 +61,9 @@ export default function PublicTrackingPage() {
 
                 const data: PublicOrder = await res.json();
                 setOrder(data);
+                // Fetch photos associated with the order
+                // const fetchedPhotos = await getPhotos(data);
+                // setPhotos(fetchedPhotos);
             } catch (err) {
                 console.error("Fetch error:", err);
                 setError({
@@ -123,6 +128,7 @@ export default function PublicTrackingPage() {
     const statusLabel = STATUS_LABELS[order.orderStatus as keyof typeof STATUS_LABELS] || order.orderStatus;
     const statusColor = STATUS_COLORS[order.orderStatus as keyof typeof STATUS_COLORS] || "#6b7280";
 
+
     return (
         <div className={styles.page}>
             {/* Header */}
@@ -180,10 +186,6 @@ export default function PublicTrackingPage() {
                 </div>
 
                 {/* Photos Section */}
-                {/* <div className={styles.photosSection}>
-                    <DisplayPhotos photos={order.photos} />
-                </div> */}
-
                 <div className={styles.photosSection}>
                     <div className={styles.photosTitle}>
                         <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />
@@ -191,27 +193,11 @@ export default function PublicTrackingPage() {
                     </div>
 
                     {order.photos.length > 0 ? (
-                        <div className={styles.photosGrid}>
-                            {order.photos.map((photo, index) => {
-                                const imgUrl = getImageUrl(photo.filePath);
-                                return (
-                                    <div
-                                        key={index}
-                                        className={styles.photo}
-                                        onClick={() => setSelectedImage(imgUrl)}
-                                        style={{ cursor: "pointer" }}
-                                    >
-                                        <img
-                                            src={imgUrl}
-                                            alt={`Minh chứng ${index + 1}`}
-                                            onError={(e) => {
-                                                (e.target as HTMLImageElement).src = '/file.svg';
-                                            }}
-                                        />
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        <ViewImageMulti
+                            filePaths={order.photos.map((photo) => getImageUrl(photo.filePath))}
+                            photoIds={order.photos.map((photo) => Number(photo.id))}
+                            deletePermission={false}
+                        />
                     ) : (
                         <div className={styles.noPhotos}>
                             Chưa có hình ảnh minh chứng cho đơn hàng này.
@@ -233,7 +219,7 @@ export default function PublicTrackingPage() {
 
             {/* Image Modal */}
 
-            {selectedImage && (
+            {/* {selectedImage && (
                 <div
                     style={{
                         position: "fixed",
@@ -309,7 +295,43 @@ export default function PublicTrackingPage() {
                     </div>
                 </div>
                 // <ViewImage  />
-            )}
+            )} */}
         </div>
     );
 }
+
+// async function getPhotos(
+//     order: PublicOrder,
+// ): Promise<{ filePath: string, id: number }[]> {
+//     const orderId = await prisma.order.findUnique({
+//         where: {
+//             orderCode: order.orderCode
+//         },
+//         select: {
+//             id: true,
+//         }
+//     });
+//     const afterDeliveryPhoto = await prisma.deliveryPhoto.findMany({
+//         where: {
+//             orderId: (orderId)?.id,
+//             photoType: PhotoType.AFTER_DELIVERY
+//         },
+//         select: {
+//             filePath: true,
+//             id: true,
+//         }
+//     });
+//     const confirmReceiptPaymentPhoto = await prisma.deliveryPhoto.findMany({
+//         where: {
+//             orderId: orderId?.id,
+//             photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
+//         },
+//         select: {
+//             filePath: true,
+//             id: true,
+//         }
+//     });
+//     // gộp 2 mảng ảnh
+//     const photos = [...afterDeliveryPhoto, ...confirmReceiptPaymentPhoto];
+//     return photos;
+// }

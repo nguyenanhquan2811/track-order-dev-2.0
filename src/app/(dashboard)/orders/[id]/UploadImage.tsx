@@ -7,6 +7,7 @@ import { useState, useEffect, useRef, DragEvent, ClipboardEvent, ChangeEvent, CS
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/app/(dashboard)/orders/[id]/detail.module.css"
 import { uploadDeliveryPhotoAction, deleteDeliveryPhotoAction } from "@/modules/deliveries/actions";
+import { hasPermission } from "@/permissions/guards";
 
 
 
@@ -249,6 +250,7 @@ export default function PhotoUploadSection({
             <ViewImageMulti
                 filePaths={existingPhotos.map((photo: any) => photo.filePath)}
                 photoIds={photoIds}
+                deletePermission={true} // vì nếu gọi được hàm này thì đã check permision rồi
             />
 
             {/* Form upload */}
@@ -267,6 +269,7 @@ export default function PhotoUploadSection({
                     className={styles.button_capture}
                     htmlFor={`upload-${photoType}`}
                     style={{
+                        marginRight: "10px",
                         // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
                         backgroundColor: disabled
                             ? "#6b7280"
@@ -307,6 +310,7 @@ export default function PhotoUploadSection({
                     onClick={handleOpenCamera}
                     disabled={disabled || isUploading}
                     style={{
+                        marginLeft: "10px",
                         backgroundColor: disabled
                             ? "#6b7280"
                             : "var(--color-primary, #0070f3)",
@@ -551,15 +555,16 @@ export function ViewImage({ filePath, photoId }: { filePath: string; photoId: nu
     );
 }
 
-// xem nhiều ảnh cùng lúc
-export function ViewImageMulti(
-    { filePaths, photoIds }: { filePaths: string[], photoIds: number[] }
-) {
-    const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
+type ViewImageMultiProps = {
+    filePaths: string[];
+    photoIds: number[];
+    deletePermission?: boolean;
+};
 
+export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }: ViewImageMultiProps) {
+    const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
     const [isOpen, setIsOpen] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
-
 
     // bắt khi click và nhấn phím mũi tên phải để qua ảnh tiếp theo
     // const nextImage = (e: React.MouseEvent) => {
@@ -672,7 +677,7 @@ export function ViewImageMulti(
                                 height: "20px",
                                 cursor: "pointer",
                                 fontSize: "12px",
-                                display: "flex",
+                                display: (deletePermission ? "flex" : "none"),
                                 alignItems: "center",
                                 justifyContent: "center"
                             }}
@@ -713,7 +718,7 @@ export function ViewImageMulti(
                             cursor: isDeletingId === photoIds[currentIndex] ? "not-allowed" : "pointer",
                             fontSize: "1rem",
                             fontWeight: 800,
-                            display: "flex",
+                            display: (deletePermission ? "flex" : "none"),
                             alignItems: "center",
                             gap: "8px",
                             opacity: isDeletingId === photoIds[currentIndex] ? 0.7 : 1,

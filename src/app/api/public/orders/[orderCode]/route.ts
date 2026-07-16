@@ -59,12 +59,13 @@ export async function GET(
         deliveryPerson: { select: { name: true } },
         photos: {
           select: {
-            filePath: true
+            filePath: true,
+            id: true,
           },
           // k được lấy ảnh có phototype là CONFIRM_RECEIPT_PAYMENT 
           where: {
             photoType: {
-              not: PhotoType.CONFIRM_RECEIPT_PAYMENT,
+              notIn: [PhotoType.CONFIRM_RECEIPT_PAYMENT, PhotoType.BEFORE_DELIVERY],
             }
           }
         },
