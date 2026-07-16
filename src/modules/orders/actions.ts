@@ -480,7 +480,7 @@ export async function updateOrderStatusAction(formData: any) {
             const confirmReceiptPaymentPhoto = await prisma.deliveryPhoto.findFirst({
                 where: {
                     orderId: order.id,
-                    photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
+                    photoType: PhotoType.RECEIPT
                 }
             });
 
