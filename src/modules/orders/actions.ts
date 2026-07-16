@@ -437,15 +437,27 @@ export async function updateOrderStatusAction(formData: any) {
         // 1.4 trước khi chuyển sang đã soạn, cần kiểm tra xem đơn hàng đã nhập thông tin vận chuyển chưa, nếu chưa thì báo lỗi.
         if (data.toStatus === OrderStatus.PREPARED &&
             order?.orderStatus === OrderStatus.PREPARING &&
-            order?.orderDelivery === OrderDelivery.DELIVERY &&
-            hasUpdateInfor &&
-            (!order?.deliveryAddress || !order?.vehicleInfo || !order?.deliveryPersonId)) {
-            return {
-                success: false,
-                error: (
-                    !order?.deliveryAddress ? "Thiếu địa chỉ giao hàng." :
-                        !order?.vehicleInfo ? "Thiếu thông tin xe vận chuyển." : "Thiếu người giao hàng."),
-            };
+            hasUpdateInfor) {
+
+            // nếu là giao hàng
+            if (order?.orderDelivery === OrderDelivery.DELIVERY &&
+                (!order?.deliveryAddress || !order?.vehicleInfo || !order?.deliveryPersonId)
+            ) {
+                return {
+                    success: false,
+                    error: (
+                        !order?.deliveryAddress ? "Thiếu địa chỉ giao hàng." :
+                            !order?.vehicleInfo ? "Thiếu thông tin xe vận chuyển." : "Thiếu người giao hàng."),
+                };
+            }
+
+            // nếu là khách tự lấy
+            if (order?.orderDelivery === OrderDelivery.SELF_PICKUP && !order?.deliveryPersonId) {
+                return {
+                    success: false,
+                    error: "Thiếu người giao hàng.",
+                };
+            }
         }
 
         // 1.5 trước khi chuyển sang giao hàng, cần kiểm tra xem đơn hàng đã nhập ảnh vận chuyển chưa, nếu chưa thì báo lỗi.
@@ -468,9 +480,7 @@ export async function updateOrderStatusAction(formData: any) {
         }
 
         // 1.6 trước khi chuyển sang đã giao hàng, cần kiểm tra xem đơn hàng đã nhập ảnh vận chuyển chưa, nếu chưa thì báo lỗi.
-        if (order?.orderStatus === OrderStatus.DELIVERING &&
-            data.toStatus === OrderStatus.DELIVERED &&
-            order?.orderDelivery === OrderDelivery.DELIVERY) {
+        if (data.toStatus === OrderStatus.DELIVERED) {
             const afterDeliveryPhoto = await prisma.deliveryPhoto.findFirst({
                 where: {
                     orderId: order.id,
@@ -484,10 +494,17 @@ export async function updateOrderStatusAction(formData: any) {
                 }
             });
 
-            if (!afterDeliveryPhoto || !confirmReceiptPaymentPhoto) {
+            if (order.orderDelivery === OrderDelivery.DELIVERY && (!afterDeliveryPhoto || !confirmReceiptPaymentPhoto)) {
                 return {
                     success: false,
                     error: "Bạn phải chụp ảnh giao hàng và ảnh xác nhận thanh toán trước khi hoàn thành giao hàng.❌",
+                };
+            }
+
+            if (order.orderDelivery === OrderDelivery.SELF_PICKUP && !afterDeliveryPhoto) {
+                return {
+                    success: false,
+                    error: "Bạn phải chụp ảnh giao hàng trước khi hoàn thành giao hàng.❌",
                 };
             }
         }

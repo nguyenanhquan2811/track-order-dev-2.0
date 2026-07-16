@@ -213,7 +213,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
 export function getAllowedTransitions(currentStatus: OrderStatus, orderDelivery: OrderDelivery, permissions: string[]): OrderStatus[] {
     // Đơn khách đến lấy khi đã soạn xong -> chỉ được chuyển sang DELIVERED
     if (currentStatus === OrderStatus.PREPARED && orderDelivery === OrderDelivery.SELF_PICKUP) {
-        return [OrderStatus.DELIVERED];
+        return [OrderStatus.DELIVERED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED];
     }
 
     const rules = TRANSITION_PERMISSION[currentStatus];
