@@ -499,7 +499,7 @@ export async function updateOrderStatusAction(formData: any) {
                 success: false,
                 error: "Bạn không được phép cập nhật trạng thái thanh toán.❌",
             };
-        } else {
+        } else if (isPaymentChanging) {
             const result = await checkAllowedPaymentTransition();
             if (result?.success === false) {
                 return result;
@@ -525,7 +525,7 @@ export async function updateOrderStatusAction(formData: any) {
                 success: false,
                 error: "Bạn không được phép thay đổi người giao hàng.❌"
             };
-        } else {
+        } else if (isDeliveryPersonChanging) {
             const result = await checkAllowedDeliveryPersonTransition();
             if (result?.success === false) {
                 return result;
