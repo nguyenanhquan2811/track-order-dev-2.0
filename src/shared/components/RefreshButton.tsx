@@ -3,33 +3,91 @@
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import styles from "./RefreshButton.module.css";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import Loading from "./Loading";
+
+// Khoảng thời gian tối thiểu giữa các lần auto-refresh khi quay lại tab (ms)
+const MIN_VISIBILITY_INTERVAL = 5 * 60 * 1000; // 5 phút
 
 interface RefreshButtonProps {
   url?: string;
   className?: string;
   label?: string;
+  /**
+   * Bật/tắt tính năng tự động refresh khi người dùng quay lại tab/app.
+   * Mặc định: false (tắt) để tránh gọi server quá nhiều lần.
+   */
+  enableAutoRefreshOnVisible?: boolean;
 }
 
 export function RefreshButton({
   url,
   className,
   label = "Làm mới trang",
+  enableAutoRefreshOnVisible = false,
 }: RefreshButtonProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const pathname = usePathname();
   const isDirtyRef = useRef(false);
+  const lastRefreshRef = useRef<number>(Date.now());
 
-  const [showConfirm, setShowConfirm] = useState(false);
-
-  // reset dirty state khi chuyển pathname
+  // Reset dirty state khi người dùng điều hướng sang trang khác
   useEffect(() => {
-    // Reset dirty state on navigation
     isDirtyRef.current = false;
   }, [pathname]);
 
-  // 1. thực hiện load lại trang khi không có dữ liệu chưa lưu
+  // Đánh dấu dirty khi người dùng nhập liệu vào form
+  useEffect(() => {
+    const handleInput = (e: Event) => {
+      const target = e.target as HTMLInputElement;
+      if (
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT") &&
+        target.type !== "search" &&
+        target.type !== "hidden" &&
+        !target.readOnly
+      ) {
+        isDirtyRef.current = true;
+      }
+    };
+
+    document.addEventListener("input", handleInput, true);
+    document.addEventListener("change", handleInput, true);
+
+    return () => {
+      document.removeEventListener("input", handleInput, true);
+      document.removeEventListener("change", handleInput, true);
+    };
+  }, []);
+
+  // Auto-refresh khi quay lại tab/app — chỉ bật nếu enableAutoRefreshOnVisible = true
+  // và có debounce MIN_VISIBILITY_INTERVAL để tránh gọi server liên tục
+  useEffect(() => {
+    if (!enableAutoRefreshOnVisible) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        const now = Date.now();
+        const elapsed = now - lastRefreshRef.current;
+
+        // Chỉ refresh nếu đã đủ thời gian tối thiểu và không có dữ liệu đang nhập dở
+        if (!isDirtyRef.current && elapsed > MIN_VISIBILITY_INTERVAL) {
+          lastRefreshRef.current = now;
+          executeRefresh();
+        }
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enableAutoRefreshOnVisible, url]);
+
   const executeRefresh = () => {
     setIsRefreshing(true);
     if (url) {
@@ -39,74 +97,14 @@ export function RefreshButton({
     }
   };
 
-  // 2. thực hiện load lại trang khi có dữ liệu chưa lưu
   const handleRefresh = () => {
-    // nếu có dữ liệu chưa lưu
     if (isDirtyRef.current) {
-      // hiện confirm
       setShowConfirm(true);
       return;
     }
-    // nếu không có dữ liệu chưa lưu
+    lastRefreshRef.current = Date.now();
     executeRefresh();
   };
-
-  // 3. thực hiện load lại trang khi người dùng đóng tab hoặc chuyển tab
-  useEffect(() => {
-    // Theo dõi sự kiện nhập liệu
-    const handleInput = (e: Event) => {
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT"
-      ) {
-        const input = target as HTMLInputElement;
-        // Bỏ qua các input tìm kiếm, ẩn hoặc readOnly
-        if (
-          input.type !== "search" &&
-          input.type !== "hidden" &&
-          !input.readOnly
-        ) {
-          isDirtyRef.current = true;
-        }
-      }
-    };
-
-    // thực hiện load lại trang khi người dùng submit form
-    // const handleSubmit = () => {
-    //   // check đã save dữ liệu chưa, nếu rồi thì reset cờ
-    //   if (isDirtyRef.current) {
-    //     isDirtyRef.current = false;
-    //   }
-    // };
-
-    // Theo dõi sự kiện nhập liệu
-    document.addEventListener("input", handleInput, true);
-    document.addEventListener("change", handleInput, true);
-    // document.addEventListener("submit", handleSubmit, true);
-
-    // thực hiện load lại trang khi người dùng đóng tab hoặc chuyển tab
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        // Nếu không có dữ liệu chưa lưu
-        if (!isDirtyRef.current) {
-          executeRefresh();
-        }
-      }
-    };
-
-    // 7. thực hiện load lại trang khi người dùng đóng tab hoặc chuyển tab
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    // 8. Cleanup event listeners khi component unmount
-    return () => {
-      document.removeEventListener("input", handleInput, true);
-      document.removeEventListener("change", handleInput, true);
-      // document.removeEventListener("submit", handleSubmit, true);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [url]);
 
   return (
     <>
@@ -148,8 +146,8 @@ export function RefreshButton({
               Cảnh báo
             </h3>
             <p style={{ color: "#666", fontSize: "0.95rem", lineHeight: 1.5 }}>
-              Trang này có thông tin đang nhập dở dang chưa lưu. Bạn có chắc chắn
-              muốn làm mới trang và mất dữ liệu?
+              Trang này có thông tin đang nhập dở dang chưa lưu. Bạn có chắc
+              chắn muốn làm mới trang và mất dữ liệu?
             </p>
             <div
               style={{
@@ -168,7 +166,7 @@ export function RefreshButton({
                   backgroundColor: "white",
                   cursor: "pointer",
                   fontWeight: 500,
-                  color: "#333"
+                  color: "#333",
                 }}
               >
                 Hủy
@@ -176,6 +174,7 @@ export function RefreshButton({
               <button
                 onClick={() => {
                   setShowConfirm(false);
+                  lastRefreshRef.current = Date.now();
                   executeRefresh();
                 }}
                 style={{
@@ -185,7 +184,7 @@ export function RefreshButton({
                   backgroundColor: "#ef4444",
                   color: "white",
                   cursor: "pointer",
-                  fontWeight: 500
+                  fontWeight: 500,
                 }}
               >
                 Làm mới
