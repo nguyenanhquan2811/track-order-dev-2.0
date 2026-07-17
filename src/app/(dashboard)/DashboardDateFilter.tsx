@@ -33,7 +33,7 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate }
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-      <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Xem ngày:</label>
+      <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Từ ngày:</label>
       <input
         type="date"
         name="startDate"
@@ -49,6 +49,7 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate }
           cursor: "pointer"
         }}
       />
+      <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Đến ngày:</label>
       <input
         type="date"
         name="endDate"

@@ -107,7 +107,7 @@ export default function OrderActionPanel({
                 return;
             }
 
-            // Thành công: Xóa ghi chú cũ, tải lại trang
+            // Thành công: Xóa ghi chú cũ, làm mới trang
             setNote("");
             router.refresh();
         } catch (err) {

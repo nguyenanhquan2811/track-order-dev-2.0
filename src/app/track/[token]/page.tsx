@@ -95,6 +95,7 @@ export default function PublicTrackingPage() {
         return `/api/uploads/${filePath}`;
     };
 
+    // trang loading
     if (loading) {
         return (
             <div className={styles.page}>
@@ -106,6 +107,7 @@ export default function PublicTrackingPage() {
         );
     }
 
+    // trang error
     if (error) {
         return (
             <div className={styles.page}>
@@ -216,122 +218,6 @@ export default function PublicTrackingPage() {
             }}>
                 Link này được tạo bằng mã hóa AES-256. Vui lòng không chia sẻ nếu không cần thiết.
             </div>
-
-            {/* Image Modal */}
-
-            {/* {selectedImage && (
-                <div
-                    style={{
-                        position: "fixed",
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        backgroundColor: "rgba(0, 0, 0, 0.95)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        zIndex: 10000,
-                        padding: "1rem",
-                    }}
-                    onClick={() => setSelectedImage(null)}
-                >
-                    <div
-                        style={{
-                            position: "relative",
-                            maxWidth: "100%",
-                            maxHeight: "100vh",
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center"
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <button
-                            onClick={() => setSelectedImage(null)}
-                            style={{
-                                position: "absolute",
-                                top: "-50px",
-                                right: "10px",
-                                background: "rgba(255,255,255,0.1)",
-                                color: "white",
-                                border: "none",
-                                padding: "8px 16px",
-                                borderRadius: "9999px",
-                                cursor: "pointer",
-                                fontSize: "0.9rem",
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                zIndex: 10,
-                            }}
-                        >
-                            ✕ Đóng
-                        </button>
-
-                        <img
-                            src={selectedImage}
-                            alt="Preview"
-                            style={{
-                                maxWidth: "100%",
-                                maxHeight: "85vh",
-                                borderRadius: "12px",
-                                boxShadow: "0 25px 50px -12px rgb(0 0 0 / 0.4)",
-                                objectFit: "contain",
-                            }}
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).style.display = 'none';
-                            }}
-                        />
-
-                        <div style={{
-                            color: "#aaa",
-                            fontSize: "0.8rem",
-                            marginTop: "1rem",
-                            textAlign: "center"
-                        }}>
-                            Nhấn ngoài để đóng • Ảnh có thể được tải về bằng cách click chuột phải
-                        </div>
-                    </div>
-                </div>
-                // <ViewImage  />
-            )} */}
         </div>
     );
 }
-
-// async function getPhotos(
-//     order: PublicOrder,
-// ): Promise<{ filePath: string, id: number }[]> {
-//     const orderId = await prisma.order.findUnique({
-//         where: {
-//             orderCode: order.orderCode
-//         },
-//         select: {
-//             id: true,
-//         }
-//     });
-//     const afterDeliveryPhoto = await prisma.deliveryPhoto.findMany({
-//         where: {
-//             orderId: (orderId)?.id,
-//             photoType: PhotoType.AFTER_DELIVERY
-//         },
-//         select: {
-//             filePath: true,
-//             id: true,
-//         }
-//     });
-//     const confirmReceiptPaymentPhoto = await prisma.deliveryPhoto.findMany({
-//         where: {
-//             orderId: orderId?.id,
-//             photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
-//         },
-//         select: {
-//             filePath: true,
-//             id: true,
-//         }
-//     });
-//     // gộp 2 mảng ảnh
-//     const photos = [...afterDeliveryPhoto, ...confirmReceiptPaymentPhoto];
-//     return photos;
-// }

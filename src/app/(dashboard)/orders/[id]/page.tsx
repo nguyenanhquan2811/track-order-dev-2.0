@@ -9,7 +9,7 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { getOrderById, getShippers } from "@/modules/orders/queries";
 import { getAllowedTransitions } from "@/modules/orders/transitions";
 import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
-import { ArrowLeft, Upload, Trash2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { hasPermission } from "@/permissions/guards";
 
 import Link from "next/link";
@@ -24,6 +24,7 @@ import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
 import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage"
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
+import { RefreshButton } from "@/shared/components/RefreshButton";
 
 // 
 export default async function OrderDetailPage({
@@ -79,6 +80,10 @@ export default async function OrderDetailPage({
 
     return (
         <div style={{ padding: "1rem 0" }}>
+            <RefreshButton
+                enableAutoRefreshOnVisible={true}
+            />
+
             {/* Link quay lại trang dẫn */}
             <div style={{ marginBottom: "1rem" }}>
                 <Link href={returnTo} className={styles.backLink}>

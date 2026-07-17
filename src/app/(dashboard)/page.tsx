@@ -6,7 +6,7 @@ import { Package, Truck, CheckCircle, Clock, AlertTriangle, CreditCard, Shopping
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { auth } from "@/infrastructure/auth";
 import DashboardDateFilter from "./DashboardDateFilter";
-
+import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 
 export default async function DashboardHomePage({
   searchParams,
@@ -133,7 +133,7 @@ export default async function DashboardHomePage({
     }
   });
 
-  // Lấy 15 đơn hàng của ngày lọc
+  // Lấy all đơn của ngày lọc
   const recentOrders = await prisma.order.findMany({
     where: {
       createdAt: {
@@ -141,36 +141,15 @@ export default async function DashboardHomePage({
         lte: endOfDay,
       },
     },
-    take: 15,
     orderBy: { createdAt: "desc" },
     include: {
       deliveryPerson: { select: { name: true } }
     }
   });
 
-  // Hàm chuyển đổi tiếng Việt cho trạng thái
-  const formatOrderStatus = (status: OrderStatus) => {
-    switch (status) {
-      case 'CREATED': return 'Mới tạo';
-      case 'NO_STOCK': return 'Hết hàng';
-      case 'PREPARING': return 'Đang chuẩn bị';
-      case 'PREPARED': return 'Đã soạn xong';
-      case 'DELIVERING': return 'Đang giao';
-      case 'DELIVERED': return 'Đã giao';
-      case 'CANCELLED': return 'Đã hủy';
-      default: return status;
-    }
-  };
-
-  const getStatusColor = (status: OrderStatus) => {
-    switch (status) {
-      case 'CREATED': return '#3b82f6';
-      case 'DELIVERING': return '#eab308';
-      case 'DELIVERED': return '#22c55e';
-      case 'CANCELLED': return '#ef4444';
-      default: return '#6b7280';
-    }
-  };
+  // format lại ngày tháng năm để hiển thị, + 1 vào tháng vì getMonth() trả về 0-11 
+  const startDate = (startOfDay).getDate() + "/" + ((startOfDay).getMonth() + 1) + "/" + (startOfDay).getFullYear(); // 
+  const endDate = (endOfDay).getDate() + "/" + ((endOfDay).getMonth() + 1) + "/" + (endOfDay).getFullYear();
 
   return (
     <section className={styles.page}>
@@ -271,7 +250,11 @@ export default async function DashboardHomePage({
       {/* Đơn hàng gần đây */}
       <div className={styles.recentOrdersSection} style={{ marginTop: "1rem", background: "var(--color-surface)", border: "1px solid var(--color-border)", padding: "1.5rem", borderRadius: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-          <h3 style={{ fontSize: "1.25rem", margin: 0 }}>Đơn hàng trong ngày ({recentOrders.length})</h3>
+          <h3 style={{ fontSize: "1.25rem", margin: 0 }}>
+            {startDateStr !== endDateStr ? `Đơn hàng trong khoảng thời gian ${startDate} đến ${endDate}`
+              : `Đơn hàng hôm nay ${startDate}`}
+            &nbsp;({recentOrders.length})
+          </h3>
           <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`} style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: "600", textDecoration: "none" }}>
             Xem tất cả &rarr;
           </Link>
@@ -292,7 +275,8 @@ export default async function DashboardHomePage({
                 </tr>
               </thead>
               <tbody>
-                {recentOrders.map(order => (
+                {/* hiển thị 30 đơn hàng đầu tiên */}
+                {recentOrders.slice(0, 30).map(order => (
                   <tr key={order.id} style={{ borderBottom: "1px solid var(--color-bg)" }}>
                     <td style={{ padding: "0.75rem 0" }}>
                       <Link href={`/orders/${order.id}`} style={{ fontWeight: "600", color: "var(--color-text)", textDecoration: "none" }}>
@@ -306,10 +290,10 @@ export default async function DashboardHomePage({
                         fontWeight: "600",
                         padding: "0.2rem 0.5rem",
                         borderRadius: "999px",
-                        background: `${getStatusColor(order.orderStatus)}15`,
-                        color: getStatusColor(order.orderStatus)
+                        background: `${STATUS_COLORS[order.orderStatus]}15`,
+                        color: STATUS_COLORS[order.orderStatus]
                       }}>
-                        {formatOrderStatus(order.orderStatus)}
+                        {STATUS_LABELS[order.orderStatus]}
                       </span>
                     </td>
                     <td style={{ padding: "0.75rem 0", fontSize: "0.85rem", color: "var(--color-muted)" }}>

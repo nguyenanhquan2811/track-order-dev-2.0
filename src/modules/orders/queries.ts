@@ -38,8 +38,6 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         ];
     }
 
-
-
     // lọc theo trạng thái đơn hàng
     if (params.status) {
         whereClause.orderStatus = params.status;
@@ -108,31 +106,8 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         return orders.filter((order) => order.deliveryPerson?.id === undefined);
     }
 
-    // ============================================= Lọc đơn hàng theo quyền khi filter ownByMe === true =============================================
-
-    // // nếu có quyền update:delivery thì check xem có updata:infor k, nếu k thì filter chỉ đơn được gán.
-    // if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
-    //     && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)) {
-    //     return orders.filter((order) => order.deliveryPersonId === userId);
-    // }
-
-    // // nếu có quyền order:create thì filter đơn của chính mình ngoại trừ role có thẩm quyền đủ để update info và update delivery
-    // if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.CREATE)
-    //     && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR)
-    //     && !hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
-    // ) {
-    //     return orders.filter((order) => order.createdBy.id === userId);
-    // }
-
     return orders;
 }
-
-/**
- * lấy toàn bộ đơn hàng từ hệ thống
- * Không áp dụng phân quyền
- * filter: từ khoá, trạng thái đơn, 
- */
-
 
 
 /**

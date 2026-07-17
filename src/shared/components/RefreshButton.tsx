@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import styles from "./RefreshButton.module.css";
 import { RefreshCw } from "lucide-react";
 import Loading from "./Loading";
@@ -10,20 +10,16 @@ import Loading from "./Loading";
 const MIN_VISIBILITY_INTERVAL = 5 * 60 * 1000; // 5 phút
 
 interface RefreshButtonProps {
-  url?: string;
-  className?: string;
   label?: string;
   /**
    * Bật/tắt tính năng tự động refresh khi người dùng quay lại tab/app.
-   * Mặc định: false (tắt) để tránh gọi server quá nhiều lần.
    */
   enableAutoRefreshOnVisible?: boolean;
 }
 
 export function RefreshButton({
-  url,
-  className,
   label = "Làm mới trang",
+  // Mặc định: false để tránh gọi server quá nhiều lần.
   enableAutoRefreshOnVisible = false,
 }: RefreshButtonProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -31,7 +27,7 @@ export function RefreshButton({
   const pathname = usePathname();
   const isDirtyRef = useRef(false);
   const lastRefreshRef = useRef<number>(Date.now());
-
+  const router = useRouter();
   // Reset dirty state khi người dùng điều hướng sang trang khác
   useEffect(() => {
     isDirtyRef.current = false;
@@ -82,21 +78,20 @@ export function RefreshButton({
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
+    // cleanup event listener when component unmount
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enableAutoRefreshOnVisible, url]);
+  }, [enableAutoRefreshOnVisible]);
 
+  // refresh lại trang
   const executeRefresh = () => {
     setIsRefreshing(true);
-    if (url) {
-      window.location.href = url;
-    } else {
-      window.location.reload();
-    }
+    router.refresh();
+    setIsRefreshing(false);
   };
 
+  // xử lý khi click refresh button
   const handleRefresh = () => {
     if (isDirtyRef.current) {
       setShowConfirm(true);
@@ -110,9 +105,10 @@ export function RefreshButton({
     <>
       <button
         type="button"
-        className={`${styles.button} ${className || ""}`.trim()}
+        className={styles.button}
         onClick={handleRefresh}
         disabled={isRefreshing}
+        aria-label={label}
       >
         {isRefreshing ? <Loading /> : <RefreshCw size={24} />}
       </button>

@@ -25,7 +25,8 @@ export default async function DashboardLayout({
         {/* content of page */}
         <div className={styles.content}>
           {children}
-          <RefreshButton />
+          {/*  */}
+
         </div>
       </div>
       {/* speed insights vercel */}

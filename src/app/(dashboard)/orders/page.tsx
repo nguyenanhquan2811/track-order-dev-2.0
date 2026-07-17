@@ -5,15 +5,14 @@ import { requirePermission } from "@/permissions/server";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getOrders } from "@/modules/orders/queries";
-import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, PAYMENT_COLORS, getSlaIndicator } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, getSlaIndicator } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import Link from "next/link";
 import styles from "./page.module.css";
-import { Search, User } from "lucide-react";
+import { Search } from "lucide-react";
 import { OrderFilterParams } from "@/modules/orders/types";
-import { updateOrderStatusAction } from "@/modules/orders/actions";
-import { refresh } from "next/cache";
 import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
+import { RefreshButton } from "@/shared/components/RefreshButton";
 
 
 export default async function OrdersPage({
@@ -29,8 +28,6 @@ export default async function OrdersPage({
   const params = await searchParams;
 
   // Lấy thông tin filter từ URL query params
-  // ...
-
   // Tạo URL để quay lại
   const currentQueryString = new URLSearchParams(params as Record<string, string>).toString();
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
@@ -38,10 +35,7 @@ export default async function OrdersPage({
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
   const orders = await getOrders(whereParams(params), session);
 
-  // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
-  const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
-
-  // true = ORDER.VIEW
+  // check permission để hiểm thị các cột phù hợp
   const viewSearch = true;
   const viewOrderDelivery = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
   const viewOrderStatus = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS));
@@ -54,15 +48,17 @@ export default async function OrdersPage({
   const viewCreateAt = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
 
 
-  // xem chi tiết 
-
   // header hiển thị tùy theo sở hữu
   const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "chưa gán" : "của Hệ thống";
 
-
+  // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
+  const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
 
   return (
     <section className={styles.container}>
+      {/* nút refresh */}
+      <RefreshButton />
+
       {/* Tiêu đề & Nút Tạo đơn */}
       <div className={styles.header}>
         <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
@@ -255,13 +251,15 @@ export default async function OrdersPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map((order) => {
+                  {/* thêm giới hạn 30 đơn, nếu người dùng cuộn gần xuống đáy thì load thêm */}
+                  {orders.slice(0, 30).map((order) => {
                     const sla = getSlaIndicator(order.slaDeadline, order.orderStatus);
                     return (
                       <tr key={order.id} style={order.orderStatus === "DELIVERED" ? { backgroundColor: "#006e00ff" } : {}}>
                         {/* Số chứng từ */}
                         {viewSearch && <td>
-                          <Link href={`/orders/${order.id}?returnTo=${returnToUrl}`} className={styles.orderLink} >
+                          {/* tắt prefetched để giảm tải cho server */}
+                          <Link href={`/orders/${order.id}?returnTo=${returnToUrl}`} className={styles.orderLink} prefetch={false}>
                             {order.orderCode}
                           </Link>
                         </td>}

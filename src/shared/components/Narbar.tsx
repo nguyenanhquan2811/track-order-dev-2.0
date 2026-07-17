@@ -93,6 +93,7 @@ export function Navbar({ session }: any) {
                             className={`${styles.dashboardLink} ${loadingHref === item.href ? styles.loadingLink : ''}`}
                             href={item.href}
                             onClick={() => setLoadingHref(item.href)}
+                            prefetch={false} // tắt prefetched để giảm tải cho server
                         >
                             {loadingHref === item.href ? (
                                 <div className={styles.loaddingContainer}>

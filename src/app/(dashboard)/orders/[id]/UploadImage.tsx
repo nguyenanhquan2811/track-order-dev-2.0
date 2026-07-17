@@ -143,6 +143,8 @@ export default function PhotoUploadSection({
             await uploadFiles(filesToUpload);
         }
     };
+
+    // mở camera trên mobile để chụp ảnh trực tiếp 
     const startWebcam = async () => {
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
@@ -160,6 +162,7 @@ export default function PhotoUploadSection({
         }
     };
 
+    // chụp ảnh từ camera
     const captureWebcam = () => {
         if (videoRef.current) {
             const canvas = document.createElement("canvas");
@@ -179,6 +182,7 @@ export default function PhotoUploadSection({
         }
     };
 
+    // đóng camera
     const closeWebcam = () => {
         if (streamRef.current) {
             streamRef.current.getTracks().forEach(track => track.stop());
@@ -187,6 +191,7 @@ export default function PhotoUploadSection({
         setShowWebcam(false);
     };
 
+    // xử lý mở camera trên mobile
     const handleOpenCamera = () => {
         if (disabled || isUploading) return;
 
@@ -252,6 +257,8 @@ export default function PhotoUploadSection({
             onDrop={handleDrop}
             onPaste={handlePaste}
         >
+
+            {/* show error */}
             {error && setTimeout(() => setError(null), 5000) &&
                 <div style={{
                     position: "sticky",
@@ -271,6 +278,7 @@ export default function PhotoUploadSection({
                 </div>}
             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
+            {/* view ảnh đã chụp */}
             <ViewImageMulti
                 filePaths={existingPhotos.map((photo: any) => photo.filePath)}
                 photoIds={photoIds}
@@ -279,6 +287,7 @@ export default function PhotoUploadSection({
 
             {/* Form upload */}
             <div style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                {/* input để chọn file upload */}
                 <input
                     type="file"
                     name="file"
@@ -328,6 +337,7 @@ export default function PhotoUploadSection({
                             </>}
                 </label>
 
+                {/* capture image */}
                 <button
                     type="button"
                     className={styles.button_capture}
@@ -356,6 +366,8 @@ export default function PhotoUploadSection({
                         </>}
                 </button>
             </div>
+
+            {/* đường kẻ ngang */}
             <div style={{ borderTop: "2px solid #00000040", marginTop: "1rem", width: "100%", height: "1px" }}></div>
 
             {/* Modal hiển thị Camera WebRTC dành cho máy tính */}
@@ -504,7 +516,7 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
  * @param {ImageBitmap | HTMLImageElement} decodedImage - Đối tượng ảnh đã giải mã
  * @param {number} maxWidth - Chiều rộng giới hạn tối đa
  * @param {number} maxHeight - Chiều cao giới hạn tối đa
- * @param {number} quality - Tỷ lệ nén từ 0.1 đến 1.0 (mặc định 0.85)
+ * @param {number} quality - Tỷ lệ nén từ 0.1 đến 1.0 (mặc định 0.8)
  * @returns {Promise<Blob>}
  */
 // export async function compressImagePerformance(decodedImage, maxWidth = 1280, maxHeight = 1280, quality = 0.8) {
@@ -585,6 +597,7 @@ type ViewImageMultiProps = {
     deletePermission?: boolean;
 };
 
+// xem nhiều ảnh 
 export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
     const [isOpen, setIsOpen] = useState(false);
