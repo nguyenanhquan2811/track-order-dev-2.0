@@ -241,6 +241,21 @@
         z-index: 40;
     }
 
+    .menuBackdrop {
+        display: none;
+        position: fixed;
+        top: 20%;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.4);
+        z-index: 30;
+    }
+
+    .menuToggle:checked~.menuBackdrop {
+        display: block;
+    }
+
     .menuToggle:checked~.navMenu {
         display: flex;
     }

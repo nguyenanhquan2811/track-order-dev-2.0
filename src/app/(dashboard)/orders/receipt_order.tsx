@@ -113,7 +113,7 @@ export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
                 style={{
                     color: "white",
                     backgroundColor: "var(--color-danger)",
-                    padding: "5px",
+                    padding: "1px",
                     borderRadius: "0.375rem",
                     border: "none",
                     cursor: "pointer",

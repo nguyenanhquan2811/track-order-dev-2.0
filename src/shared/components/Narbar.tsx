@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { LogoutButton } from "./LogoutButton";
 import styles from "./Navbar.module.css";
 import { MenuIcon } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
@@ -82,6 +81,9 @@ export function Navbar({ session }: any) {
             <label htmlFor="menuToggle" className={styles.buttonMenu}>
                 <MenuIcon />
             </label>
+
+            {/* Backdrop for mobile menu */}
+            <label htmlFor="menuToggle" className={styles.menuBackdrop}></label>
 
             {/* menu */}
             <ul className={styles.navMenu}>

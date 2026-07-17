@@ -193,6 +193,10 @@ export default function OrdersTable({
                           href={`/orders/${order.id}?returnTo=${returnToUrl}`}
                           className={styles.orderLink}
                           prefetch={false}
+                          style={{
+                            paddingTop: "15px",
+                            paddingBottom: "5px"
+                          }}
                         >
                           {order.orderCode}
                         </Link>
