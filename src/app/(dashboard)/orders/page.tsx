@@ -5,14 +5,14 @@ import { requirePermission } from "@/permissions/server";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getOrders } from "@/modules/orders/queries";
-import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, getSlaIndicator } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/data";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { Search } from "lucide-react";
 import { OrderFilterParams } from "@/modules/orders/types";
-import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
 import { RefreshButton } from "@/shared/components/RefreshButton";
+import OrdersTable from "./OrdersTable";
+import { formatDateTime } from "@/shared/utils/data";
+import { STATUS_LABELS, PAYMENT_LABELS, ORDER_TYPE_LABELS } from "@/modules/orders/transitions";
 
 
 export default async function OrdersPage({
@@ -33,7 +33,7 @@ export default async function OrdersPage({
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
 
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
-  const orders = await getOrders(whereParams(params), session);
+  const { orders, hasMore } = await getOrders(whereParams(params), session);
 
   // check permission để hiểm thị các cột phù hợp
   const viewSearch = true;
@@ -225,141 +225,34 @@ export default async function OrdersPage({
       </div>
 
       {/* Bảng đơn hàng */}
-      < div className={styles.tableCard} >
-        {
-          orders.length === 0 ? (
-            <div className={styles.emptyState}>
-              <h3 className={styles.emptyTitle}>Không tìm thấy đơn hàng nào</h3>
-              <p>Vui lòng điều chỉnh lại bộ lọc hoặc từ khóa tìm kiếm.</p>
-            </div>
-          ) : (
-            <div className={styles.tableContainer}>
-              <table className={styles.table}>
-                <thead>
-                  {/* thêm đủ các cột của bảng đơn hàng  */}
-                  <tr>
-                    {viewSearch && <th>Số BH</th>}
-                    {viewSearch && <th>Khách hàng</th>}
-                    {viewOrderType && <th>Loại đơn</th>}
-                    {viewOrderDelivery && <th>Nhận hàng</th>}
-                    {viewOrderStatus && <th>Trạng thái đơn</th>}
-                    {viewPaymentStatus && <th>Thanh toán</th>}
-                    {viewCreateAt && <th>Ngày tạo</th>}
-                    {viewOrderSLA && <th>Hạn SLA</th>}
-                    {viewCreateBy && <th>Người tạo</th>}
-                    {viewDeliveryPerson && <th>Người giao</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* thêm giới hạn 30 đơn, nếu người dùng cuộn gần xuống đáy thì load thêm */}
-                  {orders.slice(0, 30).map((order) => {
-                    const sla = getSlaIndicator(order.slaDeadline, order.orderStatus);
-                    return (
-                      <tr key={order.id} style={order.orderStatus === "DELIVERED" ? { backgroundColor: "#006e00ff" } : {}}>
-                        {/* Số chứng từ */}
-                        {viewSearch && <td>
-                          {/* tắt prefetched để giảm tải cho server */}
-                          <Link href={`/orders/${order.id}?returnTo=${returnToUrl}`} className={styles.orderLink} prefetch={false}>
-                            {order.orderCode}
-                          </Link>
-                        </td>}
-
-                        {/* Khách hàng */}
-                        {viewSearch && <td style={{ fontWeight: "500" }}>
-                          {order.customerName}
-                          <br /> Địa chỉ: {order.deliveryAddress ? order.deliveryAddress : "chưa có"}
-                        </td>}
-
-                        {/* Loại đơn */}
-                        {viewOrderType && <td>
-                          <span className={styles.badge} style={{}}>
-                            {ORDER_TYPE_LABELS[order.orderType]}
-                          </span>
-                        </td>}
-
-                        {/* Phương thức nhận hàng */}
-                        {viewOrderDelivery && <td>
-                          {ORDER_DELIVERY_LABELS[order.orderDelivery]}
-                        </td>}
-
-                        {/* Trạng thái đơn */}
-                        {viewOrderStatus && <td>
-                          <span
-                            className={styles.badge}
-                            style={{
-                              backgroundColor: STATUS_COLORS[order.orderStatus],
-                              color: "#fff",
-                              border: `6px solid ${STATUS_COLORS[order.orderStatus]}`,
-                            }}
-                          >
-                            {STATUS_LABELS[order.orderStatus]}
-                          </span>
-                        </td>}
-
-                        {/* Thanh toán */}
-                        {viewPaymentStatus && <td style={{
-                          color: order.paymentStatus !== "PAID" ? "#006e00ff" : "#fff",
-                          backgroundColor: order.paymentStatus !== "PAID" ? "#fff200ff" : "#006e00ff",
-                          fontSize: "1rem",
-                        }}>
-                          {PAYMENT_LABELS[order.paymentStatus]}
-                        </td>}
-                        {/* Ngày tạo */}
-                        {viewCreateAt && <td style={{ fontSize: "0.85rem" }}>{formatDateTime(order.createdAt)}</td>}
-
-                        {/* SLA Deadline */}
-                        {viewOrderSLA && <td>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                            <span style={{ fontSize: "0.85rem" }}>
-                              {formatDateTime(order.slaDeadline)}
-                            </span>
-                            <span style={{ fontSize: "0.75rem", color: sla.color, fontWeight: sla.fontWeight }}>
-                              {sla.text}
-                            </span>
-                          </div>
-                        </td>}
-
-
-                        {/* Người tạo */}
-                        {viewCreateBy && <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>{order.createdBy.name}</td>}
-
-                        {/* Người giao */}
-                        {viewDeliveryPerson && <td style={{ fontSize: "0.85rem" }}>
-                          {order.orderStatus === "DELIVERED" ? (
-                            <span style={{ color: "var(--color-text)" }}>{order.deliveryPerson?.name}</span>) : order.deliveryPerson
-                            ? (order.deliveryPerson.id == session?.user?.id ?
-                              // người này là người đã nhận đơn hàng 
-                              (<UnReciptOrder
-                                orderId={order.id}
-                                userId={Number(session?.user?.id)}
-                                currentStatus={order.orderStatus}
-                              />)
-                              // người khác giao đơn hàng 
-                              : (<span style={{ color: "var(--color-text)" }}>{order.deliveryPerson.name}</span>))
-                            // nếu chưa có người giao đơn hàng 
-                            : (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ?
-                              // tự gán cho mình
-                              <ReceiptOrder
-                                orderId={order.id}
-                                userId={Number(session?.user?.id)}
-                                currentStatus={order.orderStatus}
-                              />
-                              // nếu k có quyền giao hàng thì hiện chưa gán đơn
-                              : <span style={{ color: "var(--color-text)", fontStyle: "italic", opacity: "0.4" }}>chưa gán đơn</span>
-                            )}
-                        </td>}
-
-
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        }
-      </div >
-    </section >
+      <div className={styles.tableCard}>
+        {orders.length === 0 ? (
+          <div className={styles.emptyState}>
+            <h3 className={styles.emptyTitle}>Không tìm thấy đơn hàng nào</h3>
+            <p>Vui lòng điều chỉnh lại bộ lọc hoặc từ khóa tìm kiếm.</p>
+          </div>
+        ) : (
+          <OrdersTable
+            initialOrders={orders as any}
+            initialHasMore={hasMore}
+            filters={params as Record<string, string | undefined>}
+            returnToUrl={returnToUrl}
+            sessionUserId={Number(session?.user?.id)}
+            // sessionPermissions={session?.user?.permissions}
+            viewSearch={viewSearch}
+            viewOrderDelivery={viewOrderDelivery}
+            viewOrderStatus={viewOrderStatus}
+            viewPaymentStatus={viewPaymentStatus}
+            viewOrderType={viewOrderType}
+            viewOrderSLA={viewOrderSLA}
+            viewCreateBy={viewCreateBy}
+            viewDeliveryPerson={viewDeliveryPerson}
+            viewCreateAt={viewCreateAt}
+            canReceiptOrder={hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)}
+          />
+        )}
+      </div>
+    </section>
   );
 }
 

@@ -66,6 +66,23 @@
     margin-bottom: 0.5rem;
 }
 
+.subInfoCard {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    padding: 1rem;
+    background-color: var(--color-bg);
+    border-radius: 0.375rem;
+    margin-bottom: 0.5rem;
+}
+
+@media (min-width: 768px) {
+    .subInfoCard {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
 /* Form Elements */
 .field {
     display: flex;
@@ -115,7 +132,8 @@
 
 
 .actionBtn {
-    padding: 1rem calc(30% - 70px);
+    padding: 1rem;
+    width: calc(30%);
     border-radius: 0.375rem;
     font-weight: 600;
     font-size: 0.875rem;

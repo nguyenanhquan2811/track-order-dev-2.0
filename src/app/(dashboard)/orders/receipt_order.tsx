@@ -1,4 +1,5 @@
 "use client"
+
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 import { OrderStatus } from "@prisma/client";
 import { useRouter } from "next/navigation";
@@ -6,10 +7,11 @@ import { useState } from "react";
 
 interface ReceiptOrderProps {
     orderId: number;
-    userId: number;
+    userId?: number;
     currentStatus: OrderStatus;
 }
 
+// 
 export default function ReceiptOrder({ orderId, userId, currentStatus }: ReceiptOrderProps) {
 
     const router = useRouter();
@@ -54,11 +56,11 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
                 style={{
                     color: "white",
                     backgroundColor: "var(--color-primary)",
-                    padding: "0.75rem 0.75rem",
+                    padding: "5px 3px",
                     borderRadius: "0.375rem",
                     border: "none",
                     cursor: "pointer",
-                    fontSize: "0.85rem"
+                    fontSize: "0.8rem"
                 }}>
                 Nhận giao hàng
             </button>
@@ -66,7 +68,9 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
     );
 }
 
-export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderProps) {
+
+// 
+export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
     const router = useRouter();
     const [message, setMessage] = useState<string | undefined>();
 
@@ -80,7 +84,10 @@ export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderPr
             }));
             if (result?.success) {
                 setMessage(result?.message);
+                // 
                 router.push(`/orders`);
+
+                router.refresh();
             } else {
                 setMessage(result?.error);
             }
@@ -106,7 +113,7 @@ export function UnReciptOrder({ orderId, userId, currentStatus }: ReceiptOrderPr
                 style={{
                     color: "white",
                     backgroundColor: "var(--color-danger)",
-                    padding: "0.75rem 0.75rem",
+                    padding: "5px",
                     borderRadius: "0.375rem",
                     border: "none",
                     cursor: "pointer",

@@ -24,6 +24,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 1rem;
+  padding: 0.5rem;
 }
 
 .title {
@@ -183,8 +184,9 @@
 }
 
 .table td {
-  padding: 1rem;
+  padding: 15px 5px 5px 1px;
   border-bottom: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-surface);
   color: var(--color-text);
   vertical-align: middle;
   font-weight: 1000;
@@ -200,13 +202,27 @@
 
 .orderLink {
   font-weight: 1000;
-  font-size: 1.1rem;
+  font-size: 1rem;
   color: red;
   text-decoration: none;
 }
 
 .orderLink:hover {
   text-decoration: underline;
+}
+
+.orderCodeCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+@media (min-width: 769px) {
+  .orderCodeCell {
+    /* flex-direction: row; */
+    align-items: center;
+  }
 }
 
 /* --- Badges styling ----------------------------- */

@@ -279,7 +279,11 @@ export default async function DashboardHomePage({
                 {recentOrders.slice(0, 30).map(order => (
                   <tr key={order.id} style={{ borderBottom: "1px solid var(--color-bg)" }}>
                     <td style={{ padding: "0.75rem 0" }}>
-                      <Link href={`/orders/${order.id}`} style={{ fontWeight: "600", color: "var(--color-text)", textDecoration: "none" }}>
+                      <Link
+                        href={`/orders/${order.id}`}
+                        style={{ fontWeight: "600", color: "var(--color-text)", textDecoration: "none" }}
+                        prefetch={false} // tránh gửi quá nhiều request đến server khi scroll
+                      >
                         {order.orderCode}
                       </Link>
                     </td>
@@ -309,6 +313,6 @@ export default async function DashboardHomePage({
           </div>
         )}
       </div>
-    </section>
+    </section >
   );
 }

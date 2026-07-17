@@ -338,7 +338,7 @@ export async function updateOrderStatusAction(formData: any) {
     // check sự thay đổi trạng thái đơn hàng
     const isStatusChanging = order.orderStatus !== data.toStatus;
     const isPaymentChanging = data.toPayment && order.paymentStatus !== data.toPayment;
-    const isDeliveryPersonChanging = data.deliveryPersonId && order.deliveryPersonId !== data.deliveryPersonId;
+    const isDeliveryPersonChanging = data.deliveryPersonId !== undefined && order.deliveryPersonId !== data.deliveryPersonId;
     const isDeliveryInfoChanging =
         (data.deliveryAddress !== undefined && order.deliveryAddress !== data.deliveryAddress) ||
         (data.vehicleInfo !== undefined && order.vehicleInfo !== data.vehicleInfo) ||

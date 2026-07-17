@@ -146,81 +146,85 @@ export default function OrderActionPanel({
                 {/* Form điền thông tin vận chuyển với quyền UPDATE_INFOR + UPDATE_STATUS*/}
                 {hasCoordinatorPermission && currentStatus !== "DELIVERED" && (
                     <div className={styles.subActionCard}>
-                        {hasCoordinatorPermission && (<div>
-                            <span style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--color-primary)" }}>
-                                THÔNG TIN ĐIỀU PHỐI VẬN CHUYỂN
-                            </span>
+                        {hasCoordinatorPermission &&
+                            (<>
+                                <span style={{ fontSize: "0.85rem", fontWeight: "700", color: "var(--color-primary)" }}>
+                                    THÔNG TIN ĐIỀU PHỐI VẬN CHUYỂN
+                                </span>
+                                <div className={styles.subInfoCard}>
 
-                            {/* địa chỉ giao hàng */}
-                            <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Địa chỉ giao hàng *</label>
-                                <input
-                                    type="text"
-                                    value={deliveryAddress}
-                                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                                    placeholder="Nhập địa chỉ nhận hàng chi tiết"
-                                    className={styles.input}
-                                    style={{ padding: "0.4rem 0.5rem" }}
-                                    disabled={isSubmitting}
-                                />
-                            </div>
 
-                            {/* đổi tài xế */}
-                            <div>
-                                {/* <div className={styles.gridInfo} style={{ gap: "0.75rem" }}> */}
-                                <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                    <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Chọn Shipper *</label>
-                                    <select
-                                        value={deliveryPersonId}
-                                        onChange={(e) => setDeliveryPersonId(e.target.value)}
-                                        className={styles.select}
-                                        style={{ padding: "0.4rem 0.5rem" }}
-                                        disabled={isSubmitting}
-                                    >
-                                        <option value={""} key={""} style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
-                                        {shippers.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name} - {s.phone_number}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    {/* địa chỉ giao hàng */}
+                                    <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                        <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Địa chỉ giao hàng *</label>
+                                        <input
+                                            type="text"
+                                            value={deliveryAddress}
+                                            onChange={(e) => setDeliveryAddress(e.target.value)}
+                                            placeholder="Nhập địa chỉ nhận hàng chi tiết"
+                                            className={styles.input}
+                                            style={{ padding: "0.4rem 0.5rem" }}
+                                            disabled={isSubmitting}
+                                        />
+                                    </div>
+
+                                    {/* đổi tài xế */}
+                                    <div>
+                                        {/* <div className={styles.gridInfo} style={{ gap: "0.75rem" }}> */}
+                                        <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                            <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Chọn Shipper *</label>
+                                            <select
+                                                value={deliveryPersonId}
+                                                onChange={(e) => setDeliveryPersonId(e.target.value)}
+                                                className={styles.select}
+                                                style={{ padding: "0.4rem 0.5rem" }}
+                                                disabled={isSubmitting}
+                                            >
+                                                <option value={""} key={""} style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
+                                                {shippers.map((s) => (
+                                                    <option key={s.id} value={s.id}>
+                                                        {s.name} - {s.phone_number}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    {/* thông tin xe */}
+                                    <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                        <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Thông tin xe *</label>
+                                        <input
+                                            type="text"
+                                            value={vehicleInfo}
+                                            onChange={(e) => setVehicleInfo(e.target.value)}
+                                            placeholder="Biển số xe / Loại xe"
+                                            className={styles.input}
+                                            style={{ padding: "0.4rem 0.5rem" }}
+                                            disabled={isSubmitting}
+                                        />
+                                    </div>
+                                    {/* </div> */}
+
+                                    <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                        <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú điều phối</label>
+                                        <input
+                                            type="text"
+                                            value={dispatchNote}
+                                            onChange={(e) => setDispatchNote(e.target.value)}
+                                            placeholder="Ghi chú thêm cho shipper..."
+                                            className={styles.input}
+                                            style={{ padding: "0.4rem 0.5rem" }}
+                                            disabled={isSubmitting}
+                                        />
+                                    </div>
                                 </div>
-                            </div>
-
-                            {/* thông tin xe */}
-                            <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Thông tin xe *</label>
-                                <input
-                                    type="text"
-                                    value={vehicleInfo}
-                                    onChange={(e) => setVehicleInfo(e.target.value)}
-                                    placeholder="Biển số xe / Loại xe"
-                                    className={styles.input}
-                                    style={{ padding: "0.4rem 0.5rem" }}
-                                    disabled={isSubmitting}
-                                />
-                            </div>
-                            {/* </div> */}
-
-                            <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú điều phối</label>
-                                <input
-                                    type="text"
-                                    value={dispatchNote}
-                                    onChange={(e) => setDispatchNote(e.target.value)}
-                                    placeholder="Ghi chú thêm cho shipper..."
-                                    className={styles.input}
-                                    style={{ padding: "0.4rem 0.5rem" }}
-                                    disabled={isSubmitting}
-                                />
-                            </div>
-                        </div>)}
+                            </>)}
                         {/* Nếu Điều phối muốn lưu thông tin vận chuyển mà KHÔNG đổi trạng thái ngay, kèm loading button */}
                         <button
                             type="button"
                             onClick={() => handleTransition(currentStatus)}
                             className={styles.actionBtn}
-                            style={{ backgroundColor: "var(--color-primary)" }}
+                            style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
                             disabled={isSubmitting}
                         >
                             Lưu thông tin vận chuyển
@@ -262,7 +266,7 @@ export default function OrderActionPanel({
                             type="button"
                             onClick={() => handleTransition(currentStatus)}
                             className={styles.actionBtn}
-                            style={{ backgroundColor: "var(--color-primary)", marginTop: "0.6rem" }}
+                            style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
                             disabled={isSubmitting}
                         >
                             Lưu trạng thái thanh toán

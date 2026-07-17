@@ -11,6 +11,7 @@ import { MenuIcon } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import Loading from "@/shared/components/Loading";
+import { signOut } from "next-auth/react";
 
 
 
@@ -107,7 +108,13 @@ export function Navbar({ session }: any) {
                     ))
                 }
                 <br />
-                <LogoutButton />
+                <button
+                    type="button"
+                    className={styles.buttonLogout}
+                    onClick={() => signOut({ callbackUrl: "/login" })}
+                >
+                    Đăng xuất
+                </button>
             </ul>
         </main>
     );

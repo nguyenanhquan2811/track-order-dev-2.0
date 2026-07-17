@@ -14,6 +14,8 @@ export interface OrderFilterParams {
     orderType?: OrderType | undefined;   // Lọc theo loại đơn hàng (Bình thường / Gấp)
     startDate?: string | undefined;     // Ngày tạo từ (YYYY-MM-DD)
     endDate?: string | undefined;       // Ngày tạo đến (YYYY-MM-DD)
+    limit?: number | undefined;         // Số đơn tối đa mỗi lần tải (phân trang)
+    skip?: number | undefined;          // Số đơn bỏ qua (offset cho phân trang)
 }
 
 

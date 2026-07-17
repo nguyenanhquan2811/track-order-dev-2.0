@@ -76,11 +76,17 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
 
 
     // Truy vấn database
+    const PAGE_LIMIT = params.limit ?? 100;
+    const PAGE_SKIP = params.skip ?? 0;
+
     const orders = await prisma.order.findMany({
         where: whereClause,
         orderBy: {
             createdAt: "desc",
         },
+        // Lấy thêm 1 bản ghi để biết còn trang tiếp theo không
+        take: Number(PAGE_LIMIT) + 1,
+        skip: Number(PAGE_SKIP),
         include: {
             createdBy: {
                 select: {
@@ -99,14 +105,21 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         },
     });
 
+    // Xác định còn trang tiếp theo không
+    const hasMore = orders.length > PAGE_LIMIT;
+    const data = hasMore ? orders.slice(0, PAGE_LIMIT) : orders;
+
+
     // ============================================= lọc theo đơn hàng do mình tạo / giao =============================================
     if (params.ownByMe === "own") {
-        return orders.filter((order) => order.createdBy.id === userId || order.deliveryPerson?.id === userId);
+        const filtered = data.filter((order) => order.createdBy.id === userId || order.deliveryPerson?.id === userId);
+        return { orders: filtered, hasMore };
     } else if (params.ownByMe === "notassigned") {
-        return orders.filter((order) => order.deliveryPerson?.id === undefined);
+        const filtered = data.filter((order) => order.deliveryPerson?.id === undefined);
+        return { orders: filtered, hasMore };
     }
 
-    return orders;
+    return { orders: data, hasMore };
 }
 
 
@@ -119,6 +132,7 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
 export async function getOrderById(orderId: number, userSession: any) {
     // check auth
     if (!userSession || !userSession.user) {
+
         throw new Error("UNAUTHORIZED");
     }
     const { id: userId } = userSession.user;
@@ -187,7 +201,7 @@ export async function getOrderById(orderId: number, userSession: any) {
     });
 
     if (!order) {
-        return null;
+        throw new Error("Not Found");
     }
 
     // check permission update:delivery and order is assigned to this user if user has update_delivery
@@ -203,51 +217,13 @@ export async function getOrderById(orderId: number, userSession: any) {
     return order;
 }
 
-/**
- * Lấy danh sách các shipper (User có permission là order:update:delivery) 
- * để hiển thị trong form gán shipper của Điều phối
- * @param userSession Session của người dùng hiện tại
- */
-// export async function getShippersList(userSession: any) {
-//     // check auth
-//     if (!userSession || !userSession.user) {
-//         throw new Error("UNAUTHORIZED");
-//     }
-//     // check permission 
-//     requirePermission(userSession, PERMISSIONS.ORDER.UPDATE_DELIVERY);
 
-//     // const permissions = await prisma.permission.findFirst({
-//     //     where: {
-//     //         code: "order:update:delivery",
-//     //     },
-//     // });
 
-//     // if (!permissions) {
-//     //     throw new Error("PERMISSION_NOT_FOUND");
-//     // }
-
-//     // trả về danh sách những user có quyền là order:update:delivery
-//     return await prisma.user.findMany({
-//         where: {
-//             isActive: true,
-
-//         },
-//         select: {
-//             id: true,
-//             name: true,
-//             phone_number: true,
-//         },
-//         orderBy: {
-//             name: "asc",
-//         },
-//     });
-// }
 
 /**
  * Lấy danh sách shipper (users có permission order:update:delivery)
  * Dùng khi assign delivery person cho đơn hàng
  */
-
 export async function getShippers(): Promise<Shipper[]> {
     return await prisma.user.findMany({
         where: {
