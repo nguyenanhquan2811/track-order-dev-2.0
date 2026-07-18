@@ -194,9 +194,7 @@ export default function OrdersTable({
                           className={styles.orderLink}
                           prefetch={false}
                           style={{
-                            display: "inline-block",
-                            padding: "15px 30px 15px 15px",
-                            margin: "-5px -30px -5px -10px"
+
                           }}
                         >
                           {order.orderCode}
