@@ -33,7 +33,7 @@ export default function OrderBasicInforEdit({
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
 
-    // Đổi tên state cho rõ ràng và dễ bảo trì hơn
+    // 
     const [localOrderCode, setLocalOrderCode] = useState(orderCode);
     const [localCustomerName, setLocalCustomerName] = useState(customerName);
     const [localOrderType, setLocalOrderType] = useState<OrderType>(orderType as OrderType);
@@ -84,6 +84,7 @@ export default function OrderBasicInforEdit({
                 <div style={editableInfor}>
                     {error && <div style={errorDisplay}>{error}</div>}
 
+                    {/* Số chứng từ  */}
                     <div style={editableField}>
                         <label>Số chứng từ</label> <br />
                         <input
@@ -95,6 +96,7 @@ export default function OrderBasicInforEdit({
                         />
                     </div>
 
+                    {/* Tên khách hàng */}
                     <div style={editableField}>
                         <label>Tên khách hàng</label> <br />
                         <input
@@ -106,6 +108,7 @@ export default function OrderBasicInforEdit({
                         />
                     </div>
 
+                    {/* Loại đơn hàng */}
                     <div style={editableField}>
                         <label>Loại đơn hàng</label> <br />
                         <select
@@ -119,6 +122,7 @@ export default function OrderBasicInforEdit({
                         </select>
                     </div>
 
+                    {/* Phương thức nhận hàng */}
                     <div style={editableField}>
                         <label>Phương thức nhận hàng</label> <br />
                         <select
@@ -130,6 +134,7 @@ export default function OrderBasicInforEdit({
                         </select>
                     </div>
 
+                    {/* Ghi chú bán hàng */}
                     <div style={editableField}>
                         <label>Ghi chú bán hàng</label> <br />
                         <textarea
@@ -140,6 +145,7 @@ export default function OrderBasicInforEdit({
                         />
                     </div>
 
+                    {/* Nút lưu và hủy */}
                     <div style={buttonGroup}>
                         <button
                             style={saveButton}

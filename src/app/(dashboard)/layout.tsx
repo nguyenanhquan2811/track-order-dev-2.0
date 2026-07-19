@@ -2,8 +2,8 @@
 import { auth } from "@/infrastructure/auth";
 import { Navbar } from "@/shared/components/Narbar";
 import styles from "./layout.module.css";
-import { RefreshButton } from "@/shared/components/RefreshButton";
 import { SpeedInsights } from "@vercel/speed-insights/next"
+import { ActiveStatusChecker } from "@/shared/components/ActiveStatusChecker";
 
 // layout dashboard, được dùng cho các route con trong src/app/(dashboard)/...
 export default async function DashboardLayout({
@@ -31,6 +31,7 @@ export default async function DashboardLayout({
       </div>
       {/* speed insights vercel */}
       <SpeedInsights />
+      {session && <ActiveStatusChecker />}
     </div>
   );
 }

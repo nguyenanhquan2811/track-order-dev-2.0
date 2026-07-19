@@ -7,11 +7,10 @@ import { formatDateTime } from "@/shared/utils/data";
 import styles from "./page.module.css";
 import { Search } from "lucide-react";
 import Link from "next/link";
-// import {
-//     AssignRoleSelect,
-//     CreateUserButton,
-//     EditUserDetails,
-// } from "./UserActionsClient";
+import {
+    EditUserDetails,
+    CreateUserButton,
+} from "./UserActionsClient";
 
 // trang quản lý người dùng của admin
 export default async function UsersPage({
@@ -31,8 +30,8 @@ export default async function UsersPage({
     const roles = await getAllRolesForSelect();
 
     const canUpdate = hasPermission(session?.user?.permissions, PERMISSIONS.USER.UPDATE);
-    const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.USER.DELETE);
-    const canReset = hasPermission(session?.user?.permissions, PERMISSIONS.USER.RESET_PASSWORD);
+    // const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.USER.DELETE);
+    // const canReset = hasPermission(session?.user?.permissions, PERMISSIONS.USER.RESET_PASSWORD);
 
     return (
         <section className={styles.container}>
@@ -67,7 +66,7 @@ export default async function UsersPage({
 
                 {canUpdate && (
                     <div style={{ marginLeft: "auto" }}>
-                        {/* <CreateUserButton roles={roles} /> */}
+                        <CreateUserButton roles={roles} />
                     </div>
                 )}
             </div>
@@ -88,7 +87,7 @@ export default async function UsersPage({
                             <thead>
                                 <tr>
                                     <th>Thông tin</th>
-                                    {/* <th>Trạng thái</th> */}
+                                    <th>Trạng thái</th>
                                     <th>Vai trò (Role)</th>
                                     <th>Ngày tạo</th>
                                     <th>Thao tác</th>
@@ -104,6 +103,7 @@ export default async function UsersPage({
                                                 <span className={styles.userPhone}>{user.phone_number}</span>
                                             </div>
                                         </td>
+
                                         {/* TRẠNG THÁI */}
                                         <td>
                                             {user.isActive ? (
@@ -111,32 +111,32 @@ export default async function UsersPage({
                                             ) : (
                                                 <span className={`${styles.badge} ${styles.badgeInactive}`}>Bị khóa</span>
                                             )}
+
                                         </td>
+
                                         {/* VAI TRÒ  */}
-                                        {/* <td>
-                                            {canUpdate ? (
-                                                <AssignRoleSelect user ={user} roles={roles} />
-                                            ) : user.role ? (
+                                        <td>
+                                            {user.role ? (
                                                 <span className={`${styles.badge} ${styles.badgeRole}`}>
                                                     {user.role.name}
                                                 </span>
                                             ) : (
                                                 <span className={styles.badgeNoRole}>—</span>
                                             )}
-                                        </td> */}
+                                        </td>
+
                                         {/* NGÀY TẠO */}
                                         <td>{formatDateTime(user.createdAt)}</td>
+
                                         {/* THAO TÁC */}
                                         <td>
-                                            <div className={styles.actionGroup}>
-                                                {/* <EditUserDetails
-                                                    user={user}
-                                                    role={roles}
-                                                    canUpdate={canUpdate}
-                                                    canReset={canReset}
-                                                    canDelete={canDelete}
-                                                /> */}
-                                            </div>
+
+                                            <EditUserDetails
+                                                session={session}
+                                                user={user}
+                                                roles={roles}
+                                            />
+
                                         </td>
                                     </tr>
                                 ))}

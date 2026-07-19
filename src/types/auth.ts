@@ -1,6 +1,2 @@
-export type RoleSlug =
-  | "admin"
-  | "sales"
-  | "coordinator"
-  | "delivery"
-  | "accountant";
+import { Role } from "@prisma/client";
+export type RoleSlug = Role["slug"];

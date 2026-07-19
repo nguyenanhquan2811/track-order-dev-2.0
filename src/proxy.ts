@@ -1,9 +1,10 @@
-import { auth } from "@/infrastructure/auth";
+import { auth, signOut } from "@/infrastructure/auth";
 import { NextResponse } from "next/server";
 import isRateLimited, { CleanupRateLimitStore } from "@/lib/rateLimit";
+import { getUserActiveStatus } from "./lib/getUserActiveStatus";
 
 
-// console.log("========================= đã chạy proxy ===========================");
+console.log("========================= đã chạy proxy ===========================");
 /**
  * In-memory rate limiting store.
  * WARNING: Chỉ hoạt động cho single-instance deployment.
@@ -130,7 +131,7 @@ function rateLimitResponse(limit: number, retryAfterMs: number): NextResponse {
 }
 
 // Next.js Proxy (file convention renamed from middleware → proxy)
-export const proxy = auth((request) => {
+export const proxy = auth(async (request) => {
   const { pathname } = request.nextUrl;
   // console.log("pathname", pathname);
   // console.log("request", request.nextUrl);
@@ -173,22 +174,13 @@ export const proxy = auth((request) => {
     }
   }
 
-  // // 3. Nếu đã login rồi mà vào /login -> redirect về /orders
-  // if (pathname === "/login" && request.auth) {
-  //   return NextResponse.redirect(new URL("/orders", request.nextUrl.origin));
-  // }
-
   // 4. Protected routes: chưa login -> redirect về /login
   const isProtected = protectedPrefixes.some((prefix) => {
-    // khi vào trang chủ / thì không redirect
-    if (prefix === "/") {
-      return pathname === "/";
-    }
     // kiểm tra xem pathname có bắt đầu bằng prefix không, hoặc bằng chính prefix đó
     return pathname === prefix || pathname.startsWith(`${prefix}/`);
   });
 
-  // // nếu route được bảo vệ và user chưa đăng nhập thì redirect sang trang login
+  // nếu route được bảo vệ và user chưa đăng nhập thì redirect sang trang login         
   if (isProtected && !request.auth) {
     // tạo login url và set callbackUrl bằng pathname để sau khi login xong thì redirect user về đúng pathname
     const loginUrl = new URL("/login", request.nextUrl.origin);
@@ -200,16 +192,22 @@ export const proxy = auth((request) => {
   }
 
 
-  if (request.auth) {
-    const user = request.auth.user;   // hoặc request.auth (tùy cấu hình Auth.js)
+  // check active user
+  // Không check với /api/auth/ vì đây là internal Next.js auth endpoints
+  // Nếu check → redirect /api/auth/session → browser mất session → loop vô tận
+  if (request.auth && !isAuthRoute) {
+    const isActive = request.auth.user.active;
 
-    // Cách 1: Kiểm tra nếu bạn đã lưu isActive trong token/session
-    if (user.active === false) {
-      console.log("user bị deactivate");
-      // User bị deactivate → logout và redirect về login
-      return NextResponse.redirect(
-        new URL("/login?error=account_deactivated", request.nextUrl.origin)
-      );
+    if (!isActive) {
+      // DEBUG: log để tìm request nào đang trigger loop
+      console.log("[INACTIVE REDIRECT] pathname:", pathname, "| method:", request.method, "| referer:", request.headers.get("referer"));
+      // Phải signOut để xóa session, tránh vòng lặp
+      const loginUrl = new URL("/login?error=account_deactivated", request.nextUrl.origin);
+      const response = NextResponse.redirect(loginUrl);
+      // Xóa session cookie
+      response.cookies.delete("authjs.session-token");
+      response.cookies.delete("__Secure-authjs.session-token");
+      return response;
     }
   }
 
@@ -219,7 +217,7 @@ export const proxy = auth((request) => {
   return NextResponse.next();
 });
 
-// Matcher config: chỉ chạy middleware trên các route cần thiết
+// Matcher config: chỉ chạy proxy trên các route cần thiết
 export const config = {
   matcher: [
     "/",

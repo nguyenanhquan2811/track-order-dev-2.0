@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+// import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./login.module.css";
 import { loginAction } from "./actions";
@@ -17,14 +17,19 @@ declare global {
 }
 
 // login form component
-export default function LoginPage() {
-  const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/";
-
-  const [state, formAction, isPending] = useActionState(loginAction, { error: null });
+export default function LoginPage({
+  callbackUrl,
+  initialError
+}: {
+  callbackUrl?: string
+  initialError: string | null
+}
+) {
+  const [state, formAction, isPending] = useActionState(loginAction, { error: initialError });
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [token, setToken] = useState("");
 
   // state cho việc xử lý capcha
   const [isMounted, setIsMounted] = useState(false);
@@ -40,21 +45,25 @@ export default function LoginPage() {
         // Xóa bỏ nội dung cũ bên trong (nếu có) trước khi render lại
         containerRef.current.innerHTML = '';
 
-        window.turnstile.render(containerRef.current, {
+        // render widget và lưu ID của widget vào ref
+        const widgetId = window.turnstile.render(containerRef.current, {
           sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
           callback: (token: string) => {
-            widgetIdRef.current = token; // Lưu lại token
             console.log("✓ Captcha token:", token);
+            setToken(token); // Lưu token vào state
           },
         });
+
+        widgetIdRef.current = widgetId; // Lưu lại ID của widget
       }
-    }, 50); // đợi 1 nhịp ngắn để React kịp dựng thẻ div ra DOM rồi mới vẽ
+    }, 100); // đợi 1 nhịp ngắn để React kịp dựng thẻ div ra DOM rồi mới vẽ
 
     return () => {
       clearTimeout(timer);
       // Xóa widget khi component unmount để tránh lỗi rò rỉ bộ nhớ
       if (typeof window !== 'undefined' && window.turnstile && widgetIdRef.current) {
         window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null; // Reset lại ID
       }
     };
   }, []); // Chạy lại mỗi khi render đầu tiên
@@ -63,6 +72,12 @@ export default function LoginPage() {
   useEffect(() => {
     // Chỉ chạy khi có lỗi VÀ container đã sẵn sàng
     if (!state.error || !containerRef.current) return;
+
+    // xoá token cũ
+    setToken("");
+
+    // nếu container không có thì return
+    if (!containerRef.current) return;
 
     // Dọn dẹp widget cũ nếu có
     if (widgetIdRef.current) {
@@ -82,10 +97,11 @@ export default function LoginPage() {
       callback: (token: string) => {
         // Xử lý token tại đây
         console.log("✓ Captcha token:", token);
+        setToken(token); // Lưu token vào state
       },
     });
 
-  }, [state.error]); // Chỉ chạy lại khi giá trị 'state.error' THAY ĐỔI
+  }, [state]); // Chỉ chạy lại khi giá trị 'state' THAY ĐỔI
 
   // toggle password visibility
   const togglePassword = () => setShowPassword(!showPassword);
@@ -102,6 +118,7 @@ export default function LoginPage() {
 
         <form className={styles.form} action={formAction}>
           <input type="hidden" name="callbackUrl" value={callbackUrl} />
+          <input type="hidden" name="turnstileResponse" value={token} />
 
           <label className={styles.field}>
             <span>Số điện thoại</span>

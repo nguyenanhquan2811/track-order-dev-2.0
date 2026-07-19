@@ -3,10 +3,15 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/infrastructure/db";
 import type { RoleSlug } from "@/types/auth";
+import { getUserActiveStatus } from "@/lib/getUserActiveStatus";
 
 // Định nghĩa Custom Error Class
 class InactiveAccountError extends CredentialsSignin {
   code = "INACTIVE_ACCOUNT";
+}
+
+class IncorrectPasswordError extends CredentialsSignin {
+  code = "INCORRECT_PASSWORD";
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -52,14 +57,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
+
+
         // so sánh mật khẩu
         const isValidPassword = await bcrypt.compare(password, user.password);
         if (!isValidPassword) {
-          return null; // sai mật khẩu
+          throw new IncorrectPasswordError();
         }
 
         // check trạng thái hoạt động
-        if (!user.isActive || !user.roleId || !user.role) {
+        if (user.isActive === false || !user.roleId || !user.role) {
           throw new InactiveAccountError();
         }
 
@@ -103,6 +110,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.roleSlug = user.roleSlug;
         token.permissions = user.permissions;
         token.active = user.active;
+        token.lastActiveCheck = Date.now();
+        return token;
+      }
+
+      const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 phút
+      const lastCheck = (token.lastActiveCheck as number) ?? 0;
+
+      if (Date.now() - lastCheck > REFRESH_INTERVAL) {
+        try {
+          token.active = await getUserActiveStatus(Number(token.id));
+          token.lastActiveCheck = Date.now();
+        } catch (err) {
+          console.error("Không thể refresh status:", err);
+        }
       }
 
       return token;

@@ -1,9 +1,5 @@
-type RoleSlug =
-  | "admin"
-  | "sales"
-  | "coordinator"
-  | "delivery"
-  | "accountant";
+import type { RoleSlug } from "@/types/auth";
+
 
 declare module "next-auth" {
   interface User {
@@ -35,6 +31,7 @@ declare module "next-auth/jwt" {
     roleSlug: RoleSlug;
     permissions: string[];
     active: boolean;
+    lastActiveCheck: number;
   }
 }
 

@@ -33,38 +33,43 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate }
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-      <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Từ ngày:</label>
-      <input
-        type="date"
-        name="startDate"
-        defaultValue={defaultStartDate}
-        onChange={handleStartChange}
-        style={{
-          padding: "0.5rem",
-          borderRadius: "0.5rem",
-          border: "1px solid var(--color-border)",
-          background: "var(--color-bg)",
-          color: "var(--color-text)",
-          fontSize: "0.9rem",
-          cursor: "pointer"
-        }}
-      />
-      <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Đến ngày:</label>
-      <input
-        type="date"
-        name="endDate"
-        defaultValue={defaultEndDate}
-        onChange={handleEndChange}
-        style={{
-          padding: "0.5rem",
-          borderRadius: "0.5rem",
-          border: "1px solid var(--color-border)",
-          background: "var(--color-bg)",
-          color: "var(--color-text)",
-          fontSize: "0.9rem",
-          cursor: "pointer"
-        }}
-      />
+      <div>
+        <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Từ ngày:</label>
+        <input
+          type="date"
+          name="startDate"
+          defaultValue={defaultStartDate}
+          onChange={handleStartChange}
+          style={{
+            padding: "0.5rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--color-border)",
+            background: "var(--color-bg)",
+            color: "var(--color-text)",
+            fontSize: "0.9rem",
+            cursor: "pointer"
+          }}
+        />
+      </div>
+
+      <div>
+        <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Đến ngày:</label>
+        <input
+          type="date"
+          name="endDate"
+          defaultValue={defaultEndDate}
+          onChange={handleEndChange}
+          style={{
+            padding: "0.5rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--color-border)",
+            background: "var(--color-bg)",
+            color: "var(--color-text)",
+            fontSize: "0.9rem",
+            cursor: "pointer"
+          }}
+        />
+      </div>
     </div>
   );
 }
