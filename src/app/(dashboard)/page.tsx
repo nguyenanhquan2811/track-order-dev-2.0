@@ -31,6 +31,7 @@ export default async function DashboardHomePage({
   const endOfDay = new Date(endYear, endMonth - 1, endDay, 23, 59, 59, 999);
 
   // Thống kê đơn hàng (tổng quan của ngày được lọc)
+  // tổng đơn
   const totalOrders = await prisma.order.count({
     where: {
       createdAt: {
@@ -40,6 +41,7 @@ export default async function DashboardHomePage({
     },
   });
 
+  // đang giao
   const deliveringOrders = await prisma.order.count({
     where: {
       orderStatus: OrderStatus.DELIVERING,
@@ -50,6 +52,7 @@ export default async function DashboardHomePage({
     },
   });
 
+  // đã hoàn thành
   const deliveredOrders = await prisma.order.count({
     where: {
       orderStatus: OrderStatus.DELIVERED,
@@ -60,6 +63,7 @@ export default async function DashboardHomePage({
     },
   });
 
+  // chờ xử lý
   const pendingOrders = await prisma.order.count({
     where: {
       orderStatus: {

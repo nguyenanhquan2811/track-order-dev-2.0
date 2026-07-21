@@ -23,13 +23,13 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
             if (result.success && result.link) {
                 // Copy to clipboard
                 try {
-                    await navigator.clipboard.writeText(result.link);
+                    await navigator.clipboard.writeText(String(result.link));
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
                 } catch {
                     // Fallback for older browsers
                     const input = document.createElement('input');
-                    input.value = result.link;
+                    input.value = String(result.link);
                     document.body.appendChild(input);
                     input.select();
                     document.execCommand("copy");
