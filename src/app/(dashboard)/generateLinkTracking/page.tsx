@@ -55,10 +55,13 @@ export default function GenerateLinkTrackingPage() {
             const input = document.querySelector(
                 `.${styles.linkInput}`
             ) as HTMLInputElement;
-            input?.select();
-            document.execCommand("copy");
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+            if (input) {
+                input.select();
+                input.setSelectionRange(0, 99999); // For iOS
+                document.execCommand("copy");
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+            }
         }
     }
 
