@@ -307,7 +307,7 @@ export default function PhotoUploadSection({
                         backgroundColor: disabled
                             ? "#6b7280"
                             : isOver
-                                ? "#10b981" // Màu xanh lá khi đang giữ ảnh đè lên vùng chọn
+                                ? "var(--color-success)" // Màu xanh lá khi đang giữ ảnh đè lên vùng chọn
                                 : "var(--color-primary, #0070f3)",
 
                         cursor: disabled ? "not-allowed" : "pointer",
@@ -319,7 +319,7 @@ export default function PhotoUploadSection({
                 >
                     {isUploading ?
                         <>
-                            <Loader2 size={28} />
+                            <Loader2 size={28} className="animate-spin" />
                             <span>Đang nén & Upload ...</span>
                         </> :
                         isOver ?
@@ -388,12 +388,12 @@ export default function PhotoUploadSection({
                         <button
                             type="button"
                             onClick={closeWebcam}
-                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "#ef4444", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
+                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-danger)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
                         >Hủy</button>
                         <button
                             type="button"
                             onClick={captureWebcam}
-                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "#10b981", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
+                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-success)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
                         >📸 Chụp ảnh</button>
                     </div>
                 </div>
@@ -696,7 +696,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                                 objectFit: "cover",
                                 borderRadius: "0.375rem",
                                 cursor: "pointer",
-                                border: "1px solid #ccc"
+                                border: "1px solid var(--color-border)"
                             }}
                         />
                         <button

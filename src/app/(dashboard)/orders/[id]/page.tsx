@@ -91,24 +91,12 @@ export default async function OrderDetailPage({
                 </Link>
             </div>
 
-            {/* <RefreshButton
-                url={`/orders/${orderId}?returnTo=${returnTo}`}
-                label="Làm mới trang"
-            /> */}
-
-            {/* display permission of user */}
-            {/* <div className={styles.container} style={{ gridTemplateColumns: `0.5fr 0.5fr 0.5fr 0.5fr 0.5fr`, width: "100%", fontSize: "0.75rem" }}>
-                {session?.user?.permissions.map((permission) => (
-                    <span style={{ width: "30px" }} key={permission}>{permission}</span>
-                ))}
-            </div> */}
-
-            {/*  */}
+            {/* chi tiết đơn hàng */}
             <div className={styles.container}>
-                {/* main infor */}
+                {/* cột chính */}
                 <div className={styles.mainCol}>
 
-                    {/* basic infor */}
+                    {/* thông tin cơ bản */}
                     <div className={styles.card}>
                         <OrderBasicInfor
                             orderId={order.id}
@@ -127,10 +115,11 @@ export default async function OrderDetailPage({
 
 
                     {/* === Form xử lý hành động (Action Panel) === */}
-                    {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) && (
+                    {(hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) || hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE)) && (
                         <div className={styles.card}>
                             <OrderActionPanel
                                 orderId={order.id}
+                                createById={order.createdById}
                                 currentStatus={order.orderStatus}
                                 currentPaymentStatus={order.paymentStatus}
                                 allowedTransitions={allowedTransitions}
@@ -221,7 +210,3 @@ export default async function OrderDetailPage({
         </div >
     );
 }
-
-// ==============================================================================================================
-// === Helper components and functions ==========================================================================
-// change infor on order basic infor

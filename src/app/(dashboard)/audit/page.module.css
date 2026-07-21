@@ -90,7 +90,7 @@
 .searchBtn {
     padding: 0.5rem 1rem;
     background: var(--color-primary);
-    color: #fff;
+    color: var(--color-surface);
     border: none;
     border-radius: 0.5rem;
     font-weight: 600;

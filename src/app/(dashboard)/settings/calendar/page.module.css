@@ -102,7 +102,7 @@
 .input:focus {
     border-color: var(--color-primary);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
-    background-color: #fff;
+    background-color: var(--color-surface);
 }
 
 /* Weekly days selector list */
@@ -140,10 +140,10 @@
     min-width: 60px;
 }
 
-.dayCheckboxWrapper input:checked + .dayBadge {
+.dayCheckboxWrapper input:checked+.dayBadge {
     border-color: var(--color-primary);
     background-color: var(--color-primary);
-    color: #fff;
+    color: var(--color-surface);
     font-weight: 600;
     box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
 }
@@ -161,7 +161,7 @@
 
 .submitBtn {
     background-color: var(--color-primary);
-    color: #fff;
+    color: var(--color-surface);
     font-size: 0.9rem;
     font-weight: 600;
     padding: 0.65rem 1rem;
@@ -261,15 +261,15 @@
 }
 
 .badgeRecurring {
-    background-color: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+    border: 1px solid var(--color-primary);
 }
 
 .badgeOnetime {
-    background-color: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
+    background-color: var(--color-warning);
+    color: var(--color-danger);
+    border: 1px solid var(--color-warning);
 }
 
 /* Action buttons */
@@ -295,7 +295,7 @@
     .table thead {
         display: none;
     }
-    
+
     .table tr {
         display: block;
         border-bottom: 1px solid var(--color-border);

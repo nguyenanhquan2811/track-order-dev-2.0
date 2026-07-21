@@ -4,12 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 import { OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
-import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, PAYMENT_COLORS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, PAYMENT_COLORS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import styles from "./detail.module.css";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { requirePermission } from "@/permissions/server";
-import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage";
+import PhotoUploadSection, { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
 import Loading from "@/shared/components/Loading";
 // 
 interface Shipper {
@@ -21,6 +21,7 @@ interface Shipper {
 // 
 interface ActionPanelProps {
     orderId: number;
+    createById: number;
     currentStatus: OrderStatus;
     currentPaymentStatus: PaymentStatus;
     allowedTransitions: OrderStatus[];
@@ -37,6 +38,7 @@ interface ActionPanelProps {
 // 
 export default function OrderActionPanel({
     orderId,
+    createById,
     currentStatus,
     currentPaymentStatus,
     allowedTransitions,
@@ -66,7 +68,10 @@ export default function OrderActionPanel({
 
     // Trạng thái cho cập nhật payment (chỉ Sales hoặc Admin có quyền cập nhật payment)
     const hasUpdatePaymentPermission = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
+    // Kế toán có quyền duyệt thanh toán
+    const hasApprovePaymentPermission = hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE);
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(currentPaymentStatus);
+    const [approvalNote, setApprovalNote] = useState("");
 
     // gửi update trạng thái đơn hàng về server
     async function handleTransition(toStatus: OrderStatus) {
@@ -83,7 +88,7 @@ export default function OrderActionPanel({
         };
 
         // Gửi kèm theo trạng thái thanh toán mới nếu có
-        if (hasUpdatePaymentPermission) {
+        if (hasUpdatePaymentPermission || hasApprovePaymentPermission) {
             payload.toPayment = paymentStatus;
         }
 
@@ -96,9 +101,6 @@ export default function OrderActionPanel({
         }
 
         try {
-            // check permission: cập nhật trạng thái đơn hàng
-            requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
-
             // Gửi yêu cầu cập nhật trạng thái đơn hàng, cập nhật vận chuyển, thanh toán
             const result = await updateOrderStatusAction(payload);
             // Nếu có lỗi thì hiển thị lỗi
@@ -120,7 +122,7 @@ export default function OrderActionPanel({
     }
 
     // Nếu đơn hàng đã ở trạng thái Đã giao (DELIVERED) hoặc Hủy (CANCELLED) và tài khoản không có các phân quyền đặc biệt thì không hiển thị gì cả
-    if (allowedTransitions.length === 0 && !hasUpdatePaymentPermission && !hasCoordinatorPermission) {
+    if (allowedTransitions.length === 0 && !hasUpdatePaymentPermission && !hasCoordinatorPermission && !hasApprovePaymentPermission) {
         return (
             <div className={styles.actionForm}>
                 <h3 className={styles.cardTitle}>Hành động</h3>
@@ -232,45 +234,167 @@ export default function OrderActionPanel({
                     </div>
                 )}
 
-                {/* Cập nhật thanh toán dành riêng cho Sales / Admin */}
-                {hasUpdatePaymentPermission && currentPaymentStatus !== "PAID" && (
+                {/* Cập nhật thanh toán (Sales có payment:update HOẶC Kế toán có payment:approve) */}
+                {(hasUpdatePaymentPermission || hasApprovePaymentPermission) && (
                     <div className={styles.subActionCard}>
                         <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
-                        <select
-                            value={paymentStatus}
-                            onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
-                            className={styles.select}
-                            disabled={isSubmitting}
-                        >
-                            <option value="NOT_CONFIRMED" style={{ color: PAYMENT_COLORS.NOT_CONFIRMED }}>{PAYMENT_LABELS.NOT_CONFIRMED}</option>
-                            <option value="PAY_LATER" style={{ color: PAYMENT_COLORS.PAY_LATER }}>{PAYMENT_LABELS.PAY_LATER}</option>
-                            <option value="DEBT" style={{ color: PAYMENT_COLORS.DEBT }}>{PAYMENT_LABELS.DEBT}</option>
-                            <option value="CASH" style={{ color: PAYMENT_COLORS.CASH }}>{PAYMENT_LABELS.CASH}</option>
-                            <option value="PAID" style={{ color: PAYMENT_COLORS.PAID }}>{PAYMENT_LABELS.PAID}</option>
-                        </select>
 
-                        {/* add image payment for paid */}
-                        {paymentStatus === "PAID" && (
-                            <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                <PhotoUploadSection
-                                    orderId={orderId}
-                                    photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
-                                    label="Ảnh thanh toán"
-                                    existingPhotos={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
-                                />
+                        {/* === Kế toán: Hiển nút Duyệt / Từ chối khi đơn đang AWAIT_APPROVAL === */}
+                        {hasApprovePaymentPermission && currentPaymentStatus === PaymentStatus.AWAIT_APPROVAL && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                                <div style={{
+                                    padding: "0.75rem",
+                                    borderRadius: "8px",
+                                    backgroundColor: "var(--color-warning-bg, #FFF8E1)",
+                                    border: "1px solid var(--color-warning, #FFA726)",
+                                    fontSize: "0.85rem",
+                                    color: "var(--color-warning-text, #E65100)",
+                                    fontWeight: 600,
+                                }}>
+                                    ⏳ Đơn hàng đang chờ duyệt thanh toán
+                                </div>
+
+                                {/* Ảnh thanh toán (nếu có) */}
+                                <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                    <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
+                                    {(photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) || []).length > 0 ? (
+                                        <ViewImageMulti
+                                            filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.filePath) || []}
+                                            photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.id) || []}
+                                            deletePermission={false}
+                                        />
+                                    ) : (
+                                        <div style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
+                                            Chưa có hình ảnh thanh toán cho đơn hàng này.
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Ghi chú duyệt/từ chối */}
+                                <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                    <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú duyệt:</label>
+                                    <textarea
+                                        value={approvalNote}
+                                        onChange={(e) => setApprovalNote(e.target.value)}
+                                        placeholder="Nhập ghi chú duyệt hoặc lý do từ chối..."
+                                        className={styles.textarea}
+                                        style={{ minHeight: "60px", fontSize: "0.85rem" }}
+                                        disabled={isSubmitting}
+                                    />
+                                </div>
+
+                                <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center" }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setPaymentStatus(PaymentStatus.PAID);
+                                            setNote(approvalNote);
+                                            handleTransition(currentStatus);
+                                        }}
+                                        className={styles.actionBtn}
+                                        style={{
+                                            backgroundColor: "var(--color-success)",
+                                            color: "#fff",
+                                            width: "fit-content",
+                                        }}
+                                        disabled={isSubmitting}
+                                    >
+                                        ✅ Duyệt thanh toán
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setPaymentStatus(PaymentStatus.NOT_CONFIRMED);
+                                            setNote(approvalNote || "Kế toán từ chối duyệt thanh toán");
+                                            handleTransition(currentStatus);
+                                        }}
+                                        className={styles.actionBtn}
+                                        style={{
+                                            backgroundColor: "var(--color-danger)",
+                                            color: "#fff",
+                                            width: "fit-content",
+                                        }}
+                                        disabled={isSubmitting}
+                                    >
+                                        ❌ Từ chối
+                                    </button>
+                                </div>
                             </div>
                         )}
 
-                        {/* Nếu Sales hoặc Admin muốn lưu trạng thái thanh toán mà KHÔNG thay đổi trạng thái đơn */}
-                        <button
-                            type="button"
-                            onClick={() => handleTransition(currentStatus)}
-                            className={styles.actionBtn}
-                            style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
-                            disabled={isSubmitting}
-                        >
-                            Lưu trạng thái thanh toán
-                        </button>
+                        {/* === Kế toán: khi không phải AWAIT_APPROVAL (chỉ xem, không được thao tác) === */}
+                        {/* {hasApprovePaymentPermission && !hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.AWAIT_APPROVAL && (
+                            <div style={{
+                                padding: "0.75rem",
+                                borderRadius: "8px",
+                                backgroundColor: "var(--color-surface, #f5f5f5)",
+                                fontSize: "0.85rem",
+                                color: "var(--color-muted)",
+                            }}>
+                                Bạn không có quyền duyệt thanh toán cho đơn hàng này.
+                            </div>
+                        )} */}
+
+                        {/* === Sales/Admin: dropdown cập nhật payment === */}
+                        {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === session.user.id && (
+                            <>
+                                <select
+                                    value={paymentStatus}
+                                    onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
+                                    className={styles.select}
+                                    disabled={isSubmitting}
+                                >
+                                    <option value="NOT_CONFIRMED" style={{ color: PAYMENT_COLORS.NOT_CONFIRMED }}>{PAYMENT_LABELS.NOT_CONFIRMED}</option>
+                                    <option value="PAY_LATER" style={{ color: PAYMENT_COLORS.PAY_LATER }}>{PAYMENT_LABELS.PAY_LATER}</option>
+                                    <option value="DEBT" style={{ color: PAYMENT_COLORS.DEBT }}>{PAYMENT_LABELS.DEBT}</option>
+                                    <option value="CASH" style={{ color: PAYMENT_COLORS.CASH }}>{PAYMENT_LABELS.CASH}</option>
+                                    <option value="AWAIT_APPROVAL" style={{ color: PAYMENT_COLORS.AWAIT_APPROVAL }}>{PAYMENT_LABELS.AWAIT_APPROVAL}</option>
+                                    {/* Chỉ hiện PAID cho người có quyền payment:approve (Admin) */}
+                                    {hasApprovePaymentPermission && (
+                                        <option value="PAID" style={{ color: PAYMENT_COLORS.PAID }}>{PAYMENT_LABELS.PAID}</option>
+                                    )}
+                                </select>
+
+                                {/* upload ảnh khi chọn AWAIT_APPROVAL hoặc PAID */}
+                                {(paymentStatus === "PAID" || paymentStatus === "AWAIT_APPROVAL") && (
+                                    <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                        <PhotoUploadSection
+                                            orderId={orderId}
+                                            photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
+                                            label="Ảnh thanh toán"
+                                            existingPhotos={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)}
+                                        />
+                                    </div>
+                                )}
+
+                                {/* Nút lưu trạng thái thanh toán */}
+                                <button
+                                    type="button"
+                                    onClick={() => handleTransition(currentStatus)}
+                                    className={styles.actionBtn}
+                                    style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
+                                    disabled={isSubmitting}
+                                >
+                                    Lưu trạng thái thanh toán
+                                </button>
+                            </>
+                        )}
+
+                        {/* Đã thanh toán: khoá section */}
+                        {currentPaymentStatus === PaymentStatus.PAID && hasUpdatePaymentPermission && (
+                            <div style={{
+                                padding: "0.75rem",
+                                borderRadius: "8px",
+                                backgroundColor: "var(--color-success-bg, #E8F5E9)",
+                                border: "1px solid var(--color-success, #81C784)",
+                                fontSize: "0.85rem",
+                                color: "var(--color-success-text, #1B5E20)",
+                                fontWeight: 600,
+                            }}>
+                                ✅ Đơn hàng đã được xác nhận thanh toán thành công.
+                            </div>
+                        )}
+
                     </div>
                 )}
 
@@ -304,7 +428,11 @@ export default function OrderActionPanel({
                                         type="button"
                                         onClick={() => handleTransition(status)}
                                         className={`${styles.actionBtn} ${isSubmitting ? styles.loading : ""}`}
-                                        style={{ backgroundColor: STATUS_COLORS[status] }}
+                                        style={{
+                                            backgroundColor: STATUS_COLORS[status],
+                                            color: STATUS_TEXT_COLORS[status],
+                                            border: `1px solid ${STATUS_TEXT_COLORS[status]}`
+                                        }}
                                         disabled={isSubmitting}
                                     >
                                         {isSubmitting ? "Loading..." : STATUS_LABELS[status]}

@@ -16,6 +16,7 @@ export interface OrderFilterParams {
     endDate?: string | undefined;       // Ngày tạo đến (YYYY-MM-DD)
     limit?: number | undefined;         // Số đơn tối đa mỗi lần tải (phân trang)
     skip?: number | undefined;          // Số đơn bỏ qua (offset cho phân trang)
+    sla?: "late" | "on_time" | undefined;          // Lọc theo SLA (vi phạm hoặc không vi phạm)
 }
 
 

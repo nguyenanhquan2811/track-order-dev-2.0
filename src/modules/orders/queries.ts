@@ -63,6 +63,8 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
 
 
 
+
+
     // Lọc theo khoảng ngày tạo đơn
     if (params.startDate || params.endDate) {
         whereClause.createdAt = {};
@@ -116,6 +118,15 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         return { orders: filtered, hasMore };
     } else if (params.ownByMe === "notassigned") {
         const filtered = data.filter((order) => order.deliveryPerson?.id === undefined);
+        return { orders: filtered, hasMore };
+    }
+
+    // lọc theo SLA
+    if (params.sla === "late") {
+        const filtered = data.filter((order) => order.slaDeadline < new Date() && order.orderStatus !== "DELIVERED" && order.orderStatus !== "CANCELLED");
+        return { orders: filtered, hasMore };
+    } else if (params.sla === "on_time") {
+        const filtered = data.filter((order) => order.slaDeadline >= new Date() && order.orderStatus !== "DELIVERED");
         return { orders: filtered, hasMore };
     }
 

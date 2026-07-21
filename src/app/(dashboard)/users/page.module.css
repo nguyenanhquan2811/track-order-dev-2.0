@@ -113,7 +113,7 @@
 .searchBtn {
   padding: 0.55rem 1rem;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-surface);
   border: none;
   border-radius: 0.5rem;
   font-weight: 600;
@@ -155,7 +155,7 @@
   gap: 0.4rem;
   padding: 0.6rem 1.1rem;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-surface);
   border: none;
   border-radius: 0.5rem;
   font-weight: 600;
@@ -252,24 +252,24 @@
 }
 
 .badgeActive {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--color-success);
+  color: var(--color-text);
 }
 
 .badgeInactive {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--color-danger);
+  color: var(--color-danger);
 }
 
 .badgeRole {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: var(--color-info);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
 }
 
 .badgeNoRole {
-  background: #f1f5f9;
-  color: #94a3b8;
+  background: var(--color-info);
+  color: var(--color-text);
   font-style: italic;
 }
 
@@ -490,7 +490,7 @@
 
 .errorMsg {
   font-size: 0.82rem;
-  color: #dc2626;
+  color: var(--color-danger);
   margin: 0.25rem 0 0;
   padding: 0.4rem 0.6rem;
   background: #fff1f2;
@@ -499,7 +499,7 @@
 
 .successMsg {
   font-size: 0.82rem;
-  color: #16a34a;
+  color: var(--color-success);
   margin: 0.25rem 0 0;
   padding: 0.4rem 0.6rem;
   background: #f0fdf4;
@@ -531,7 +531,7 @@
 
 .btnPrimary {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-surface);
   border: none;
 }
 
@@ -556,8 +556,8 @@
 }
 
 .btnDanger {
-  background: #dc2626;
-  color: #fff;
+  background: var(--color-danger);
+  color: var(--color-surface);
   border: none;
 }
 

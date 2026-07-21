@@ -99,7 +99,7 @@
 .submitBtn {
     padding: 0.625rem 1.25rem;
     background-color: var(--color-primary);
-    color: #ffffff;
+    color: var(--color-surface);
     border: none;
     border-radius: 0.375rem;
     font-weight: 600;

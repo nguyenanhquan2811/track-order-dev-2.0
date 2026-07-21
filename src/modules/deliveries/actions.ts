@@ -87,16 +87,15 @@ export async function uploadDeliveryPhotoAction(formData: FormData) {
 
         }
         // check if payment status == PAID throw error
-        const paymentProof = await prisma.order.findFirst({
-            where: { id: orderId, paymentStatus: "PAID" },
-        });
-        if (paymentProof) {
-            return {
-                success: false,
-                error: "Đơn hàng đã được thanh toán!",
-            };
-
-        }
+        // const paymentProof = await prisma.order.findFirst({
+        //     where: { id: orderId, paymentStatus: "PAID" },
+        // });
+        // if (paymentProof) {
+        //     return {
+        //         success: false,
+        //         error: "Đơn hàng đã được thanh toán!",
+        //     };
+        // }
 
     } else {
         // Row-level security: chỉ upload ảnh cho đơn được assign cho mình

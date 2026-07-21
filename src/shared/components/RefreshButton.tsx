@@ -138,10 +138,10 @@ export function RefreshButton({
               boxShadow: "0 4px 6px rgba(0, 0, 0, 0.1)",
             }}
           >
-            <h3 style={{ marginTop: 0, color: "#333", fontSize: "1.1rem" }}>
+            <h3 style={{ marginTop: 0, color: "var(--color-text)", fontSize: "1.1rem" }}>
               Cảnh báo
             </h3>
-            <p style={{ color: "#666", fontSize: "0.95rem", lineHeight: 1.5 }}>
+            <p style={{ color: "var(--color-muted)", fontSize: "0.95rem", lineHeight: 1.5 }}>
               Trang này có thông tin đang nhập dở dang chưa lưu. Bạn có chắc
               chắn muốn làm mới trang và mất dữ liệu?
             </p>
@@ -158,11 +158,11 @@ export function RefreshButton({
                 style={{
                   padding: "8px 16px",
                   borderRadius: "6px",
-                  border: "1px solid #ccc",
+                  border: "1px solid var(--color-border)",
                   backgroundColor: "white",
                   cursor: "pointer",
                   fontWeight: 500,
-                  color: "#333",
+                  color: "var(--color-text)",
                 }}
               >
                 Hủy
@@ -177,7 +177,7 @@ export function RefreshButton({
                   padding: "8px 16px",
                   borderRadius: "6px",
                   border: "none",
-                  backgroundColor: "#ef4444",
+                  backgroundColor: "var(--color-danger)",
                   color: "white",
                   cursor: "pointer",
                   fontWeight: 500,

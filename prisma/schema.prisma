@@ -28,6 +28,7 @@ enum PaymentStatus {
   PAY_LATER
   NOT_CONFIRMED
   DEBT
+  AWAIT_APPROVAL
 }
 
 enum OrderType {

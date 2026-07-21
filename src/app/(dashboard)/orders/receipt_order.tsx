@@ -100,7 +100,7 @@ export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
         <div>
             {message && <p style={{
                 backgroundColor: "var(--color-danger)",
-                color: "#fff",
+                color: "var(--color-surface)",
                 padding: "10px",
                 position: "fixed",
                 top: "10%",

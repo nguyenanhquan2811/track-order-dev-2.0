@@ -53,7 +53,7 @@
   gap: 0.4rem;
   padding: 0.6rem 1.1rem;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-surface);
   border: none;
   border-radius: 0.5rem;
   font-weight: 600;
@@ -190,7 +190,7 @@
 .permGroupLabel {
   font-size: 0.72rem;
   font-weight: 700;
-  color: #6366f1;
+  color: var(--color-primary);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -205,9 +205,9 @@
   font-size: 0.72rem;
   font-weight: 500;
   padding: 0.15rem 0.5rem;
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: var(--color-info);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: 9999px;
 }
 
@@ -234,9 +234,9 @@
   align-items: center;
   gap: 0.3rem;
   padding: 0.4rem 0.875rem;
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: var(--color-info);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: 0.375rem;
   font-size: 0.82rem;
   font-weight: 600;
@@ -245,7 +245,7 @@
 }
 
 .btnEdit:hover {
-  background: #dbeafe;
+  background: var(--color-success);
 }
 
 .btnUnassign {
@@ -253,9 +253,9 @@
   align-items: center;
   gap: 0.3rem;
   padding: 0.4rem 0.875rem;
-  background: #fff7ed;
-  color: #c2410c;
-  border: 1px solid #fed7aa;
+  background: var(--color-rose);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: 0.375rem;
   font-size: 0.82rem;
   font-weight: 600;
@@ -264,7 +264,7 @@
 }
 
 .btnUnassign:hover {
-  background: #ffedd5;
+  background: var(--color-rose);
 }
 
 .btnDelete {
@@ -272,9 +272,9 @@
   align-items: center;
   gap: 0.3rem;
   padding: 0.4rem 0.875rem;
-  background: #fff1f2;
-  color: #be123c;
-  border: 1px solid #fecdd3;
+  background: var(--color-rose);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: 0.375rem;
   font-size: 0.82rem;
   font-weight: 600;
@@ -283,7 +283,8 @@
 }
 
 .btnDelete:hover {
-  background: #ffe4e6;
+  background: var(--color-danger);
+  color: var(--color-surface);
 }
 
 /* ── Empty State ─────────────────────────────────── */
@@ -432,11 +433,11 @@
 .permCheckGroupLabel {
   font-size: 0.75rem;
   font-weight: 700;
-  color: #6366f1;
+  color: var(--color-primary);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 0.2rem 0;
-  border-bottom: 1px solid #e0e7ff;
+  border-bottom: 1px solid var(--color-border);
   margin-bottom: 0.25rem;
 }
 
@@ -469,16 +470,16 @@
 
 .errorMsg {
   font-size: 0.82rem;
-  color: #dc2626;
+  color: var(--color-danger);
   padding: 0.4rem 0.6rem;
-  background: #fff1f2;
+  background: var(--color-rose);
   border-radius: 0.375rem;
   margin-top: 0.25rem;
 }
 
 .successMsg {
   font-size: 0.82rem;
-  color: #16a34a;
+  color: var(--color-success);
   padding: 0.4rem 0.6rem;
   background: #f0fdf4;
   border-radius: 0.375rem;
@@ -499,7 +500,7 @@
 .btnPrimary {
   padding: 0.6rem 1.25rem;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-surface);
   border: none;
   border-radius: 0.5rem;
   font-weight: 600;
@@ -535,8 +536,8 @@
 
 .btnDangerModal {
   padding: 0.6rem 1.25rem;
-  background: #dc2626;
-  color: #fff;
+  background: var(--color-danger);
+  color: var(--color-surface);
   border: none;
   border-radius: 0.5rem;
   font-weight: 600;

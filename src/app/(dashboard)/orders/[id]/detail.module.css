@@ -139,7 +139,7 @@
     font-size: 0.875rem;
     cursor: pointer;
     border: none;
-    color: #ffffff;
+    color: var(--color-surface);
     transition: opacity 0.2s;
 }
 
@@ -224,7 +224,8 @@
 }
 
 .backLink:hover {
-    color: #0056b3;
+    color: var(--color-primary);
+    background-color: var(--color-success);
     transform: translateX(-4px);
 }
 

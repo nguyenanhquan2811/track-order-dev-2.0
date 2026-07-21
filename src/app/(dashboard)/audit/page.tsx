@@ -3,7 +3,7 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getAuditLogs } from "@/modules/audit/queries";
 import { formatDateTime } from "@/shared/utils/data";
-import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import styles from "./page.module.css";
 import Link from "next/link";
 import { Search } from "lucide-react";
@@ -127,8 +127,8 @@ export default async function AuditLogPage({
                                                                     <span
                                                                         className={styles.statusBadge}
                                                                         style={{
-                                                                            background: `${STATUS_COLORS[log.toStatus]}20`,
-                                                                            color: STATUS_COLORS[log.toStatus],
+                                                                            background: `${STATUS_COLORS[log.toStatus]}`,
+                                                                            color: STATUS_TEXT_COLORS[log.toStatus],
                                                                         }}
                                                                     >
                                                                         {STATUS_LABELS[log.toStatus]}
@@ -139,8 +139,8 @@ export default async function AuditLogPage({
                                                             <span
                                                                 className={styles.statusBadge}
                                                                 style={{
-                                                                    background: `${STATUS_COLORS[log.fromStatus]}20`,
-                                                                    color: STATUS_COLORS[log.fromStatus],
+                                                                    // background: `${STATUS_COLORS[log.fromStatus]}`,
+                                                                    color: STATUS_TEXT_COLORS[log.fromStatus],
                                                                 }}
                                                             >
                                                                 {STATUS_LABELS[log.fromStatus]}
@@ -150,8 +150,8 @@ export default async function AuditLogPage({
                                                         <span
                                                             className={styles.statusBadge}
                                                             style={{
-                                                                background: `${STATUS_COLORS[log.toStatus]}20`,
-                                                                color: STATUS_COLORS[log.toStatus],
+                                                                background: `${STATUS_COLORS[log.toStatus]}`,
+                                                                color: STATUS_TEXT_COLORS[log.toStatus],
                                                             }}
                                                         >
                                                             ✦ {STATUS_LABELS[log.toStatus]}

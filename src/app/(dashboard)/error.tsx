@@ -95,7 +95,7 @@ const containerStyle: React.CSSProperties = {
 const cardStyle: React.CSSProperties = {
     maxWidth: "480px",
     width: "100%",
-    backgroundColor: "var(--color-surface, #ffffff)",
+    backgroundColor: "var(--color-surface, var(--color-surface))",
     border: "1px solid var(--color-border, #e2e8f0)",
     borderRadius: "0.75rem",
     padding: "2.5rem 2rem",
@@ -140,7 +140,7 @@ const buttonPrimaryStyle: React.CSSProperties = {
     padding: "0.625rem 1.25rem",
     borderRadius: "0.375rem",
     backgroundColor: "var(--color-primary, #3182ce)",
-    color: "#ffffff",
+    color: "var(--color-surface)",
     fontWeight: "600",
     fontSize: "0.95rem",
     border: "none",

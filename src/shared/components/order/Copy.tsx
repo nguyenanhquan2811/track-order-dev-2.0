@@ -22,7 +22,7 @@ export function CopyButton({ text }: { text: string }) {
                 padding: "6px 12px",
                 border: "none", // Bỏ viền của nút bấm
                 borderRadius: "4px",
-                backgroundColor: copied ? "#22c55e" : "var(--color-primary)", // Đổi màu nền rõ rệt
+                backgroundColor: copied ? "var(--color-success)" : "var(--color-primary)", // Đổi màu nền rõ rệt
                 color: "white",
                 cursor: "pointer",
                 fontWeight: "500"

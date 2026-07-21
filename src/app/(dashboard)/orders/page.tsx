@@ -51,6 +51,9 @@ export default async function OrdersPage({
   // header hiển thị tùy theo sở hữu
   const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "chưa gán" : "của Hệ thống";
 
+  // hiển thị các đơn trễ hạn
+  const lateOrders = params.sla === "late" ? "late" : "on_time";
+
   // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
 
@@ -186,6 +189,16 @@ export default async function OrdersPage({
             </div>
           )}
 
+          {/* lọc theo SLA */}
+          <div className={styles.inputGroup}>
+            <span>SLA</span>
+            <select name="sla" defaultValue={params.sla || ""} className={styles.select}>
+              <option value="">Tất cả</option>
+              <option value="late">Trễ SLA</option>
+              <option value="on_time">Trong hạn</option>
+            </select>
+          </div>
+
           {/* Lọc ngày từ */}
           <div className={styles.inputGroup}>
             <span>Từ ngày</span>
@@ -278,7 +291,7 @@ function whereParams(p: any) {
 const buttonPrimaryStyle: React.CSSProperties = {
   padding: "0.625rem 1.25rem",
   backgroundColor: "var(--color-primary)",
-  color: "#ffffff",
+  color: "var(--color-surface)",
   borderRadius: "0.375rem",
   fontWeight: "600",
   fontSize: "0.9rem",

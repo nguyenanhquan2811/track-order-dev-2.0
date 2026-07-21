@@ -315,7 +315,7 @@ export default function CreateOrderForm() {
                                             height: "80px",
                                             objectFit: "cover",
                                             borderRadius: "0.375rem",
-                                            border: "1px solid #ccc"
+                                            border: "1px solid var(--color-border)"
                                         }}
                                     />
                                     <button
@@ -377,7 +377,7 @@ export default function CreateOrderForm() {
                                 backgroundColor: isSubmitting
                                     ? "#6b7280"
                                     : isOver
-                                        ? "#10b981"
+                                        ? "var(--color-success)"
                                         : "var(--color-primary, #0070f3)",
                                 cursor: isSubmitting ? "not-allowed" : "pointer",
                                 opacity: isSubmitting ? 0.6 : 1,

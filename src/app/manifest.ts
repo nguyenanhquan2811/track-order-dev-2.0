@@ -11,7 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
         // ẨN THANH TÌM KIẾM
         display: 'standalone',
 
-        background_color: '#ffffff',
+        background_color: 'var(--color-surface)',
         theme_color: '#000000',
         icons: [
             {

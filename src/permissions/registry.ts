@@ -18,6 +18,7 @@ export const PERMISSIONS = {
         VIEW: "payment:view",
         VIEW_DETAIL: "payment:view:detail",
         UPDATE: "payment:update",
+        APPROVE: "payment:approve",
     },
     USER: {
         VIEW_LIST: "user:view:list",

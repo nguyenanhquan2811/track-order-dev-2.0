@@ -7,7 +7,7 @@
     gap: 1.5rem;
     padding: 1.5rem;
     border-right: 1px solid var(--color-border, #e5e7eb);
-    background: var(--color-surface, #ffffff);
+    background: var(--color-surface, var(--color-surface));
 
 
     /* lúc cuộn xuống thì navbar đi theo màn hình */
@@ -234,7 +234,7 @@
         top: 100%;
         left: 0;
         right: 0;
-        background: var(--color-surface, #ffffff);
+        background: var(--color-surface, var(--color-surface));
         padding: 1rem;
         border-bottom: 1px solid var(--color-border, #e5e7eb);
         box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);

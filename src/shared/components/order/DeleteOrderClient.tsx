@@ -70,7 +70,7 @@ export function DeleteOrderClient({ orderId }: { orderId: number }) {
             >
                 {pending ? "Đang xóa..." : "Xóa Đơn Hàng"}
             </button>
-            {error && <p style={{ color: "#dc2626", fontSize: "0.8rem", marginTop: "0.25rem" }}>{error}</p>}
+            {error && <p style={{ color: "var(--color-danger)", fontSize: "0.8rem", marginTop: "0.25rem" }}>{error}</p>}
         </div>
     );
 }

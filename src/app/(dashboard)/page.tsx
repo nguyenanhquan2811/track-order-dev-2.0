@@ -96,7 +96,7 @@ export default async function DashboardHomePage({
         gte: startOfDay,
         lte: endOfDay,
       },
-      paymentStatus: PaymentStatus.PAID
+      paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CASH] }
     }
   });
 
@@ -168,17 +168,17 @@ export default async function DashboardHomePage({
         <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <Package size={20} color="#3b82f6" />
+              <Package size={20} color="var(--color-primary)" />
               <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Tổng đơn hàng</h3>
             </div>
             <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{totalOrders}</p>
           </article>
         </Link>
 
-        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=action_needed`} style={{ textDecoration: "none" }}>
+        <Link href={`/orders?startDate=${startDateStr}&taskStatus=action_needed`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <Clock size={20} color="#8b5cf6" />
+              <Clock size={20} color="var(--color-purple)" />
               <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang chờ xử lý</h3>
             </div>
             <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{pendingOrders}</p>
@@ -188,7 +188,7 @@ export default async function DashboardHomePage({
         <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERING`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <Truck size={20} color="#eab308" />
+              <Truck size={20} color="var(--color-warning)" />
               <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang vận chuyển</h3>
             </div>
             <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveringOrders}</p>
@@ -198,7 +198,7 @@ export default async function DashboardHomePage({
         <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERED`} style={{ textDecoration: "none" }}>
           <article className={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <CheckCircle size={20} color="#22c55e" />
+              <CheckCircle size={20} color="var(--color-success)" />
               <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đã hoàn thành</h3>
             </div>
             <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveredOrders}</p>
@@ -208,32 +208,34 @@ export default async function DashboardHomePage({
 
       {/* Thống kê chi tiết bổ sung */}
       <div className={styles.cards} style={{ marginTop: "0.25rem" }}>
-        <article className={styles.card} style={{ borderColor: slaViolatedOrders > 0 ? "#ef4444" : "var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <AlertTriangle size={20} color="#ef4444" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Trễ hạn SLA</h3>
-          </div>
-          <p style={{ fontSize: "2rem", fontWeight: "700", color: slaViolatedOrders > 0 ? "#ef4444" : "var(--color-text)", margin: 0 }}>{slaViolatedOrders}</p>
-        </article>
+        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&sla=late`} style={{ textDecoration: "none" }}>
+          <article className={styles.card} style={{ borderColor: slaViolatedOrders > 0 ? "var(--color-danger)" : "var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+              <AlertTriangle size={20} color="var(--color-danger)" />
+              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Trễ hạn SLA</h3>
+            </div>
+            <p style={{ fontSize: "2rem", fontWeight: "700", color: slaViolatedOrders > 0 ? "var(--color-danger)" : "var(--color-text)", margin: 0 }}>{slaViolatedOrders}</p>
+          </article>
+        </Link>
 
         <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <CreditCard size={20} color="#06b6d4" />
+            <CreditCard size={20} color="var(--color-info)" />
             <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Thanh toán</h3>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>
             <span style={{ color: "var(--color-muted)" }}>Đã thu:</span>
-            <strong style={{ color: "#22c55e" }}>{paidOrders} đơn</strong>
+            <strong style={{ color: "var(--color-success)" }}>{paidOrders} đơn</strong>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>
             <span style={{ color: "var(--color-muted)" }}>Chưa thu:</span>
-            <strong style={{ color: "#ef4444" }}>{unpaidOrders} đơn</strong>
+            <strong style={{ color: "var(--color-danger)" }}>{unpaidOrders} đơn</strong>
           </div>
         </article>
 
         <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <ShoppingBag size={20} color="#f43f5e" />
+            <ShoppingBag size={20} color="var(--color-rose)" />
             <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Hình thức nhận</h3>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.25rem", fontSize: "0.9rem" }}>

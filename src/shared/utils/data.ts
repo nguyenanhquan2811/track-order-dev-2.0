@@ -19,7 +19,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (isCompleted) {
         return {
             text: "Đã hoàn thành",
-            color: "#16a34a", // Xanh lá
+            color: "var(--color-success)", // Xanh lá
             icon: CheckCircle,
         };
     }
@@ -38,7 +38,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (diff < 0) {
         return {
             text: "Đã trễ hạn",
-            color: "#dc2626", // Đỏ
+            color: "var(--color-danger)", // Đỏ
             icon: Ban,
         };
     }

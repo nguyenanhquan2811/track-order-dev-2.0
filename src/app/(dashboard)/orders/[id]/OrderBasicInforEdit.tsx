@@ -9,6 +9,7 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { bg } from "zod/v4/locales";
 import { wrap } from "module";
+import { Pencil } from "lucide-react";
 
 type orderProps = {
     orderId: number;
@@ -80,6 +81,7 @@ export default function OrderBasicInforEdit({
 
     return (
         <div>
+
             {isEditing ? (
                 <div style={editableInfor}>
                     {error && <div style={errorDisplay}>{error}</div>}
@@ -165,7 +167,8 @@ export default function OrderBasicInforEdit({
                 </div>
             ) : (
                 <button style={editButton} onClick={() => setIsEditing(true)}>
-                    ✏️ Chỉnh sửa
+                    <Pencil size={16} />
+                    <p>Chỉnh sửa</p>
                 </button>
             )}
         </div>
@@ -214,13 +217,16 @@ const disabledInput: React.CSSProperties = {
 
 // chung
 const cancelButtonVssaveButton: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
     padding: "0.75rem 1.5rem",
-    borderRadius: "0.4rem",
     border: "none",
+    borderRadius: "0.4rem",
+
     fontWeight: "600",
     cursor: "pointer",
     transition: "transform 0.2s, background-color 0.2s",
-    color: "#fff",
+    color: "var(--color-surface)",
 
 };
 
@@ -229,45 +235,32 @@ const saveButton: React.CSSProperties = {
     ...cancelButtonVssaveButton,
     background: "var(--color-primary)",
 };
-// hover
-const saveButtonHover: React.CSSProperties = {
-    ...saveButton,
-    background: "var(--color-primary-dark)",
-    transform: "translateY(-2px)",
-};
 
 // button cancel
 const cancelButton: React.CSSProperties = {
     ...cancelButtonVssaveButton,
     background: "var(--color-danger)",
 }
-// hover
-const cancelButtonHover: React.CSSProperties = {
-    ...cancelButtonVssaveButton,
-    background: "var(--color-danger-dark)",
-    transform: "translateY(-2px)",
-};
 
 // button edit
 const editButton: React.CSSProperties = {
+    display: "flex",
+    justifyContent: "center",
+    gap: "5px",
     background: "var(--color-primary)",
     color: "var(--color-surface)",
-    border: "1px solid var(--color-primary)",
+    border: "none",
     borderRadius: "0.5rem",
-    padding: "0.5rem 1rem",
+    padding: "0.75rem 0.5rem",
     cursor: "pointer",
     transition: "background 0.2s, color 0.2s",
-    zIndex: 999,
-}
-// hover
-const editButtonHover: React.CSSProperties = {
-    ...editButton,
-    background: "var(--color-primary)",
-    color: "#fff",
+    fontSize: "calc(0.5vw + 1.2vh)",
+    width: "100%"
 }
 
 const buttonGroup: React.CSSProperties = {
     display: "flex",
     flexWrap: "nowrap",
     gap: "0.5rem",
+    justifyContent: "space-between",
 }

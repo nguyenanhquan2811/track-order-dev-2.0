@@ -5,6 +5,7 @@ import OrderBasicInforEdit from "@/app/(dashboard)/orders/[id]/OrderBasicInforEd
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { CopyButton } from "@/shared/components/order/Copy";
+import GenerateTrackingLinkButton from "@/shared/components/order/GenerateTrackingLinkButton";
 
 import styles from "@/shared/components/order/detail.module.css";
 
@@ -39,7 +40,7 @@ export default async function OrderBasicInfor({
     return (
         <div className={styles.card}>
             <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
-                <div style={{ width: "70%" }}>
+                <div>
                     <h2 className={styles.orderTitle} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         {orderCode}
                         <CopyButton text={orderCode} />
@@ -49,7 +50,8 @@ export default async function OrderBasicInfor({
                     </p>
                 </div>
                 {hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) && (
-                    <div style={{ width: "30%" }}>
+                    // nút edit thông tin cơ bản    
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
                         <OrderBasicInforEdit
                             orderId={orderId}
                             orderCode={orderCode}
@@ -59,10 +61,13 @@ export default async function OrderBasicInfor({
                             salesNote={salesNote || null}
                             permissions={permissions}
                         />
+                        {/* lấy link tra cứu đơn hàng công khai cho khách hàng */}
+                        <GenerateTrackingLinkButton orderCode={orderCode} />
                     </div>
                 )}
             </div>
 
+            {/* Thông tin cơ bản */}
             <div className={styles.gridInfo}>
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Khách hàng</span>
@@ -73,7 +78,7 @@ export default async function OrderBasicInfor({
 
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Ghi chú bán hàng</span>
-                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: 800, backgroundColor: "#FDE68A", color: "#001f75ff" }}>
+                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: 800, backgroundColor: "var(--color-warning)", color: "var(--color-primary)" }}>
                         {salesNote || "(Không có)"}
                     </span>
                 </div>

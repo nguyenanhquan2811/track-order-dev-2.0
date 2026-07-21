@@ -20,6 +20,7 @@ import {
   ORDER_DELIVERY_LABELS,
   PAYMENT_COLORS,
   getSlaIndicator,
+  STATUS_TEXT_COLORS,
 } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
@@ -150,7 +151,7 @@ export default function OrdersTable({
             padding: "0.4rem",
             fontSize: "0.8rem",
             color: "var(--color-muted)",
-            background: "var(--color-bg, #fff)",
+            background: "var(--color-bg, var(--color-surface))",
             opacity: 0.85,
           }}
         >
@@ -164,14 +165,16 @@ export default function OrdersTable({
             <tr>
               {viewSearch && <th>Số BH</th>}
               {viewSearch && <th>Khách hàng</th>}
+              {viewOrderStatus && <th>Trạng thái đơn</th>}
+              {viewDeliveryPerson && <th>Người giao</th>}
+              {viewOrderSLA && <th>Hạn SLA</th>}
+
               {viewOrderType && <th>Loại đơn</th>}
               {viewOrderDelivery && <th>Nhận hàng</th>}
-              {viewOrderStatus && <th>Trạng thái đơn</th>}
               {viewPaymentStatus && <th>Thanh toán</th>}
-              {viewCreateAt && <th>Ngày tạo</th>}
-              {viewOrderSLA && <th>Hạn SLA</th>}
               {viewCreateBy && <th>Người tạo</th>}
-              {viewDeliveryPerson && <th>Người giao</th>}
+              {viewCreateAt && <th>Ngày tạo</th>}
+
             </tr>
           </thead>
           <tbody>
@@ -226,20 +229,6 @@ export default function OrdersTable({
                     </td>
                   )}
 
-                  {/* Loại đơn */}
-                  {viewOrderType && (
-                    <td>
-                      <span className={styles.badge}>
-                        {ORDER_TYPE_LABELS[order.orderType]}
-                      </span>
-                    </td>
-                  )}
-
-                  {/* Phương thức nhận hàng */}
-                  {viewOrderDelivery && (
-                    <td>{ORDER_DELIVERY_LABELS[order.orderDelivery]}</td>
-                  )}
-
                   {/* Trạng thái đơn */}
                   {viewOrderStatus && (
                     <td>
@@ -247,62 +236,13 @@ export default function OrdersTable({
                         className={styles.badge}
                         style={{
                           backgroundColor: STATUS_COLORS[order.orderStatus],
-                          color: "#fff",
+                          color: "var(--color-text)",
+                          // color: STATUS_TEXT_COLORS[order.orderStatus],
                           border: `6px solid ${STATUS_COLORS[order.orderStatus]}`,
                         }}
                       >
                         {STATUS_LABELS[order.orderStatus]}
                       </span>
-                    </td>
-                  )}
-
-                  {/* Thanh toán */}
-                  {viewPaymentStatus && (
-                    <td
-                      style={{
-                        color: order.paymentStatus === PaymentStatus.PAID || order.paymentStatus === PaymentStatus.CASH
-                          ? "#efff43ff"
-                          : PAYMENT_COLORS[order.paymentStatus],
-                        backgroundColor: order.paymentStatus === PaymentStatus.PAID || order.paymentStatus === PaymentStatus.CASH
-                          ? PAYMENT_COLORS[order.paymentStatus]
-                          : "#efff43ff",
-                      }}
-                    >
-                      {PAYMENT_LABELS[order.paymentStatus]}
-                    </td>
-                  )}
-
-                  {/* Ngày tạo */}
-                  {viewCreateAt && (
-                    <td style={{ fontSize: "0.85rem" }}>
-                      {formatDateTime(order.createdAt)}
-                    </td>
-                  )}
-
-                  {/* SLA Deadline */}
-                  {viewOrderSLA && (
-                    <td>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
-                        <span style={{ fontSize: "0.85rem" }}>
-                          {order.slaDeadline ? formatDateTime(order.slaDeadline) : "—"}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: "0.75rem",
-                            color: sla?.color,
-                            fontWeight: sla?.fontWeight,
-                          }}
-                        >
-                          {sla?.text}
-                        </span>
-                      </div>
-                    </td>
-                  )}
-
-                  {/* Người tạo */}
-                  {viewCreateBy && (
-                    <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
-                      {order.createdBy.name}
                     </td>
                   )}
 
@@ -326,6 +266,72 @@ export default function OrdersTable({
                       )}
                     </td>
                   )}
+
+                  {/* SLA Deadline */}
+                  {viewOrderSLA && (
+                    <td>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem" }}>
+                        <span style={{ fontSize: "0.85rem" }}>
+                          {order.slaDeadline ? formatDateTime(order.slaDeadline) : "—"}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "0.75rem",
+                            color: sla?.color,
+                            fontWeight: sla?.fontWeight,
+                          }}
+                        >
+                          {sla?.text}
+                        </span>
+                      </div>
+                    </td>
+                  )}
+
+                  {/* Loại đơn */}
+                  {viewOrderType && (
+                    <td>
+                      <span className={styles.badge}>
+                        {ORDER_TYPE_LABELS[order.orderType]}
+                      </span>
+                    </td>
+                  )}
+
+                  {/* Phương thức nhận hàng */}
+                  {viewOrderDelivery && (
+                    <td>{ORDER_DELIVERY_LABELS[order.orderDelivery]}</td>
+                  )}
+
+                  {/* Thanh toán */}
+                  {viewPaymentStatus && (
+                    <td
+                      style={{
+                        color: order.paymentStatus === PaymentStatus.PAID || order.paymentStatus === PaymentStatus.CASH
+                          ? "var(--color-text)"
+                          : PAYMENT_COLORS[order.paymentStatus],
+                        // backgroundColor: order.paymentStatus === PaymentStatus.PAID || order.paymentStatus === PaymentStatus.CASH
+                        //   ? PAYMENT_COLORS[order.paymentStatus]
+                        //   : "#efff43ff",
+                      }}
+                    >
+                      {PAYMENT_LABELS[order.paymentStatus]}
+                    </td>
+                  )}
+
+                  {/* Người tạo */}
+                  {viewCreateBy && (
+                    <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
+                      {order.createdBy.name}
+                    </td>
+                  )}
+
+                  {/* Ngày tạo */}
+                  {viewCreateAt && (
+                    <td style={{ fontSize: "0.85rem" }}>
+                      {formatDateTime(order.createdAt)}
+                    </td>
+                  )}
+
+
                 </tr>
               );
             })}

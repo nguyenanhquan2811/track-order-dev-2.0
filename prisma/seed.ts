@@ -18,6 +18,7 @@ const PERMISSIONS = [
   { code: "payment:view", description: "Xem trạng thái thanh toán", group: "payment" },
   { code: "payment:view:detail", description: "Xem chi tiết thanh toán", group: "payment" },
   { code: "payment:update", description: "Cập nhật thanh toán", group: "payment" },
+  { code: "payment:approve", description: "Duyệt xác nhận thanh toán", group: "payment" },
 
   //User
   { code: "user:view:list", description: "Xem danh sách user", group: "user" },
@@ -98,6 +99,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order:view:detail",
     "payment:view",
     "payment:view:detail",
+    "payment:approve",
     "order_status_history:view",
   ],
 };

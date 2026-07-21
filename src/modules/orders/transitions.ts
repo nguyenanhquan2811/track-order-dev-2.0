@@ -1,102 +1,6 @@
 import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma, PhotoType } from "@prisma/client";
 import { Clock, Ban, CheckCircle, AlertTriangle } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
-import { permission } from "process";
-
-/**
- * Định nghĩa danh sách các trạng thái kế tiếp hợp lệ từ một trạng thái hiện tại,
- * tương ứng với từng vai trò (Role Slug).
- * nên render từ database, 
-//  */
-// const TRANSITION_RULES: Record<OrderStatus, Record<string, OrderStatus[]>> = {
-//     // 
-//     [OrderStatus.CREATED]: {
-//         admin: [OrderStatus.PREPARING, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
-//         sales: [OrderStatus.CANCELLED],
-//         coordinator: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
-//         delivery: [],
-//         accountant: [],
-//     },
-//     // 
-//     [OrderStatus.NO_STOCK]: {
-//         admin: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
-//         sales: [OrderStatus.CANCELLED],
-//         coordinator: [OrderStatus.PREPARING],
-//         delivery: [],
-//         accountant: [],
-//     },
-//     // 
-//     [OrderStatus.PREPARING]: {
-//         admin: [OrderStatus.PREPARED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED],
-//         sales: [OrderStatus.CANCELLED],
-//         coordinator: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
-//         delivery: [],
-//         accountant: [],
-//     },
-//     // 
-//     [OrderStatus.PREPARED]: {
-//         admin: [OrderStatus.DELIVERING, OrderStatus.CANCELLED],
-//         sales: [OrderStatus.CANCELLED],
-//         coordinator: [],
-//         delivery: [OrderStatus.DELIVERING],
-//         accountant: [],
-//     },
-//     [OrderStatus.DELIVERING]: {
-//         admin: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
-//         sales: [OrderStatus.CANCELLED],
-//         coordinator: [],
-//         delivery: [OrderStatus.DELIVERED],
-//         accountant: [],
-//     },
-//     [OrderStatus.DELIVERED]: {
-//         admin: [],
-//         sales: [],
-//         coordinator: [],
-//         delivery: [],
-//         accountant: [],
-//     },
-//     [OrderStatus.CANCELLED]: {
-//         admin: [OrderStatus.CREATED],
-//         sales: [OrderStatus.CREATED],
-//         coordinator: [],
-//         delivery: [],
-//         accountant: [],
-//     },
-// };
-
-/**
- * Lấy danh sách các trạng thái tiếp theo hợp lệ dựa trên trạng thái hiện tại và vai trò người dùng
- * 
- * @param currentStatus Trạng thái hiện tại của đơn hàng
- * @param roleSlug Slug của vai trò người dùng (admin, sales, coordinator, delivery, accountant)
- * @returns Mảng các trạng thái hợp lệ tiếp theo
- */
-// export function getAllowedTransitions(currentStatus: OrderStatus, roleSlug: string): OrderStatus[] {
-//     const roleRules = TRANSITION_RULES[currentStatus];
-//     if (!roleRules) return [];
-//     return roleRules[roleSlug] || []; // trả về mảng 1 chiều(phần tử của mảng 2 chiều ) các trạng thái hợp lệ tiếp theo, cấu trúc là mảng dựa theo Role và CurrentStatus
-// }
-
-/**
- * Kiểm tra xem một bước chuyển trạng thái có hợp lệ hay không
- * 
- * @param currentStatus Trạng thái hiện tại
- * @param nextStatus Trạng thái muốn chuyển đến
- * @param roleSlug Vai trò của người thực hiện
- * @returns boolean
- */
-// export function isValidTransition(
-//     currentStatus: OrderStatus,
-//     nextStatus: OrderStatus,
-//     roleSlug: string
-// ): boolean {
-//     const allowed = getAllowedTransitions(currentStatus, roleSlug);
-//     return allowed.includes(nextStatus);
-// }
-
-// ==============================================================================================================
-// ==============================================================================================================
-
 
 /**
  * Mỗi TransitionRule định nghĩa:
@@ -276,15 +180,24 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
  * Lấy mã màu CSS (hoặc class) tương ứng cho từng trạng thái đơn hàng để làm Badge UI
  */
 export const STATUS_COLORS: Record<OrderStatus, string> = {
-    [OrderStatus.CREATED]: "var(--color-status-created, #0070f3)",
-    [OrderStatus.NO_STOCK]: "var(--color-status-no-stock, #ff0000)",
-    [OrderStatus.PREPARING]: "var(--color-status-preparing, #f5a623)",
-    [OrderStatus.PREPARED]: "var(--color-status-prepared, #7928ca)",
-    [OrderStatus.DELIVERING]: "var(--color-status-delivering, #0070f3)",
-    [OrderStatus.DELIVERED]: "var(--color-status-delivered, #00ff00)",
-    [OrderStatus.CANCELLED]: "var(--color-status-cancelled, #718096)",
+    [OrderStatus.CREATED]: "var(--color-status-created-bg, #29B6F6)",     // Xanh dương sáng rõ
+    [OrderStatus.NO_STOCK]: "var(--color-status-no-stock, #E57373)",    // Đỏ san hô dịu mắt
+    [OrderStatus.PREPARING]: "var(--color-status-preparing, #FFA726)",  // Cam ấm nổi bật
+    [OrderStatus.PREPARED]: "var(--color-status-prepared, #BA68C8)",    // Tím phong lan hiện đại
+    [OrderStatus.DELIVERING]: "var(--color-status-delivering, #26C6DA)",// Xanh ngọc đậm đà
+    [OrderStatus.DELIVERED]: "var(--color-status-delivered, #81C784)",  // Xanh lá dịu mát
+    [OrderStatus.CANCELLED]: "var(--color-status-cancelled, #90A4AE)",  // Xám đá trung tính
 };
 
+export const STATUS_TEXT_COLORS: Record<OrderStatus, string> = {
+    [OrderStatus.CREATED]: "var(--color-text-created, #005F87)",     // Xanh dương đậm
+    [OrderStatus.NO_STOCK]: "var(--color-text-no-stock, #B71C1C)",    // Đỏ đậm
+    [OrderStatus.PREPARING]: "var(--color-text-preparing, #E65100)",  // Cam đậm
+    [OrderStatus.PREPARED]: "var(--color-text-prepared, #4A148C)",    // Tím đậm
+    [OrderStatus.DELIVERING]: "var(--color-text-delivering, #006064)",// Xanh ngọc đậm
+    [OrderStatus.DELIVERED]: "var(--color-text-delivered, #1B5E20)",  // Xanh lá đậm
+    [OrderStatus.CANCELLED]: "var(--color-text-cancelled, #37474F)",  // Xám đậm
+};
 
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
     URGENT: "⚡ Gấp(2h)",
@@ -311,14 +224,16 @@ export const PAYMENT_LABELS: Record<PaymentStatus, string> = {
     PAY_LATER: "⏳ Thanh toán sau",
     NOT_CONFIRMED: "❌ Chưa thanh toán",
     DEBT: "📉 Công nợ",
+    AWAIT_APPROVAL: "⏳ Chờ duyệt thanh toán",
 };
 
 export const PAYMENT_COLORS: Record<PaymentStatus, string> = {
-    CASH: "#0044ffff",
-    PAID: "#00ff26ff",
-    PAY_LATER: "#ca8a04",
-    NOT_CONFIRMED: "#64748b",
-    DEBT: "#dc2626",
+    CASH: "var(--color-primary)",
+    PAID: "var(--color-success)",
+    PAY_LATER: "var(--color-warning)",
+    NOT_CONFIRMED: "var(--color-muted)",
+    DEBT: "var(--color-danger)",
+    AWAIT_APPROVAL: "var(--color-rose)",
 }
 
 export const PHOTO_TYPE_LABELS: Record<PhotoType, string> = {
@@ -341,7 +256,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (isCompleted) {
         return {
             text: "✅ Đã hoàn thành",
-            color: "#01aa3fff",
+            color: "var(--color-success)",
             icon: CheckCircle,
             fontWeight: 400
         };
@@ -353,7 +268,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (diff < 0) {
         return {
             text: "⚠ Đã trễ",
-            color: "#dc2626",
+            color: "var(--color-danger)",
             icon: Ban,
             fontWeight: 1000
         };
@@ -362,7 +277,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
     if (diff < 1 * 60 * 60 * 1000) {
         return {
             text: "⏳ Sắp trễ (Dưới 1h)",
-            color: "#ff5900ff",
+            color: "var(--color-warning)",
             icon: AlertTriangle,
             fontWeight: 800
         };

@@ -16,81 +16,6 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { STATUS_LABELS } from "./transitions";
 
 
-
-// check auth validation and permission when creating order 
-// async function checkAuthValidation(formData: any, schema: any) {
-//     // ======= auth ========= 
-//     const session = await auth();
-//     // 1. Double check permission phía Server
-//     requirePermission(session, PERMISSIONS.ORDER.CREATE);
-
-//     // 2. Validate dữ liệu đầu vào bằng Zod
-//     const validated = schema.safeParse(formData);
-//     if (!validated.success) {
-//         return {
-//             success: false,
-//             error: validated.error.issues[0].message,
-//         };
-//     }
-//     return {
-//         success: true,
-//         session,
-//         validated
-//     };
-// }
-
-// // handle update order with logic and guard
-// async function handleupdateOrder(order: any, data: any, session: any) {
-//     const userId = session!.user!.id;
-//     await prisma.$transaction(async (tx) => {
-//         const updateData: any = {
-//             orderStatus: data.toStatus,
-//         };
-
-//         // Nếu có cập nhật trạng thái thanh toán
-//         if (data.toPayment) {
-//             updateData.paymentStatus = data.toPayment;
-//         }
-
-//         // Nếu là điều phối cập nhật thông tin vận chuyển
-//         if (data.deliveryAddress !== undefined && data.deliveryAddress !== order.deliveryAddress) {
-//             updateData.deliveryAddress = data.deliveryAddress;
-//         }
-//         if (data.vehicleInfo !== undefined && data.vehicleInfo !== order.vehicleInfo) {
-//             updateData.vehicleInfo = data.vehicleInfo;
-//         }
-//         if (data.deliveryPersonId !== undefined && data.deliveryPersonId !== order.deliveryPersonId) {
-//             updateData.deliveryPersonId = data.deliveryPersonId;
-//         }
-//         if (data.dispatchNote !== undefined && data.dispatchNote !== order.dispatchNote) {
-//             updateData.dispatchNote = data.dispatchNote;
-//         }
-
-//         // Cập nhật đơn hàng
-//         await tx.order.update({
-//             where: { id: data.orderId },
-//             data: updateData,
-//         });
-
-//         // Ghi nhận lịch sử thay đổi trạng thái (Status Log & Audit Log)
-//         await tx.orderStatusLog.create({
-//             data: {
-//                 orderId: data.orderId,
-//                 fromStatus: order.orderStatus,
-//                 toStatus: data.toStatus,
-//                 fromPayment: order.paymentStatus,
-//                 toPayment: data.toPayment || order.paymentStatus,
-//                 note: data.note || `Cập nhật trạng thái đơn hàng sang ${data.toStatus}`,
-//                 changedById: userId,
-//                 oldDeliveryPersonId: order.deliveryPersonId,
-//                 newDeliveryPersonId: updateData.deliveryPersonId !== undefined ? updateData.deliveryPersonId : order.deliveryPersonId,
-//                 oldDispatchNote: order.dispatchNote,
-//                 newDispatchNote: updateData.dispatchNote !== undefined ? updateData.dispatchNote : order.dispatchNote,
-//             },
-//         });
-//     });
-// }
-
 /**
  * Server Action để tạo mới một đơn hàng (chỉ dành cho Sales / Admin)
  */
@@ -303,7 +228,8 @@ export async function createOrderAction(formData: FormData | any) {
 export async function updateOrderStatusAction(formData: any) {
     const session = await auth();
     // 1. Double check permission
-    requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
+    // requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
+
 
     // 2. Validate dữ liệu đầu vào bằng Zod
     const validated = updateOrderStatusSchema.safeParse(formData);
@@ -332,6 +258,7 @@ export async function updateOrderStatusAction(formData: any) {
 
     // check quyền cập nhật thông tin 
     const hasUpdatePayment = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE);
+    const hasApprovePayment = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE);
     const hasUpdateInfor = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
     const hasUpdateDeliveryPerson = hasUpdateInfor || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY);
 
@@ -347,7 +274,7 @@ export async function updateOrderStatusAction(formData: any) {
     // check allowed payment transition
     async function checkAllowedPaymentTransition() {
         try {
-            // 1 check validate đơn hàng đã được thanh toán
+            // 1 check: đã PAID thì khoá, không cho đổi nữa
             if (order?.paymentStatus === "PAID") {
                 return {
                     success: false,
@@ -355,20 +282,49 @@ export async function updateOrderStatusAction(formData: any) {
                 }
             }
 
-            // 2 check pass paid with image (nếu đang muốn thanh toán và không có ảnh trong DB trước đó thì báo lỗi)
-            const isExistPassPaidWithImage = await prisma.deliveryPhoto.findFirst({
-                where: {
-                    orderId: data.orderId,
-                    photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
-                }
-            })
-            // k được update thanh toán khi chưa có ảnh xác nhận thanh toán
-            if (data.toPayment === "PAID" && !isExistPassPaidWithImage) {
+            // 2 check: chỉ Kế toán (payment:approve) mới được duyệt AWAIT_APPROVAL → PAID
+            if (data.toPayment === "PAID" && !hasApprovePayment) {
                 return {
                     success: false,
-                    error: "Vui lòng upload ảnh chứng từ thanh toán trước khi cập nhật thanh toán.📸",
+                    error: "Chỉ kế toán mới được phép duyệt thanh toán thành công.❌",
                 }
             }
+
+            // 3 check: duyệt PAID chỉ được từ AWAIT_APPROVAL
+            if (data.toPayment === "PAID" && order?.paymentStatus !== "AWAIT_APPROVAL") {
+                return {
+                    success: false,
+                    error: "Chỉ được duyệt thanh toán khi đơn đang ở trạng thái chờ duyệt.❌",
+                }
+            }
+
+            // 4 check: Sales (payment:update nhưng không có payment:approve) 
+            // không được chuyển sang PAID
+            if (!hasApprovePayment &&
+                data.toPayment === "PAID") {
+                return {
+                    success: false,
+                    error: "Bạn không được phép cập nhật trạng thái thanh toán thành công.❌",
+                }
+            }
+
+            // 5 check: PAID bắt buộc có ảnh chứng từ thanh toán
+            if (data.toPayment === "PAID") {
+                const isExistPassPaidWithImage = await prisma.deliveryPhoto.findFirst({
+                    where: {
+                        orderId: data.orderId,
+                        photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
+                    }
+                })
+                if (!isExistPassPaidWithImage) {
+                    return {
+                        success: false,
+                        error: "Vui lòng upload ảnh chứng từ thanh toán trước khi duyệt thanh toán.📸",
+                    }
+                }
+            }
+            // AWAIT_APPROVAL: không bắt buộc ảnh nhưng được phép upload
+
         } catch (err: any) {
             console.error("❌Lỗi khi check validate đơn hàng đã được thanh toán:\n", err);
             return {
@@ -510,8 +466,8 @@ export async function updateOrderStatusAction(formData: any) {
         }
 
 
-        // 2 Kiểm tra phân quyền cập nhật thanh toán
-        if (isPaymentChanging && !hasUpdatePayment) {
+        // 2 Kiểm tra phân quyền cập nhật thanh toán (payment:update HOẶC payment:approve)
+        if (isPaymentChanging && !hasUpdatePayment && !hasApprovePayment) {
             return {
                 success: false,
                 error: "Bạn không được phép cập nhật trạng thái thanh toán.❌",

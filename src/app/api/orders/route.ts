@@ -16,19 +16,20 @@ export async function GET(request: NextRequest) {
 
     // Parse các filter giống page.tsx
     const params: Record<string, any> = {};
-    if (searchParams.get("search"))        params.search        = searchParams.get("search");
-    if (searchParams.get("ownByMe"))       params.ownByMe       = searchParams.get("ownByMe");
-    if (searchParams.get("taskStatus"))    params.taskStatus    = searchParams.get("taskStatus");
-    if (searchParams.get("status"))        params.status        = searchParams.get("status");
+    if (searchParams.get("search")) params.search = searchParams.get("search");
+    if (searchParams.get("ownByMe")) params.ownByMe = searchParams.get("ownByMe");
+    if (searchParams.get("taskStatus")) params.taskStatus = searchParams.get("taskStatus");
+    if (searchParams.get("status")) params.status = searchParams.get("status");
     if (searchParams.get("paymentStatus")) params.paymentStatus = searchParams.get("paymentStatus");
-    if (searchParams.get("orderType"))     params.orderType     = searchParams.get("orderType");
-    if (searchParams.get("startDate"))     params.startDate     = searchParams.get("startDate");
-    if (searchParams.get("endDate"))       params.endDate       = searchParams.get("endDate");
+    if (searchParams.get("orderType")) params.orderType = searchParams.get("orderType");
+    if (searchParams.get("startDate")) params.startDate = searchParams.get("startDate");
+    if (searchParams.get("endDate")) params.endDate = searchParams.get("endDate");
+    if (searchParams.get("sla")) params.sla = searchParams.get("sla");
 
     // Phân trang
-    const skip  = parseInt(searchParams.get("skip")  ?? "0",  10);
+    const skip = parseInt(searchParams.get("skip") ?? "0", 10);
     const limit = parseInt(searchParams.get("limit") ?? "30", 10);
-    params.skip  = isNaN(skip)  ? 0  : skip;
+    params.skip = isNaN(skip) ? 0 : skip;
     params.limit = isNaN(limit) ? 30 : limit;
 
     const result = await getOrders(params, session);

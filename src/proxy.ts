@@ -58,8 +58,8 @@ function rateLimitResponse(limit: number, retryAfterMs: number): NextResponse {
   <style>
     body {
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: #f4f4f9;
-      color: #333;
+      background-color: var(--color-bg);
+      color: var(--color-text);
       display: flex;
       justify-content: center;
       align-items: center;
@@ -68,7 +68,7 @@ function rateLimitResponse(limit: number, retryAfterMs: number): NextResponse {
       text-align: center;
     }
     .container {
-      background: #fff;
+      background: var(--color-surface);
       padding: 40px;
       border-radius: 10px;
       box-shadow: 0 5px 15px rgba(0,0,0,0.1);
