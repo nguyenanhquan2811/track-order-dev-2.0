@@ -7,11 +7,12 @@ import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { auth } from "@/infrastructure/auth";
 import DashboardDateFilter from "./DashboardDateFilter";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import RecentOrdersSentinel from "./RecentOrdersSentinel";
 
 export default async function DashboardHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ startDate?: string; endDate?: string }>;
+  searchParams: Promise<{ startDate?: string; endDate?: string; limit?: string }>;
 }) {
   const session = await auth();
   const params = await searchParams;
@@ -89,6 +90,17 @@ export default async function DashboardHomePage({
     }
   });
 
+  // chưa có hàng
+  const notHaveStockOrders = await prisma.order.count({
+    where: {
+      createdAt: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+      orderStatus: OrderStatus.NO_STOCK
+    }
+  })
+
   // 2. Tình trạng thanh toán
   const paidOrders = await prisma.order.count({
     where: {
@@ -133,6 +145,8 @@ export default async function DashboardHomePage({
     }
   });
 
+  const limit = parseInt(params.limit || "100", 10);
+
   // Lấy all đơn của ngày lọc
   const recentOrders = await prisma.order.findMany({
     where: {
@@ -141,13 +155,16 @@ export default async function DashboardHomePage({
         lte: endOfDay,
       },
     },
+    take: limit,
     orderBy: { createdAt: "desc" },
     include: {
       deliveryPerson: { select: { name: true } }
     }
   });
 
-  // format lại ngày tháng năm để hiển thị, + 1 vào tháng vì getMonth() trả về 0-11 
+  const hasMore = totalOrders > recentOrders.length;
+
+  // format lại ngày tháng năm để hiển thị, + 1 vào tháng vì getMonth() trả về 0-11
   const startDate = (startOfDay).getDate() + "/" + ((startOfDay).getMonth() + 1) + "/" + (startOfDay).getFullYear(); // 
   const endDate = (endOfDay).getDate() + "/" + ((endOfDay).getMonth() + 1) + "/" + (endOfDay).getFullYear();
 
@@ -218,6 +235,16 @@ export default async function DashboardHomePage({
           </article>
         </Link>
 
+        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=NO_STOCK`} style={{ textDecoration: "none" }}>
+          <article className={styles.card} style={{ borderColor: notHaveStockOrders > 0 ? "var(--color-danger)" : "var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+              <AlertTriangle size={20} color="var(--color-danger)" />
+              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Chưa có hàng</h3>
+            </div>
+            <p style={{ fontSize: "2rem", fontWeight: "700", color: notHaveStockOrders > 0 ? "var(--color-danger)" : "var(--color-text)", margin: 0 }}>{notHaveStockOrders}</p>
+          </article>
+        </Link>
+
         <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
             <CreditCard size={20} color="var(--color-info)" />
@@ -278,7 +305,7 @@ export default async function DashboardHomePage({
               </thead>
               <tbody>
                 {/* hiển thị 30 đơn hàng đầu tiên */}
-                {recentOrders.slice(0, 30).map(order => (
+                {recentOrders.map(order => (
                   <tr key={order.id} style={{ borderBottom: "1px solid var(--color-bg)" }}>
                     <td style={{ padding: "0.75rem 0" }}>
                       <Link
@@ -310,6 +337,7 @@ export default async function DashboardHomePage({
                     </td>
                   </tr>
                 ))}
+                <RecentOrdersSentinel hasMore={hasMore} currentLimit={limit} />
               </tbody>
             </table>
           </div>
