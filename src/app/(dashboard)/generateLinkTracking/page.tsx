@@ -30,8 +30,9 @@ export default function GenerateLinkTrackingPage() {
         setLoading(true);
         try {
             const result = await generateTrackingLinkAction(formattedOrderCode);
-            if (result.success && result.link) {
-                setLink(result.link);
+            if (result.success && result.token) {
+                const fullLink = `${window.location.origin}/track/${encodeURIComponent(result.token)}`;
+                setLink(fullLink);
                 setExpiresAt(result.expiresAt ?? null);
             } else {
                 setError(result.error || "Đã có lỗi xảy ra.");

@@ -12,7 +12,7 @@ const EXPIRY_DAYS = 7;
 
 type GenerateResult = {
   success: boolean;
-  link?: string;
+  token?: string;
   expiresAt?: string; // ISO date string — hạn truy cập
   error?: string;
 };
@@ -76,14 +76,7 @@ export async function generateTrackingLinkAction(
   // 5. Encrypt orderCode for public tracking link
   const token = encryptOrderCode(trimmed);
 
-  // 6. Build link 
-  const headersList = await headers();
-  const host = headersList.get("host") || "localhost:3000";
-  const protocol = headersList.get("x-forwarded-proto") || "http";
-  const origin = `${protocol}://${host}`;
-  const link = `${origin}/track/${encodeURIComponent(token)}`;
-
-  // 7. Tính hạn truy cập
+  // 6. Tính hạn truy cập
   let expiresAt: string;
   if (order.orderStatus === "DELIVERED") {
     const deliveredDate = order.updatedAt;
@@ -94,5 +87,5 @@ export async function generateTrackingLinkAction(
     // Chưa giao → hạn = 7 ngày SAU KHI giao thành công (chưa xác định)
     expiresAt = ""; // sẽ hiển thị "7 ngày sau khi giao thành công"
   }
-  return { success: true, link, expiresAt };
-} 
+  return { success: true, token, expiresAt };
+}

@@ -20,16 +20,19 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
 
         try {
             const result = await generateTrackingLinkAction(orderCode);
-            if (result.success && result.link) {
+            if (result.success && result.token) {
+                const link = `${window.location.origin}/track/${encodeURIComponent(result.token)}`;
                 // Copy to clipboard
                 try {
-                    await navigator.clipboard.writeText(String(result.link));
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
+                    // lấy link từ result.link
+                    navigator.clipboard.writeText(link).then(() => {
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                    });
                 } catch {
                     // Fallback for older browsers
                     const input = document.createElement('input');
-                    input.value = String(result.link);
+                    input.value = link;
                     document.body.appendChild(input);
                     input.select();
                     document.execCommand("copy");
