@@ -147,7 +147,7 @@ export default function CreateOrderForm() {
             submitData.append("salesNote", salesNote.trim());
         }
 
-        if (paymentStatus === "PAID") {
+        if (paymentStatus === PaymentStatus.AWAIT_APPROVAL) {
             if (files.length === 0) {
                 setError("Vui lòng chọn ảnh minh chứng thanh toán");
                 return;
@@ -278,12 +278,12 @@ export default function CreateOrderForm() {
                     <option value="PAY_LATER">{PAYMENT_LABELS[PaymentStatus.PAY_LATER]}</option>
                     <option value="DEBT">{PAYMENT_LABELS[PaymentStatus.DEBT]}</option>
                     <option value="CASH">{PAYMENT_LABELS[PaymentStatus.CASH]}</option>
-                    <option value="PAID">{PAYMENT_LABELS[PaymentStatus.PAID]}</option>
+                    <option value={PaymentStatus.AWAIT_APPROVAL}>{PAYMENT_LABELS[PaymentStatus.AWAIT_APPROVAL]}</option>
                 </select>
             </div>
 
             {/* Upload ảnh khi chọn PAID */}
-            {paymentStatus === "PAID" && (
+            {(paymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
                 <div
                     className={styles.field}
                     style={{

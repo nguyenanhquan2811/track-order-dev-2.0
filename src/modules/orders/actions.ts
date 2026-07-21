@@ -6,10 +6,10 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { createOrderSchema, updateOrderStatusSchema } from "./schema";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
-import { isValidTransition, PAYMENT_LABELS } from "./transitions";
+import { isValidTransition } from "./transitions";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/permissions/guards";
-import { Order, OrderDelivery, OrderStatus, OrderType, PhotoType } from "@prisma/client";
+import { Order, OrderDelivery, OrderStatus, OrderType, PaymentStatus, PhotoType } from "@prisma/client";
 import { formatDateTime } from "@/shared/utils/data";
 import { deleteDeliveryPhotoAction } from "../deliveries/actions";
 import { supabaseAdmin } from "@/lib/supabaseServer";
@@ -83,7 +83,7 @@ export async function createOrderAction(formData: FormData | any) {
 
         // 4. nếu trạng thái thanh toán là PAID thì check ảnh
         let files: File[] = [];
-        if (data.paymentStatus === "PAID") {
+        if (data.paymentStatus === PaymentStatus.AWAIT_APPROVAL) {
             if (formData instanceof FormData) {
                 files = formData.getAll("files") as File[];
             }
@@ -127,7 +127,7 @@ export async function createOrderAction(formData: FormData | any) {
                     orderType: data.orderType,
                     orderDelivery: data.orderDelivery,
                     salesNote: data.salesNote,
-                    orderStatus: "CREATED",
+                    orderStatus: OrderStatus.CREATED,
                     paymentStatus: data.paymentStatus,
                     slaDeadline: slaDeadline,
                     createdById: userId,
@@ -140,7 +140,7 @@ export async function createOrderAction(formData: FormData | any) {
                 data: {
                     orderId: newOrder.id,
                     fromStatus: null,
-                    toStatus: "CREATED",
+                    toStatus: OrderStatus.CREATED,
                     fromPayment: null,
                     toPayment: data.paymentStatus,
                     note: "Khởi tạo đơn hàng từ hệ thống",
@@ -152,8 +152,8 @@ export async function createOrderAction(formData: FormData | any) {
             return newOrder;
         });
 
-        // 5. Upload files to supabase if PAID
-        if (data.paymentStatus === "PAID" && files.length > 0) {
+        // 5. Upload files to supabase if AWAIT_APPROVAL
+        if (data.paymentStatus === PaymentStatus.AWAIT_APPROVAL && files.length > 0) {
             try {
                 const { nanoid } = await import("nanoid");
                 const bucketName = "photos";
@@ -304,7 +304,7 @@ export async function updateOrderStatusAction(formData: any) {
                 data.toPayment === "PAID") {
                 return {
                     success: false,
-                    error: "Bạn không được phép cập nhật trạng thái thanh toán thành công.❌",
+                    error: "Bạn không có quyền cập nhật trạng thái thanh toán thành công.❌",
                 }
             }
 
@@ -324,6 +324,9 @@ export async function updateOrderStatusAction(formData: any) {
                 }
             }
             // AWAIT_APPROVAL: không bắt buộc ảnh nhưng được phép upload
+            // if (order?.paymentStatus === PaymentStatus.AWAIT_APPROVAL && data.toPayment === PaymentStatus.PAID) {
+            //     isPaymentChanging = true.
+            // }
 
         } catch (err: any) {
             console.error("❌Lỗi khi check validate đơn hàng đã được thanh toán:\n", err);

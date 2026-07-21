@@ -74,22 +74,27 @@ export default function OrderActionPanel({
     const [approvalNote, setApprovalNote] = useState("");
 
     // gửi update trạng thái đơn hàng về server
-    async function handleTransition(toStatus: OrderStatus) {
+    async function handleTransition(toStatus: OrderStatus, overridePayment?: PaymentStatus, overrideNote?: string) {
         // Reset error state
         setError(null);
         // set trạng thái loading để tránh double submit
         setIsSubmitting(true);
 
+        const finalNote = overrideNote !== undefined ? overrideNote : note;
+        const finalPaymentStatus = overridePayment !== undefined ? overridePayment : paymentStatus;
+
         // gán các thông tin cần gửi
         const payload: any = {
             orderId,
             toStatus,
-            note: note.trim() || undefined,
+            note: finalNote.trim() || undefined,
         };
 
         // Gửi kèm theo trạng thái thanh toán mới nếu có
         if (hasUpdatePaymentPermission || hasApprovePaymentPermission) {
-            payload.toPayment = paymentStatus;
+            if (finalPaymentStatus !== currentPaymentStatus) {
+                payload.toPayment = finalPaymentStatus;
+            }
         }
 
         // Gửi thông tin vận chuyển kèm theo nếu có
@@ -289,7 +294,7 @@ export default function OrderActionPanel({
                                         onClick={() => {
                                             setPaymentStatus(PaymentStatus.PAID);
                                             setNote(approvalNote);
-                                            handleTransition(currentStatus);
+                                            handleTransition(currentStatus, PaymentStatus.PAID, approvalNote);
                                         }}
                                         className={styles.actionBtn}
                                         style={{
@@ -304,9 +309,10 @@ export default function OrderActionPanel({
                                     <button
                                         type="button"
                                         onClick={() => {
+                                            const newNote = approvalNote || "Kế toán từ chối duyệt thanh toán";
                                             setPaymentStatus(PaymentStatus.NOT_CONFIRMED);
-                                            setNote(approvalNote || "Kế toán từ chối duyệt thanh toán");
-                                            handleTransition(currentStatus);
+                                            setNote(newNote);
+                                            handleTransition(currentStatus, PaymentStatus.NOT_CONFIRMED, newNote);
                                         }}
                                         className={styles.actionBtn}
                                         style={{
@@ -381,7 +387,7 @@ export default function OrderActionPanel({
                         )}
 
                         {/* Đã thanh toán: khoá section */}
-                        {currentPaymentStatus === PaymentStatus.PAID && hasUpdatePaymentPermission && (
+                        {currentPaymentStatus === PaymentStatus.PAID && (hasUpdatePaymentPermission || hasApprovePaymentPermission) && (
                             <div style={{
                                 padding: "0.75rem",
                                 borderRadius: "8px",
