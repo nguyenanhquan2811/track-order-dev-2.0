@@ -225,7 +225,8 @@ export default function OrdersTable({
                   {viewSearch && (
                     <td style={{ fontWeight: "400" }}>
                       {order.customerName}
-                      <br /> Địa chỉ: {order.deliveryAddress ?? "chưa có"}
+                      <br />
+                      Địa chỉ: {order.deliveryAddress ?? "chưa có"}
                     </td>
                   )}
 

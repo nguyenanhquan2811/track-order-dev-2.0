@@ -85,6 +85,7 @@ export async function generateTrackingLinkAction(
     expiresAt = expiryDate.toISOString();
   } else {
     // Chưa giao → hạn = 7 ngày SAU KHI giao thành công (chưa xác định)
+    // nghĩa là khi giao thành công thì mới tính link hết hạn sau 7 ngày. 
     expiresAt = ""; // sẽ hiển thị "7 ngày sau khi giao thành công"
   }
   return { success: true, token, expiresAt };

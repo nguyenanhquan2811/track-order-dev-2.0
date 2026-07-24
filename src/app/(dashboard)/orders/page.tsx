@@ -51,16 +51,13 @@ export default async function OrdersPage({
   // header hiển thị tùy theo sở hữu
   const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "chưa gán" : "của Hệ thống";
 
-  // hiển thị các đơn trễ hạn
-  const lateOrders = params.sla === "late" ? "late" : "on_time";
-
   // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
 
   return (
     <section className={styles.container}>
       {/* nút refresh */}
-      <RefreshButton />
+      <RefreshButton enableAutoRefreshOnVisible={true} />
 
       {/* Tiêu đề & Nút Tạo đơn */}
       <div className={styles.header}>
@@ -81,7 +78,7 @@ export default async function OrdersPage({
               </div>
             )}
             {/* nếu nhóm đơn là tất cả thì hiển thị header theo nhóm đơn là tất cả */}
-            {(params.taskStatus === "all" || !params.taskStatus) && (
+            {(params.taskStatus === undefined || !params.taskStatus) && (
               <div>
                 <h2 className={styles.title}>Danh sách Đơn hàng {ownByMe}</h2>
                 <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng {ownByMe}.</p>
@@ -115,6 +112,7 @@ export default async function OrdersPage({
                   placeholder="Mã đơn, tên khách..."
                   className={styles.input}
                   style={{ paddingLeft: "2.25rem" }}
+                  autoComplete="off"
                 />
                 <Search size={16} style={searchIconStyle} />
               </div>
@@ -124,8 +122,12 @@ export default async function OrdersPage({
           {/* lọc theo sở hữu */}
           <div className={styles.inputGroup}>
             <span>Sở hữu</span>
-            <select name="ownByMe" defaultValue={params.ownByMe || "all"} className={styles.select}>
-              <option value="all">Tất cả</option>
+            <select name="ownByMe"
+              defaultValue={params.ownByMe || ""}
+              className={styles.select}
+              autoComplete="off"
+            >
+              <option value="">Tất cả</option>
               <option value="own">Đơn của tôi</option>
               <option value="notassigned">Chưa gán</option>
             </select>
@@ -135,10 +137,11 @@ export default async function OrdersPage({
           <div className={styles.inputGroup}>
             <span>Nhóm đơn</span>
             <select name="taskStatus"
-              defaultValue={params.taskStatus || "all"}
+              defaultValue={params.taskStatus || ""}
               className={styles.select}
+              autoComplete="off"
             >
-              <option value="all">Tất cả đơn</option>
+              <option value="">Tất cả đơn</option>
               <option value="action_needed">Cần thao tác</option>
               <option value="completed">Đã hoàn thành</option>
             </select>
@@ -148,7 +151,11 @@ export default async function OrdersPage({
           {viewOrderStatus && (
             <div className={styles.inputGroup}>
               <span>Trạng thái đơn</span>
-              <select name="status" defaultValue={params.status || ""} className={styles.select}>
+              <select name="status"
+                defaultValue={params.status || ""}
+                className={styles.select}
+                autoComplete="off"
+              >
                 <option value="">Tất cả trạng thái</option>
                 {Object.entries(STATUS_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
@@ -163,7 +170,11 @@ export default async function OrdersPage({
           {viewPaymentStatus && (
             <div className={styles.inputGroup}>
               <span>Thanh toán</span>
-              <select name="paymentStatus" defaultValue={params.paymentStatus || ""} className={styles.select}>
+              <select name="paymentStatus"
+                defaultValue={params.paymentStatus || ""}
+                className={styles.select}
+                autoComplete="off"
+              >
                 <option value="">Tất cả</option>
                 {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
@@ -178,7 +189,11 @@ export default async function OrdersPage({
           {viewOrderType && (
             <div className={styles.inputGroup}>
               <span>Loại đơn</span>
-              <select name="orderType" defaultValue={params.orderType || ""} className={styles.select}>
+              <select name="orderType"
+                defaultValue={params.orderType || ""}
+                className={styles.select}
+                autoComplete="off"
+              >
                 <option value="">Tất cả</option>
                 {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
@@ -192,7 +207,11 @@ export default async function OrdersPage({
           {/* lọc theo SLA */}
           <div className={styles.inputGroup}>
             <span>SLA</span>
-            <select name="sla" defaultValue={params.sla || ""} className={styles.select}>
+            <select name="sla"
+              defaultValue={params.sla || ""}
+              className={styles.select}
+              autoComplete="off"
+            >
               <option value="">Tất cả</option>
               <option value="late">Trễ SLA</option>
               <option value="on_time">Trong hạn</option>
@@ -208,6 +227,7 @@ export default async function OrdersPage({
               defaultValue={params.startDate || formatDateTime(new Date())}
               className={styles.input}
               style={dateInputStyle}
+              autoComplete="off"
             />
           </div>
 
@@ -220,6 +240,7 @@ export default async function OrdersPage({
               defaultValue={params.endDate || ""}
               className={styles.input}
               style={dateInputStyle}
+              autoComplete="off"
             />
           </div>
 
@@ -227,15 +248,17 @@ export default async function OrdersPage({
           <div className={styles.filterActions}>
             {/* nút lọc */}
             <button type="submit" className={styles.submitBtn}>Lọc</button>
+
             {/* link reset bộ lọc */}
-            <Link
+            {/* dùng thẻ a thay Link để xoá cache và params để reset filter */}
+            <a
               href="/orders"
               className={styles.resetBtn}
-              prefetch={false}
+              rel="noopener noreferrer"
             >
               {/* <RotateCcw size={16} /> */}
               Xóa bộ lọc
-            </Link>
+            </a>
           </div>
         </form>
 

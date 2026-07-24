@@ -80,9 +80,7 @@ export default async function OrderDetailPage({
 
     return (
         <div style={{ padding: "1rem 0" }}>
-            <RefreshButton
-                enableAutoRefreshOnVisible={true}
-            />
+            <RefreshButton enableAutoRefreshOnVisible={true} />
 
             {/* Link quay lại trang dẫn */}
             <div style={{ marginBottom: "1rem" }}>

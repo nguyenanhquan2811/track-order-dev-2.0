@@ -37,7 +37,7 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
                         input.setSelectionRange(0, 99999); // iOS requires this
                         document.execCommand("copy");
                         document.body.removeChild(input);
-                        
+
                         setCopied(true);
                         setTimeout(() => setCopied(false), 2000);
                     } catch (fallbackErr) {
@@ -123,7 +123,7 @@ const buttonCopiedStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
     gap: '6px',
-    background: "var(--color-success)", // emerald-500
+    background: "var(--color-success)",
     color: "var(--color-surface)",
     border: "none",
     borderRadius: "0.5rem",

@@ -169,7 +169,7 @@
 }
 
 .table {
-  width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
   text-align: left;
   font-size: 0.9rem;
@@ -184,12 +184,13 @@
 }
 
 .table td {
-  padding: 5px 5px 5px 1px;
+  padding: 5px 5px 1px 5px;
   border-bottom: 1px solid var(--color-border);
   border-right: 1px solid var(--color-surface);
   color: var(--color-text);
   vertical-align: middle;
   font-weight: 1000;
+  max-width: 25% !important;
 }
 
 .table tr:last-child td {
@@ -227,6 +228,7 @@
   }
 }
 
+/*  */
 @media (min-width: 769px) {
   .orderCodeCell {
     /* flex-direction: row; */

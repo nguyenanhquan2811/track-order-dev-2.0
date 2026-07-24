@@ -7,8 +7,8 @@ export { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType };
  */
 export interface OrderFilterParams {
     search?: string | undefined;        // Lọc theo mã đơn hàng hoặc tên khách hàng
-    ownByMe?: "all" | "own" | "notassigned" | undefined;      // Lọc theo đơn hàng do mình tạo/ giao
-    taskStatus?: "all" | "action_needed" | "completed" | undefined; // Lọc theo trạng thái công việc
+    ownByMe?: "own" | "notassigned" | undefined;      // Lọc theo đơn hàng do mình tạo/ giao
+    taskStatus?: "action_needed" | "completed" | undefined; // Lọc theo trạng thái công việc
     status?: OrderStatus | undefined;   // Lọc theo trạng thái đơn hàng
     paymentStatus?: PaymentStatus | undefined; // Lọc theo trạng thái thanh toán
     orderType?: OrderType | undefined;   // Lọc theo loại đơn hàng (Bình thường / Gấp)
@@ -16,7 +16,7 @@ export interface OrderFilterParams {
     endDate?: string | undefined;       // Ngày tạo đến (YYYY-MM-DD)
     limit?: number | undefined;         // Số đơn tối đa mỗi lần tải (phân trang)
     skip?: number | undefined;          // Số đơn bỏ qua (offset cho phân trang)
-    sla?: "late" | "on_time" | undefined;          // Lọc theo SLA (vi phạm hoặc không vi phạm)
+    sla?: "late" | "on_time" | undefined;          // Lọc theo SLA (trễ hoặc không trễ)
 }
 
 

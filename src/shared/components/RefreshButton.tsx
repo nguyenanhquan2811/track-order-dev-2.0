@@ -28,6 +28,7 @@ export function RefreshButton({
   const isDirtyRef = useRef(false);
   const lastRefreshRef = useRef<number>(Date.now());
   const router = useRouter();
+
   // Reset dirty state khi người dùng điều hướng sang trang khác
   useEffect(() => {
     isDirtyRef.current = false;
@@ -88,7 +89,9 @@ export function RefreshButton({
   const executeRefresh = () => {
     setIsRefreshing(true);
     router.refresh();
-    setIsRefreshing(false);
+    setTimeout(() => {
+      setIsRefreshing(false);
+    }, 300);
   };
 
   // xử lý khi click refresh button
@@ -103,6 +106,7 @@ export function RefreshButton({
 
   return (
     <>
+      {isRefreshing && <Loading />}
       <button
         type="button"
         className={styles.button}
@@ -110,9 +114,8 @@ export function RefreshButton({
         disabled={isRefreshing}
         aria-label={label}
       >
-        {isRefreshing ? <Loading /> : <RefreshCw size={24} />}
+        <RefreshCw size={24} />
       </button>
-
       {showConfirm && (
         <div
           style={{
@@ -143,7 +146,7 @@ export function RefreshButton({
             </h3>
             <p style={{ color: "var(--color-muted)", fontSize: "0.95rem", lineHeight: 1.5 }}>
               Trang này có thông tin đang nhập dở dang chưa lưu. Bạn có chắc
-              chắn muốn làm mới trang và mất dữ liệu?
+              chắn muốn làm mới trang?
             </p>
             <div
               style={{

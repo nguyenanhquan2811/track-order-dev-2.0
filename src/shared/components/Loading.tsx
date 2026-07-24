@@ -30,7 +30,7 @@ const Spinner = styled.svg`
     display: inline-block;
     vertical-align: middle;
     margin-right: 0.25rem;
-    animation: ${Spin} 1s linear infinite; 
+    animation: ${Spin} 0.7s linear infinite; 
 `;
 
 const Dash = keyframes`       
@@ -53,7 +53,6 @@ const Path = styled.circle`
     stroke-dashoffset: 150;
     animation: ${Dash} 1.5s ease-in-out infinite;
 `;
-
 
 
 export default function Loading() {

@@ -288,7 +288,16 @@ export default async function DashboardHomePage({
               : `Đơn hàng hôm nay ${startDate}`}
             &nbsp;({recentOrders.length})
           </h3>
-          <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`} style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: "600", textDecoration: "none" }}>
+          <Link
+            href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`}
+            style={{
+              fontSize: "0.875rem",
+              color: "var(--color-primary)",
+              fontWeight: "600",
+              textDecoration: "none"
+            }}
+            prefetch={false}
+          >
             Xem tất cả &rarr;
           </Link>
         </div>
