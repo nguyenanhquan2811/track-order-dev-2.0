@@ -152,6 +152,7 @@ export default function LoginPage({
               )}
             </div>
           </label>
+
           {/* Capcha Turnstile */}
           {isMounted && (
             <div ref={containerRef} />
@@ -171,7 +172,7 @@ export default function LoginPage({
         </div>
 
         {/* Capcha script */}
-        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
+        {/* <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" /> */}
       </section>
     </main>
   );
