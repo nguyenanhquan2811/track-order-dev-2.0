@@ -291,12 +291,12 @@ export async function updateOrderStatusAction(formData: any) {
             }
 
             // 3 check: duyệt PAID chỉ được từ AWAIT_APPROVAL
-            if (data.toPayment === "PAID" && order?.paymentStatus !== "AWAIT_APPROVAL") {
-                return {
-                    success: false,
-                    error: "Chỉ được duyệt thanh toán khi đơn đang ở trạng thái chờ duyệt.❌",
-                }
-            }
+            // if (data.toPayment === "PAID" && order?.paymentStatus !== "AWAIT_APPROVAL") {
+            //     return {
+            //         success: false,
+            //         error: "Chỉ được duyệt thanh toán khi đơn đang ở trạng thái chờ duyệt.❌",
+            //     }
+            // }
 
             // 4 check: Sales (payment:update nhưng không có payment:approve) 
             // không được chuyển sang PAID

@@ -169,6 +169,7 @@
 }
 
 .table {
+  width: 100%;
   table-layout: auto;
   border-collapse: collapse;
   text-align: left;
@@ -189,8 +190,7 @@
   border-right: 1px solid var(--color-surface);
   color: var(--color-text);
   vertical-align: middle;
-  font-weight: 1000;
-  max-width: 25% !important;
+  font-weight: 900;
 }
 
 .table tr:last-child td {
@@ -202,14 +202,20 @@
 }
 
 .orderLink {
-  font-weight: 1000;
+  font-weight: 900;
   font-size: 1rem;
   color: var(--color-bh);
   text-decoration: none;
+  padding: 15px 0;
+  margin: -5px 0;
 }
 
-.orderLink:hover {
+.orderLink:hover,
+.orderLink:active {
   text-decoration: underline;
+  font-size: 1.1rem;
+  padding: 9px 0;
+  margin: 0 -4px;
 }
 
 .orderCodeCell {
@@ -222,7 +228,6 @@
 /* link bh mobile full width */
 @media (max-width: 768px) {
   .orderLink {
-    display: inline-block;
     padding: 15px 30px 15px 15px;
     margin: -5px -30px -5px -10px;
   }

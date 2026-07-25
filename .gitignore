@@ -17,9 +17,9 @@
 # next.js
 /.next/
 /out/
-/.checkpoint-nodejs/
-/tmp
+/Library/
 /.cache/
+/tmp/
 
 # production
 /build

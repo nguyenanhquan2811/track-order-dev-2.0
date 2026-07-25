@@ -7,6 +7,7 @@ import styles from "./page.module.css";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
+import { EXPIRY_DAYS } from "@/app/(dashboard)/generateLinkTracking/constants";
 
 interface PublicOrder {
     orderCode: string;
@@ -23,6 +24,7 @@ interface ErrorState {
     status: number;
 }
 
+
 export default function PublicTrackingPage() {
     const params = useParams();
     const token = params.token as string;
@@ -30,8 +32,6 @@ export default function PublicTrackingPage() {
     const [order, setOrder] = useState<PublicOrder | null>(null);
     const [error, setError] = useState<ErrorState | null>(null);
     const [loading, setLoading] = useState(true);
-    const [selectedImage, setSelectedImage] = useState<string | null>(null);
-    // const [photos, setPhotos] = useState<{ filePath: string, id: number }[]>([]);
 
     // check link 
     useEffect(() => {
@@ -49,7 +49,7 @@ export default function PublicTrackingPage() {
                 if (!res.ok) {
                     let message = "Không thể tải thông tin đơn hàng.";
                     if (res.status === 410) {
-                        message = "Link đã hết hạn. Đơn hàng đã được giao thành công hơn 7 ngày.";
+                        message = `Link đã hết hạn. Đơn hàng đã được giao thành công hơn ${EXPIRY_DAYS} ngày.`;
                     } else if (res.status === 400) {
                         message = "Link không hợp lệ hoặc đã bị thay đổi.";
                     } else if (res.status === 404) {
@@ -138,7 +138,7 @@ export default function PublicTrackingPage() {
                 <div className={styles.brand}>TRACKING • PUBLIC</div>
                 <h1 className={styles.title}>Theo dõi đơn hàng</h1>
                 <p style={{ color: "var(--color-muted)", maxWidth: "420px", margin: "0.5rem auto 0" }}>
-                    Thông tin được cung cấp công khai. Link tự động hết hạn sau 7 ngày kể từ khi giao hàng thành công.
+                    Thông tin được cung cấp công khai. Link tự động hết hạn sau {EXPIRY_DAYS} ngày kể từ khi giao hàng thành công.
                 </p>
             </div>
 
@@ -173,7 +173,7 @@ export default function PublicTrackingPage() {
                     )}
 
                     <div className={styles.detailItem}>
-                        <div className={styles.detailLabel}>Hạn SLA</div>
+                        <div className={styles.detailLabel}>Hạn Giao</div>
                         <div className={styles.detailValue} style={{ color: statusColor }}>
                             {formatDateTime(deadlineDate)}
                         </div>
@@ -216,8 +216,7 @@ export default function PublicTrackingPage() {
                 fontSize: "0.8rem",
                 maxWidth: "420px"
             }}>
-                Link này được tạo bằng mã hóa AES-256. Vui lòng không chia sẻ nếu không cần thiết.
-            </div>
+                Link này được bảo mật và mã hóa đầu cuối. Vui lòng không chia sẻ nếu không cần thiết.            </div>
         </div>
     );
 }

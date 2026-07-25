@@ -6,7 +6,7 @@ import { Package, Truck, CheckCircle, Clock, AlertTriangle, CreditCard, Shopping
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { auth } from "@/infrastructure/auth";
 import DashboardDateFilter from "./DashboardDateFilter";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, STATUS_COLORS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import RecentOrdersSentinel from "./RecentOrdersSentinel";
 
 export default async function DashboardHomePage({
@@ -306,21 +306,22 @@ export default async function DashboardHomePage({
           <p style={{ color: "var(--color-muted)", fontSize: "0.9rem" }}>Chưa có đơn hàng nào trong hệ thống.</p>
         ) : (
           <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+            <table className={styles.table}>
               <thead>
-                <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-muted)", fontSize: "0.85rem" }}>
-                  <th style={{ padding: "0.75rem 0", fontWeight: "600" }}>Mã đơn</th>
-                  <th style={{ padding: "0.75rem 0", fontWeight: "600" }}>Khách hàng</th>
-                  <th style={{ padding: "0.75rem 0", fontWeight: "600" }}>Trạng thái</th>
-                  <th style={{ padding: "0.75rem 0", fontWeight: "600" }}>Người giao</th>
-                  <th style={{ padding: "0.75rem 0", fontWeight: "600" }}>Ngày tạo</th>
+                <tr>
+                  <th>Mã đơn</th>
+                  <th>Khách hàng</th>
+                  <th>Trạng thái</th>
+                  <th>Người giao</th>
+                  <th>Ngày tạo</th>
                 </tr>
               </thead>
               <tbody>
                 {/* hiển thị 30 đơn hàng đầu tiên */}
                 {recentOrders.map(order => (
-                  <tr key={order.id} style={{ borderBottom: "1px solid var(--color-bg)" }}>
-                    <td style={{ padding: "0.75rem 0" }}>
+                  <tr key={order.id}>
+                    {/* order code */}
+                    <td>
                       <Link
                         href={`/orders/${order.id}`}
                         style={{ fontWeight: "600", color: "var(--color-text)", textDecoration: "none" }}
@@ -329,23 +330,31 @@ export default async function DashboardHomePage({
                         {order.orderCode}
                       </Link>
                     </td>
-                    <td style={{ padding: "0.75rem 0", fontSize: "0.9rem" }}>{order.customerName}</td>
-                    <td style={{ padding: "0.75rem 0" }}>
+
+                    {/* customer name */}
+                    <td>{order.customerName}</td>
+
+                    {/* status */}
+                    <td>
                       <span style={{
                         fontSize: "0.75rem",
                         fontWeight: "600",
                         padding: "0.2rem 0.5rem",
                         borderRadius: "999px",
-                        background: `${STATUS_COLORS[order.orderStatus]}15`,
-                        color: STATUS_COLORS[order.orderStatus]
+                        background: `${STATUS_COLORS[order.orderStatus]}`,
+                        color: STATUS_TEXT_COLORS[order.orderStatus]
                       }}>
                         {STATUS_LABELS[order.orderStatus]}
                       </span>
                     </td>
-                    <td style={{ padding: "0.75rem 0", fontSize: "0.85rem", color: "var(--color-muted)" }}>
+
+                    {/* delivery person name */}
+                    <td style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
                       {order.deliveryPerson?.name || "—"}
                     </td>
-                    <td style={{ padding: "0.75rem 0", fontSize: "0.85rem", color: "var(--color-muted)" }}>
+
+                    {/* created at */}
+                    <td style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
                       {formatDateTime(order.createdAt)}
                     </td>
                   </tr>

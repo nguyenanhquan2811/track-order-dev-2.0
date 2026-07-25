@@ -5,14 +5,12 @@ import { prisma } from "@/infrastructure/db";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { encryptOrderCode } from "@/lib/crypto";
+import { EXPIRY_DAYS } from "./constants";
 import { headers } from "next/headers";
-
-/** Số ngày sau khi giao thành công thì link hết hạn */
-const EXPIRY_DAYS = 7;
 
 type GenerateResult = {
   success: boolean;
-  token?: string;
+  link?: string;
   expiresAt?: string; // ISO date string — hạn truy cập
   error?: string;
 };
@@ -76,7 +74,13 @@ export async function generateTrackingLinkAction(
   // 5. Encrypt orderCode for public tracking link
   const token = encryptOrderCode(trimmed);
 
-  // 6. Tính hạn truy cập
+  // 6. Create order tracking link
+  const headersList = await headers();
+  const host = headersList.get('host') || "localhost:3000";
+  const protocol = headersList.get('x-forwarded-proto') || "http";
+  const link = `${protocol}://${host}/track/${token}`;
+
+  // 7. Tính hạn truy cập
   let expiresAt: string;
   if (order.orderStatus === "DELIVERED") {
     const deliveredDate = order.updatedAt;
@@ -84,9 +88,9 @@ export async function generateTrackingLinkAction(
     expiryDate.setDate(expiryDate.getDate() + EXPIRY_DAYS);
     expiresAt = expiryDate.toISOString();
   } else {
-    // Chưa giao → hạn = 7 ngày SAU KHI giao thành công (chưa xác định)
-    // nghĩa là khi giao thành công thì mới tính link hết hạn sau 7 ngày. 
-    expiresAt = ""; // sẽ hiển thị "7 ngày sau khi giao thành công"
+    // Chưa giao -> hạn = trống
+    // nghĩa là khi giao thành công thì mới tính link hết hạn sau EXPIRY_DAYS ngày. 
+    expiresAt = ""; // sẽ hiển thị "EXPIRY_DAYS ngày sau khi giao thành công"
   }
-  return { success: true, token, expiresAt };
+  return { success: true, link, expiresAt };
 }

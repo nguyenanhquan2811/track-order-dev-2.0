@@ -20,7 +20,6 @@ import {
   ORDER_DELIVERY_LABELS,
   PAYMENT_COLORS,
   getSlaIndicator,
-  STATUS_TEXT_COLORS,
 } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/data";
 import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
@@ -223,7 +222,7 @@ export default function OrdersTable({
 
                   {/* Khách hàng */}
                   {viewSearch && (
-                    <td style={{ fontWeight: "400" }}>
+                    <td style={{ fontWeight: "400", width: "34%" }}>
                       {order.customerName}
                       <br />
                       Địa chỉ: {order.deliveryAddress ?? "chưa có"}

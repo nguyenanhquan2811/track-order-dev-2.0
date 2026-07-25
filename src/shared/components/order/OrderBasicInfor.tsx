@@ -5,7 +5,7 @@ import OrderBasicInforEdit from "@/app/(dashboard)/orders/[id]/OrderBasicInforEd
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { CopyButton } from "@/shared/components/order/Copy";
-import GenerateTrackingLinkButton from "@/shared/components/order/GenerateTrackingLinkButton";
+import GenerateTrackingLinkButton from "@/app/(dashboard)/generateLinkTracking/GenerateTrackingLinkButton";
 
 import styles from "@/shared/components/order/detail.module.css";
 

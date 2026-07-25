@@ -4,7 +4,7 @@ import { useState } from "react";
 import { generateTrackingLinkAction } from "./actions";
 import { Clock } from "lucide-react";
 import styles from "./page.module.css";
-
+import { EXPIRY_DAYS } from "./constants";
 
 export default function GenerateLinkTrackingPage() {
     const [orderCode, setOrderCode] = useState("");
@@ -30,9 +30,8 @@ export default function GenerateLinkTrackingPage() {
         setLoading(true);
         try {
             const result = await generateTrackingLinkAction(formattedOrderCode);
-            if (result.success && result.token) {
-                const fullLink = `${window.location.origin}/track/${encodeURIComponent(result.token)}`;
-                setLink(fullLink);
+            if (result.success && result.link) {
+                setLink(result.link);
                 setExpiresAt(result.expiresAt ?? null);
             } else {
                 setError(result.error || "Đã có lỗi xảy ra.");
@@ -85,7 +84,7 @@ export default function GenerateLinkTrackingPage() {
                 <h2 className={styles.title}>Tạo link tra cứu đơn hàng</h2>
                 <p className={styles.description}>
                     Nhập mã đơn hàng để tạo link tra cứu công khai. Link được mã hoá và
-                    tự huỷ 7 ngày sau khi đơn giao thành công.
+                    tự huỷ {EXPIRY_DAYS} ngày sau khi đơn giao thành công.
                 </p>
             </div>
 
@@ -146,7 +145,7 @@ export default function GenerateLinkTrackingPage() {
                             </span>
                         ) : (
                             <span>
-                                Hạn truy cập: <strong>7 ngày sau khi giao thành công</strong>
+                                Hạn truy cập: <strong>{EXPIRY_DAYS} ngày sau khi giao thành công</strong>
                             </span>
                         )}
                     </div>
