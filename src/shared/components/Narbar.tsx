@@ -38,13 +38,7 @@ export function Navbar({ session }: any) {
         }
     }, [pathname]);
 
-    // Reset loading state when navigation occurs, pathnam reset khi nào, khi mà load lại page hoặc di chuyển sang page khác 
-    // set loading href về null để tắt loading state khi mà load xong. nếu không set loading href về null thì sẽ bị dính loading state
-    // vậy làm sao reset khi chuyển từ /orders?taskStatus=action_needed sang /orders thì vẫn còn loading state? 
-    //  b1: sử dụng hash thay cho search param? 
-    //  b2: set timeout     
-    //  b3: reset loading href khi mà load xong.
-    //  code:
+    // Reset loading state when navigation occurs
     useEffect(() => {
         if (loadingHref) {
             const timer = setTimeout(() => {
