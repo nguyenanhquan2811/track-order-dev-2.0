@@ -102,7 +102,7 @@ export default async function OrdersPage({
 
           {/* link tạo đơn hàng */}
           {canCreateOrder && (
-            <Link href="/orders/create" style={buttonPrimaryStyle}>
+            <Link href="/orders/create" style={buttonPrimaryStyle} prefetch={false}>
               + Tạo đơn mới
             </Link>
           )}

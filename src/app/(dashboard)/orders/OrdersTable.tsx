@@ -195,9 +195,6 @@ export default function OrdersTable({
                           href={`/orders/${order.id}?returnTo=${returnToUrl}`}
                           className={styles.orderLink}
                           prefetch={false}
-                          style={{
-
-                          }}
                         >
                           {order.orderCode}
                         </Link>
