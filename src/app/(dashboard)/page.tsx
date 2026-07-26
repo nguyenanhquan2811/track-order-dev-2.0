@@ -527,6 +527,8 @@ export default async function DashboardHomePage({
                       </td>
                     </tr>
                   ))}
+
+                  {/* hiển thị nút load thêm khi còn đơn hàng */}
                   <RecentOrdersSentinel hasMore={hasMore} currentLimit={limit} />
                 </tbody>
               </table>
