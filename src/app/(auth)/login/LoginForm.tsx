@@ -166,7 +166,7 @@ export default function LoginPage({
 
         <div className={styles.footer}>
           <p>
-            Chưa có tài khoản? <Link href="/register">Đăng ký ngay</Link>
+            Chưa có tài khoản? <Link href="/register" prefetch={false}>Đăng ký ngay</Link>
           </p>
         </div>
 

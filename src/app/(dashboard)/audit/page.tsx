@@ -46,7 +46,7 @@ export default async function AuditLogPage({
                     </div>
                     <button type="submit" className={styles.searchBtn}>Tìm kiếm</button>
                     {params.search && (
-                        <Link href="/audit" className={styles.resetLink}>
+                        <Link href="/audit" className={styles.resetLink} prefetch={false}>
                             Xóa bộ lọc
                         </Link>
                     )}
@@ -101,6 +101,7 @@ export default async function AuditLogPage({
                                                 <Link
                                                     href={`/orders/${log.order.id}`}
                                                     className={styles.orderCodeLink}
+                                                    prefetch={false}
                                                 >
                                                     {log.order.orderCode}
                                                 </Link>

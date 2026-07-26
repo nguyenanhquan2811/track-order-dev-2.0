@@ -603,14 +603,6 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
     const [isOpen, setIsOpen] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
 
-    // bắt khi click và nhấn phím mũi tên phải để qua ảnh tiếp theo
-    // const nextImage = (e: React.MouseEvent) => {
-    //     e.stopPropagation();
-    //     if (currentIndex < filePaths.length - 1) {
-    //         setCurrentIndex(currentIndex + 1);
-    //     }
-    // };
-
     const nextImage = () => {
         if (currentIndex < filePaths.length - 1) {
             setCurrentIndex(currentIndex + 1);
@@ -622,14 +614,6 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
             setCurrentIndex(currentIndex - 1);
         }
     }
-
-    // bắt khi click và nhấn phím mũi tên trái để quay lại ảnh
-    // const prevImage = (e: React.MouseEvent) => {
-    //     e.stopPropagation();
-    //     if (currentIndex > 0) {
-    //         setCurrentIndex(currentIndex - 1);
-    //     }
-    // };
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {

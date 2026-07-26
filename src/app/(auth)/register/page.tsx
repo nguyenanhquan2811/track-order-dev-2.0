@@ -7,9 +7,7 @@ export default function RegisterRoutePage() {
         <>
             <Suspense fallback={<main>Đang tải...</main>}>
                 <RegisterForm />
-
             </Suspense>
         </>
-
     );
 }

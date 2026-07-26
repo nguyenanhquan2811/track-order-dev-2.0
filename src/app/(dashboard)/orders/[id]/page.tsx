@@ -84,7 +84,7 @@ export default async function OrderDetailPage({
 
             {/* Link quay lại trang dẫn */}
             <div style={{ marginBottom: "1rem" }}>
-                <Link href={returnTo} className={styles.backLink}>
+                <Link href={returnTo} className={styles.backLink} prefetch={false}>
                     <ArrowLeft size={16} /> Quay lại
                 </Link>
             </div>

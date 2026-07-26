@@ -175,7 +175,7 @@ export default function RegisterForm() {
 
                 <div className={styles.footer}>
                     <p>
-                        Đã có tài khoản? <Link href="/login">Đăng nhập</Link>
+                        Đã có tài khoản? <Link href="/login" prefetch={false}>Đăng nhập</Link>
                     </p>
                 </div>
 

@@ -301,7 +301,11 @@ export default async function DashboardHomePage({
           {/* link đến trang đơn hàng với filter đã chọn */}
           <div style={{ display: "flex", flexDirection: "row", gap: "0.25rem", justifyContent: "space-between" }}>
             {/* chưa thu */}
-            <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=unpaid`} style={{ textDecoration: "none" }} prefetch={false}>
+            <Link
+              href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=unpaid`}
+              style={{ textDecoration: "none" }}
+              prefetch={false}
+            >
               <div className={styles.paymentStatus}
                 style={{
                   backgroundColor: "var(--color-unpaid-bg)",
@@ -313,7 +317,11 @@ export default async function DashboardHomePage({
             </Link>
 
             {/* chờ duyệt thanh toán */}
-            <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&paymentStatus=AWAIT_APPROVAL`} style={{ textDecoration: "none" }} prefetch={false}>
+            <Link
+              href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&paymentStatus=AWAIT_APPROVAL`}
+              style={{ textDecoration: "none" }}
+              prefetch={false}
+            >
               <div className={styles.paymentStatus}
                 style={{
                   backgroundColor: "var(--color-await-bg)",
@@ -324,7 +332,11 @@ export default async function DashboardHomePage({
               </div>
             </Link>
             {/* đã thu */}
-            <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=paid`} style={{ textDecoration: "none" }} prefetch={false}>
+            <Link
+              href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=paid`}
+              style={{ textDecoration: "none" }}
+              prefetch={false}
+            >
               <div className={styles.paymentStatus}
                 style={{
                   backgroundColor: "var(--color-paid-bg)",
@@ -354,7 +366,11 @@ export default async function DashboardHomePage({
 
           <div style={{ display: "flex", flexDirection: "row", gap: "0.25rem", justifyContent: "space-between" }}>
             {/* hình thức giao hàng */}
-            <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&orderDelivery=DELIVERY`} style={{ textDecoration: "none" }} prefetch={false}>
+            <Link
+              href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&orderDelivery=DELIVERY`}
+              style={{ textDecoration: "none" }}
+              prefetch={false}
+            >
               <div className={styles.paymentStatus}
                 style={{
                   backgroundColor: "var(--color-status-delivering-bg)",
@@ -366,7 +382,11 @@ export default async function DashboardHomePage({
             </Link>
 
             {/* hình thức tự lấy */}
-            <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&orderDelivery=SELF_PICKUP`} style={{ textDecoration: "none" }} prefetch={false}>
+            <Link
+              href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&orderDelivery=SELF_PICKUP`}
+              style={{ textDecoration: "none" }}
+              prefetch={false}
+            >
               <div className={styles.paymentStatus}
                 style={{
                   backgroundColor: "var(--color-status-preparing-bg)",

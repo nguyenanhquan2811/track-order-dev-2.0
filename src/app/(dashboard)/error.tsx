@@ -69,11 +69,11 @@ export default function DashboardError({ error, reset }: ErrorProps) {
                     )}
 
                     {isUnauthorized ? (
-                        <Link href="/login" style={buttonPrimaryStyle}>
+                        <Link href="/login" style={buttonPrimaryStyle} prefetch={false}>
                             Đăng nhập ngay
                         </Link>
                     ) : (
-                        <Link href="/" style={isForbidden ? buttonPrimaryStyle : buttonSecondaryStyle}>
+                        <Link href="/" style={isForbidden ? buttonPrimaryStyle : buttonSecondaryStyle} prefetch={false}>
                             Về trang chủ
                         </Link>
                     )}
