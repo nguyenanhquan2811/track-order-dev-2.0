@@ -1,6 +1,7 @@
 import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma, PhotoType } from "@prisma/client";
 import { Clock, Ban, CheckCircle, AlertTriangle } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
+import { OrderFilterParams } from "./types";
 
 /**
  * Mỗi TransitionRule định nghĩa:
@@ -241,6 +242,26 @@ export const PHOTO_TYPE_LABELS: Record<PhotoType, string> = {
     [PhotoType.AFTER_DELIVERY]: "Ảnh sau khi giao hàng",
     [PhotoType.RECEIPT]: "Ảnh chụp biên nhận",
     [PhotoType.CONFIRM_RECEIPT_PAYMENT]: "Ảnh xác nhận thanh toán",
+}
+
+type TaskStatusType = NonNullable<OrderFilterParams['taskStatus']>;
+export const TASK_STATUS_LABELS: Record<TaskStatusType, string> = {
+    action_needed: "Cần thao tác",
+    completed: "Đã hoàn thành",
+    unpaid: "Chưa thanh toán",
+    paid: "Đã thanh toán",
+}
+
+type OwnByMeType = NonNullable<OrderFilterParams["ownByMe"]>;
+export const OWN_BY_ME_LABELS: Record<OwnByMeType, string> = {
+    own: "Đơn của tôi",
+    notassigned: "Không phải của tôi",
+}
+
+type SlaStatusType = NonNullable<OrderFilterParams['sla']>;
+export const SLA_STATUS_LABELS: Record<SlaStatusType, string> = {
+    late: "⚠ Trễ hạn",
+    on_time: "✓ Đúng hạn",
 }
 
 /**

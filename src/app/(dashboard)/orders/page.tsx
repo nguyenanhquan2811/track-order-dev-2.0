@@ -12,7 +12,7 @@ import { OrderFilterParams } from "@/modules/orders/types";
 import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrdersTable from "./OrdersTable";
 import { formatDateTime } from "@/shared/utils/data";
-import { STATUS_LABELS, PAYMENT_LABELS, ORDER_TYPE_LABELS } from "@/modules/orders/transitions";
+import { STATUS_LABELS, PAYMENT_LABELS, ORDER_TYPE_LABELS, TASK_STATUS_LABELS, OWN_BY_ME_LABELS, SLA_STATUS_LABELS, ORDER_DELIVERY_LABELS } from "@/modules/orders/transitions";
 
 
 export default async function OrdersPage({
@@ -49,7 +49,7 @@ export default async function OrdersPage({
 
 
   // header hiển thị tùy theo sở hữu
-  const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "chưa gán" : "của Hệ thống";
+  const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "của mọi người" : "của Hệ thống";
 
   // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
@@ -63,28 +63,41 @@ export default async function OrdersPage({
       <div className={styles.header}>
         <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
           <div>
-            {/* nếu nhóm đơn là cần thao tác thì hiển thị header theo nhóm đơn là cần thao tác */}
+            {/* nhóm đơn là cần thao tác */}
             {params.taskStatus === "action_needed" && (
               <div>
                 <h2 className={styles.title}>Đơn cần hoàn thành {ownByMe}</h2>
                 <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác {ownByMe}.</p>
               </div>
             )}
-            {/* nếu nhóm đơn là đã hoàn thành thì hiển thị header theo nhóm đơn là đã hoàn thành */}
+            {/* nhóm đơn là đã hoàn thành */}
             {params.taskStatus === "completed" && (
               <div>
                 <h2 className={styles.title}>Đơn đã hoàn thành {ownByMe}</h2>
                 <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã hoàn thành {ownByMe}.</p>
               </div>
             )}
-            {/* nếu nhóm đơn là tất cả thì hiển thị header theo nhóm đơn là tất cả */}
+            {/* nhóm đơn là tất cả */}
             {(params.taskStatus === undefined || !params.taskStatus) && (
               <div>
                 <h2 className={styles.title}>Danh sách Đơn hàng {ownByMe}</h2>
                 <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng {ownByMe}.</p>
               </div>
             )}
-            {/* {filterParams.taskStatus} */}
+            {/* nhóm đơn là chưa thanh toán */}
+            {params.taskStatus === "unpaid" && (
+              <div>
+                <h2 className={styles.title}>Danh sách Đơn hàng chưa thanh toán {ownByMe}</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng chưa thanh toán {ownByMe}.</p>
+              </div>
+            )}
+            {/* nhóm đơn là đã thanh toán */}
+            {params.taskStatus === "paid" && (
+              <div>
+                <h2 className={styles.title}>Danh sách Đơn hàng đã thu {ownByMe}</h2>
+                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã thanh toán {ownByMe}.</p>
+              </div>
+            )}
           </div>
 
           {/* link tạo đơn hàng */}
@@ -98,7 +111,6 @@ export default async function OrdersPage({
 
       {/* Bộ lọc (Filters) */}
       <div className={styles.filterCard}>
-
         <form method="GET" action="/orders" className={styles.filterForm}>
           {/* Tìm kiếm */}
           {viewSearch && (
@@ -128,8 +140,11 @@ export default async function OrdersPage({
               autoComplete="off"
             >
               <option value="">Tất cả</option>
-              <option value="own">Đơn của tôi</option>
-              <option value="notassigned">Chưa gán</option>
+              {Object.entries(OWN_BY_ME_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -142,8 +157,11 @@ export default async function OrdersPage({
               autoComplete="off"
             >
               <option value="">Tất cả đơn</option>
-              <option value="action_needed">Cần thao tác</option>
-              <option value="completed">Đã hoàn thành</option>
+              {Object.entries(TASK_STATUS_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -204,6 +222,23 @@ export default async function OrdersPage({
             </div>
           )}
 
+          {/* lọc theo hình thức giao hàng */}
+          <div className={styles.inputGroup}>
+            <span>Cách giao hàng</span>
+            <select name="orderDelivery"
+              defaultValue={params.orderDelivery || ""}
+              className={styles.select}
+              autoComplete="off"
+            >
+              <option value="">Tất cả</option>
+              {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* lọc theo SLA */}
           <div className={styles.inputGroup}>
             <span>SLA</span>
@@ -213,8 +248,11 @@ export default async function OrdersPage({
               autoComplete="off"
             >
               <option value="">Tất cả</option>
-              <option value="late">Trễ SLA</option>
-              <option value="on_time">Trong hạn</option>
+              {Object.entries(SLA_STATUS_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -261,7 +299,6 @@ export default async function OrdersPage({
             </a>
           </div>
         </form>
-
       </div>
 
       {/* Bảng đơn hàng */}

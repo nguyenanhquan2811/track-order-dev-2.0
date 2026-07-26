@@ -3,6 +3,7 @@ import { hasPermission } from "@/permissions/guards";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { OrderFilterParams, Shipper } from "./types";
+import { OrderStatus, PaymentStatus } from "@prisma/client";
 
 
 /**
@@ -38,22 +39,26 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         ];
     }
 
-    // lọc theo trạng thái đơn hàng
+    // lọc theo trạng thái đơn hàng, nhóm đơn hàng hoàn thành và đơn hàng chờ xử lý
     if (params.status) {
         whereClause.orderStatus = params.status;
     } else if (params.taskStatus === "completed") {
-        whereClause.orderStatus = { in: ["DELIVERED", "CANCELLED"] };
+        whereClause.orderStatus = { in: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] };
     } else if (params.taskStatus === "action_needed") {
         if (hasPermission(userSession?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
-            whereClause.orderStatus = { notIn: ["DELIVERED", "CANCELLED"] };
+            whereClause.orderStatus = { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] };
         } else {
-            whereClause.orderStatus = { notIn: ["DELIVERING", "DELIVERED", "CANCELLED"] };
+            whereClause.orderStatus = { notIn: [OrderStatus.DELIVERING, OrderStatus.DELIVERED, OrderStatus.CANCELLED] };
         }
     }
 
     // lọc theo trạng thái thanh toán
     if (params.paymentStatus) {
         whereClause.paymentStatus = params.paymentStatus;
+    } else if (params.taskStatus === "unpaid") {
+        whereClause.paymentStatus = { notIn: [PaymentStatus.PAID, PaymentStatus.CASH] };
+    } else if (params.taskStatus === "paid") {
+        whereClause.paymentStatus = { in: [PaymentStatus.PAID, PaymentStatus.CASH] };
     }
 
     // lọc theo loại đơn hàng
@@ -61,9 +66,10 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         whereClause.orderType = params.orderType;
     }
 
-
-
-
+    // lọc theo hình thức giao hàng
+    if (params.orderDelivery) {
+        whereClause.orderDelivery = params.orderDelivery;
+    }
 
     // Lọc theo khoảng ngày tạo đơn
     if (params.startDate || params.endDate) {
@@ -75,7 +81,6 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
             whereClause.createdAt.lte = new Date(params.endDate + "T23:59:59.999Z");
         }
     }
-
 
     // Truy vấn database
     const PAGE_LIMIT = params.limit ?? 100;
@@ -126,7 +131,7 @@ export async function getOrders(params: OrderFilterParams, userSession: any) {
         const filtered = data.filter((order) => order.slaDeadline < new Date() && order.orderStatus !== "DELIVERED" && order.orderStatus !== "CANCELLED");
         return { orders: filtered, hasMore };
     } else if (params.sla === "on_time") {
-        const filtered = data.filter((order) => order.slaDeadline >= new Date() && order.orderStatus !== "DELIVERED");
+        const filtered = data.filter((order) => order.slaDeadline >= new Date() && order.orderStatus === "DELIVERED");
         return { orders: filtered, hasMore };
     }
 

@@ -61,11 +61,14 @@
   --color-paid-text: #15803d;
   --color-paid-bg: #dcfce7;
 
+  --color-await-text: #b45309;
+  --color-await-bg: #fef3c7;
+
   --color-debt-text: var(--color-danger);
   --color-debt-bg: #fee2e2;
 
-  --color-unpaid-text: #b45309;
-  --color-unpaid-bg: #fef3c7;
+  --color-unpaid-text: #b41d09;
+  --color-unpaid-bg: #fff0f0;
 }
 
 * {
