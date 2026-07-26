@@ -5,21 +5,20 @@ import { AuthError } from "next-auth";
 import { headers } from "next/headers";
 import isRateLimited from "@/lib/rateLimit";
 
-
 // verify turnstile
-// async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
-//   const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-//     method: "POST",
-//     headers: { "Content-Type": "application/json" },
-//     body: JSON.stringify({
-//       secret: process.env.TURNSTILE_SECRET_KEY,
-//       response: token,
-//       remoteip: ip,
-//     }),
-//   });
-//   const data = await res.json();
-//   return data.success === true;
-// }
+async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
+  const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      secret: process.env.TURNSTILE_SECRET_KEY,
+      response: token,
+      remoteip: ip,
+    }),
+  });
+  const data = await res.json();
+  return data.success === true;
+}
 
 const LOGIN_RATE_LIMIT = 7;
 
@@ -31,20 +30,19 @@ export async function loginAction(
   const headersList = await headers();
   const ip = headersList.get("x-forwarded-for")?.split(",")[0]?.trim() || headersList.get("x-real-ip") || "unknown";
   // get turnstile token
-  // const token = formData.get("turnstileResponse") as string;
+  const token = formData.get("turnstileResponse") as string;
 
   // verify turnstile
-  // const isHuman = await verifyTurnstile(token, ip);
-  // if (!isHuman) {
-  //   return { error: "Xác thực thất bại, vui lòng thử lại." };
-  // }
+  const isHuman = await verifyTurnstile(token, ip);
+  if (!isHuman) {
+    return { error: "Xác thực thất bại, vui lòng thử lại." };
+  }
 
   // check rate limit
   const rl = isRateLimited(ip, "login", LOGIN_RATE_LIMIT);
   if (rl.limited) {
     return { error: `Quá nhiều lần thử. Vui lòng đợi ${Math.ceil(rl.retryAfterMs / 1000)}s.` };
   }
-
 
   // login
   try {

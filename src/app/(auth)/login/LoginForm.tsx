@@ -8,7 +8,6 @@ import { loginAction } from "./actions";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import Script from "next/script";
 
-
 // báo cho TypeScript biết window có chứa turnstile dạng bất kỳ (any)
 declare global {
   interface Window {
@@ -172,7 +171,7 @@ export default function LoginPage({
         </div>
 
         {/* Capcha script */}
-        {/* <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" /> */}
+        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
       </section>
     </main>
   );
