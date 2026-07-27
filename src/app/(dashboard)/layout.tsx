@@ -30,7 +30,7 @@ export default async function DashboardLayout({
         </div>
       </div>
       {/* speed insights vercel */}
-      <SpeedInsights />
+      <SpeedInsights sampleRate={0.1} />
       {session && <ActiveStatusChecker />}
     </div>
   );
