@@ -177,7 +177,7 @@ export default async function OrderDetailPage({
                     {/* Thông tin điều phối vận chuyển */}
                     <div className={styles.card}>
                         <DeliveryInfor
-                            createById={session?.user?.id ?? 0}
+                            createById={order.createdBy.id}
                             deliveryAddress={order.deliveryAddress}
                             vehicleInfo={order.vehicleInfo}
                             deliveryPerson={order.deliveryPerson}

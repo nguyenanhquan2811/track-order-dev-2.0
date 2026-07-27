@@ -99,26 +99,6 @@ function DisplayPhotos({
     );
     const paymentPhotoIds = paymentPhotos.map((photo: any) => photo.id);
 
-    // const [selectedImage, setSelectedImage] = useState<string | null>(null);
-
-    // // xử lý phóng to ảnh (hỗ trợ cả string và object photo)
-    // const handleViewImage = (filePathOrPhoto: string | any) => {
-    //     let filePath: string;
-    //     if (typeof filePathOrPhoto === 'string') {
-    //         filePath = filePathOrPhoto;
-    //     } else {
-    //         filePath = filePathOrPhoto.filePath;
-    //     }
-
-    //     if (!filePath) return;
-
-    //     // if (filePath.startsWith("http")) {
-    //     //     setSelectedImage(filePath);
-    //     // } else {
-    //     //     setSelectedImage(`/api/uploads/${filePath}`);
-    //     // }
-    // };
-
     return (
         <div className={styles.card}>
             {/* hình ảnh đính kèm */}

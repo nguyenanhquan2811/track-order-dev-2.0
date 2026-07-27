@@ -244,91 +244,6 @@ export default function OrderActionPanel({
                     <div className={styles.subActionCard}>
                         <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
 
-                        {/* === Kế toán: Hiển nút Duyệt / Từ chối khi đơn đang AWAIT_APPROVAL === */}
-                        {hasApprovePaymentPermission && currentPaymentStatus === PaymentStatus.AWAIT_APPROVAL && (
-                            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-                                <div style={{
-                                    padding: "0.75rem",
-                                    borderRadius: "8px",
-                                    backgroundColor: "var(--color-warning-bg, #FFF8E1)",
-                                    border: "1px solid var(--color-warning, #FFA726)",
-                                    fontSize: "0.85rem",
-                                    color: "var(--color-warning-text, #E65100)",
-                                    fontWeight: 600,
-                                }}>
-                                    ⏳ Đơn hàng đang chờ duyệt thanh toán
-                                </div>
-
-                                {/* Ảnh thanh toán (nếu có) */}
-                                <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                    <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
-                                    {(photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) || []).length > 0 ? (
-                                        <ViewImageMulti
-                                            filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.filePath) || []}
-                                            photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.id) || []}
-                                            deletePermission={false}
-                                        />
-                                    ) : (
-                                        <div style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
-                                            Chưa có hình ảnh thanh toán cho đơn hàng này.
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Ghi chú duyệt/từ chối */}
-                                <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                    <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú duyệt:</label>
-                                    <textarea
-                                        value={approvalNote}
-                                        onChange={(e) => setApprovalNote(e.target.value)}
-                                        placeholder="Nhập ghi chú duyệt hoặc lý do từ chối..."
-                                        className={styles.textarea}
-                                        style={{ minHeight: "60px", fontSize: "0.85rem" }}
-                                        disabled={isSubmitting}
-                                    />
-                                </div>
-
-                                {/* NUT DUYỆT/TỪ CHỐI */}
-                                <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center" }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setPaymentStatus(PaymentStatus.PAID);
-                                            setNote(approvalNote);
-                                            handleTransition(currentStatus, PaymentStatus.PAID, approvalNote);
-                                        }}
-                                        className={styles.actionBtn}
-                                        style={{
-                                            backgroundColor: "var(--color-success)",
-                                            color: "#fff",
-                                            width: "fit-content",
-                                        }}
-                                        disabled={isSubmitting}
-                                    >
-                                        ✅ Duyệt thanh toán
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            const newNote = approvalNote || "Kế toán từ chối duyệt thanh toán";
-                                            setPaymentStatus(PaymentStatus.NOT_CONFIRMED);
-                                            setNote(newNote);
-                                            handleTransition(currentStatus, PaymentStatus.NOT_CONFIRMED, newNote);
-                                        }}
-                                        className={styles.actionBtn}
-                                        style={{
-                                            backgroundColor: "var(--color-danger)",
-                                            color: "#fff",
-                                            width: "fit-content",
-                                        }}
-                                        disabled={isSubmitting}
-                                    >
-                                        ❌ Từ chối
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
                         {/* === Sales/Admin: dropdown cập nhật payment === */}
                         {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === session.user.id ? (
                             <>
@@ -387,21 +302,113 @@ export default function OrderActionPanel({
                                     ✅ Đơn hàng đã được xác nhận thanh toán thành công.
                                 </div>
                             ) : (
-                                // Đơn hàng chưa thanh toán nhưng không có quyền cập nhật hoặc không phải là người tạo đơn
+                                // Đơn hàng chưa thanh toán nhưng không có quyền cập nhật hoặc không phải là người tạo đơn (trừ người có quyền payment:approve)
+                                !(hasApprovePaymentPermission && currentPaymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
+                                    <div style={{
+                                        padding: "0.75rem",
+                                        borderRadius: "8px",
+                                        backgroundColor: "var(--color-error-bg, #FFEBEE)",
+                                        border: "1px solid var(--color-error, #E57373)",
+                                        fontSize: "0.85rem",
+                                        color: "var(--color-error-text, #C62828)",
+                                        fontWeight: 600,
+                                        textAlign: "center"
+                                    }}>
+                                        ⛔ Bạn chưa thể cập nhật trạng thái thanh toán.
+                                    </div>
+                                )
+                            )
+                        )}
+
+                        {/* === Kế toán: Hiển nút Duyệt / Từ chối khi đơn đang AWAIT_APPROVAL === */}
+                        {hasApprovePaymentPermission && currentPaymentStatus === PaymentStatus.AWAIT_APPROVAL && (
+                            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
                                 <div style={{
                                     padding: "0.75rem",
                                     borderRadius: "8px",
-                                    backgroundColor: "var(--color-error-bg, #FFEBEE)",
-                                    border: "1px solid var(--color-error, #E57373)",
+                                    backgroundColor: "var(--color-warning-bg, #FFF8E1)",
+                                    border: "1px solid var(--color-warning, #FFA726)",
                                     fontSize: "0.85rem",
-                                    color: "var(--color-error-text, #C62828)",
+                                    color: "var(--color-warning-text, #E65100)",
                                     fontWeight: 600,
-                                    textAlign: "center"
                                 }}>
-                                    ⛔ Bạn không có quyền hoặc không phải là người tạo đơn để cập nhật trạng thái thanh toán.
+                                    ⏳ Đơn hàng đang chờ duyệt thanh toán
                                 </div>
-                            )
+
+                                {/* Ảnh thanh toán (nếu có) */}
+                                {/* nếu vừa có quyền payment update vừa có payment approve thì k hiển thị ảnh, vì bên payment update đã có ảnh hiển thị rồi. */}
+                                {!hasUpdatePaymentPermission && (
+                                    <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                        <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
+                                        {(photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) || []).length > 0 ? (
+
+                                            <ViewImageMulti
+                                                filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.filePath) || []}
+                                                photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.id) || []}
+                                                deletePermission={false}
+                                            />
+                                        ) : (
+                                            <div style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
+                                                Chưa có hình ảnh thanh toán cho đơn hàng này.
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Ghi chú duyệt/từ chối */}
+                                <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                    <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú duyệt:</label>
+                                    <textarea
+                                        value={approvalNote}
+                                        onChange={(e) => setApprovalNote(e.target.value)}
+                                        placeholder="Nhập ghi chú duyệt hoặc lý do từ chối..."
+                                        className={styles.textarea}
+                                        style={{ minHeight: "60px", fontSize: "0.85rem" }}
+                                        disabled={isSubmitting}
+                                    />
+                                </div>
+
+                                {/* NUT DUYỆT/TỪ CHỐI */}
+                                <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center" }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setPaymentStatus(PaymentStatus.PAID);
+                                            setNote(approvalNote);
+                                            handleTransition(currentStatus, PaymentStatus.PAID, approvalNote);
+                                        }}
+                                        className={styles.actionBtn}
+                                        style={{
+                                            backgroundColor: "var(--color-success)",
+                                            color: "#fff",
+                                            width: "fit-content",
+                                        }}
+                                        disabled={isSubmitting}
+                                    >
+                                        ✅ Duyệt thanh toán
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const newNote = approvalNote || "Kế toán từ chối duyệt thanh toán";
+                                            setPaymentStatus(PaymentStatus.NOT_CONFIRMED);
+                                            setNote(newNote);
+                                            handleTransition(currentStatus, PaymentStatus.NOT_CONFIRMED, newNote);
+                                        }}
+                                        className={styles.actionBtn}
+                                        style={{
+                                            backgroundColor: "var(--color-danger)",
+                                            color: "#fff",
+                                            width: "fit-content",
+                                        }}
+                                        disabled={isSubmitting}
+                                    >
+                                        ❌ Từ chối
+                                    </button>
+                                </div>
+                            </div>
                         )}
+
                     </div>
                 )}
 
