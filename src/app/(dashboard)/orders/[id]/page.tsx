@@ -8,7 +8,7 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getOrderById, getShippers } from "@/modules/orders/queries";
 import { getAllowedTransitions } from "@/modules/orders/transitions";
-import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
+import { PhotoType, OrderStatus, OrderDelivery, PaymentStatus } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import { hasPermission } from "@/permissions/guards";
 
@@ -113,23 +113,28 @@ export default async function OrderDetailPage({
 
 
                     {/* === Form xử lý hành động (Action Panel) === */}
-                    {(hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) || hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE)) && (
-                        <div className={styles.card}>
-                            <OrderActionPanel
-                                orderId={order.id}
-                                createById={order.createdById}
-                                currentStatus={order.orderStatus}
-                                currentPaymentStatus={order.paymentStatus}
-                                allowedTransitions={allowedTransitions}
-                                shippers={shippers}
-                                initialAddress={order.deliveryAddress}
-                                initialVehicle={order.vehicleInfo}
-                                initialShipperId={order.deliveryPersonId}
-                                initialDispatchNote={order.dispatchNote}
-                                photos={order.photos}
-                                session={session}
-                            />
-                        </div>)}
+                    {(hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) ||
+                        hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE) ||
+                        hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE)) &&
+                        ((order.orderStatus !== OrderStatus.CANCELLED && order.orderStatus !== OrderStatus.DELIVERED) ||
+                            (order.paymentStatus !== PaymentStatus.PAID && order.paymentStatus !== PaymentStatus.CASH)) &&
+                        (
+                            <div className={styles.card}>
+                                <OrderActionPanel
+                                    orderId={order.id}
+                                    createById={order.createdById}
+                                    currentStatus={order.orderStatus}
+                                    currentPaymentStatus={order.paymentStatus}
+                                    allowedTransitions={allowedTransitions}
+                                    shippers={shippers}
+                                    initialAddress={order.deliveryAddress}
+                                    initialVehicle={order.vehicleInfo}
+                                    initialShipperId={order.deliveryPersonId}
+                                    initialDispatchNote={order.dispatchNote}
+                                    photos={order.photos}
+                                    session={session}
+                                />
+                            </div>)}
 
                     {hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
                         && (order.orderStatus !== "DELIVERED")

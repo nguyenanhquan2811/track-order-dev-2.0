@@ -327,8 +327,6 @@ export default function OrdersTable({
                       {formatDateTime(order.createdAt)}
                     </td>
                   )}
-
-
                 </tr>
               );
             })}

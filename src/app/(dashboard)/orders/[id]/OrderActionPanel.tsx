@@ -288,6 +288,7 @@ export default function OrderActionPanel({
                                     />
                                 </div>
 
+                                {/* NUT DUYỆT/TỪ CHỐI */}
                                 <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center" }}>
                                     <button
                                         type="button"
@@ -328,21 +329,8 @@ export default function OrderActionPanel({
                             </div>
                         )}
 
-                        {/* === Kế toán: khi không phải AWAIT_APPROVAL (chỉ xem, không được thao tác) === */}
-                        {/* {hasApprovePaymentPermission && !hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.AWAIT_APPROVAL && (
-                            <div style={{
-                                padding: "0.75rem",
-                                borderRadius: "8px",
-                                backgroundColor: "var(--color-surface, #f5f5f5)",
-                                fontSize: "0.85rem",
-                                color: "var(--color-muted)",
-                            }}>
-                                Bạn không có quyền duyệt thanh toán cho đơn hàng này.
-                            </div>
-                        )} */}
-
                         {/* === Sales/Admin: dropdown cập nhật payment === */}
-                        {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === session.user.id && (
+                        {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === session.user.id ? (
                             <>
                                 <select
                                     value={paymentStatus}
@@ -350,11 +338,10 @@ export default function OrderActionPanel({
                                     className={styles.select}
                                     disabled={isSubmitting}
                                 >
-                                    <option value="NOT_CONFIRMED" style={{ color: PAYMENT_COLORS.NOT_CONFIRMED }}>{PAYMENT_LABELS.NOT_CONFIRMED}</option>
-                                    <option value="PAY_LATER" style={{ color: PAYMENT_COLORS.PAY_LATER }}>{PAYMENT_LABELS.PAY_LATER}</option>
-                                    <option value="DEBT" style={{ color: PAYMENT_COLORS.DEBT }}>{PAYMENT_LABELS.DEBT}</option>
-                                    <option value="CASH" style={{ color: PAYMENT_COLORS.CASH }}>{PAYMENT_LABELS.CASH}</option>
-                                    <option value="AWAIT_APPROVAL" style={{ color: PAYMENT_COLORS.AWAIT_APPROVAL }}>{PAYMENT_LABELS.AWAIT_APPROVAL}</option>
+                                    {Object.entries(PAYMENT_LABELS).map(([key, value]) => {
+                                        if (key === "PAID") return null;
+                                        return <option key={key} value={key} style={{ color: PAYMENT_COLORS[key as PaymentStatus] }}>{value}</option>
+                                    })}
                                     {/* Chỉ hiện PAID cho người có quyền payment:approve (Admin) */}
                                     {hasApprovePaymentPermission && (
                                         <option value="PAID" style={{ color: PAYMENT_COLORS.PAID }}>{PAYMENT_LABELS.PAID}</option>
@@ -384,23 +371,37 @@ export default function OrderActionPanel({
                                     Lưu trạng thái thanh toán
                                 </button>
                             </>
+                        ) : (
+                            // Đã thanh toán: khoá section 
+                            currentPaymentStatus === PaymentStatus.PAID && (hasUpdatePaymentPermission || hasApprovePaymentPermission) ? (
+                                <div style={{
+                                    padding: "0.75rem",
+                                    borderRadius: "8px",
+                                    backgroundColor: "var(--color-success-bg, #E8F5E9)",
+                                    border: "1px solid var(--color-success, #81C784)",
+                                    fontSize: "0.85rem",
+                                    color: "var(--color-success-text, #1B5E20)",
+                                    fontWeight: 600,
+                                    textAlign: "center"
+                                }}>
+                                    ✅ Đơn hàng đã được xác nhận thanh toán thành công.
+                                </div>
+                            ) : (
+                                // Đơn hàng chưa thanh toán nhưng không có quyền cập nhật hoặc không phải là người tạo đơn
+                                <div style={{
+                                    padding: "0.75rem",
+                                    borderRadius: "8px",
+                                    backgroundColor: "var(--color-error-bg, #FFEBEE)",
+                                    border: "1px solid var(--color-error, #E57373)",
+                                    fontSize: "0.85rem",
+                                    color: "var(--color-error-text, #C62828)",
+                                    fontWeight: 600,
+                                    textAlign: "center"
+                                }}>
+                                    ⛔ Bạn không có quyền hoặc không phải là người tạo đơn để cập nhật trạng thái thanh toán.
+                                </div>
+                            )
                         )}
-
-                        {/* Đã thanh toán: khoá section */}
-                        {currentPaymentStatus === PaymentStatus.PAID && (hasUpdatePaymentPermission || hasApprovePaymentPermission) && (
-                            <div style={{
-                                padding: "0.75rem",
-                                borderRadius: "8px",
-                                backgroundColor: "var(--color-success-bg, #E8F5E9)",
-                                border: "1px solid var(--color-success, #81C784)",
-                                fontSize: "0.85rem",
-                                color: "var(--color-success-text, #1B5E20)",
-                                fontWeight: 600,
-                            }}>
-                                ✅ Đơn hàng đã được xác nhận thanh toán thành công.
-                            </div>
-                        )}
-
                     </div>
                 )}
 

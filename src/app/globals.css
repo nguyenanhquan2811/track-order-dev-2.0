@@ -27,22 +27,22 @@
   /* Base Semantic Colors */
   --color-success: #70deba;
   --color-warning: #ffe38f;
-  --color-info: #6dcdde;
+  --color-info: #77def0;
   --color-rose: #f43f5e;
   --color-purple: #8b5cf6;
 
-  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 -10px -30px rgba(15, 23, 42, 0.4);
   --background: var(--color-bg);
   --foreground: var(--color-text);
 
   /* Modern Pastel Status Colors (Nền nhạt + Chữ đậm tương phản tốt) */
-  --color-status-created-bg: #29B6F6;
+  --color-status-created-bg: #7bd5ff;
   --color-status-created-text: #0369a1;
 
-  --color-status-no-stock-bg: #E57373;
+  --color-status-no-stock-bg: #ff8f8f;
   --color-status-no-stock-text: #b91c1c;
 
-  --color-status-preparing-bg: #FFA726;
+  --color-status-preparing-bg: #ffbf5f;
   --color-status-preparing-text: #b45309;
 
   --color-status-prepared-bg: #BA68C8;
@@ -54,7 +54,7 @@
   --color-status-delivered-bg: #81C784;
   --color-status-delivered-text: #15803d;
 
-  --color-status-cancelled-bg: #37474F;
+  --color-status-cancelled-bg: #6599b3;
   --color-status-cancelled-text: #192537;
 
   /* Additional Status/Pastel Colors */
@@ -69,6 +69,12 @@
 
   --color-unpaid-text: #b41d09;
   --color-unpaid-bg: #fff0f0;
+
+  /* border radius */
+  --radius-xl: 20px;
+  --radius-lg: 12px;
+  --radius-md: 8px;
+  --radius-sm: 4px;
 }
 
 * {

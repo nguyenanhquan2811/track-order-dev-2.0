@@ -182,22 +182,22 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
  */
 export const STATUS_COLORS: Record<OrderStatus, string> = {
     [OrderStatus.CREATED]: "var(--color-status-created-bg, #29B6F6)",     // Xanh dương sáng rõ
-    [OrderStatus.NO_STOCK]: "var(--color-status-no-stock, #E57373)",    // Đỏ san hô dịu mắt
-    [OrderStatus.PREPARING]: "var(--color-status-preparing, #FFA726)",  // Cam ấm nổi bật
-    [OrderStatus.PREPARED]: "var(--color-status-prepared, #BA68C8)",    // Tím phong lan hiện đại
-    [OrderStatus.DELIVERING]: "var(--color-status-delivering, #26C6DA)",// Xanh ngọc đậm đà
-    [OrderStatus.DELIVERED]: "var(--color-status-delivered, #81C784)",  // Xanh lá dịu mát
-    [OrderStatus.CANCELLED]: "var(--color-status-cancelled, #90A4AE)",  // Xám đá trung tính
+    [OrderStatus.NO_STOCK]: "var(--color-status-no-stock-bg, #E57373)",    // Đỏ san hô dịu mắt
+    [OrderStatus.PREPARING]: "var(--color-status-preparing-bg, #FFA726)",  // Cam ấm nổi bật
+    [OrderStatus.PREPARED]: "var(--color-status-prepared-bg, #BA68C8)",    // Tím phong lan hiện đại
+    [OrderStatus.DELIVERING]: "var(--color-status-delivering-bg, #26C6DA)",// Xanh ngọc đậm đà
+    [OrderStatus.DELIVERED]: "var(--color-status-delivered-bg, #81C784)",  // Xanh lá dịu mát
+    [OrderStatus.CANCELLED]: "var(--color-status-cancelled-bg, #90A4AE)",  // Xám đá trung tính
 };
 
 export const STATUS_TEXT_COLORS: Record<OrderStatus, string> = {
-    [OrderStatus.CREATED]: "var(--color-text-created, #005F87)",     // Xanh dương đậm
-    [OrderStatus.NO_STOCK]: "var(--color-text-no-stock, #B71C1C)",    // Đỏ đậm
-    [OrderStatus.PREPARING]: "var(--color-text-preparing, #E65100)",  // Cam đậm
-    [OrderStatus.PREPARED]: "var(--color-text-prepared, #4A148C)",    // Tím đậm
-    [OrderStatus.DELIVERING]: "var(--color-text-delivering, #006064)",// Xanh ngọc đậm
-    [OrderStatus.DELIVERED]: "var(--color-text-delivered, #1B5E20)",  // Xanh lá đậm
-    [OrderStatus.CANCELLED]: "var(--color-text-cancelled, #37474F)",  // Xám đậm
+    [OrderStatus.CREATED]: "var(--color-text-created-text, #005F87)",     // Xanh dương đậm
+    [OrderStatus.NO_STOCK]: "var(--color-text-no-stock-text, #B71C1C)",    // Đỏ đậm
+    [OrderStatus.PREPARING]: "var(--color-text-preparing-text, #E65100)",  // Cam đậm
+    [OrderStatus.PREPARED]: "var(--color-text-prepared-text, #4A148C)",    // Tím đậm
+    [OrderStatus.DELIVERING]: "var(--color-text-delivering-text, #006064)",// Xanh ngọc đậm
+    [OrderStatus.DELIVERED]: "var(--color-text-delivered-text, #1B5E20)",  // Xanh lá đậm
+    [OrderStatus.CANCELLED]: "var(--color-text-cancelled-text, #37474F)",  // Xám đậm
 };
 
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
