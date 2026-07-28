@@ -97,7 +97,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
         },
         {
             requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
-            allowedStatuses: [],
+            allowedStatuses: [OrderStatus.CREATED],
         },
     ],
 };
@@ -291,7 +291,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
             text: "⚠ Đã trễ",
             color: "var(--color-danger)",
             icon: Ban,
-            fontWeight: 1000
+            fontWeight: 900
         };
     }
 
@@ -300,7 +300,7 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
             text: "⏳ Sắp trễ (Dưới 1h)",
             color: "var(--color-warning)",
             icon: AlertTriangle,
-            fontWeight: 800
+            fontWeight: 700
         };
     }
 

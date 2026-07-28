@@ -1,5 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
+import { number } from "zod";
 
 const prisma = new PrismaClient();
 
@@ -75,6 +77,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order:view",
     "order:create",
     "order:view:detail",
+    "order:view:detail:public",
     "payment:view",
     "payment:view:detail",
     "payment:update",
@@ -109,7 +112,8 @@ const DEMO_USERS = [
     name: "Admin Demo",
     phone: "0987654321",
     password: "123456",
-    roleSlug: "admin"
+    roleSlug: "admin",
+    isActive: true,
   },
   {
     name: "Sales Demo",
@@ -124,14 +128,20 @@ const DEMO_USERS = [
     roleSlug: "coordinator",
   },
   {
-    name: "Delivery Demo",
+    name: "Delivery 1",
     phone: "0987654324",
     password: "123456",
     roleSlug: "delivery",
   },
   {
-    name: "Accountant Demo",
+    name: "Delivery 2",
     phone: "0987654325",
+    password: "123456",
+    roleSlug: "delivery",
+  },
+  {
+    name: "Accountant Demo",
+    phone: "0987654320",
     password: "123456",
     roleSlug: "accountant",
   },
@@ -143,6 +153,39 @@ const HOLIDAYS = [
   { date: new Date("2026-05-01"), name: "Quốc tế Lao động", isRecurring: true },
   { date: new Date("2026-09-02"), name: "Quốc khánh", isRecurring: true },
 ];
+
+// random 50 order with any type of attributes and status, and create this order
+
+const ORDERS: {
+  orderCode: string;
+  customerName: string;
+  orderType: OrderType;
+  orderDelivery: OrderDelivery;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  slaDeadline: Date;
+  createdById: number;
+}[] = [];
+
+const customerNames = ["Nguyễn Anh Quân", "Lê Thị Hồng", "Phạm Văn Mạnh", "Trần Thị Lan", "Vũ Văn Hùng", "Hồ Thị Mai", "Đinh Văn Chiến", "Ngô Thị Hương", "Bùi Văn Long", "Phan Thị Nga"];
+const orderTypes = [OrderType.NORMAL4, OrderType.NORMAL6, OrderType.NORMAL8, OrderType.URGENT];
+const orderDeliveries = [OrderDelivery.DELIVERY, OrderDelivery.SELF_PICKUP];
+const paymentStatuses = [PaymentStatus.AWAIT_APPROVAL, PaymentStatus.NOT_CONFIRMED, PaymentStatus.DEBT, PaymentStatus.PAY_LATER, PaymentStatus.CASH];
+const orderStatuses = [OrderStatus.CREATED, OrderStatus.NO_STOCK, OrderStatus.PREPARING, OrderStatus.CANCELLED];
+
+for (let i = 1; i <= 99; i++) {
+  ORDERS.push({
+    // randum order code with 5 digits
+    orderCode: "BH" + Math.floor(Math.random() * 100000).toString().padStart(5, "0"),
+    customerName: customerNames[i % customerNames.length],
+    orderType: orderTypes[i % orderTypes.length],
+    orderDelivery: orderDeliveries[i % orderDeliveries.length],
+    paymentStatus: paymentStatuses[i % paymentStatuses.length],
+    orderStatus: orderStatuses[i % orderStatuses.length],
+    slaDeadline: new Date(Date.now() + (i + 1) * 3600 * 1000),
+    createdById: 1,
+  });
+}
 
 async function main() {
   console.log("Seeding permissions...");
@@ -229,6 +272,21 @@ async function main() {
       where: { key: setting.key },
       update: {},
       create: setting,
+    });
+  }
+
+  console.log("Seeding orders...");
+  for (const order of ORDERS) {
+    await prisma.order.upsert({
+      where: { orderCode: order.orderCode },
+      update: {
+        customerName: order.customerName,
+        orderType: order.orderType,
+        orderDelivery: order.orderDelivery,
+        paymentStatus: order.paymentStatus,
+        orderStatus: order.orderStatus,
+      },
+      create: order,
     });
   }
 

@@ -87,7 +87,7 @@ export default async function RolesPage() {
                                                     <div className={styles.permBadges}>
                                                         {perms.map(p => (
                                                             <span key={p.id} className={styles.permBadge} title={p.description || p.code}>
-                                                                {p.code}
+                                                                {p.description}
                                                             </span>
                                                         ))}
                                                     </div>

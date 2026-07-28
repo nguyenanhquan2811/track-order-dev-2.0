@@ -14,7 +14,7 @@ export function formatDateTime(date: Date): string {
 
 
 // display sla indicator (label , color, icon)
-export function getSlaIndicator(deadline: Date, status: OrderStatus) {
+function getSlaIndicator(deadline: Date, status: OrderStatus) {
     const isCompleted = ["DELIVERED", "SELF_PICKUP"].includes(status);
     if (isCompleted) {
         return {

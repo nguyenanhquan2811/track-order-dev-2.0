@@ -598,11 +598,8 @@ export async function updateOrderStatusAction(formData: any) {
     }
 }
 
-
-
-
-
-
+// ================================================================================
+// định nghĩa interface cho update order basic infor
 interface FormDataForEdit {
     orderId: number;
     orderCode: string;

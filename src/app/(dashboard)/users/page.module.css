@@ -258,7 +258,7 @@
 
 .badgeInactive {
   background: var(--color-danger);
-  color: var(--color-danger);
+  color: var(--color-bg);
 }
 
 .badgeRole {
@@ -269,7 +269,7 @@
 
 .badgeNoRole {
   background: var(--color-info);
-  color: var(--color-text);
+  color: var(--color-surface);
   font-style: italic;
 }
 

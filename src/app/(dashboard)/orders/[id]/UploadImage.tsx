@@ -514,68 +514,6 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
     }
 }
 
-/**
- * Nén hình ảnh hiệu năng cao, tương thích tuyệt đối với Android WebView
- * @param {ImageBitmap | HTMLImageElement} decodedImage - Đối tượng ảnh đã giải mã
- * @param {number} maxWidth - Chiều rộng giới hạn tối đa
- * @param {number} maxHeight - Chiều cao giới hạn tối đa
- * @param {number} quality - Tỷ lệ nén từ 0.1 đến 1.0 (mặc định 0.8)
- * @returns {Promise<Blob>}
- */
-// export async function compressImagePerformance(decodedImage, maxWidth = 1280, maxHeight = 1280, quality = 0.8) {
-//     const canvas = document.createElement('canvas');
-//     let width = decodedImage.width;
-//     let height = decodedImage.height;
-
-//     // Thu nhỏ kích thước ảnh theo tỷ lệ gốc để tránh sập bộ nhớ WebView
-//     if (width > maxWidth || height > maxHeight) {
-//         const ratio = width / height;
-//         if (width > height) {
-//             width = maxWidth;
-//             height = Math.round(maxWidth / ratio);
-//         } else {
-//             height = maxHeight;
-//             width = Math.round(maxHeight * ratio);
-//         }
-//     }
-
-//     canvas.width = width;
-//     canvas.height = height;
-
-//     const ctx = canvas.getContext('2d');
-//     if (!ctx) {
-//         throw new Error("Không thể khởi tạo ngữ cảnh Canvas 2D");
-//     }
-
-//     // Tiến hành vẽ ảnh lên Canvas với kích thước đã chuẩn hóa
-//     ctx.drawImage(decodedImage, 0, 0, width, height);
-
-//     try {
-//         // Xuất chuỗi Base64 đồng bộ để bỏ qua luồng nén bất đồng bộ lỗi của WebView
-//         const base64Data = canvas.toDataURL('image/jpeg', quality);
-
-//         // Sử dụng fetch cục bộ để chuyển đổi ngược chuỗi Base64 thành đối tượng Blob
-//         const response = await fetch(base64Data);
-//         return await response.blob();
-//     } catch (error) {
-//         console.warn("Cơ chế lai gặp lỗi, kích hoạt phương án dự phòng toBlob", error);
-//         return new Promise((resolve, reject) => {
-//             canvas.toBlob((blob) => {
-//                 if (blob) {
-//                     resolve(blob);
-//                 } else {
-//                     reject(new Error("Không thể trích xuất dữ liệu Blob từ Canvas"));
-//                 }
-//             }, 'image/jpeg', quality);
-//         });
-//     }
-// }
-
-
-
-
-
-
 // xem 1 ảnh full screen
 export function ViewImage({ filePath, photoId }: { filePath: string; photoId: number }) {
     return (

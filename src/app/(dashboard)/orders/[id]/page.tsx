@@ -116,7 +116,7 @@ export default async function OrderDetailPage({
                     {(hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS) ||
                         hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE) ||
                         hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE)) &&
-                        ((order.orderStatus !== OrderStatus.CANCELLED && order.orderStatus !== OrderStatus.DELIVERED) ||
+                        ((order.orderStatus !== OrderStatus.DELIVERED) ||
                             (order.paymentStatus !== PaymentStatus.PAID && order.paymentStatus !== PaymentStatus.CASH)) &&
                         (
                             <div className={styles.card}>
