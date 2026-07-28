@@ -336,24 +336,26 @@ export default function OrderActionPanel({
                                 </div>
 
                                 {/* Ảnh thanh toán (nếu có) */}
-                                {/* nếu vừa có quyền payment update vừa có payment approve thì k hiển thị ảnh, vì bên payment update đã có ảnh hiển thị rồi. */}
-                                {!hasUpdatePaymentPermission && (
-                                    <div className={styles.field} style={{ gap: "0.25rem" }}>
-                                        <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
-                                        {(photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) || []).length > 0 ? (
+                                {/* nếu vừa có quyền payment update(và sở hữu đơn) vừa có payment approve thì k hiển thị ảnh, vì bên payment update đã có ảnh hiển thị rồi. */}
+                                {(!hasUpdatePaymentPermission && createById !== session.user.id)
+                                    && (
+                                        <div className={styles.field} style={{ gap: "0.25rem" }}>
+                                            <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
+                                            {(photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) || []).length > 0 ? (
 
-                                            <ViewImageMulti
-                                                filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.filePath) || []}
-                                                photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.id) || []}
-                                                deletePermission={false}
-                                            />
-                                        ) : (
-                                            <div style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
-                                                Chưa có hình ảnh thanh toán cho đơn hàng này.
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
+                                                <ViewImageMulti
+                                                    filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.filePath) || []}
+                                                    photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.id) || []}
+                                                    deletePermission={false}
+                                                />
+                                            ) : (
+                                                <div style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
+                                                    Chưa có hình ảnh thanh toán cho đơn hàng này.
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                }
 
                                 {/* Ghi chú duyệt/từ chối */}
                                 <div className={styles.field} style={{ gap: "0.25rem" }}>
