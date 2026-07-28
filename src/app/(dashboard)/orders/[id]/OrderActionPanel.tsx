@@ -337,7 +337,7 @@ export default function OrderActionPanel({
 
                                 {/* Ảnh thanh toán (nếu có) */}
                                 {/* nếu vừa có quyền payment update(và sở hữu đơn) vừa có payment approve thì k hiển thị ảnh, vì bên payment update đã có ảnh hiển thị rồi. */}
-                                {(!hasUpdatePaymentPermission && createById !== session.user.id)
+                                {(hasUpdatePaymentPermission && createById !== session.user.id)
                                     && (
                                         <div className={styles.field} style={{ gap: "0.25rem" }}>
                                             <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
