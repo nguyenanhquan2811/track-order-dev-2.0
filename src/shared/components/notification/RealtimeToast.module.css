@@ -1,11 +1,25 @@
 @keyframes slideIn {
-    from { transform: translateX(110%); opacity: 0; }
-    to   { transform: translateX(0);   opacity: 1; }
+    from {
+        transform: translateX(110%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
 }
 
 @keyframes fadeOut {
-    from { opacity: 1; transform: translateX(0); }
-    to   { opacity: 0; transform: translateX(110%); }
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(110%);
+    }
 }
 
 .wrapper {
@@ -16,7 +30,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    pointer-events: none; /* wrapper không block click */
+    pointer-events: none;
+    /* wrapper không block click */
 }
 
 .toast {
@@ -24,12 +39,14 @@
     background: var(--color-bg);
     border-left: 4px solid var(--color-primary);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
-    padding: 14px 36px 14px 14px; /* right padding để không bị che bởi nút ✕ */
+    padding: 14px 36px 14px 14px;
+    /* right padding để không bị che bởi nút ✕ */
     border-radius: var(--radius-md);
     width: 280px;
     cursor: pointer;
     animation: slideIn 0.3s ease-out;
-    pointer-events: all; /* từng toast nhận click */
+    pointer-events: all;
+    /* từng toast nhận click */
     transition: box-shadow 0.2s;
 }
 

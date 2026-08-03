@@ -92,7 +92,7 @@
     padding: 0.625rem 0.875rem;
     border-radius: 8px;
     border: 1px solid var(--color-border);
-    background-color: #fafafa;
+    background-color: var(--color-bg);
     color: var(--color-text);
     font-size: 0.9rem;
     outline: none;
@@ -133,7 +133,7 @@
     font-size: 0.85rem;
     font-weight: 500;
     color: var(--color-muted);
-    background-color: #f9fafb;
+    background-color: var(--color-bg);
     transition: all 0.2s ease;
     user-select: none;
     text-align: center;
@@ -173,10 +173,6 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-}
-
-.submitBtn:hover {
-    background-color: #1d4ed8;
 }
 
 .submitBtn:active {
@@ -235,7 +231,7 @@
 }
 
 .table th {
-    background-color: #f9fafb;
+    background-color: var(--color-bg);
     font-weight: 600;
     color: var(--color-muted);
     font-size: 0.8rem;
@@ -248,7 +244,7 @@
 }
 
 .table tr:hover td {
-    background-color: #fcfdfe;
+    background-color: var(--color-bg);
 }
 
 /* Badges */
@@ -287,7 +283,7 @@
 }
 
 .deleteBtn:hover {
-    background-color: #fef2f2;
+    background-color: var(--color-bg);
 }
 
 /* Mobile row cards */
@@ -343,6 +339,6 @@
 
 .alertSuccess {
     background-color: #ecfdf5;
-    color: #047857;
+    color: #047848;
     border: 1px solid #a7f3d0;
 }

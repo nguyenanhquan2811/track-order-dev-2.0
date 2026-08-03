@@ -86,12 +86,12 @@ export default function OrdersTable({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // Debounce 500ms để tránh refresh liên tục khi nhận nhiều event realtime
+  // Debounce 1000ms để tránh refresh liên tục khi nhận nhiều event realtime
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const handler = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => startTransition(() => router.refresh()), 500);
+      timer = setTimeout(() => startTransition(() => router.refresh()), 1000);
     };
     window.addEventListener('order_realtime_refresh', handler);
     return () => {

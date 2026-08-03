@@ -1,0 +1,437 @@
+/* Styles for Notifications Page following globals.css design system & detail.module.css formatting */
+
+.container {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    max-width: 1000px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+/* Header Card */
+.headerCard {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.headerTitleGroup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--color-text);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.titleIcon {
+    color: var(--color-primary);
+}
+
+.subtitle {
+    font-size: 0.9rem;
+    color: var(--color-muted);
+}
+
+.markAllBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1.1rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    color: var(--color-primary);
+    border: 1px solid var(--color-border);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.markAllBtn:hover:not(:disabled) {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+    border-color: var(--color-primary);
+    transform: translateY(-1px);
+}
+
+.markAllBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Filter Card */
+.filterCard {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.filterRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.tabsGroup {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    background-color: var(--color-bg);
+    padding: 0.3rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+}
+
+.tabBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.tabBtn:hover {
+    color: var(--color-text);
+}
+
+.activeTab {
+    background-color: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.15rem 0.45rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background-color: var(--color-bh);
+    color: var(--color-surface);
+}
+
+.activeTab .badge {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+}
+
+.controlsGroup {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.searchInputWrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.searchIcon {
+    position: absolute;
+    left: 0.75rem;
+    color: var(--color-muted);
+    pointer-events: none;
+}
+
+.searchInput {
+    padding: 0.5rem 0.75rem 0.5rem 2.25rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.875rem;
+    outline: none;
+    min-width: 220px;
+    transition: border-color 0.2s;
+}
+
+.searchInput:focus {
+    border-color: var(--color-primary);
+}
+
+.selectInput {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.875rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s;
+}
+
+.selectInput:focus {
+    border-color: var(--color-primary);
+}
+
+/* List Card */
+.listCard {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.listHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid var(--color-bg);
+}
+
+.listTitle {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.listCount {
+    font-size: 0.85rem;
+    color: var(--color-muted);
+}
+
+.notificationList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+/* Individual Notification Card */
+.notificationItem {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    transition: all 0.2s ease;
+    position: relative;
+    text-decoration: none;
+    color: inherit;
+}
+
+.notificationItem:hover {
+    border-color: var(--color-primary);
+    box-shadow: 0 4px 12px rgba(3, 105, 161, 0.08);
+    transform: translateY(-1px);
+}
+
+.notificationItemUnread {
+    background-color: rgba(3, 105, 161, 0.03);
+    border-left: 4px solid var(--color-primary);
+}
+
+.notificationItemRead {
+    background-color: var(--color-surface);
+    opacity: 0.85;
+}
+
+.notificationItemRead:hover {
+    opacity: 1;
+}
+
+/* ================================== Icon wrapper ================================== */
+.icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 35px;
+    height: 35px;
+    border-radius: var(--radius-md);
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.iconUnread {
+    background-color: #e0f2fe;
+    color: var(--color-primary);
+}
+
+.iconDanger {
+    background-color: #fee2e2;
+    color: var(--color-danger);
+}
+
+.iconWarning {
+    background-color: #fef3c7;
+    color: var(--color-warning);
+}
+
+.iconSuccess {
+    background-color: #dcfce7;
+    color: #15803d;
+}
+
+/* ================================== Item content ================================== */
+.itemContent {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.itemHeaderRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.orderCodeBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg);
+    color: var(--color-primary);
+    font-weight: 700;
+    font-size: 0.85rem;
+    border: 1px solid var(--color-border);
+}
+
+.itemTitle {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.itemDescription {
+    font-size: 0.875rem;
+    color: var(--color-muted);
+    line-height: 1.4;
+}
+
+.itemMeta {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+    font-size: 0.78rem;
+    color: var(--color-muted);
+}
+
+.unreadDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--color-primary);
+    display: inline-block;
+}
+
+.emptyState {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 3.5rem 1.5rem;
+    color: var(--color-muted);
+    gap: 0.75rem;
+    text-align: center;
+}
+
+.emptyIcon {
+    color: var(--color-border);
+}
+
+.loadMoreBtn {
+    margin-top: 1rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    color: var(--color-primary);
+    border: 1px solid var(--color-border);
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    align-self: center;
+    transition: all 0.2s ease;
+}
+
+.loadMoreBtn:hover {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+    border-color: var(--color-primary);
+}
+
+@media (max-width: 768px) {
+    .container {
+        padding: 1rem 0.75rem;
+    }
+
+    .headerCard,
+    .filterCard,
+    .listCard {
+        padding: 1rem;
+    }
+
+    .filterRow {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .tabsGroup {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .tabBtn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .controlsGroup {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .searchInput {
+        min-width: 100%;
+        width: 100%;
+    }
+
+    .selectInput {
+        width: 100%;
+    }
+}

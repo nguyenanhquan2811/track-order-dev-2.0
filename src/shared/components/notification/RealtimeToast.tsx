@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { NotificationItem } from '@/modules/orders/types';
-import { getInformationNotification } from '@/shared/components/Narbar';
+import { getInformationNotification } from '@/app/(dashboard)/notifications/page';
 import styles from "./RealtimeToast.module.css";
 
 // Toast entry bao gồm item + id để track timer riêng

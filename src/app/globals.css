@@ -26,10 +26,12 @@
 
   /* Base Semantic Colors */
   --color-success: #70deba;
-  --color-warning: #ffe38f;
+  --color-warning: #b46505;
   --color-info: #77def0;
   --color-rose: #f43f5e;
   --color-purple: #8b5cf6;
+  --color-note: #ffef42;
+
 
   --shadow-md: 0 -10px -30px rgba(15, 23, 42, 0.4);
   --background: var(--color-bg);
@@ -64,8 +66,8 @@
   --color-await-text: #b45309;
   --color-await-bg: #fef3c7;
 
-  --color-debt-text: var(--color-danger);
-  --color-debt-bg: #fee2e2;
+  --color-debt-text: #727a06;
+  --color-debt-bg: #f0f7cb;
 
   --color-unpaid-text: #b41d09;
   --color-unpaid-bg: #fff0f0;

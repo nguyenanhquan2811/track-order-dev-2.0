@@ -73,36 +73,7 @@ export interface UpdateOrderEvent {
 
     // id của OrderStatusLog
     logId: number | undefined;
-
-    // fromStatus?: OrderStatus;
-    // toStatus?: OrderStatus;
-    // fromPayment?: PaymentStatus;
-    // toPayment?: PaymentStatus;
-    // note?: string;
-
-    // // id người giao hàng 
-    // oldDeliveryPersonId?: number;
-    // newDeliveryPersonId?: number;
-    // // địa chỉ giao hàng 
-    // oldDeliveryAddress?: string;
-    // newDeliveryAddress?: string;
-    // // thông tin xe 
-    // oldVehicleInfo?: string;
-    // newVehicleInfo?: string;
-    // // ghi chú khi giao hàng 
-    // oldDispatchNote?: string;
-    // newDispatchNote?: string;
 }
-// // type notification khi update order
-// export enum TypeNotification {
-//     CREATE_ORDER = "create_order",                        // tạo đơn
-//     UPDATE_ORDER_BASIC_INFO = "update_order_basic_info",  // cập nhật thông tin cơ bản 
-//     UPDATE_ORDER_STATUS = "update_order_status",          // cập nhật trạng thái đơn hàng
-//     UPDATE_DELIVERY_PERSON = "update_delivery_person",    // cập nhật người giao hàng
-//     UPDATE_DELIVERY_INFO = "update_delivery_info",        // cập nhật thông tin giao hàng
-//     UPDATE_PAYMENT_STATUS = "update_payment_status",      // cập nhật trạng thái thanh toán
-//     DELETE_ORDER = "delete_order"                         // xóa đơn
-// }
 
 export interface NotificationItem {
     notificationId: number;

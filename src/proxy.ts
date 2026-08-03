@@ -26,6 +26,7 @@ const protectedPrefixes = [
   "/",
   "/orders",
   "/generateLinkTracking",
+  "/notifications",
   "/users",
   "/roles",
   "/audit",
@@ -211,8 +212,6 @@ export const proxy = auth(async (request) => {
     }
   }
 
-
-
   // cho phép request đi tiếp
   return NextResponse.next();
 });
@@ -225,6 +224,7 @@ export const config = {
     // "/register",
     "/orders/:path*",
     "/generateLinkTracking/:path*",
+    "/notifications/:path*",
     "/users/:path*",
     "/roles/:path*",
     "/settings/:path*",

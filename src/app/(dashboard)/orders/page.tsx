@@ -7,13 +7,35 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { getOrders } from "@/modules/orders/queries";
 import Link from "next/link";
 import styles from "./page.module.css";
-import { Search } from "lucide-react";
+import { Search, Filter, RotateCcw, PlusCircle, Package, Inbox } from "lucide-react";
 import { OrderFilterParams } from "@/modules/orders/types";
 import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrdersTable from "./OrdersTable";
 import { formatDateTime } from "@/shared/utils/sla";
-import { STATUS_LABELS, PAYMENT_LABELS, ORDER_TYPE_LABELS, TASK_STATUS_LABELS, OWN_BY_ME_LABELS, SLA_STATUS_LABELS, ORDER_DELIVERY_LABELS } from "@/modules/orders/transitions";
+import {
+  STATUS_LABELS,
+  PAYMENT_LABELS,
+  ORDER_TYPE_LABELS,
+  TASK_STATUS_LABELS,
+  OWN_BY_ME_LABELS,
+  SLA_STATUS_LABELS,
+  ORDER_DELIVERY_LABELS,
+} from "@/modules/orders/transitions";
 
+// Helper build URL cho các Quick Filter Tabs
+function buildFilterUrl(currentParams: Record<string, any>, key: string, value?: string) {
+  const search = new URLSearchParams();
+  Object.entries(currentParams).forEach(([k, v]) => {
+    if (v && k !== key && k !== "skip" && k !== "limit") {
+      search.set(k, String(v));
+    }
+  });
+  if (value) {
+    search.set(key, value);
+  }
+  const q = search.toString();
+  return q ? `/orders?${q}` : `/orders`;
+}
 
 export default async function OrdersPage({
   searchParams,
@@ -23,291 +45,298 @@ export default async function OrdersPage({
   const session = await auth();
   // 1. Double check permission phía Server
   requirePermission(session, PERMISSIONS.ORDER.VIEW);
-  // requirePermission(session, PERMISSIONS.ORDER.CREATE);
 
   const params = await searchParams;
 
   // Lấy thông tin filter từ URL query params
-  // Tạo URL để quay lại
   const currentQueryString = new URLSearchParams(params as Record<string, string>).toString();
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
 
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
   const { orders, hasMore } = await getOrders(whereParams(params), session);
 
-  // check permission để hiểm thị các cột phù hợp 
-  // (sau này sẽ bổ sung bảng Setting để lưu cấu hình tuỳ chỉnh)
+  // Check permissions hiển thị các thông tin liên quan
   const viewSearch = true;
-  const viewOrderDelivery = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
-  const viewOrderStatus = (
-    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC)
-    || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR));
-  const viewPaymentStatus = (hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.VIEW));
+  const viewOrderDelivery = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewOrderStatus =
+    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) ||
+    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
+  const viewPaymentStatus = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.VIEW);
   const viewOrderType = true;
   const viewOrderSLA = true;
-  const viewCreateBy = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
-  const viewDeliveryPerson = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)
-    || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
-  const viewCreateAt = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
+  const viewCreateBy = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewDeliveryPerson =
+    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ||
+    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewCreateAt = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
 
+  // Text mô tả theo quyền sở hữu
+  const ownByMe =
+    params.ownByMe === "own"
+      ? "của tôi"
+      : params.ownByMe === "notassigned"
+      ? "chưa phân công"
+      : "toàn hệ thống";
 
-  // header hiển thị tùy theo sở hữu
-  const ownByMe = params.ownByMe === "own" ? "của tôi" : params.ownByMe === "notassigned" ? "của mọi người" : "của Hệ thống";
-
-  // Kiểm tra quyền tạo đơn để hiển thị nút "Tạo đơn hàng"
+  // Kiểm tra quyền tạo đơn
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
 
   return (
     <section className={styles.container}>
-      {/* nút refresh */}
+      {/* Tải lại dữ liệu khi có thay đổi */}
       <RefreshButton enableAutoRefreshOnVisible={true} />
 
-      {/* Tiêu đề & Nút Tạo đơn */}
-      <div className={styles.header}>
-        <div style={{ display: "flex", justifyContent: "space-between", flex: 1 }}>
-          <div>
-            {/* nhóm đơn là cần thao tác */}
-            {params.taskStatus === "action_needed" && (
-              <div>
-                <h2 className={styles.title}>Đơn cần hoàn thành {ownByMe}</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng cần thao tác {ownByMe}.</p>
-              </div>
-            )}
-            {/* nhóm đơn là đã hoàn thành */}
-            {params.taskStatus === "completed" && (
-              <div>
-                <h2 className={styles.title}>Đơn đã hoàn thành {ownByMe}</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã hoàn thành {ownByMe}.</p>
-              </div>
-            )}
-            {/* nhóm đơn là tất cả */}
-            {(params.taskStatus === undefined || !params.taskStatus) && (
-              <div>
-                <h2 className={styles.title}>Danh sách Đơn hàng {ownByMe}</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng {ownByMe}.</p>
-              </div>
-            )}
-            {/* nhóm đơn là chưa thanh toán */}
-            {params.taskStatus === "unpaid" && (
-              <div>
-                <h2 className={styles.title}>Danh sách Đơn hàng chưa thanh toán {ownByMe}</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng chưa thanh toán {ownByMe}.</p>
-              </div>
-            )}
-            {/* nhóm đơn là đã thanh toán */}
-            {params.taskStatus === "paid" && (
-              <div>
-                <h2 className={styles.title}>Danh sách Đơn hàng đã thu {ownByMe}</h2>
-                <p className={styles.description}>Theo dõi tiến độ, thanh toán và SLA deadline của các đơn hàng đã thanh toán {ownByMe}.</p>
-              </div>
-            )}
-          </div>
-
-          {/* link tạo đơn hàng */}
-          {canCreateOrder && (
-            <Link href="/orders/create" style={buttonPrimaryStyle} prefetch={false}>
-              + Tạo đơn mới
-            </Link>
-          )}
+      {/* Header Section */}
+      <div className={styles.headerCard}>
+        <div className={styles.headerTitleGroup}>
+          <h1 className={styles.title}>
+            <Package size={24} className={styles.titleIcon} />
+            {params.taskStatus === "action_needed"
+              ? `Đơn cần thao tác (${ownByMe})`
+              : params.taskStatus === "completed"
+              ? `Đơn đã hoàn thành (${ownByMe})`
+              : params.taskStatus === "unpaid"
+              ? `Đơn chưa thanh toán (${ownByMe})`
+              : params.taskStatus === "paid"
+              ? `Đơn đã thanh toán (${ownByMe})`
+              : `Quản lý Đơn hàng (${ownByMe})`}
+          </h1>
+          <p className={styles.description}>
+            Theo dõi danh sách đơn hàng, tiến độ xử lý, trạng thái thanh toán và hạn SLA.
+          </p>
         </div>
+
+        {canCreateOrder && (
+          <Link href="/orders/create" className={styles.createBtn} prefetch={false}>
+            <PlusCircle size={18} />
+            Tạo đơn mới
+          </Link>
+        )}
       </div>
 
-      {/* Bộ lọc (Filters) */}
+      {/* Filter Card */}
       <div className={styles.filterCard}>
-        <form method="GET" action="/orders" className={styles.filterForm}>
-          {/* Tìm kiếm */}
-          {viewSearch && (
-            <div className={styles.inputGroup}>
-              <span>Tìm kiếm</span>
-              <div style={{ position: "relative" }}>
-                <input
-                  type="text"
-                  name="search"
-                  defaultValue={params.search}
-                  placeholder="Mã đơn, tên khách..."
-                  className={styles.input}
-                  style={{ paddingLeft: "2.25rem" }}
-                  autoComplete="off"
-                />
-                <Search size={16} style={searchIconStyle} />
-              </div>
+        {/* Quick Filter Tabs (Sở hữu & Nhóm đơn) */}
+        <div className={styles.quickTabsContainer}>
+          {/* Tabs theo Sở hữu */}
+          <div className={styles.tabGroupWrapper}>
+            <span className={styles.tabLabel}>Sở hữu:</span>
+            <div className={styles.tabsGroup}>
+              <Link
+                href={buildFilterUrl(params, "ownByMe", undefined)}
+                className={`${styles.tabBtn} ${!params.ownByMe ? styles.activeTab : ""}`}
+                prefetch={false}
+              >
+                Tất cả
+              </Link>
+              <Link
+                href={buildFilterUrl(params, "ownByMe", "own")}
+                className={`${styles.tabBtn} ${params.ownByMe === "own" ? styles.activeTab : ""}`}
+                prefetch={false}
+              >
+                Của tôi
+              </Link>
+              <Link
+                href={buildFilterUrl(params, "ownByMe", "notassigned")}
+                className={`${styles.tabBtn} ${params.ownByMe === "notassigned" ? styles.activeTab : ""}`}
+                prefetch={false}
+              >
+                Chưa phân công
+              </Link>
             </div>
-          )}
-
-          {/* lọc theo sở hữu */}
-          <div className={styles.inputGroup}>
-            <span>Sở hữu</span>
-            <select name="ownByMe"
-              defaultValue={params.ownByMe || ""}
-              className={styles.select}
-              autoComplete="off"
-            >
-              <option value="">Tất cả</option>
-              {Object.entries(OWN_BY_ME_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
           </div>
 
-          {/* Lọc theo nhóm công việc, hiển thị mặc định theo URL */}
-          <div className={styles.inputGroup}>
-            <span>Nhóm đơn</span>
-            <select name="taskStatus"
-              defaultValue={params.taskStatus || ""}
-              className={styles.select}
-              autoComplete="off"
-            >
-              <option value="">Tất cả đơn</option>
+          {/* Tabs theo Nhóm đơn */}
+          <div className={styles.tabGroupWrapper}>
+            <span className={styles.tabLabel}>Nhóm đơn:</span>
+            <div className={styles.tabsGroup}>
+              <Link
+                href={buildFilterUrl(params, "taskStatus", undefined)}
+                className={`${styles.tabBtn} ${!params.taskStatus ? styles.activeTab : ""}`}
+                prefetch={false}
+              >
+                Tất cả đơn
+              </Link>
               {Object.entries(TASK_STATUS_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
+                <Link
+                  key={key}
+                  href={buildFilterUrl(params, "taskStatus", key)}
+                  className={`${styles.tabBtn} ${params.taskStatus === key ? styles.activeTab : ""}`}
+                  prefetch={false}
+                >
                   {label}
-                </option>
+                </Link>
               ))}
-            </select>
+            </div>
           </div>
+        </div>
 
-          {/* Lọc trạng thái */}
-          {viewOrderStatus && (
+        {/* Detailed Filters Form */}
+        <form method="GET" action="/orders" className={styles.filterForm}>
+          {/* Giữ lại ownByMe & taskStatus đã chọn từ Quick Tabs nếu có */}
+          {params.ownByMe && <input type="hidden" name="ownByMe" value={params.ownByMe} />}
+          {params.taskStatus && <input type="hidden" name="taskStatus" value={params.taskStatus} />}
+
+          <div className={styles.filterGrid}>
+            {/* Search Input */}
+            {viewSearch && (
+              <div className={styles.inputGroup}>
+                <label className={styles.inputLabel}>Tìm kiếm</label>
+                <div className={styles.searchInputWrapper}>
+                  <Search size={16} className={styles.searchIcon} />
+                  <input
+                    type="text"
+                    name="search"
+                    defaultValue={params.search}
+                    placeholder="Mã đơn, tên khách..."
+                    className={`${styles.input} ${styles.searchInput}`}
+                    autoComplete="off"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Trạng thái đơn */}
+            {viewOrderStatus && (
+              <div className={styles.inputGroup}>
+                <label className={styles.inputLabel}>Trạng thái đơn</label>
+                <select
+                  name="status"
+                  defaultValue={params.status || ""}
+                  className={styles.select}
+                  autoComplete="off"
+                >
+                  <option value="">Tất cả trạng thái</option>
+                  {Object.entries(STATUS_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Thanh toán */}
+            {viewPaymentStatus && (
+              <div className={styles.inputGroup}>
+                <label className={styles.inputLabel}>Thanh toán</label>
+                <select
+                  name="paymentStatus"
+                  defaultValue={params.paymentStatus || ""}
+                  className={styles.select}
+                  autoComplete="off"
+                >
+                  <option value="">Tất cả thanh toán</option>
+                  {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* SLA */}
             <div className={styles.inputGroup}>
-              <span>Trạng thái đơn</span>
-              <select name="status"
-                defaultValue={params.status || ""}
+              <label className={styles.inputLabel}>Tiến độ SLA</label>
+              <select
+                name="sla"
+                defaultValue={params.sla || ""}
                 className={styles.select}
                 autoComplete="off"
               >
-                <option value="">Tất cả</option>
-                {Object.entries(STATUS_LABELS).map(([key, label]) => (
+                <option value="">Tất cả SLA</option>
+                {Object.entries(SLA_STATUS_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
                   </option>
                 ))}
               </select>
             </div>
-          )}
 
-          {/* Lọc thanh toán */}
-          {viewPaymentStatus && (
+            {/* Cách giao hàng */}
             <div className={styles.inputGroup}>
-              <span>Thanh toán</span>
-              <select name="paymentStatus"
-                defaultValue={params.paymentStatus || ""}
+              <label className={styles.inputLabel}>Cách giao hàng</label>
+              <select
+                name="orderDelivery"
+                defaultValue={params.orderDelivery || ""}
                 className={styles.select}
                 autoComplete="off"
               >
-                <option value="">Tất cả</option>
-                {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
+                <option value="">Tất cả cách giao</option>
+                {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}
                   </option>
                 ))}
               </select>
             </div>
-          )}
 
-          {/* Lọc loại đơn */}
-          {viewOrderType && (
+            {/* Loại đơn */}
+            {viewOrderType && (
+              <div className={styles.inputGroup}>
+                <label className={styles.inputLabel}>Loại đơn hàng</label>
+                <select
+                  name="orderType"
+                  defaultValue={params.orderType || ""}
+                  className={styles.select}
+                  autoComplete="off"
+                >
+                  <option value="">Tất cả loại đơn</option>
+                  {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Từ ngày */}
             <div className={styles.inputGroup}>
-              <span>Loại đơn</span>
-              <select name="orderType"
-                defaultValue={params.orderType || ""}
-                className={styles.select}
+              <label className={styles.inputLabel}>Từ ngày</label>
+              <input
+                type="date"
+                name="startDate"
+                defaultValue={params.startDate || ""}
+                className={styles.input}
                 autoComplete="off"
-              >
-                <option value="">Tất cả</option>
-                {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
-          )}
 
-          {/* lọc theo hình thức giao hàng */}
-          <div className={styles.inputGroup}>
-            <span>Cách giao hàng</span>
-            <select name="orderDelivery"
-              defaultValue={params.orderDelivery || ""}
-              className={styles.select}
-              autoComplete="off"
-            >
-              <option value="">Tất cả</option>
-              {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            {/* Đến ngày */}
+            <div className={styles.inputGroup}>
+              <label className={styles.inputLabel}>Đến ngày</label>
+              <input
+                type="date"
+                name="endDate"
+                defaultValue={params.endDate || ""}
+                className={styles.input}
+                autoComplete="off"
+              />
+            </div>
           </div>
 
-          {/* lọc theo SLA */}
-          <div className={styles.inputGroup}>
-            <span>SLA</span>
-            <select name="sla"
-              defaultValue={params.sla || ""}
-              className={styles.select}
-              autoComplete="off"
-            >
-              <option value="">Tất cả</option>
-              {Object.entries(SLA_STATUS_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Lọc ngày từ */}
-          <div className={styles.inputGroup}>
-            <span>Từ ngày</span>
-            <input
-              type="date"
-              name="startDate"
-              defaultValue={params.startDate || formatDateTime(new Date())}
-              className={styles.input}
-              style={dateInputStyle}
-              autoComplete="off"
-            />
-          </div>
-
-          {/* Lọc ngày đến */}
-          <div className={styles.inputGroup}>
-            <span>Đến ngày</span>
-            <input
-              type="date"
-              name="endDate"
-              defaultValue={params.endDate || ""}
-              className={styles.input}
-              style={dateInputStyle}
-              autoComplete="off"
-            />
-          </div>
-
-          {/* Nút lọc & reset */}
+          {/* Actions */}
           <div className={styles.filterActions}>
-            {/* nút lọc */}
-            <button type="submit" className={styles.submitBtn}>Lọc</button>
+            <button type="submit" className={styles.submitBtn}>
+              <Filter size={16} />
+              Lọc kết quả
+            </button>
 
-            {/* link reset bộ lọc */}
-            {/* dùng thẻ a thay Link để xoá cache và params để reset filter */}
-            <a
-              href="/orders"
-              className={styles.resetBtn}
-              rel="noopener noreferrer"
-            >
-              {/* <RotateCcw size={16} /> */}
+            <a href="/orders" className={styles.resetBtn}>
+              <RotateCcw size={16} />
               Xóa bộ lọc
             </a>
           </div>
         </form>
       </div>
 
-      {/* Bảng đơn hàng */}
+      {/* Table Card */}
       <div className={styles.tableCard}>
         {orders.length === 0 ? (
           <div className={styles.emptyState}>
+            <Inbox size={48} style={{ color: "var(--color-border)" }} />
             <h3 className={styles.emptyTitle}>Không tìm thấy đơn hàng nào</h3>
             <p>Vui lòng điều chỉnh lại bộ lọc hoặc từ khóa tìm kiếm.</p>
           </div>
@@ -318,7 +347,6 @@ export default async function OrdersPage({
             filters={params as Record<string, string | undefined>}
             returnToUrl={returnToUrl}
             sessionUserId={Number(session?.user?.id)}
-            // sessionPermissions={session?.user?.permissions}
             viewSearch={viewSearch}
             viewOrderDelivery={viewOrderDelivery}
             viewOrderStatus={viewOrderStatus}
@@ -328,7 +356,10 @@ export default async function OrdersPage({
             viewCreateBy={viewCreateBy}
             viewDeliveryPerson={viewDeliveryPerson}
             viewCreateAt={viewCreateAt}
-            canReceiptOrder={hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)}
+            canReceiptOrder={hasPermission(
+              session?.user?.permissions,
+              PERMISSIONS.ORDER.UPDATE_DELIVERY
+            )}
           />
         )}
       </div>
@@ -343,35 +374,10 @@ function whereParams(p: any) {
   if (!res.status) delete res.status;
   if (!res.paymentStatus) delete res.paymentStatus;
   if (!res.orderType) delete res.orderType;
+  if (!res.orderDelivery) delete res.orderDelivery;
+  if (!res.sla) delete res.sla;
   if (!res.startDate) delete res.startDate;
   if (!res.endDate) delete res.endDate;
   if (!res.taskStatus || res.taskStatus === "all") delete res.taskStatus;
   return res;
 }
-
-// Inline styles
-
-const buttonPrimaryStyle: React.CSSProperties = {
-  padding: "0.625rem 1.25rem",
-  backgroundColor: "var(--color-primary)",
-  color: "var(--color-surface)",
-  borderRadius: "0.375rem",
-  fontWeight: "600",
-  fontSize: "0.9rem",
-  textDecoration: "none",
-  display: "inline-flex",
-  alignItems: "center",
-};
-
-const searchIconStyle: React.CSSProperties = {
-  position: "absolute",
-  left: "0.75rem",
-  top: "50%",
-  transform: "translateY(-50%)",
-  color: "var(--color-muted)",
-  pointerEvents: "none",
-};
-
-const dateInputStyle: React.CSSProperties = {
-  padding: "0.45rem 0.5rem",
-};

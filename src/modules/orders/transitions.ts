@@ -1,4 +1,11 @@
-import { OrderStatus, OrderType, OrderDelivery, PaymentStatus, Prisma, PhotoType } from "@prisma/client";
+import {
+    OrderStatus,
+    OrderType,
+    OrderDelivery,
+    PaymentStatus,
+    PhotoType,
+    TypeNotification
+} from "@prisma/client";
 import { Clock, Ban, CheckCircle, AlertTriangle } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { OrderFilterParams } from "./types";
@@ -243,6 +250,18 @@ export const PHOTO_TYPE_LABELS: Record<PhotoType, string> = {
     [PhotoType.RECEIPT]: "Ảnh chụp biên nhận",
     [PhotoType.CONFIRM_RECEIPT_PAYMENT]: "Ảnh xác nhận thanh toán",
 }
+
+// type notification khi update order
+export const TYPENOTIFICATION_LABELS: Record<TypeNotification, string> = {
+    [TypeNotification.CREATE_ORDER]: "Tạo đơn hàng",
+    [TypeNotification.UPDATE_ORDER_BASIC_INFO]: "Cập nhật thông tin cơ bản",
+    [TypeNotification.UPDATE_ORDER_STATUS]: "Cập nhật trạng thái đơn hàng",
+    [TypeNotification.UPDATE_DELIVERY_PERSON]: "Cập nhật người giao hàng",
+    [TypeNotification.UPDATE_DELIVERY_INFO]: "Cập nhật thông tin giao hàng",
+    [TypeNotification.UPDATE_PAYMENT_STATUS]: "Cập nhật trạng thái thanh toán",
+    [TypeNotification.DELETE_ORDER]: "Xóa đơn",
+}
+
 
 type TaskStatusType = NonNullable<OrderFilterParams['taskStatus']>;
 export const TASK_STATUS_LABELS: Record<TaskStatusType, string> = {

@@ -68,7 +68,7 @@ export default function DeliveryInfo({
                 {/* ghi chú điều phối */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Ghi chú điều phối</span>
-                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: "800", backgroundColor: "var(--color-warning)", color: "var(--color-primary)" }}>
+                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: "800", backgroundColor: "var(--color-note)", color: "var(--color-primary)" }}>
                         {dispatchNote || "(Không có)"}
                     </span>
                 </div>

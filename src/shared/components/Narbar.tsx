@@ -3,7 +3,7 @@
 // Loading state for menu links
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import styles from "./Navbar.module.css";
 import { MenuIcon, Bell, Check } from "lucide-react";
@@ -11,9 +11,10 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import Loading from "@/shared/components/Loading";
 import { signOut } from "next-auth/react";
-import { TypeNotification, NotificationItem, OrderStatus } from '@/modules/orders/types';
+import { TypeNotification, NotificationItem, OrderStatus, PaymentStatus } from '@/modules/orders/types';
 import { formatDateTime } from "@/shared/utils/sla";
-
+import { STATUS_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
+import { getInformationNotification } from '@/app/(dashboard)/notifications/page';
 
 
 // menu cho dashboard
@@ -114,11 +115,16 @@ export function Navbar({ session }: any) {
         <div className={`${styles.dropdownBase} ${isMobile ? styles.mobileNotificationDropdown : styles.desktopNotificationDropdown}`}>
             <div className={styles.notificationHeader}>
                 <h3 className={styles.notificationTitle}>Thông báo</h3>
-                {unreadCount > 0 && (
+                {/* {unreadCount > 0 && (
                     <button onClick={handleMarkAllRead} className={styles.markReadButton}>
                         <Check size={14} /> Đã đọc
                     </button>
-                )}
+                )} */}
+
+                {/* Link xem tất cả thông báo */}
+                <a href="/notifications" className={styles.markReadButton}>
+                    Xem tất cả
+                </a>
             </div>
             <div className={styles.notificationList}>
                 {notifications.length === 0 ? (
@@ -284,157 +290,4 @@ export function Navbar({ session }: any) {
             </ul>
         </main>
     );
-}
-
-// ==== Get information notification ====
-export function getInformationNotification(
-    item: NotificationItem
-): React.ReactNode {
-    const dateTimeNotification = (item?.createdAt) ? new Date(item?.createdAt).toLocaleString("vi-VN", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-    }) : "";
-    console.log("~~~~~ check dateTimeNotification", dateTimeNotification);
-
-    const templateNotification = (
-        header: string,
-        description: string
-    ) => {
-        return (
-            <a href={`/orders/${item.orderId}?returnTo=/orders`}>
-                <span style={{
-                    color: "var(--color-text)",
-                    fontSize: "16px",
-                    fontWeight: "600",
-                }}>
-                    Đơn {item.orderCode} <br />
-                    <span style={{ fontSize: "14px" }}>
-                        {header}
-                    </span>
-                </span>
-                <br />
-                <span style={{
-                    fontSize: "14px",
-                    color: "var(--color-text)"
-                }}>
-                    {description}
-                </span>
-                <br />
-                <span style={{
-                    fontSize: "12px",
-                    fontStyle: "italic",
-                    color: "var(--color-muted)"
-                }}>
-                    ----- {dateTimeNotification} -----
-                </span>
-            </a>
-        );
-    }
-
-    switch (item.typeNotification) {
-        case TypeNotification.CREATE_ORDER:
-            return (
-                templateNotification(
-                    `Được tạo bởi ${item.creatorName}`,
-                    "Xem chi tiết đơn hàng ngay"
-                )
-            );
-        case TypeNotification.UPDATE_ORDER_STATUS:
-            if (item.toStatus === OrderStatus.NO_STOCK) {
-                return (
-                    templateNotification(
-                        "Đơn bị thiếu hàng!",
-                        "Xem chi tiết đơn hàng ngay"
-                    )
-                )
-            }
-            if (item.toStatus === OrderStatus.CANCELLED) {
-                return (
-                    templateNotification(
-                        `Đơn hàng đã bị hủy bởi ${item.creatorName}`,
-                        ""
-                    )
-                )
-            }
-            return (
-                templateNotification(
-                    "Đổi trạng thái vận chuyển",
-                    `-> ${item.toStatus}`
-                )
-            );
-        case TypeNotification.UPDATE_PAYMENT_STATUS:
-            return (
-                templateNotification(
-                    "Đổi trạng thái thanh toán",
-                    `-> ${item.toStatus}`
-                )
-            );
-        case TypeNotification.UPDATE_DELIVERY_INFO:
-            return (
-                templateNotification(
-                    "Đổi thông tin giao hàng",
-                    "Xem chi tiết đơn hàng ngay"
-                )
-            );
-        case TypeNotification.UPDATE_DELIVERY_PERSON:
-            if (item.oldDeliveryPersonName === undefined
-                && item.newDeliveryPersonName !== undefined) {
-                return (
-                    templateNotification(
-                        `${item.newDeliveryPersonName} nhận đơn`,
-                        ""
-                    )
-                );
-            } else if (item.newDeliveryPersonName === undefined
-                && item.oldDeliveryPersonName !== undefined) {
-                return (
-                    templateNotification(
-                        `${item.oldDeliveryPersonName} huỷ giao `,
-                        ""
-                    )
-                );
-            }
-            else if (item.newDeliveryPersonName !== item.oldDeliveryPersonName) {
-                return (
-                    templateNotification(
-                        "Đổi người giao hàng",
-                        `-> ${item.newDeliveryPersonName}`
-                    )
-                )
-            }
-            else {
-                return (
-                    templateNotification(
-                        `Bạn không cần giao đơn này nữa`,
-                        `${item.oldDeliveryPersonName} - ${item.newDeliveryPersonName}`
-                    )
-                )
-            }
-
-        case TypeNotification.UPDATE_ORDER_BASIC_INFO:
-            return (
-                templateNotification(
-                    "Đổi thông tin cơ bản",
-                    "Xem chi tiết đơn hàng ngay"
-                )
-            );
-        case TypeNotification.DELETE_ORDER:
-            return (
-                templateNotification(
-                    `Đơn hàng đã bị xóa bởi ${item.creatorName}`,
-                    ""
-                )
-            );
-
-        // default:
-        //     return (
-        //         templateNotification(
-        //             "Có thay đổi",
-        //             "Xem chi tiết đơn hàng"
-        //         )
-        //     );
-    }
 }

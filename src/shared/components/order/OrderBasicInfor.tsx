@@ -78,7 +78,7 @@ export default async function OrderBasicInfor({
 
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Ghi chú bán hàng</span>
-                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: 800, backgroundColor: "var(--color-warning)", color: "var(--color-primary)" }}>
+                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: 800, backgroundColor: "var(--color-note)", color: "var(--color-primary)" }}>
                         {salesNote || "(Không có)"}
                     </span>
                 </div>

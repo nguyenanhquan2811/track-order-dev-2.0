@@ -213,6 +213,7 @@ export async function createOrderAction(formData: FormData | any) {
                         },
                     });
                 }
+
             } catch (uploadErr) {
                 console.error("Lỗi khi upload ảnh lúc tạo đơn:", uploadErr);
                 // We do not fail the order creation if photo upload fails, but we log the error.
@@ -223,9 +224,6 @@ export async function createOrderAction(formData: FormData | any) {
         void broadcastOrderUpdate({
             orderId: beforeCreateOrder.orderId,
             orderCode: beforeCreateOrder.orderCode,
-            // toStatus: order.orderStatus,
-            // toPayment: data.paymentStatus,
-            // note: data.salesNote || "Khởi tạo đơn hàng từ hệ thống",
             creator: {
                 id: userId,
                 name: session?.user?.name || ""

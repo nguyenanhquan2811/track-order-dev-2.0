@@ -574,9 +574,9 @@ export default function CreateOrderForm() {
 
             {/* Actions */}
             <div className={styles.actions}>
-                <Link href="/orders" className={styles.cancelBtn}>
+                <a href="/orders" className={styles.cancelBtn}>
                     Hủy bỏ
-                </Link>
+                </a>
                 <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>
                     {isSubmitting ? "Đang tạo đơn..." : "Tạo đơn hàng"}
                 </button>
