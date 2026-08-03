@@ -218,6 +218,19 @@ export async function createOrderAction(formData: FormData | any) {
                 console.error("Lỗi khi upload ảnh lúc tạo đơn:", uploadErr);
                 // We do not fail the order creation if photo upload fails, but we log the error.
             }
+
+            // 6.1 broadcast event notification
+            void broadcastOrderUpdate({
+                orderId: beforeCreateOrder.orderId,
+                orderCode: beforeCreateOrder.orderCode,
+                creator: {
+                    id: userId,
+                    name: session?.user?.name || ""
+                },
+                createById: userId,
+                typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
+                logId: beforeCreateOrder.logId,
+            });
         }
 
         // 7. Broadcast event order_update  

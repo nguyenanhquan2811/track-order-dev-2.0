@@ -159,15 +159,35 @@ export default function NotificationPage() {
                     </h1>
                     <p className={styles.subtitle}>Danh sách thông báo và cập nhật mới nhất từ hệ thống</p>
                 </div>
-                <button
-                    onClick={handleMarkAllRead}
-                    disabled={unreadCount === 0 || isMarkingAll}
-                    className={styles.markAllBtn}
-                    title="Đánh dấu tất cả là đã đọc"
+
+                {/* Button đánh dấu tất cả đã đọc */}
+                <div
+                    // nếu unreadCount === 0 hoặc isMarkingAll === true thì không cho phép click vào
+                    style={{
+                        opacity: unreadCount === 0 || isMarkingAll ? 0.5 : 1,
+                        cursor: unreadCount === 0 || isMarkingAll ? "not-allowed" : "pointer",
+                        border: "none",
+                        // không cho phép click vào a
+                        pointerEvents: unreadCount === 0 || isMarkingAll ? "none" : "auto",
+                    }}
                 >
-                    <CheckCheck size={16} />
-                    {isMarkingAll ? "Đang xử lý..." : "Đánh dấu tất cả đã đọc"}
-                </button>
+                    {unreadCount > 0 && !isMarkingAll ? (
+                        <a
+                            href={"/notifications"}
+                            onClick={handleMarkAllRead}
+                            className={styles.markAllBtn}
+                            title="Đánh dấu tất cả là đã đọc"
+                        >
+                            <CheckCheck size={16} />
+                            {isMarkingAll ? "Đang xử lý..." : "Đánh dấu tất cả đã đọc"}
+                        </a>
+                    ) : (
+                        <div className={styles.markAllBtn}>
+                            <CheckCheck size={16} />
+                            Tất cả thông báo đã được đọc
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Filter Section */}

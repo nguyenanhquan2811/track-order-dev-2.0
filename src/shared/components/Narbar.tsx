@@ -94,12 +94,6 @@ export function Navbar({ session }: any) {
         return () => window.removeEventListener('order_realtime_notification', handler as EventListener);
     }, []);
 
-    const handleMarkAllRead = async () => {
-        await fetch('/api/notifications', { method: 'PATCH', body: JSON.stringify({ markAll: true }) });
-        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-        setUnreadCount(0);
-    };
-
     const handleItemClick = async (item: NotificationItem) => {
         if (item.isRead === false) {
             setUnreadCount((c) => c - 1);
@@ -115,16 +109,15 @@ export function Navbar({ session }: any) {
         <div className={`${styles.dropdownBase} ${isMobile ? styles.mobileNotificationDropdown : styles.desktopNotificationDropdown}`}>
             <div className={styles.notificationHeader}>
                 <h3 className={styles.notificationTitle}>Thông báo</h3>
-                {/* {unreadCount > 0 && (
-                    <button onClick={handleMarkAllRead} className={styles.markReadButton}>
-                        <Check size={14} /> Đã đọc
-                    </button>
-                )} */}
-
                 {/* Link xem tất cả thông báo */}
-                <a href="/notifications" className={styles.markReadButton}>
+                <Link
+                    href="/notifications"
+                    className={styles.markReadButton}
+                    onClick={() => setIsOpen(false)}
+                    prefetch={false}
+                >
                     Xem tất cả
-                </a>
+                </Link>
             </div>
             <div className={styles.notificationList}>
                 {notifications.length === 0 ? (

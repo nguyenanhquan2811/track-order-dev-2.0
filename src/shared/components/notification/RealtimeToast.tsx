@@ -43,6 +43,14 @@ export default function RealtimeToast() {
     return () => window.removeEventListener('order_realtime_notification', handleUpdate);
   }, [dismissToast]);
 
+  // đánh dấu đã đọc khi click vào toast
+  const handleItemClick = async (item: NotificationItem) => {
+    if (item.isRead === false) {
+      // gọi api chuyển isRead thành true
+      await fetch('/api/notifications', { method: 'PATCH', body: JSON.stringify({ notificationId: item.notificationId }) });
+    }
+  };
+
   if (toasts.length === 0) return null;
 
   return (
@@ -52,6 +60,7 @@ export default function RealtimeToast() {
           key={id}
           className={styles.toast}
           onClick={() => {
+            handleItemClick(item);
             router.push(`/orders/${item.orderId}?returnTo=/orders`);
             dismissToast(id);
           }}
