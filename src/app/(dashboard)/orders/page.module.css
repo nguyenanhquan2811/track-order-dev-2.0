@@ -336,10 +336,15 @@
 
 /* link bh mobile full width */
 @media (max-width: 768px) {
+  .filterGrid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
   .orderLink {
     padding: 15px 30px 15px 15px;
     margin: -5px -30px -5px -10px;
   }
+
 }
 
 /*  */
