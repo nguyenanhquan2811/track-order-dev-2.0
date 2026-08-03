@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { Clock, AlertCircle, CheckCircle, Loader2, ArrowLeft, Image as ImageIcon } from "lucide-react";
 import styles from "./page.module.css";
 import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
 import { EXPIRY_DAYS } from "@/app/(dashboard)/generateLinkTracking/constants";
 

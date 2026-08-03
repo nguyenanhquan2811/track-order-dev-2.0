@@ -4,16 +4,23 @@ import { auth } from "@/infrastructure/auth";
 import { prisma } from "@/infrastructure/db";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
-import { createOrderSchema, updateOrderStatusSchema } from "./schema";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
-import { isValidTransition } from "./transitions";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/permissions/guards";
-import { Order, OrderDelivery, OrderStatus, OrderType, PaymentStatus, PhotoType } from "@prisma/client";
-import { formatDateTime } from "@/shared/utils/data";
+import { OrderStatus, PaymentStatus, PhotoType, TypeNotification } from "@prisma/client";
+import { formatDateTime } from "@/shared/utils/sla";
 import { deleteDeliveryPhotoAction } from "../deliveries/actions";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { STATUS_LABELS } from "./transitions";
+import { createOrderSchema, updateOrderStatusSchema } from "./schema";
+import { FormDataForEdit } from "./types";
+
+import { broadcastOrderUpdate } from "@/shared/utils/realtime/actions";
+import recordUpdateOrderEvent from "./services/recordUpdateOrder";
+import {
+    checkAllowedStatusTransition,
+    checkAllowedPaymentTransition,
+    checkAllowedDeliveryInfoTransition,
+} from "./services/actions.services";
 
 
 /**
@@ -21,7 +28,7 @@ import { STATUS_LABELS } from "./transitions";
  */
 export async function createOrderAction(formData: FormData | any) {
     const session = await auth();
-    // 1. Double check permission phía Server
+    // 1. Double check permission
     requirePermission(session, PERMISSIONS.ORDER.CREATE);
 
     const inputData = formData instanceof FormData ? {
@@ -55,14 +62,6 @@ export async function createOrderAction(formData: FormData | any) {
             error: "Mã đơn hàng (Số chứng từ) sau BH chỉ được chứa số.",
         };
     }
-
-    // // check auth validate 
-    // const validatedAuth = await checkAuthValidation(formData, createOrderSchema);
-    // if (!validatedAuth.success) {
-    //     return validatedAuth;
-    // }
-
-
 
     try {
         // Kiểm tra xem mã đơn hàng (Số BH) đã tồn tại chưa
@@ -117,8 +116,14 @@ export async function createOrderAction(formData: FormData | any) {
             }
         }
 
-        // 4. Chạy Prisma Transaction để đảm bảo tính toàn vẹn dữ liệu
-        const order = await prisma.$transaction(async (tx) => {
+        // 5. Chạy Prisma Transaction 
+
+        let beforeCreateOrder: {
+            orderId: number;
+            orderCode: string;
+            logId: number;
+        } | undefined;
+        beforeCreateOrder = await prisma.$transaction(async (tx) => {
             // Tạo đơn hàng
             const newOrder = await tx.order.create({
                 data: {
@@ -133,10 +138,14 @@ export async function createOrderAction(formData: FormData | any) {
                     createdById: userId,
                     createdAt: createdAt,
                 },
+                select: {
+                    id: true,
+                    orderCode: true,
+                }
             });
 
             // Ghi nhận dòng trạng thái log đầu tiên (Audit Log & Status Log)
-            await tx.orderStatusLog.create({
+            const log = await tx.orderStatusLog.create({
                 data: {
                     orderId: newOrder.id,
                     fromStatus: null,
@@ -147,12 +156,16 @@ export async function createOrderAction(formData: FormData | any) {
                     changedById: userId,
                     createdAt: createdAt,
                 },
+                select: { id: true }
             });
-
-            return newOrder;
+            return {
+                orderId: newOrder.id,
+                orderCode: newOrder.orderCode,
+                logId: log.id,
+            };
         });
 
-        // 5. Upload files to supabase if AWAIT_APPROVAL
+        // 6. Upload files to supabase if AWAIT_APPROVAL
         if (data.paymentStatus === PaymentStatus.AWAIT_APPROVAL && files.length > 0) {
             try {
                 const { nanoid } = await import("nanoid");
@@ -162,7 +175,7 @@ export async function createOrderAction(formData: FormData | any) {
                     const file = files[i];
                     const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
                     const filename = `confirm_receipt_payment_${nanoid(10)}_${i}.${ext}`;
-                    const relativePath = `orders/${order.id}/${filename}`;
+                    const relativePath = `orders/${beforeCreateOrder.orderId}/${filename}`;
 
                     const buffer = Buffer.from(await file.arrayBuffer());
 
@@ -191,7 +204,7 @@ export async function createOrderAction(formData: FormData | any) {
 
                     await prisma.deliveryPhoto.create({
                         data: {
-                            orderId: order.id,
+                            orderId: beforeCreateOrder.orderId,
                             photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT,
                             filePath: publicUrl,
                             fileSize: file.size,
@@ -206,12 +219,28 @@ export async function createOrderAction(formData: FormData | any) {
             }
         }
 
+        // 7. Broadcast event order_update  
+        void broadcastOrderUpdate({
+            orderId: beforeCreateOrder.orderId,
+            orderCode: beforeCreateOrder.orderCode,
+            // toStatus: order.orderStatus,
+            // toPayment: data.paymentStatus,
+            // note: data.salesNote || "Khởi tạo đơn hàng từ hệ thống",
+            creator: {
+                id: userId,
+                name: session?.user?.name || ""
+            },
+            createById: userId,
+            typeNotification: TypeNotification.CREATE_ORDER,
+            logId: beforeCreateOrder.logId,
+        });
+
         // Refresh cache trang danh sách đơn hàng
         revalidatePath("/orders");
 
         return {
             success: true,
-            orderId: order.id,
+            orderId: beforeCreateOrder.orderId,
         };
     } catch (err: any) {
         console.error("Lỗi khi tạo đơn hàng:", err);
@@ -234,6 +263,7 @@ export async function updateOrderStatusAction(formData: any) {
     // 2. Validate dữ liệu đầu vào bằng Zod
     const validated = updateOrderStatusSchema.safeParse(formData);
     if (!validated.success) {
+        console.log("--*-- Error validation  --*--", validated.error.issues[0].message);
         return {
             success: false,
             error: validated.error.issues[0].message,
@@ -243,6 +273,7 @@ export async function updateOrderStatusAction(formData: any) {
     // 2.1 Lấy thông tin liên quan đến đơn hàng hiện tại
     const data = validated.data;
     const userId = session!.user!.id;
+    const userName = session!.user!.name! || "";
     const permissions = session!.user!.permissions;
 
     const order = await prisma.order.findUnique({
@@ -257,340 +288,119 @@ export async function updateOrderStatusAction(formData: any) {
     }
 
     // check quyền cập nhật thông tin 
-    const hasUpdatePayment = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE);
-    const hasApprovePayment = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE);
-    const hasUpdateInfor = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
-    const hasUpdateDeliveryPerson = hasUpdateInfor || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY);
+    const hasUpdatePaymentPermission = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.UPDATE);
+    const hasApprovePaymentPermission = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE);
+    const hasUpdateInforPermission = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
+    const hasUpdateDeliveryPersonPermission = hasUpdateInforPermission || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY);
 
     // check sự thay đổi trạng thái đơn hàng
-    const isStatusChanging = order.orderStatus !== data.toStatus;
-    const isPaymentChanging = data.toPayment && order.paymentStatus !== data.toPayment;
-    const isDeliveryPersonChanging = data.deliveryPersonId !== undefined && order.deliveryPersonId !== data.deliveryPersonId;
-    const isDeliveryInfoChanging =
-        (data.deliveryAddress !== undefined && order.deliveryAddress !== data.deliveryAddress) ||
-        (data.vehicleInfo !== undefined && order.vehicleInfo !== data.vehicleInfo) ||
-        (data.dispatchNote !== undefined && order.dispatchNote !== data.dispatchNote);
 
-    // check allowed payment transition
-    async function checkAllowedPaymentTransition() {
-        try {
-            // 1 check: đã PAID thì khoá, không cho đổi nữa
-            if (order?.paymentStatus === "PAID") {
-                return {
-                    success: false,
-                    error: "Đơn hàng đã được thanh toán, không thể thay đổi trạng thái thanh toán.❌",
-                }
-            }
 
-            // 2 check: chỉ Kế toán (payment:approve) mới được duyệt AWAIT_APPROVAL → PAID
-            if (data.toPayment === "PAID" && !hasApprovePayment) {
-                return {
-                    success: false,
-                    error: "Chỉ kế toán mới được phép duyệt thanh toán thành công.❌",
-                }
-            }
 
-            // 3 check: duyệt PAID chỉ được từ AWAIT_APPROVAL
-            // if (data.toPayment === "PAID" && order?.paymentStatus !== "AWAIT_APPROVAL") {
-            //     return {
-            //         success: false,
-            //         error: "Chỉ được duyệt thanh toán khi đơn đang ở trạng thái chờ duyệt.❌",
-            //     }
-            // }
-
-            // 4 check: Sales (payment:update nhưng không có payment:approve) 
-            // không được chuyển sang PAID
-            if (!hasApprovePayment &&
-                data.toPayment === "PAID") {
-                return {
-                    success: false,
-                    error: "Bạn không có quyền cập nhật trạng thái thanh toán thành công.❌",
-                }
-            }
-
-            // 5 check: PAID bắt buộc có ảnh chứng từ thanh toán
-            if (data.toPayment === "PAID") {
-                const isExistPassPaidWithImage = await prisma.deliveryPhoto.findFirst({
-                    where: {
-                        orderId: data.orderId,
-                        photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT
-                    }
-                })
-                if (!isExistPassPaidWithImage) {
-                    return {
-                        success: false,
-                        error: "Vui lòng upload ảnh chứng từ thanh toán trước khi duyệt thanh toán.📸",
-                    }
-                }
-            }
-            // AWAIT_APPROVAL: không bắt buộc ảnh nhưng được phép upload
-            // if (order?.paymentStatus === PaymentStatus.AWAIT_APPROVAL && data.toPayment === PaymentStatus.PAID) {
-            //     isPaymentChanging = true.
-            // }
-
-        } catch (err: any) {
-            console.error("❌Lỗi khi check validate đơn hàng đã được thanh toán:\n", err);
-            return {
-                success: false,
-                error: "Đã xảy ra lỗi hệ thống khi check validate đơn hàng đã được thanh toán. Vui lòng thử lại ❌",
-            };
-        }
-        return;
-    }
-
-    // check allowed update delivery info transition
-    // async function checkAllowedUpdateDeliveryInfoTransition() {
-    //     // điều phối cập nhật từ điều phối sang đã soạn, address, vehicle , deliveryPersonId là thông tin bắc buộc
-
-    //     return;
-    // }
-
-    async function checkAllowedDeliveryPersonTransition() {
-        // báo lỗi nếu đang giao thì k đổi tài xế
-        if (isDeliveryPersonChanging
-            && order?.orderStatus === OrderStatus.DELIVERING
-            && data.toStatus !== OrderStatus.PREPARED
-        ) {
-            return {
-                success: false,
-                error: "Bạn không được phép thay đổi tài xế khi đơn hàng đang trong quá trình giao hàng.❌",
-            };
-        }
-        return;
-    }
     // ========= main logic =========
     try {
-        // 1.1 check đơn hàng khách đến lấy
-        if (order.orderDelivery === "SELF_PICKUP") {
-            if (data.toStatus === "DELIVERING") {
-                return {
-                    success: false,
-                    error: "Khách đến lấy đơn này, vui lòng không giao hàng❌",
-                };
-            }
-        }
+        let isStatusChanging = undefined;
+        let isPaymentChanging = undefined;
+        let isDeliveryInfoChanging = undefined;
+        let isDeliveryPersonChanging = undefined;
 
-        // 1.2 nếu đang muốn thay đổi trạng thái thì check isValidTransition (hàm này để check xem có quyền chuyển trạng thái không)
-        if (isStatusChanging &&
-            !isValidTransition(order.orderStatus, data.toStatus, order.orderDelivery, permissions)
-        ) {
+        // 1.check allowed status transition
+        const resultStatusTransition = await checkAllowedStatusTransition(order, data, userId, permissions);
+        if (resultStatusTransition.success === false) {
             return {
                 success: false,
-                error: `Không cho phép chuyển trạng thái từ "${STATUS_LABELS[order.orderStatus]}" sang "${STATUS_LABELS[data.toStatus]}" với vai trò của bạn.`,
+                error: resultStatusTransition.error,
             };
         }
-
-        // 1.3 nếu có quyền nhưng k được gán giao hàng cho mình thì k được đổi sang trạng thái giao hàng
-        const isDriver = order.deliveryPersonId === userId;
-        if (
-            isStatusChanging
-            && (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED)
-            && !isDriver
-        ) {
-            return {
-                success: false,
-                error: "Bạn không phải tài xế được chỉ định nên không được phép giao hàng❌",
-            };
+        else {
+            isStatusChanging = resultStatusTransition.isStatusChanging;
         }
-
-        // 1.4 trước khi chuyển sang đã soạn, cần kiểm tra xem đơn hàng đã nhập thông tin vận chuyển chưa, nếu chưa thì báo lỗi.
-        if (data.toStatus === OrderStatus.PREPARED &&
-            order?.orderStatus === OrderStatus.PREPARING &&
-            hasUpdateInfor) {
-
-            // nếu là giao hàng
-            if (order?.orderDelivery === OrderDelivery.DELIVERY &&
-                (!order?.deliveryAddress || !order?.vehicleInfo || !order?.deliveryPersonId)
-            ) {
-                return {
-                    success: false,
-                    error: (
-                        !order?.deliveryAddress ? "Thiếu địa chỉ giao hàng." :
-                            !order?.vehicleInfo ? "Thiếu thông tin xe vận chuyển." : "Thiếu người giao hàng."),
-                };
-            }
-
-            // nếu là khách tự lấy
-            if (order?.orderDelivery === OrderDelivery.SELF_PICKUP && !order?.deliveryPersonId) {
-                return {
-                    success: false,
-                    error: "Thiếu người giao hàng.",
-                };
-            }
-        }
-
-        // 1.5 trước khi chuyển sang giao hàng, cần kiểm tra xem đơn hàng đã nhập ảnh vận chuyển chưa, nếu chưa thì báo lỗi.
-        if (order?.orderStatus === OrderStatus.PREPARED &&
-            data.toStatus === OrderStatus.DELIVERING &&
-            order?.orderDelivery === OrderDelivery.DELIVERY) {
-            const photos = await prisma.deliveryPhoto.findFirst({
-                where: {
-                    orderId: order.id,
-                    photoType: PhotoType.BEFORE_DELIVERY
-                }
-            });
-
-            if (photos === null) {
-                return {
-                    success: false,
-                    error: "Bạn phải chụp ảnh nhận hàng trước khi giao hàng.❌",
-                };
-            }
-        }
-
-        // 1.6 trước khi chuyển sang đã giao hàng, cần kiểm tra xem đơn hàng đã nhập ảnh vận chuyển chưa, nếu chưa thì báo lỗi.
-        if (data.toStatus === OrderStatus.DELIVERED) {
-            const afterDeliveryPhoto = await prisma.deliveryPhoto.findFirst({
-                where: {
-                    orderId: order.id,
-                    photoType: PhotoType.AFTER_DELIVERY
-                }
-            });
-            const confirmReceiptPaymentPhoto = await prisma.deliveryPhoto.findFirst({
-                where: {
-                    orderId: order.id,
-                    photoType: PhotoType.RECEIPT
-                }
-            });
-
-            if (order.orderDelivery === OrderDelivery.DELIVERY && (!afterDeliveryPhoto || !confirmReceiptPaymentPhoto)) {
-                return {
-                    success: false,
-                    error: "Bạn phải chụp ảnh giao hàng và ảnh xác nhận thanh toán trước khi hoàn thành giao hàng.❌",
-                };
-            }
-
-            if (order.orderDelivery === OrderDelivery.SELF_PICKUP && !afterDeliveryPhoto) {
-                return {
-                    success: false,
-                    error: "Bạn phải chụp ảnh giao hàng trước khi hoàn thành giao hàng.❌",
-                };
-            }
-        }
-
 
         // 2 Kiểm tra phân quyền cập nhật thanh toán (payment:update HOẶC payment:approve)
-        if (isPaymentChanging && !hasUpdatePayment && !hasApprovePayment) {
+        const resultPaymentTransition = await checkAllowedPaymentTransition(
+            order,
+            data,
+            hasApprovePaymentPermission,
+            hasUpdatePaymentPermission
+        );
+        if (resultPaymentTransition.success === false) {
             return {
                 success: false,
-                error: "Bạn không được phép cập nhật trạng thái thanh toán.❌",
+                error: resultPaymentTransition.error,
             };
-        } else if (isPaymentChanging) {
-            const result = await checkAllowedPaymentTransition();
-            if (result?.success === false) {
-                return result;
-            }
+        }
+        else {
+            isPaymentChanging = resultPaymentTransition.isPaymentChanging;
         }
 
         // 3.1 Kiểm tra phân quyền cập nhật thông tin vận chuyển.
-        if (isDeliveryInfoChanging && !hasUpdateInfor) {
+        const resultDeliveryTransition = await checkAllowedDeliveryInfoTransition(
+            order, data,
+            hasUpdateInforPermission,
+            hasUpdateDeliveryPersonPermission
+        );
+        if (resultDeliveryTransition.success === false) {
             return {
                 success: false,
-                error: "Bạn không được phép cập nhật thông tin giao hàng.❌"
+                error: resultDeliveryTransition.error,
             };
-        } else {
-            // const result = await checkAllowedUpdateDeliveryInfoTransition();
-            // if (result?.success === false) {
-            //     return result;
-            // }
+        }
+        else {
+            isDeliveryInfoChanging = resultDeliveryTransition.isDeliveryInfoChanging;
+            isDeliveryPersonChanging = resultDeliveryTransition.isDeliveryPersonChanging;
         }
 
-        // 3.2 check phân quyền thay đổi người giao hàng
-        if (isDeliveryPersonChanging && !hasUpdateDeliveryPerson) {
-            return {
-                success: false,
-                error: "Bạn không được phép thay đổi người giao hàng.❌"
-            };
-        } else if (isDeliveryPersonChanging) {
-            const result = await checkAllowedDeliveryPersonTransition();
-            if (result?.success === false) {
-                return result;
-            }
-        }
 
         // 4. nếu thông tin cập nhật không thay đổi thì k cập nhật log.
-        if (!isStatusChanging && !isPaymentChanging && !isDeliveryInfoChanging && !isDeliveryPersonChanging) {
+        let typeNotification: TypeNotification | undefined = undefined;
+        switch (true) {
+            case isStatusChanging:
+                typeNotification = TypeNotification.UPDATE_ORDER_STATUS;
+                break;
+            case isPaymentChanging:
+                typeNotification = TypeNotification.UPDATE_PAYMENT_STATUS;
+                break;
+            case isDeliveryInfoChanging:
+                typeNotification = TypeNotification.UPDATE_DELIVERY_INFO;
+                break;
+            case isDeliveryPersonChanging:
+                typeNotification = TypeNotification.UPDATE_DELIVERY_PERSON;
+                break;
+            default:
+                return {
+                    success: false,
+                    error: "Không có thông tin cập nhật!",
+                };
+        };
+
+        // 6. Chạy Prisma Transaction vs broadcast event 
+        const resultTransaction = await recordUpdateOrderEvent(
+            order,
+            data,
+            { id: userId, name: userName },
+            isStatusChanging,
+            isPaymentChanging,
+            isDeliveryInfoChanging,
+            isDeliveryPersonChanging,
+            typeNotification
+        );
+        if (resultTransaction.success === false) {
             return {
                 success: false,
-                error: "Không có thông tin cập nhật!",
+                error: resultTransaction.error,
             };
         }
 
-        // 5. Chạy Prisma Transaction
-        await prisma.$transaction(async (tx) => {
-            // 1: khởi tạo data update
-            const updateData: any = {};
-
-            // 2: nếu thay đổi trạng thái thì update trạng thái
-            if (isStatusChanging) {
-                updateData.orderStatus = data.toStatus;
-            }
-
-            // 3: nếu order.status === CANCELLED thì khi chuyển lại trạng thái đang soạn phải tính toán lại sla
-            if (order.orderStatus === "CANCELLED" && data.toStatus === "CREATED") {
-                const slaDeadline = await calculateSlaDeadline(new Date(), order.orderType);
-                updateData.slaDeadline = slaDeadline;
-            }
-
-            // cập nhật trạng thái thanh toán 
-            if (data.toPayment) {
-                updateData.paymentStatus = data.toPayment;
-            }
-
-            // cập nhật thông tin vận chuyển
-            if (isDeliveryInfoChanging || isDeliveryPersonChanging) {
-                if (data.deliveryAddress !== undefined && data.deliveryAddress !== order.deliveryAddress) {
-                    updateData.deliveryAddress = data.deliveryAddress;
-                }
-                if (data.vehicleInfo !== undefined && data.vehicleInfo !== order.vehicleInfo) {
-                    updateData.vehicleInfo = data.vehicleInfo;
-                }
-                if (data.deliveryPersonId !== undefined && data.deliveryPersonId !== order.deliveryPersonId) {
-                    updateData.deliveryPersonId = data.deliveryPersonId;
-                }
-                if (data.dispatchNote !== undefined && data.dispatchNote !== order.dispatchNote) {
-                    updateData.dispatchNote = data.dispatchNote;
-                }
-            }
-
-            // 4. Cập nhật đơn hàng lên database
-            await tx.order.update({
-                where: { id: data.orderId },
-                data: updateData,
-            });
-
-            // 5: Ghi nhận lịch sử thay đổi trạng thái (Status Log & Audit Log)
-            await tx.orderStatusLog.create({
-                data: {
-                    orderId: data.orderId,
-                    fromStatus: order.orderStatus,
-                    toStatus: data.toStatus,
-                    fromPayment: order.paymentStatus,
-                    toPayment: data.toPayment || order.paymentStatus,
-                    note: data.note,
-                    changedById: userId,
-                    oldDeliveryPersonId: order.deliveryPersonId,
-                    newDeliveryPersonId: updateData.deliveryPersonId !== undefined ? updateData.deliveryPersonId : order.deliveryPersonId,
-                    oldDeliveryAddress: order.deliveryAddress,
-                    newDeliveryAddress: updateData.deliveryAddress !== undefined ? updateData.deliveryAddress : order.deliveryAddress,
-                    oldVehicleInfo: order.vehicleInfo,
-                    newVehicleInfo: updateData.vehicleInfo !== undefined ? updateData.vehicleInfo : order.vehicleInfo,
-                    oldDispatchNote: order.dispatchNote,
-                    newDispatchNote: updateData.dispatchNote !== undefined ? updateData.dispatchNote : order.dispatchNote,
-                },
-            });
-        });
-
-        // 6. Refresh cache
+        // 7. Refresh cache
         revalidatePath("/orders");
         revalidatePath(`/orders/${data.orderId}`);
 
         return {
             success: true,
-            message: "Cập nhật trạng thái đơn thành công🎉"
+            message: "Cập nhật trạng thái đơn thành công.🎉"
         };
     } catch (err: any) {
-        console.error("❌Lỗi khi cập nhật trạng thái đơn:\n", err);
+        console.error("--*-- ❌ Lỗi khi cập nhật đơn hàng (updateOrderStatusAction):\n", err);
         return {
             success: false,
             error: "Đã xảy ra lỗi hệ thống khi cập nhật trạng thái đơn. Vui lòng thử lại ❌",
@@ -599,15 +409,6 @@ export async function updateOrderStatusAction(formData: any) {
 }
 
 // ================================================================================
-// định nghĩa interface cho update order basic infor
-interface FormDataForEdit {
-    orderId: number;
-    orderCode: string;
-    customerName: string;
-    orderType: OrderType,
-    orderDelivery: OrderDelivery | undefined,
-    salesNote: string | undefined
-};
 
 /**
  * update order action basic infor
@@ -631,9 +432,11 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
     const order = await prisma.order.findUnique({
         where: { id: orderId },
         select: {
+            id: true,
             createdAt: true,
             slaDeadline: true,
             orderCode: true,
+            orderStatus: true,
             customerName: true,
             orderType: true,
             orderDelivery: true,
@@ -666,7 +469,7 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
         });
 
         // Ghi nhận lịch sử thay đổi trạng thái (Status Log & Audit Log)
-        await prisma.orderStatusLog.create({
+        const log = await prisma.orderStatusLog.create({
             data: {
                 orderId: orderId,
                 // ghi note những thông tin đã thay đổi, k ghi nếu k thay đổi
@@ -683,8 +486,8 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
                     .filter(Boolean) // Xóa sạch các trường trả về 'false' (không thay đổi)
                     .join('\n'),
                 changedById: session!.user!.id,
-                fromStatus: "CREATED",
-                toStatus: "CREATED",
+                fromStatus: null,
+                toStatus: order.orderStatus,
                 fromPayment: null,
                 toPayment: null,
                 oldDeliveryPersonId: null,
@@ -696,6 +499,21 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
                 oldDispatchNote: null,
                 newDispatchNote: null,
             },
+            select: { id: true }
+        });
+
+        // broadcast event
+        void broadcastOrderUpdate({
+            orderId: order.id,
+            orderCode: order.orderCode,
+            // note: 'Cập nhật thông tin đơn hàng',
+            creator: {
+                id: session!.user!.id,
+                name: session!.user!.name,
+            },
+            createById: session!.user!.id,
+            typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
+            logId: log.id,
         });
 
         // Refresh cache
@@ -761,7 +579,6 @@ export async function deleteOrderAction(formData: FormData) {
             }
         }
 
-
         // xoá trạng thái log
         await prisma.orderStatusLog.deleteMany({
             where: { orderId: orderId }
@@ -771,6 +588,19 @@ export async function deleteOrderAction(formData: FormData) {
         // delete order where id = orderId
         await prisma.order.delete({
             where: { id: orderId }
+        });
+
+        // gửi sự kiện xóa đơn hàng
+        void broadcastOrderUpdate({
+            orderId: order.id,
+            orderCode: order.orderCode,
+            creator: {
+                id: session!.user!.id,
+                name: session!.user!.name
+            },
+            createById: order.createdById,
+            typeNotification: TypeNotification.DELETE_ORDER,
+            logId: undefined
         });
 
         // Refresh cache trang danh sách đơn hàng

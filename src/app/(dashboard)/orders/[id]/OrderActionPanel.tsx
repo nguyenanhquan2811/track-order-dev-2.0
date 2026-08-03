@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 import { OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
@@ -8,7 +8,6 @@ import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, PAYMENT_COLORS, STATUS_TE
 import styles from "./detail.module.css";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
-import { requirePermission } from "@/permissions/server";
 import PhotoUploadSection, { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
 import Loading from "@/shared/components/Loading";
 // 
@@ -57,14 +56,17 @@ export default function OrderActionPanel({
     const router = useRouter();
     const [note, setNote] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
 
     // Trạng thái cho form điều phối
     const hasCoordinatorPermission = (hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) && hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS));
+
+    // State
     const [deliveryAddress, setDeliveryAddress] = useState(initialAddress || "");
     const [vehicleInfo, setVehicleInfo] = useState(initialVehicle || "");
     const [deliveryPersonId, setDeliveryPersonId] = useState<string>(initialShipperId ? String(initialShipperId) : "");
     const [dispatchNote, setDispatchNote] = useState(initialDispatchNote || "");
+
 
     // Trạng thái cho cập nhật payment (chỉ Sales hoặc Admin có quyền cập nhật payment)
     const hasUpdatePaymentPermission = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
@@ -73,10 +75,25 @@ export default function OrderActionPanel({
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(currentPaymentStatus);
     const [approvalNote, setApprovalNote] = useState("");
 
+
+    // khi có thay đổi props, tái khởi tạo state
+    useEffect(() => {
+        // coordinator
+        setDeliveryAddress(initialAddress || "");
+        setVehicleInfo(initialVehicle || "");
+        setDeliveryPersonId(initialShipperId ? String(initialShipperId) : "");
+        setDispatchNote(initialDispatchNote || "");
+
+        // payment
+        setPaymentStatus(currentPaymentStatus);
+        setApprovalNote("");
+    }, [initialAddress, initialVehicle, initialShipperId, initialDispatchNote, currentPaymentStatus]);
+
+
     // gửi update trạng thái đơn hàng về server
     async function handleTransition(toStatus: OrderStatus, overridePayment?: PaymentStatus, overrideNote?: string) {
         // Reset error state
-        setError(null);
+        setMessage(null);
         // set trạng thái loading để tránh double submit
         setIsSubmitting(true);
 
@@ -110,17 +127,18 @@ export default function OrderActionPanel({
             const result = await updateOrderStatusAction(payload);
             // Nếu có lỗi thì hiển thị lỗi
             if (!result.success) {
-                setError(result.error || "Có lỗi xảy ra khi cập nhật trạng thái đơn.");
+                setMessage(result.error || "Có lỗi xảy ra khi cập nhật trạng thái đơn.");
                 return;
             }
 
-            // Thành công: Xóa ghi chú cũ, làm mới trang
+            // Thành công: Xóa ghi chú cũ
             setNote("");
-            router.refresh();
+            setMessage("Thành công!");
+            // router.refresh();
         } catch (err) {
             // hiển thị lỗi
             console.error(err);
-            setError("Lỗi kết nối máy chủ. Vui lòng thử lại sau! " + err);
+            setMessage("Lỗi kết nối máy chủ. Vui lòng thử lại sau! " + err);
         } finally {
             setIsSubmitting(false);
         }
@@ -148,7 +166,7 @@ export default function OrderActionPanel({
             <div className={styles.actionForm}>
 
                 {/* auto hide when no error or after 5s */}
-                {error && setTimeout(() => setError(null), 5000) && <div className={styles.errorText}>⚠ {error}</div>}
+                {message && setTimeout(() => setMessage(null), 5000) && <div className={styles.errorText}>⚠ {message}</div>}
 
                 {/* Form điền thông tin vận chuyển với quyền UPDATE_INFOR + UPDATE_STATUS*/}
                 {hasCoordinatorPermission &&

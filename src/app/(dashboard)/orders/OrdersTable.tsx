@@ -21,7 +21,7 @@ import {
   PAYMENT_COLORS,
   getSlaIndicator,
 } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
 import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@/modules/orders/types";
 
@@ -85,6 +85,20 @@ export default function OrdersTable({
 }: OrdersTableProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+
+  // Debounce 500ms để tránh refresh liên tục khi nhận nhiều event realtime
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const handler = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => startTransition(() => router.refresh()), 500);
+    };
+    window.addEventListener('order_realtime_refresh', handler);
+    return () => {
+      window.removeEventListener('order_realtime_refresh', handler);
+      clearTimeout(timer);
+    };
+  }, [router]);
 
   // Luôn đồng bộ với props: số đơn hiện tại = initialOrders.length
   // Dùng ref để không trigger re-render
@@ -199,14 +213,14 @@ export default function OrdersTable({
                           {order.orderCode}
                         </Link>
                         {/* hiển thị nút nhận khi đơn hàng chưa có tài xế */}
-                        {canReceiptOrder && order.orderDelivery === "DELIVERY"
+                        {canReceiptOrder
                           ? (!order.deliveryPerson
                             ? (<ReceiptOrder
                               orderId={order.id}
                               userId={sessionUserId}
                               currentStatus={order.orderStatus}
                             />)
-                            : order.deliveryPerson.id === sessionUserId && order.orderStatus !== OrderStatus.DELIVERED &&
+                            : order.deliveryPerson?.id === sessionUserId && order.orderStatus !== OrderStatus.DELIVERED &&
                             (<UnReciptOrder
                               orderId={order.id}
                               currentStatus={order.orderStatus}

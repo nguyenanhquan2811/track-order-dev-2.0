@@ -1,7 +1,7 @@
 // app/orders/[id]/components/OrderSlaCard.tsx
 import { OrderStatus } from "@prisma/client";
 import { CheckCircle, Clock, AlertTriangle, Ban } from "lucide-react";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import { getSlaIndicator } from "@/modules/orders/transitions";
 import styles from "@/shared/components/order/detail.module.css";
 

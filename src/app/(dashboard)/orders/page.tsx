@@ -11,7 +11,7 @@ import { Search } from "lucide-react";
 import { OrderFilterParams } from "@/modules/orders/types";
 import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrdersTable from "./OrdersTable";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import { STATUS_LABELS, PAYMENT_LABELS, ORDER_TYPE_LABELS, TASK_STATUS_LABELS, OWN_BY_ME_LABELS, SLA_STATUS_LABELS, ORDER_DELIVERY_LABELS } from "@/modules/orders/transitions";
 
 
@@ -35,10 +35,13 @@ export default async function OrdersPage({
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
   const { orders, hasMore } = await getOrders(whereParams(params), session);
 
-  // check permission để hiểm thị các cột phù hợp
+  // check permission để hiểm thị các cột phù hợp 
+  // (sau này sẽ bổ sung bảng Setting để lưu cấu hình tuỳ chỉnh)
   const viewSearch = true;
   const viewOrderDelivery = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC));
-  const viewOrderStatus = (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS));
+  const viewOrderStatus = (
+    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC)
+    || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR));
   const viewPaymentStatus = (hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.VIEW));
   const viewOrderType = true;
   const viewOrderSLA = true;
@@ -174,7 +177,7 @@ export default async function OrdersPage({
                 className={styles.select}
                 autoComplete="off"
               >
-                <option value="">Tất cả trạng thái</option>
+                <option value="">Tất cả</option>
                 {Object.entries(STATUS_LABELS).map(([key, label]) => (
                   <option key={key} value={key}>
                     {label}

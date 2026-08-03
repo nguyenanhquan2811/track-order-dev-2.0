@@ -1,6 +1,6 @@
 import styles from "./page.module.css";
 import { prisma } from "@/infrastructure/db";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import Link from "next/link";
 import { Package, Truck, CheckCircle, Clock, AlertTriangle, CreditCard, ShoppingBag } from "lucide-react";
 import { OrderStatus, PaymentStatus } from "@prisma/client";
@@ -8,6 +8,7 @@ import { auth } from "@/infrastructure/auth";
 import DashboardDateFilter from "./DashboardDateFilter";
 import { STATUS_LABELS, STATUS_COLORS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import RecentOrdersSentinel from "./RecentOrdersSentinel";
+import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
 
 export default async function DashboardHomePage({
   searchParams,
@@ -177,6 +178,7 @@ export default async function DashboardHomePage({
     }
   });
 
+  // giới hạn số lượng đơn hiển thị trên dashboard
   const limit = parseInt(params.limit || "100", 10);
 
   // Lấy all đơn của ngày lọc
@@ -194,6 +196,7 @@ export default async function DashboardHomePage({
     }
   });
 
+  // kiểm tra còn đơn nào không
   const hasMore = totalOrders > recentOrders.length;
 
   // format lại ngày tháng năm để hiển thị, + 1 vào tháng vì getMonth() trả về 0-11
@@ -202,6 +205,7 @@ export default async function DashboardHomePage({
 
   return (
     <section className={styles.page} >
+      <DashboardRealtimeRefresh />
       <div className={styles.hero} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
         <div>
           <h2 className={styles.title} style={{ margin: 0, fontSize: "1.75rem" }}>Tổng quan hệ thống</h2>

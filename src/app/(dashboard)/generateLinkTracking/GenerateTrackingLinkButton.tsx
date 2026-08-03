@@ -13,50 +13,6 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // async function handleGenerateAndCopy() {
-    //     if (loading) return;
-    //     setLoading(true);
-    //     setError(null);
-
-    //     try {
-    //         const result = await generateTrackingLinkAction(orderCode);
-    //         if (result.success && result.link) {
-    //             const link = result.link;
-    //             // Copy to clipboard
-    //             try {
-    //                 await navigator.clipboard.writeText(link);
-    //                 setCopied(true);
-    //                 setTimeout(() => setCopied(false), 2000);
-    //             } catch (err) {
-    //                 // Fallback for iOS/older browsers
-    //                 try {
-    //                     const input = document.createElement('input');
-    //                     input.value = link;
-    //                     document.body.appendChild(input);
-    //                     input.select();
-    //                     input.setSelectionRange(0, 99999); // iOS requires this
-    //                     document.execCommand("copy");
-    //                     document.body.removeChild(input);
-
-    //                     setCopied(true);
-    //                     setTimeout(() => setCopied(false), 2000);
-    //                 } catch (fallbackErr) {
-    //                     setError("Không thể copy tự động, vui lòng thử lại.");
-    //                     setTimeout(() => setError(null), 3000);
-    //                 }
-    //             }
-    //         } else {
-    //             setError(result.error || "Đã có lỗi xảy ra.");
-    //             setTimeout(() => setError(null), 3000);
-    //         }
-    //     } catch {
-    //         setError("Đã có lỗi xảy ra khi tạo link.");
-    //         setTimeout(() => setError(null), 3000);
-    //     } finally {
-    //         setLoading(false);
-    //     }
-    // }
-
     function handleGenerateAndCopy() {
         if (loading) return;
 

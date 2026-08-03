@@ -88,6 +88,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order:view:detail",
     "order:update:status",
     "order:update:infor",
+    "order:update:delivery",
     "order_status_history:view",
   ],
   delivery: [

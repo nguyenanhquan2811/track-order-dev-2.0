@@ -50,6 +50,16 @@ enum PhotoType {
   CONFIRM_RECEIPT_PAYMENT
 }
 
+enum TypeNotification {
+  CREATE_ORDER
+  UPDATE_ORDER_BASIC_INFO
+  UPDATE_ORDER_STATUS
+  UPDATE_DELIVERY_PERSON
+  UPDATE_DELIVERY_INFO
+  UPDATE_PAYMENT_STATUS
+  DELETE_ORDER
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // RBAC — Users, Roles, Permissions
 // ═══════════════════════════════════════════════════════════════════
@@ -72,6 +82,7 @@ model User {
   uploadedPhotos  DeliveryPhoto[]  @relation("PhotoUploadedBy")
   oldDeliveryLogs OrderStatusLog[] @relation("StatusLogOldDeliveryPerson")
   newDeliveryLogs OrderStatusLog[] @relation("StatusLogNewDeliveryPerson")
+  notifications   UserNotification[]
 
   @@index([roleId])
   @@index([isActive])
@@ -157,6 +168,7 @@ model Order {
 model OrderStatusLog {
   id                  Int            @id @default(autoincrement())
   orderId             Int
+  typeNotification    TypeNotification?
   fromStatus          OrderStatus?
   toStatus            OrderStatus
   fromPayment         PaymentStatus?
@@ -177,6 +189,7 @@ model OrderStatusLog {
   changedBy         User? @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
   oldDeliveryPerson User? @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
   newDeliveryPerson User? @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)
+  notifications     UserNotification[]
 
   @@index([orderId])
   @@index([orderId, createdAt(sort: Asc)])
@@ -220,4 +233,21 @@ model SystemSetting {
   value String
 
   @@map("system_settings")
+}
+
+model UserNotification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  logId     Int
+  isRead    Boolean  @default(false)
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  log  OrderStatusLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logId])
+  @@index([userId, isRead])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("user_notifications")
 }

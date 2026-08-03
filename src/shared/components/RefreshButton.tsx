@@ -27,7 +27,7 @@ export function RefreshButton({
   const pathname = usePathname();
   const isDirtyRef = useRef(false);
   const lastRefreshRef = useRef<number>(Date.now());
-  const router = useRouter();
+  // const router = useRouter();
 
   // Reset dirty state khi người dùng điều hướng sang trang khác
   useEffect(() => {
@@ -88,7 +88,11 @@ export function RefreshButton({
   // refresh lại trang
   const executeRefresh = () => {
     setIsRefreshing(true);
-    router.refresh();
+
+    // force re-render lại page
+    // router.refresh();
+    window.location.reload();
+
     setTimeout(() => {
       setIsRefreshing(false);
     }, 300);
@@ -116,6 +120,8 @@ export function RefreshButton({
       >
         <RefreshCw size={24} />
       </button>
+
+      {/* hiển thị thông báo khi có dữ liệu đang nhập dở dang */}
       {showConfirm && (
         <div
           style={{
@@ -145,8 +151,7 @@ export function RefreshButton({
               Cảnh báo
             </h3>
             <p style={{ color: "var(--color-muted)", fontSize: "0.95rem", lineHeight: 1.5 }}>
-              Trang này có thông tin đang nhập dở dang chưa lưu. Bạn có chắc
-              chắn muốn làm mới trang?
+              Bạn có chắc chắn muốn làm mới trang?
             </p>
             <div
               style={{

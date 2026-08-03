@@ -3,7 +3,7 @@ import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { getUsers, getAllRolesForSelect } from "@/modules/users/queries";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import styles from "./page.module.css";
 import { Search } from "lucide-react";
 import Link from "next/link";

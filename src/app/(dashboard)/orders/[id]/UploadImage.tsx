@@ -115,6 +115,7 @@ export default function PhotoUploadSection({
         setIsOver(false);
     };
 
+    // 
     const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
         e.preventDefault();
         setIsOver(false);
@@ -262,7 +263,7 @@ export default function PhotoUploadSection({
             {error && setTimeout(() => setError(null), 5000) &&
                 <div style={{
                     position: "fixed",
-                    top: "24px",
+                    top: "10vh",
                     left: "50%",
                     transform: "translateX(-50%)",
                     zIndex: 100,

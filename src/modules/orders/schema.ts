@@ -60,7 +60,7 @@ export const updateOrderStatusSchema = z.object({
     toStatus: z.nativeEnum(OrderStatus, {
         message: "Trạng thái chuyển đổi không hợp lệ",
     }),
-    toPayment: z.nativeEnum(PaymentStatus).optional().nullable(),
+    toPayment: z.nativeEnum(PaymentStatus).optional(),
     note: z.string().max(1000, "Ghi chú đổi trạng thái tối đa 1000 ký tự").optional().nullable(),
 
     // Các trường phục vụ cho khâu điều phối

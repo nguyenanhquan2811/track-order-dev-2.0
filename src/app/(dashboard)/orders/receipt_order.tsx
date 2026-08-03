@@ -43,6 +43,7 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
             {message && <p style={{
                 backgroundColor: "var(--color-primary)",
                 color: "yellow",
+                borderRadius: "var(--radius-md)",
                 padding: "10px",
                 position: "fixed",
                 top: "10%",
@@ -82,12 +83,15 @@ export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
                 deliveryPersonId: null,
                 note: "Hủy giao hàng",
             }));
+            // setMessage(undefined);
+            // router.refresh();
             if (result?.success) {
                 setMessage(result?.message);
-                // 
-                router.push(`/orders`);
-
-                router.refresh();
+                setTimeout(() => {
+                    // router.push("/orders");
+                    setMessage(undefined);
+                    router.refresh();
+                }, 4000);
             } else {
                 setMessage(result?.error);
             }
@@ -98,9 +102,11 @@ export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
 
     return (
         <div>
+            {/* hiển thị thông báo hủy nhận đơn */}
             {message && <p style={{
                 backgroundColor: "var(--color-danger)",
                 color: "var(--color-surface)",
+                borderRadius: "var(--radius-md)",
                 padding: "10px",
                 position: "fixed",
                 top: "10%",
@@ -108,6 +114,8 @@ export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
                 transform: "translate(-50%, -50%)",
                 zIndex: 9999
             }}>{message}</p>}
+
+            {/* nút hủy nhận đơn */}
             <button
                 onClick={() => handleUnassignOrder()}
                 style={{

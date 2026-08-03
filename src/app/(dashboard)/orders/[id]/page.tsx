@@ -25,6 +25,7 @@ import NotFound from "@/shared/components/404Page";
 import PhotoUploadSection from "@/app/(dashboard)/orders/[id]/UploadImage"
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
 import { RefreshButton } from "@/shared/components/RefreshButton";
+import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 
 // 
 export default async function OrderDetailPage({
@@ -80,6 +81,7 @@ export default async function OrderDetailPage({
 
     return (
         <div style={{ padding: "1rem 0" }}>
+            <OrderDetailRealtimeRefresh orderId={orderId} />
             <RefreshButton enableAutoRefreshOnVisible={true} />
 
             {/* Link quay lại trang dẫn */}

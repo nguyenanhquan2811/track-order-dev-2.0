@@ -1,6 +1,6 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import styles from "@/shared/components/order/detail.module.css";
 
 

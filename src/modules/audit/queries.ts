@@ -1,5 +1,4 @@
 import { prisma } from "@/infrastructure/db";
-import { OrderStatus, PaymentStatus } from "@prisma/client";
 
 /**
  * Lấy toàn bộ lịch sử log của hệ thống, có hỗ trợ filter theo orderCode.

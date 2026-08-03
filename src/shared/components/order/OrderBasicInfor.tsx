@@ -1,6 +1,6 @@
 import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@prisma/client";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import OrderBasicInforEdit from "@/app/(dashboard)/orders/[id]/OrderBasicInforEdit";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";

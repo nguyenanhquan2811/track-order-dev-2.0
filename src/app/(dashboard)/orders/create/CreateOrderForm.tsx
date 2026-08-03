@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState, useEffect, DragEvent, ClipboardEvent } from "react";
+import { FormEvent, useState, useEffect, DragEvent, ClipboardEvent, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createOrderAction } from "@/modules/orders/actions";
 import { createOrderSchema } from "@/modules/orders/schema";
@@ -34,7 +34,114 @@ export default function CreateOrderForm() {
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-    // Xử lý khi thêm ảnh vào form
+    // Camera states cho máy tính
+    const [showWebcam, setShowWebcam] = useState(false);
+    const videoRef = useRef<HTMLVideoElement>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+
+    useEffect(() => {
+        if (showWebcam && videoRef.current && streamRef.current) {
+            videoRef.current.srcObject = streamRef.current;
+        }
+    }, [showWebcam]);
+
+    // xử lý mở máy ảnh
+    const startWebcam = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+            streamRef.current = stream;
+            setShowWebcam(true);
+        } catch (error) {
+            try {
+                // Thử lại với camera mặc định (ví dụ camera trước hoặc webcam PC)
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                streamRef.current = stream;
+                setShowWebcam(true);
+            } catch (err) {
+                setError("Không thể mở camera trên thiết bị này. Vui lòng cấp quyền truy cập máy ảnh cho trình duyệt.");
+            }
+        }
+    };
+
+    // chụp ảnh từ camera
+    const captureWebcam = () => {
+        if (videoRef.current) {
+            const canvas = document.createElement("canvas");
+            canvas.width = videoRef.current.videoWidth;
+            canvas.height = videoRef.current.videoHeight;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+                ctx.drawImage(videoRef.current, 0, 0);
+                canvas.toBlob((blob) => {
+                    if (blob) {
+                        const file = new File([blob], `webcam_${Date.now()}.jpg`, { type: "image/jpeg" });
+                        handleAddFiles([file] as any);
+                    }
+                    closeWebcam();
+                }, "image/jpeg", 0.9);
+            }
+        }
+    };
+
+    // đóng camera
+    const closeWebcam = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        setShowWebcam(false);
+    };
+
+    // xử lý mở camera trên mobile
+    const handleOpenCamera = () => {
+        if (isSubmitting) return;
+
+        // Phát hiện thiết bị di động
+        const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        if (isMobileDevice) {
+            // Trên Mobile: Mở Native Camera App bằng thẻ input ảo
+            const input = document.createElement("input");
+            input.type = "file";
+            input.accept = "image/*";
+            input.capture = "environment";
+
+            // BẮT BUỘC: append vào DOM để tránh bị garbage collect trên Android
+            input.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;";
+            document.body.appendChild(input);
+
+            const handleChange = (e: Event) => {
+                const target = e.target as HTMLInputElement;
+                if (target.files && target.files.length > 0) {
+                    handleAddFiles(target.files);
+                }
+                // Cleanup sau khi xử lý xong
+                input.removeEventListener("change", handleChange);
+                if (document.body.contains(input)) {
+                    document.body.removeChild(input);
+                }
+            };
+
+            const handleCancel = () => {
+                // Cleanup nếu user hủy không chọn file
+                setTimeout(() => {
+                    input.removeEventListener("change", handleChange);
+                    input.removeEventListener("cancel", handleCancel);
+                    if (document.body.contains(input)) {
+                        document.body.removeChild(input);
+                    }
+                }, 300);
+            };
+
+            input.addEventListener("change", handleChange);
+            input.addEventListener("cancel", handleCancel);
+
+            input.click();
+        } else {
+            // Trên Desktop/Laptop: Mở WebRTC Modal
+            startWebcam();
+        }
+    };    // Xử lý khi thêm ảnh vào form
     const handleAddFiles = async (newFiles: FileList | File[]) => {
         if (isSubmitting || !newFiles || newFiles.length === 0) return;
 
@@ -282,7 +389,7 @@ export default function CreateOrderForm() {
                 </select>
             </div>
 
-            {/* Upload ảnh khi chọn PAID */}
+            {/* Upload ảnh khi chọn  */}
             {(paymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
                 <div
                     className={styles.field}
@@ -345,6 +452,7 @@ export default function CreateOrderForm() {
 
                     {/* Form upload */}
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+
                         <input
                             type="file"
                             accept="image/*"
@@ -363,11 +471,11 @@ export default function CreateOrderForm() {
                         <label
                             htmlFor="upload-payment"
                             style={{
+                                flex: 1,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
                                 gap: "0.5rem",
-                                width: "100%",
                                 height: "70px",
                                 borderRadius: "8px",
                                 color: "white",
@@ -397,14 +505,54 @@ export default function CreateOrderForm() {
                                         <span>Thả ảnh vào đây ...</span>
                                     </> :
                                     <>
-                                        <Camera size={28} />
+                                        <Upload size={28} />
                                         {isMobile ? (
-                                            <span>Chọn/Chụp ảnh</span>
+                                            <span>Chọn ảnh</span>
                                         ) : (
-                                            <span>Chọn/ Chụp/ Kéo thả/Paste ảnh</span>
+                                            <span>Chọn/Kéo thả/Paste</span>
                                         )}
                                     </>}
                         </label>
+
+                        {/* nút chụp ảnh */}
+                        <button
+                            type="button"
+                            onClick={handleOpenCamera}
+                            disabled={isSubmitting}
+                            style={{
+                                marginLeft: "10px",
+                                flex: 1,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: "0.5rem",
+                                height: "70px",
+                                borderRadius: "8px",
+                                color: "white",
+                                fontWeight: "500",
+                                fontSize: "0.95rem",
+                                transition: "all 0.3s ease",
+                                backgroundColor: isSubmitting
+                                    ? "#6b7280"
+                                    : "var(--color-primary, #0070f3)",
+                                cursor: isSubmitting ? "not-allowed" : "pointer",
+                                opacity: isSubmitting ? 0.6 : 1,
+                                pointerEvents: isSubmitting ? "none" : "auto",
+                                border: "none",
+                                boxShadow: isSubmitting ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
+                            }}
+                        >
+                            {isSubmitting ?
+                                <>
+                                    <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} />
+                                    <span>Đang xử lý...</span>
+                                </> :
+                                <>
+                                    <Camera size={28} />
+                                    <span>Chụp ảnh</span>
+                                </>
+                            }
+                        </button>
                     </div>
                 </div>
             )}
@@ -433,6 +581,35 @@ export default function CreateOrderForm() {
                     {isSubmitting ? "Đang tạo đơn..." : "Tạo đơn hàng"}
                 </button>
             </div>
+
+            {/* Modal hiển thị Camera WebRTC dành cho máy tính */}
+            {showWebcam && (
+                <div style={{
+                    position: "fixed",
+                    top: 0, left: 0, width: "100vw", height: "100vh",
+                    backgroundColor: "black", zIndex: 99999,
+                    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center"
+                }}>
+                    <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        style={{ width: "100%", maxHeight: "80vh", objectFit: "contain" }}
+                    />
+                    <div style={{ display: "flex", gap: "20px", marginTop: "20px" }}>
+                        <button
+                            type="button"
+                            onClick={closeWebcam}
+                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-danger)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
+                        >Hủy</button>
+                        <button
+                            type="button"
+                            onClick={captureWebcam}
+                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-success)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
+                        >📸 Chụp ảnh</button>
+                    </div>
+                </div>
+            )}
         </form>
     );
 }

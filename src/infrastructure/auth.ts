@@ -20,7 +20,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
   // providers: danh sách các phương thức đăng nhập
   providers: [
-    // credentials: đăng nhập bằng username/password ( sẽ tự gen)
+    // credentials: đăng nhập bằng username/password
     Credentials({
       name: "Credentials",
       credentials: {
@@ -56,8 +56,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user) {
           return null;
         }
-
-
 
         // so sánh mật khẩu
         const isValidPassword = await bcrypt.compare(password, user.password);

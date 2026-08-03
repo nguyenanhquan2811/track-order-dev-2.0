@@ -2,7 +2,7 @@ import { auth } from "@/infrastructure/auth";
 import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getAuditLogs } from "@/modules/audit/queries";
-import { formatDateTime } from "@/shared/utils/data";
+import { formatDateTime } from "@/shared/utils/sla";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import styles from "./page.module.css";
 import Link from "next/link";
