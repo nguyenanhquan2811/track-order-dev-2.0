@@ -141,7 +141,10 @@ export default function CreateOrderForm() {
             // Trên Desktop/Laptop: Mở WebRTC Modal
             startWebcam();
         }
-    };    // Xử lý khi thêm ảnh vào form
+    };
+
+
+    // Xử lý khi thêm ảnh vào form
     const handleAddFiles = async (newFiles: FileList | File[]) => {
         if (isSubmitting || !newFiles || newFiles.length === 0) return;
 
@@ -466,7 +469,7 @@ export default function CreateOrderForm() {
                                 }
                             }}
                             id="upload-payment"
-                            capture="environment"
+                        // capture="environment"
                         />
                         <label
                             htmlFor="upload-payment"
