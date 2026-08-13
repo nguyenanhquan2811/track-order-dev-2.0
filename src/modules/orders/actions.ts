@@ -14,7 +14,10 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { createOrderSchema, updateOrderStatusSchema } from "./schema";
 import { FormDataForEdit } from "./types";
 
-import { broadcastOrderUpdate } from "@/shared/utils/realtime/actions";
+import {
+    broadcastOrderUpdate,
+    broadcastPersistedOrderUpdate,
+} from "@/modules/realtime/actions";
 import recordUpdateOrderEvent from "./services/recordUpdateOrder";
 import {
     checkAllowedStatusTransition,
@@ -26,7 +29,7 @@ import {
 /**
  * Server Action để tạo mới một đơn hàng (chỉ dành cho Sales / Admin)
  */
-export async function createOrderAction(formData: FormData | any) {
+export async function createOrderAction(formData: unknown) {
     const session = await auth();
     // 1. Double check permission
     requirePermission(session, PERMISSIONS.ORDER.CREATE);
@@ -118,12 +121,11 @@ export async function createOrderAction(formData: FormData | any) {
 
         // 5. Chạy Prisma Transaction 
 
-        let beforeCreateOrder: {
+        const beforeCreateOrder: {
             orderId: number;
             orderCode: string;
             logId: number;
-        } | undefined;
-        beforeCreateOrder = await prisma.$transaction(async (tx) => {
+        } = await prisma.$transaction(async (tx) => {
             // Tạo đơn hàng
             const newOrder = await tx.order.create({
                 data: {
@@ -155,6 +157,7 @@ export async function createOrderAction(formData: FormData | any) {
                     note: "Khởi tạo đơn hàng từ hệ thống",
                     changedById: userId,
                     createdAt: createdAt,
+                    typeNotification: TypeNotification.CREATE_ORDER, // FIX LỖI 5a
                 },
                 select: { id: true }
             });
@@ -165,7 +168,21 @@ export async function createOrderAction(formData: FormData | any) {
             };
         });
 
-        // 6. Upload files to supabase if AWAIT_APPROVAL
+        // 6. Broadcast event order_update — FIX LỖI 2: await + isolated try/catch
+        try {
+            await broadcastOrderUpdate({
+                orderId: beforeCreateOrder.orderId,
+                orderCode: beforeCreateOrder.orderCode,
+                creator: { id: userId, name: session?.user?.name || "" },
+                createById: userId,
+                typeNotification: TypeNotification.CREATE_ORDER,
+                logId: beforeCreateOrder.logId,
+            });
+        } catch (broadcastErr) {
+            console.error("[broadcast] Lỗi gửi thông báo tạo đơn realtime:", broadcastErr);
+        }
+
+        // 7. Upload files to supabase if AWAIT_APPROVAL
         if (data.paymentStatus === PaymentStatus.AWAIT_APPROVAL && files.length > 0) {
             try {
                 const { nanoid } = await import("nanoid");
@@ -214,37 +231,39 @@ export async function createOrderAction(formData: FormData | any) {
                     });
                 }
 
+                // Tách event thanh toán khỏi event tạo đơn. Một notification event
+                // chỉ dùng một logId để dữ liệu realtime và dữ liệu sau reload giống nhau.
+                const paymentLog = await prisma.orderStatusLog.create({
+                    data: {
+                        orderId: beforeCreateOrder.orderId,
+                        fromStatus: OrderStatus.CREATED,
+                        toStatus: OrderStatus.CREATED,
+                        fromPayment: null,
+                        toPayment: data.paymentStatus,
+                        note: "Đã tải chứng từ và chuyển thanh toán sang chờ duyệt",
+                        changedById: userId,
+                        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
+                    },
+                    select: { id: true },
+                });
+
+                try {
+                    await broadcastOrderUpdate({
+                        orderId: beforeCreateOrder.orderId,
+                        orderCode: beforeCreateOrder.orderCode,
+                        creator: { id: userId, name: session?.user?.name || "" },
+                        createById: userId,
+                        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
+                        logId: paymentLog.id,
+                    });
+                } catch (broadcastErr) {
+                    console.error("[broadcast] Lỗi gửi thông báo payment realtime:", broadcastErr);
+                }
             } catch (uploadErr) {
                 console.error("Lỗi khi upload ảnh lúc tạo đơn:", uploadErr);
                 // We do not fail the order creation if photo upload fails, but we log the error.
             }
-
-            // 6.1 broadcast event notification
-            void broadcastOrderUpdate({
-                orderId: beforeCreateOrder.orderId,
-                orderCode: beforeCreateOrder.orderCode,
-                creator: {
-                    id: userId,
-                    name: session?.user?.name || ""
-                },
-                createById: userId,
-                typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
-                logId: beforeCreateOrder.logId,
-            });
         }
-
-        // 7. Broadcast event order_update  
-        void broadcastOrderUpdate({
-            orderId: beforeCreateOrder.orderId,
-            orderCode: beforeCreateOrder.orderCode,
-            creator: {
-                id: userId,
-                name: session?.user?.name || ""
-            },
-            createById: userId,
-            typeNotification: TypeNotification.CREATE_ORDER,
-            logId: beforeCreateOrder.logId,
-        });
 
         // Refresh cache trang danh sách đơn hàng
         revalidatePath("/orders");
@@ -253,7 +272,7 @@ export async function createOrderAction(formData: FormData | any) {
             success: true,
             orderId: beforeCreateOrder.orderId,
         };
-    } catch (err: any) {
+    } catch (err: unknown) {
         console.error("Lỗi khi tạo đơn hàng:", err);
         return {
             success: false,
@@ -265,7 +284,7 @@ export async function createOrderAction(formData: FormData | any) {
 /**
  * Server Action để cập nhật trạng thái đơn hàng (Áp dụng cho mọi vai trò theo State Machine)
  */
-export async function updateOrderStatusAction(formData: any) {
+export async function updateOrderStatusAction(formData: unknown) {
     const session = await auth();
     // 1. Double check permission
     // requirePermission(session, PERMISSIONS.ORDER.UPDATE_STATUS);
@@ -303,10 +322,6 @@ export async function updateOrderStatusAction(formData: any) {
     const hasApprovePaymentPermission = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.APPROVE);
     const hasUpdateInforPermission = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
     const hasUpdateDeliveryPersonPermission = hasUpdateInforPermission || hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY);
-
-    // check sự thay đổi trạng thái đơn hàng
-
-
 
     // ========= main logic =========
     try {
@@ -410,7 +425,7 @@ export async function updateOrderStatusAction(formData: any) {
             success: true,
             message: "Cập nhật trạng thái đơn thành công.🎉"
         };
-    } catch (err: any) {
+    } catch (err: unknown) {
         console.error("--*-- ❌ Lỗi khi cập nhật đơn hàng (updateOrderStatusAction):\n", err);
         return {
             success: false,
@@ -491,10 +506,9 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
                     formData.orderType !== order.orderType && `Loại đơn hàng: ${formData.orderType}`,
                     formData.orderDelivery !== order.orderDelivery && `Hình thức giao hàng: ${formData.orderDelivery}`,
                     formData.salesNote !== order.salesNote && `Ghi chú bán hàng: ${formData.salesNote}`,
-                    // Lưu ý: Đối với Date, nên so sánh bằng getTime() để chính xác tuyệt đối
                     new Date(slaDeadline).getTime() !== new Date(order.slaDeadline).getTime() && `Thời hạn giao hàng: ${formatDateTime(slaDeadline)}`
                 ]
-                    .filter(Boolean) // Xóa sạch các trường trả về 'false' (không thay đổi)
+                    .filter(Boolean)
                     .join('\n'),
                 changedById: session!.user!.id,
                 fromStatus: null,
@@ -509,30 +523,34 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
                 newVehicleInfo: null,
                 oldDispatchNote: null,
                 newDispatchNote: null,
+                typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
             },
             select: { id: true }
         });
 
-        // broadcast event
-        void broadcastOrderUpdate({
-            orderId: order.id,
-            orderCode: order.orderCode,
-            // note: 'Cập nhật thông tin đơn hàng',
-            creator: {
-                id: session!.user!.id,
-                name: session!.user!.name,
-            },
-            createById: session!.user!.id,
-            typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
-            logId: log.id,
-        });
+        // broadcast event — FIX LỖI 2: await + isolated try/catch
+        try {
+            await broadcastOrderUpdate({
+                orderId: order.id,
+                orderCode: order.orderCode,
+                creator: {
+                    id: session!.user!.id,
+                    name: session!.user!.name,
+                },
+                createById: session!.user!.id,
+                typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
+                logId: log.id,
+            });
+        } catch (broadcastErr) {
+            console.error("[broadcast] Lỗi gửi thông báo cập nhật cơ bản realtime:", broadcastErr);
+        }
 
         // Refresh cache
         revalidatePath("/orders");
         revalidatePath(`/orders/${orderId}`);
 
         return { success: true };
-    } catch (err: any) {
+    } catch (err: unknown) {
         console.error("Lỗi khi cập nhật thông tin cơ bản đơn hàng:", err);
         return {
             success: false,
@@ -590,29 +608,71 @@ export async function deleteOrderAction(formData: FormData) {
             }
         }
 
-        // xoá trạng thái log
-        await prisma.orderStatusLog.deleteMany({
-            where: { orderId: orderId }
+        // Tạo snapshot recipient và xóa order trong cùng transaction. Nếu delete
+        // thất bại thì notification cũng rollback, tránh phát thông báo sai.
+        const notificationRecipients = await prisma.$transaction(async (tx) => {
+            const deleteLog = await tx.orderStatusLog.create({
+                data: {
+                    orderId,
+                    fromStatus: order.orderStatus,
+                    toStatus: order.orderStatus,
+                    note: `Đơn hàng ${order.orderCode} đã bị xóa bởi ${session!.user!.name}`,
+                    changedById: session!.user!.id,
+                    typeNotification: TypeNotification.DELETE_ORDER,
+                },
+                select: { id: true },
+            });
+
+            const deleteUsers = await tx.user.findMany({
+                where: {
+                    isActive: true,
+                    id: { not: session!.user!.id },
+                    role: {
+                        rolePermissions: {
+                            some: {
+                                permission: { code: PERMISSIONS.ORDER.UPDATE_INFOR },
+                            },
+                        },
+                    },
+                },
+                select: { id: true },
+            });
+
+            const recipients = deleteUsers.length > 0
+                ? await tx.userNotification.createManyAndReturn({
+                    data: deleteUsers.map(({ id: recipientUserId }) => ({
+                        userId: recipientUserId,
+                        logId: deleteLog.id,
+                        snapshotType: TypeNotification.DELETE_ORDER,
+                        snapshotOrderCode: order.orderCode,
+                        snapshotActorName: session!.user!.name,
+                    })),
+                    skipDuplicates: true,
+                    select: { id: true, userId: true },
+                })
+                : [];
+
+            // Cascade xóa log; FK SetNull giữ notification snapshot lại.
+            await tx.order.delete({ where: { id: orderId } });
+            return recipients;
         });
 
-        // xoá đơn hàng
-        // delete order where id = orderId
-        await prisma.order.delete({
-            where: { id: orderId }
-        });
-
-        // gửi sự kiện xóa đơn hàng
-        void broadcastOrderUpdate({
-            orderId: order.id,
-            orderCode: order.orderCode,
-            creator: {
-                id: session!.user!.id,
-                name: session!.user!.name
-            },
-            createById: order.createdById,
-            typeNotification: TypeNotification.DELETE_ORDER,
-            logId: undefined
-        });
+        // Chỉ phát realtime sau khi transaction xóa đơn đã commit thành công.
+        try {
+            await broadcastPersistedOrderUpdate({
+                orderId: order.id,
+                orderCode: order.orderCode,
+                creator: {
+                    id: session!.user!.id,
+                    name: session!.user!.name
+                },
+                createById: order.createdById,
+                typeNotification: TypeNotification.DELETE_ORDER,
+                logId: undefined,
+            }, notificationRecipients);
+        } catch (broadcastErr) {
+            console.error("[broadcast] Lỗi gửi thông báo xóa đơn realtime:", broadcastErr);
+        }
 
         // Refresh cache trang danh sách đơn hàng
         revalidatePath("/orders");
@@ -620,7 +680,7 @@ export async function deleteOrderAction(formData: FormData) {
         return {
             success: true
         };
-    } catch (err: any) {
+    } catch (err: unknown) {
         console.error("Lỗi khi xóa đơn hàng:", err);
         return {
             success: false,
@@ -628,4 +688,3 @@ export async function deleteOrderAction(formData: FormData) {
         };
     }
 }
-

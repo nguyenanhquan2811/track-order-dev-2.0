@@ -6,15 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import styles from "./Navbar.module.css";
-import { MenuIcon, Bell, Check } from "lucide-react";
+import { MenuIcon, Bell } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import Loading from "@/shared/components/Loading";
 import { signOut } from "next-auth/react";
-import { TypeNotification, NotificationItem, OrderStatus, PaymentStatus } from '@/modules/orders/types';
-import { formatDateTime } from "@/shared/utils/sla";
-import { STATUS_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
-import { getInformationNotification } from '@/app/(dashboard)/notifications/page';
+import type { Session } from "next-auth";
+import { NotificationItem } from '@/modules/orders/types';
+import { getInformationNotification } from '@/modules/realtime/context/notificationHelpers'
 
 
 // menu cho dashboard
@@ -30,7 +29,12 @@ const navItems = [
     { href: "/audit", label: "Audit log", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
 ];
 
-export function Navbar({ session }: any) {
+interface NotificationResponse {
+    data?: NotificationItem[];
+    totalUnread?: number;
+}
+
+export function Navbar({ session }: { session: Session | null }) {
     const [loadingHref, setLoadingHref] = useState<string | null>(null);
     const pathname = usePathname();
     const menuCheckboxRef = useRef<HTMLInputElement>(null);
@@ -41,6 +45,7 @@ export function Navbar({ session }: any) {
     const [isOpen, setIsOpen] = useState(false);
     const mobileDropdownRef = useRef<HTMLDivElement>(null);
     const desktopDropdownRef = useRef<HTMLDivElement>(null);
+    const knownNotificationIds = useRef(new Set<number>());
 
 
     // ========== Menu ==========
@@ -49,9 +54,8 @@ export function Navbar({ session }: any) {
         if (menuCheckboxRef.current) {
             menuCheckboxRef.current.checked = false;
         }
-        if (isOpen) {
-            setIsOpen(false);
-        }
+        const timer = setTimeout(() => setIsOpen(false), 0);
+        return () => clearTimeout(timer);
     }, [pathname]);
 
     // Reset loading state when navigation occurs
@@ -67,41 +71,74 @@ export function Navbar({ session }: any) {
         }
     }, [loadingHref]);
 
-    // ==== Load notifications on mount lần đầu khi load page ==== 
+    // ==== Load notifications + totalUnread on mount ====
     useEffect(() => {
         fetch('/api/notifications?limit=20')
-            .then((res) => res.json())
-            .then((data: any) => {
-                const notifications: NotificationItem[] = data.data;
-                setNotifications(notifications);
-                setUnreadCount(notifications.filter((n: NotificationItem) => !n.isRead).length);
+            .then(async (res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
+            .then((data: NotificationResponse) => {
+                const list: NotificationItem[] = data.data || [];
+                knownNotificationIds.current = new Set(list.map(item => item.notificationId));
+                setNotifications(list);
+                // FIX UX: dùng totalUnread từ DB thay vì đếm từ danh sách đã load
+                setUnreadCount(typeof data.totalUnread === 'number' ? data.totalUnread : list.filter((n) => !n.isRead).length);
             })
             .catch(console.error);
     }, []);
 
+    // ==== Sync unread badge khi trang notification đánh dấu đã đọc ====
+    useEffect(() => {
+        const handler = (e: CustomEvent) => {
+            const { type, notificationId } = e.detail as { type: 'single' | 'all'; notificationId?: number };
+            if (type === 'all') {
+                setUnreadCount(0);
+                setNotifications(prev => prev.map(n => ({ ...n, isRead: true }))); // set read cho tat cả thông báo
+            } else if (type === 'single' && notificationId) {
+                setNotifications(prev =>
+                    prev.map(n => n.notificationId === notificationId ? { ...n, isRead: true } : n)
+                );
+                setUnreadCount(prev => Math.max(0, prev - 1)); // giảm số thông báo chưa đọc
+            }
+        };
+        window.addEventListener('notification_read_sync', handler as EventListener);
+        return () => window.removeEventListener('notification_read_sync', handler as EventListener);
+    }, []);
+
     // ==== Listen realtime notification event ==== 
     useEffect(() => {
-        // xử lý khi nhận được realtime notification mới
         const handler = (e: CustomEvent) => {
             const newItem = e.detail as NotificationItem;
-            // thêm notification mới vào đầu danh sách (giữ tối đa 20)
+            if (knownNotificationIds.current.has(newItem.notificationId)) return;
+
+            knownNotificationIds.current.add(newItem.notificationId);
             setNotifications((prev) => [newItem, ...prev.slice(0, 19)]);
-            // tăng số lượng thông báo chưa đọc
             if (!newItem.isRead) setUnreadCount((c) => c + 1);
         };
-        // lắng nghe sự kiện order_realtime_notification từ RealtimeBrokerProvider
         window.addEventListener('order_realtime_notification', handler as EventListener);
         return () => window.removeEventListener('order_realtime_notification', handler as EventListener);
     }, []);
 
+    // Đánh dấu thông báo là đã đọc trên db khi user click vào
     const handleItemClick = async (item: NotificationItem) => {
         if (item.isRead === false) {
-            setUnreadCount((c) => c - 1);
-            setNotifications((prev) =>
-                prev.map((n) => (n.notificationId === item.notificationId ? { ...n, isRead: true } : n))
-            );
-            // gọi api chuyển isRead thành true
-            await fetch('/api/notifications', { method: 'PATCH', body: JSON.stringify({ notificationId: item.notificationId }) });
+            try {
+                const res = await fetch('/api/notifications', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ notificationId: item.notificationId })
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+                // Chỉ cập nhật state qua listener notification_read_sync để tránh
+                // Navbar tự giảm unreadCount hai lần.
+                window.dispatchEvent(new CustomEvent('notification_read_sync', {
+                    detail: { type: 'single', notificationId: item.notificationId }
+                }));
+            } catch (err) {
+                console.error('Lỗi khi đánh dấu đã đọc:', err);
+            }
         }
     };
 

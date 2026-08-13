@@ -42,7 +42,7 @@
     padding: 14px 36px 14px 14px;
     /* right padding để không bị che bởi nút ✕ */
     border-radius: var(--radius-md);
-    width: 200px;
+    width: 20 c0px;
     cursor: pointer;
     animation: slideIn 0.3s ease-out;
     pointer-events: all;

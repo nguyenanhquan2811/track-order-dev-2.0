@@ -1,6 +1,4 @@
-'use server';
-
-import { broadcastOrderUpdate } from "@/shared/utils/realtime/actions";
+import { broadcastOrderUpdate } from "@/modules/realtime/actions";
 import { Order, OrderStatus, TypeNotification } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
 import { UpdateOrderStatusInput } from "../types";
@@ -36,7 +34,16 @@ export default async function recordUpdateOrderEvent(
     try {
         logId = await prisma.$transaction(async (tx) => {
             // 1: khởi tạo data update
-            const updateData: any = {};
+            const updateData: Partial<Pick<
+                Order,
+                | "orderStatus"
+                | "paymentStatus"
+                | "slaDeadline"
+                | "deliveryAddress"
+                | "vehicleInfo"
+                | "deliveryPersonId"
+                | "dispatchNote"
+            >> = {};
 
             // 2: nếu thay đổi trạng thái thì update trạng thái
             if (isStatusChanging === true) {
@@ -97,7 +104,7 @@ export default async function recordUpdateOrderEvent(
                     newVehicleInfo: updateData.vehicleInfo,
                     oldDispatchNote: order.dispatchNote,
                     newDispatchNote: updateData.dispatchNote,
-                    typeNotification: typeNotification,
+                    typeNotification: typeNotification, // FIX LỖI 5b: typeNotification đã xác định từ caller
                 },
                 select: {
                     id: true,
@@ -114,69 +121,28 @@ export default async function recordUpdateOrderEvent(
         };
     }
 
-    console.log("~~~ 🚀 ~ recordUpdateOrderEvent ~ ",
-        "isStatusChanging: ", isStatusChanging,
-        "isPaymentChanging: ", isPaymentChanging,
-        "isDeliveryInfoChanging: ", isDeliveryInfoChanging,
-        "isDeliveryPersonChanging: ", isDeliveryPersonChanging)
-
-
-    // Broadcast order_update event tới các user có quyền lắng nghe
-    isStatusChanging && void broadcastOrderUpdate({
-        orderId: order.id,
-        orderCode: order.orderCode,
-        creator: {
-            id: creator.id,
-            name: creator.name
-        },
-        typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
-        createById: order.createdById,
-        logId: logId,
-    }).catch((error) => {
-        console.error("Lỗi khi gửi sự kiện broadcast order_update (handleUpdateOrderPrismaTransaction): ", error);
-    });
-
-    isPaymentChanging && void broadcastOrderUpdate({
-        orderId: order.id,
-        orderCode: order.orderCode,
-        creator: {
-            id: creator.id,
-            name: creator.name
-        },
-        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
-        createById: order.createdById,
-        logId: logId,
-    }).catch((error) => {
-        console.error("Lỗi khi gửi sự kiện broadcast order_update (handleUpdateOrderPrismaTransaction): ", error);
-    });
-
-    isDeliveryInfoChanging && void broadcastOrderUpdate({
-        orderId: order.id,
-        orderCode: order.orderCode,
-        creator: {
-            id: creator.id,
-            name: creator.name
-        },
-        typeNotification: TypeNotification.UPDATE_DELIVERY_INFO,
-        createById: order.createdById,
-        logId: logId,
-    }).catch((error) => {
-        console.error("Lỗi khi gửi sự kiện broadcast order_update (handleUpdateOrderPrismaTransaction): ", error);
-    });
-
-    isDeliveryPersonChanging && void broadcastOrderUpdate({
-        orderId: order.id,
-        orderCode: order.orderCode,
-        creator: {
-            id: creator.id,
-            name: creator.name
-        },
-        typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON,
-        createById: order.createdById,
-        logId: logId,
-    }).catch((error) => {
-        console.error("Lỗi khi gửi sự kiện broadcast order_update (handleUpdateOrderPrismaTransaction): ", error);
-    });
+    // FIX LỖI 2 + 5b: Chỉ gọi MỘT LẦN broadcastOrderUpdate với đúng typeNotification.
+    // Trước đây gọi tối đa 4 lần cho cùng logId → unique (userId, logId) → skip duplicates →
+    // các broadcast sau có notificationId = undefined.
+    // Nay typeNotification đã được xác định chính xác từ caller (actions.ts).
+    if (typeNotification) {
+        // FIX LỖI 2: await + isolated try/catch — lỗi broadcast không làm fail action
+        try {
+            await broadcastOrderUpdate({
+                orderId: order.id,
+                orderCode: order.orderCode,
+                creator: {
+                    id: creator.id,
+                    name: creator.name
+                },
+                typeNotification,
+                createById: order.createdById,
+                logId,
+            });
+        } catch (broadcastErr) {
+            console.error("[broadcast] Lỗi gửi thông báo cập nhật đơn hàng:", broadcastErr);
+        }
+    }
 
     return {
         success: true,

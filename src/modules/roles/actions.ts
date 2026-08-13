@@ -112,6 +112,12 @@ export async function updateRolePermissionsAction(data: {
                     skipDuplicates: true,
                 });
             }
+
+            // Đánh dấu yêu cầu refresh session cho tất cả user đang dùng role này
+            await tx.user.updateMany({
+                where: { roleId },
+                data: { sessionRefreshRequestedAt: new Date() },
+            });
         });
 
         revalidatePath("/roles");
@@ -143,7 +149,10 @@ export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
     try {
         const { count } = await prisma.user.updateMany({
             where: { roleId },
-            data: { roleId: null },
+            data: { 
+                roleId: null,
+                sessionRefreshRequestedAt: new Date()
+            },
         });
 
         revalidatePath("/roles");

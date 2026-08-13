@@ -1,7 +1,6 @@
-import { auth, signOut } from "@/infrastructure/auth";
+import { auth } from "@/infrastructure/auth";
 import { NextResponse } from "next/server";
 import isRateLimited, { CleanupRateLimitStore } from "@/lib/rateLimit";
-import { getUserActiveStatus } from "./lib/getUserActiveStatus";
 
 
 console.log("========================= đã chạy proxy ===========================");
@@ -200,11 +199,13 @@ export const proxy = auth(async (request) => {
     const isActive = request.auth.user.active;
 
     if (!isActive) {
-      // DEBUG: log để tìm request nào đang trigger loop
+      // log để tìm request nào đang trigger loop
       console.log("[INACTIVE REDIRECT] pathname:", pathname, "| method:", request.method, "| referer:", request.headers.get("referer"));
+
       // Phải signOut để xóa session, tránh vòng lặp
       const loginUrl = new URL("/login?error=account_deactivated", request.nextUrl.origin);
       const response = NextResponse.redirect(loginUrl);
+
       // Xóa session cookie
       response.cookies.delete("authjs.session-token");
       response.cookies.delete("__Secure-authjs.session-token");

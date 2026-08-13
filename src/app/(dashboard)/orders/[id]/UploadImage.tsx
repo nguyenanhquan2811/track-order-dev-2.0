@@ -100,7 +100,7 @@ export default function PhotoUploadSection({
     const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
             await uploadFiles(e.target.files);
-            e.target.value = ""; // Reset input để có thể chọn lại cùng 1 file
+            // e.target.value = ""; // Reset input để có thể chọn lại cùng 1 file
         }
     };
 

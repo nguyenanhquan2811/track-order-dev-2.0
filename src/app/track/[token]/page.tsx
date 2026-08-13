@@ -93,11 +93,6 @@ export default function PublicTrackingPage() {
         return styles.statusDefault;
     };
 
-    const getImageUrl = (filePath: string) => {
-        if (filePath.startsWith("http")) return filePath;
-        return `/api/uploads/${filePath}`;
-    };
-
     // trang loading
     if (loading) {
         return (
@@ -199,7 +194,7 @@ export default function PublicTrackingPage() {
 
                     {order.photos.length > 0 ? (
                         <ViewImageMulti
-                            filePaths={order.photos.map((photo) => getImageUrl(photo.filePath))}
+                            filePaths={order.photos.map((photo) => photo.filePath)}
                             photoIds={order.photos.map((photo) => Number(photo.id))}
                             deletePermission={false}
                         />

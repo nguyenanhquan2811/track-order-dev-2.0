@@ -1,26 +1,17 @@
 "use client";
 
 import styles from "./page.module.css";
-import { useEffect, useState, useMemo } from "react";
-import { NotificationItem, TypeNotification, OrderStatus, PaymentStatus } from "@/modules/orders/types";
-import { PAYMENT_LABELS, STATUS_LABELS, TYPENOTIFICATION_LABELS } from "@/modules/orders/transitions";
-import {
-    Bell,
-    CheckCheck,
-    Search,
-    Filter,
-    PackagePlus,
-    Truck,
-    CreditCard,
-    UserCheck,
-    MapPin,
-    Edit3,
-    Trash2,
-    Inbox,
-    AlertTriangle,
-    Info,
-} from "lucide-react";
-import Link from "next/link";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { NotificationItem, TypeNotification } from "@/modules/orders/types";
+import { TYPENOTIFICATION_LABELS } from "@/modules/orders/transitions";
+import { Bell, CheckCheck, Search, Inbox } from "lucide-react";
+import { getInformationNotification } from "@/modules/realtime/context/notificationHelpers";
+
+interface NotificationResponse {
+    data?: NotificationItem[];
+    nextCursor?: number | null;
+    totalUnread?: number;
+}
 
 export default function NotificationPage() {
     const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -32,16 +23,21 @@ export default function NotificationPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
     const [isMarkingAll, setIsMarkingAll] = useState(false);
+    const knownNotificationIds = useRef(new Set<number>());
 
     // ==== Fetch initial notifications ====
     useEffect(() => {
-        setIsLoading(true);
         fetch('/api/notifications?limit=30')
-            .then((res) => res.json())
-            .then((data: any) => {
+            .then(async (res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
+            .then((data: NotificationResponse) => {
                 const fetchedList: NotificationItem[] = data.data || [];
+                knownNotificationIds.current = new Set(fetchedList.map(item => item.notificationId));
                 setNotifications(fetchedList);
-                setUnreadCount(fetchedList.filter((n) => !n.isRead).length);
+                // FIX UX: dùng totalUnread từ DB
+                setUnreadCount(typeof data.totalUnread === 'number' ? data.totalUnread : fetchedList.filter((n) => !n.isRead).length);
                 setNextCursor(data.nextCursor || null);
             })
             .catch(console.error)
@@ -52,6 +48,9 @@ export default function NotificationPage() {
     useEffect(() => {
         const handler = (e: CustomEvent) => {
             const newItem = e.detail as NotificationItem;
+            if (knownNotificationIds.current.has(newItem.notificationId)) return;
+
+            knownNotificationIds.current.add(newItem.notificationId);
             setNotifications((prev) => [newItem, ...prev]);
             if (!newItem.isRead) setUnreadCount((c) => c + 1);
         };
@@ -63,16 +62,26 @@ export default function NotificationPage() {
     const handleMarkAllRead = async () => {
         if (unreadCount === 0 || isMarkingAll) return;
         setIsMarkingAll(true);
+        // Optimistic update
+        const prevNotifications = notifications;
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        setUnreadCount(0);
         try {
-            await fetch('/api/notifications', {
+            const res = await fetch('/api/notifications', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ markAll: true }),
             });
-            setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-            setUnreadCount(0);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            // Sync badge Navbar
+            window.dispatchEvent(new CustomEvent('notification_read_sync', {
+                detail: { type: 'all' }
+            }));
         } catch (error) {
             console.error('Error marking all as read:', error);
+            // Rollback optimistic update
+            setNotifications(prevNotifications);
+            setUnreadCount(prevNotifications.filter(n => !n.isRead).length);
         } finally {
             setIsMarkingAll(false);
         }
@@ -81,18 +90,29 @@ export default function NotificationPage() {
     // ==== Mark single notification as read on click ====
     const handleItemClick = async (item: NotificationItem) => {
         if (!item.isRead) {
+            // Optimistic update
             setUnreadCount((c) => Math.max(0, c - 1));
             setNotifications((prev) =>
                 prev.map((n) => (n.notificationId === item.notificationId ? { ...n, isRead: true } : n))
             );
             try {
-                await fetch('/api/notifications', {
+                const res = await fetch('/api/notifications', {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ notificationId: item.notificationId }),
                 });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                // Sync badge Navbar
+                window.dispatchEvent(new CustomEvent('notification_read_sync', {
+                    detail: { type: 'single', notificationId: item.notificationId }
+                }));
             } catch (error) {
                 console.error('Error marking notification as read:', error);
+                // Rollback optimistic update
+                setUnreadCount((c) => c + 1);
+                setNotifications((prev) =>
+                    prev.map((n) => (n.notificationId === item.notificationId ? { ...n, isRead: false } : n))
+                );
             }
         }
     };
@@ -103,11 +123,16 @@ export default function NotificationPage() {
         setIsLoadingMore(true);
         try {
             const res = await fetch(`/api/notifications?limit=30&cursor=${nextCursor}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             const newList: NotificationItem[] = data.data || [];
-            setNotifications((prev) => [...prev, ...newList]);
-            setUnreadCount((prev) => prev + newList.filter((n) => !n.isRead).length);
-            setNextCursor(data.nextCursor || null);
+            newList.forEach(item => knownNotificationIds.current.add(item.notificationId));
+            setNotifications((prev) => {
+                const existingIds = new Set(prev.map(n => n.notificationId));
+                const unique = newList.filter(n => !existingIds.has(n.notificationId));
+                return [...prev, ...unique];
+            });
+            setNextCursor(data.nextCursor || null); // cursor cho lần load tiếp theo
         } catch (error) {
             console.error('Error loading more notifications:', error);
         } finally {
@@ -162,25 +187,23 @@ export default function NotificationPage() {
 
                 {/* Button đánh dấu tất cả đã đọc */}
                 <div
-                    // nếu unreadCount === 0 hoặc isMarkingAll === true thì không cho phép click vào
                     style={{
                         opacity: unreadCount === 0 || isMarkingAll ? 0.5 : 1,
                         cursor: unreadCount === 0 || isMarkingAll ? "not-allowed" : "pointer",
                         border: "none",
-                        // không cho phép click vào a
                         pointerEvents: unreadCount === 0 || isMarkingAll ? "none" : "auto",
                     }}
                 >
+                    {/* dùng button thay vì <a href> tránh navigation làm gián đoạn PATCH request */}
                     {unreadCount > 0 && !isMarkingAll ? (
-                        <a
-                            href={"/notifications"}
+                        <button
                             onClick={handleMarkAllRead}
                             className={styles.markAllBtn}
                             title="Đánh dấu tất cả là đã đọc"
                         >
                             <CheckCheck size={16} />
                             {isMarkingAll ? "Đang xử lý..." : "Đánh dấu tất cả đã đọc"}
-                        </a>
+                        </button>
                     ) : (
                         <div className={styles.markAllBtn}>
                             <CheckCheck size={16} />
@@ -300,161 +323,4 @@ export default function NotificationPage() {
             </div>
         </div>
     );
-}
-
-// ==== Icon renderer per notification type ====
-const getTypeIcon = (item: NotificationItem) => {
-    if (item.toStatus === OrderStatus.NO_STOCK || item.toStatus === OrderStatus.CANCELLED) {
-        return <AlertTriangle size={20} className={`${styles.icon} ${styles.iconDanger}`} />;
-    }
-    switch (item.typeNotification) {
-        case TypeNotification.CREATE_ORDER:
-            return <PackagePlus size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
-        case TypeNotification.UPDATE_ORDER_STATUS:
-            return <Truck size={20} className={`${styles.icon} ${styles.iconWarning}`} />;
-        case TypeNotification.UPDATE_PAYMENT_STATUS:
-            return <CreditCard size={20} className={`${styles.icon} ${styles.iconSuccess}`} />;
-        case TypeNotification.UPDATE_DELIVERY_PERSON:
-            return <UserCheck size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
-        case TypeNotification.UPDATE_DELIVERY_INFO:
-            return <MapPin size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
-        case TypeNotification.UPDATE_ORDER_BASIC_INFO:
-            return <Edit3 size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
-        case TypeNotification.DELETE_ORDER:
-            return <Trash2 size={20} className={`${styles.icon} ${styles.iconDanger}`} />;
-        default:
-            return <Info size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
-    }
-};
-
-// ==== Get information notification (Exported for Narbar and internal usage) ====
-export function getInformationNotification(
-    item: NotificationItem
-): React.ReactNode {
-    const dateTimeNotification = item?.createdAt
-        ? new Date(item.createdAt).toLocaleString("vi-VN", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit",
-        })
-        : "";
-
-    const templateNotification = (header: string, description: string) => {
-        const href = item.orderId ? `/orders/${item.orderId}?returnTo=/notifications` : "/orders";
-        return (
-            <Link
-                href={href}
-                style={{ textDecoration: "none", color: "inherit", display: "block" }}
-                prefetch={false}
-            >
-                <div
-                    style={{ display: "flex", alignItems: "center", gap: "8px" }}
-                >
-                    {getTypeIcon(item)}
-
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                        <span
-                            style={{
-                                color: "var(--color-text)",
-                                fontSize: "15px",
-                                fontWeight: "600",
-                                display: "block",
-                                lineHeight: "1.4",
-                            }}
-                        >
-                            {item.orderCode && (
-                                <strong style={{ color: "var(--color-primary)", marginRight: "6px" }}>
-                                    {item.orderCode}
-                                </strong>
-                            )}
-                            <br />
-                            {header}
-                        </span>
-                        {description && (
-                            <span
-                                style={{
-                                    fontSize: "13.5px",
-                                    color: "var(--color-muted)",
-                                    display: "block",
-                                    marginTop: "2px",
-                                }}
-                            >
-                                {description}
-                            </span>
-                        )}
-                        <span
-                            style={{
-                                fontSize: "12px",
-                                fontStyle: "italic",
-                                color: "var(--color-muted)",
-                                display: "block",
-                                marginTop: "4px",
-                            }}
-                        >
-                            {dateTimeNotification}
-                        </span>
-                    </div>
-                </div>
-            </Link>
-        );
-    };
-
-    switch (item.typeNotification) {
-        case TypeNotification.CREATE_ORDER:
-            return templateNotification(
-                `Tạo bởi ${item.creatorName || "Hệ thống"}`,
-                "Xem chi tiết đơn hàng ngay"
-            );
-        case TypeNotification.UPDATE_ORDER_STATUS:
-            if (item.toStatus === OrderStatus.NO_STOCK) {
-                return templateNotification("Đơn bị thiếu hàng!", "Xem chi tiết đơn hàng để xử lý");
-            }
-            if (item.toStatus === OrderStatus.CANCELLED) {
-                return templateNotification(
-                    `Đơn hàng đã bị hủy bởi ${item.creatorName || "người dùng"}`,
-                    ""
-                );
-            }
-            return templateNotification(
-                "Đổi trạng thái vận chuyển",
-                `-> ${STATUS_LABELS[item.toStatus as OrderStatus] || item.toStatus}`
-            );
-        case TypeNotification.UPDATE_PAYMENT_STATUS:
-            return templateNotification(
-                "Đổi trạng thái thanh toán",
-                `-> ${PAYMENT_LABELS[item.toPayment as PaymentStatus] || item.toPayment}`
-            );
-        case TypeNotification.UPDATE_DELIVERY_INFO:
-            return templateNotification(
-                "Đổi thông tin giao hàng",
-                "Xem chi tiết thông tin địa chỉ & giao hàng"
-            );
-        case TypeNotification.UPDATE_DELIVERY_PERSON:
-            if (item.oldDeliveryPersonName === undefined && item.newDeliveryPersonName !== undefined) {
-                return templateNotification(`${item.newDeliveryPersonName} nhận đơn giao`, "");
-            } else if (item.newDeliveryPersonName === undefined && item.oldDeliveryPersonName !== undefined) {
-                return templateNotification(`${item.oldDeliveryPersonName} hủy nhận đơn`, "");
-            } else if (item.newDeliveryPersonName !== item.oldDeliveryPersonName) {
-                return templateNotification(
-                    "Đổi người giao hàng",
-                    `-> ${item.newDeliveryPersonName}`
-                );
-            } else {
-                return templateNotification(
-                    `Thay đổi phân công giao hàng`,
-                    `${item.oldDeliveryPersonName ?? ""} - ${item.newDeliveryPersonName ?? ""}`
-                );
-            }
-        case TypeNotification.UPDATE_ORDER_BASIC_INFO:
-            return templateNotification("Đổi thông tin cơ bản", "Xem chi tiết đơn hàng ngay");
-        case TypeNotification.DELETE_ORDER:
-            return templateNotification(
-                `Đơn hàng đã bị xóa bởi ${item.creatorName || "người dùng"}`,
-                ""
-            );
-        default:
-            return templateNotification("Cập nhật mới", "Xem chi tiết đơn hàng");
-    }
 }

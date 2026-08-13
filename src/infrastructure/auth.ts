@@ -3,7 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/infrastructure/db";
 import type { RoleSlug } from "@/types/auth";
-import { getUserActiveStatus } from "@/lib/getUserActiveStatus";
+import { createRealtimeCredentials } from "@/lib/crypto";
 
 // Định nghĩa Custom Error Class
 class InactiveAccountError extends CredentialsSignin {
@@ -85,12 +85,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // jwt = json web token (lưu trong cookie)
   session: {
     strategy: "jwt",
-    // maxAge: 30 * 24 * 60 * 60, // 30 ngày (thời gian sống),
-
-    // Sau khoảng thời gian này token sẽ được làm mới tự động khi client
-    // thực hiện một request hợp lệ (ví dụ: gọi /api/auth/session).
-    // Đặt giá trị nhỏ hơn nếu muốn token cập nhật thường hơn.
-    // updateAge: 60 * 60, // 1 giờ
   },
 
   // pages: custom page login
@@ -109,23 +103,75 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.permissions = user.permissions;
         token.active = user.active;
         token.lastActiveCheck = Date.now();
-        return token;
+        token.lastSessionRefresh = Date.now();
       }
 
-      const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 phút
-      const lastCheck = (token.lastActiveCheck as number) ?? 0;
+      if (!user) try {
+        // Query database để kiểm tra flag cập nhật session và trạng thái hoạt động (nhẹ)
+        const freshUser = await prisma.user.findUnique({
+          where: { id: Number(token.id) },
+          select: { isActive: true, sessionRefreshRequestedAt: true },
+        });
 
-      if (Date.now() - lastCheck > REFRESH_INTERVAL) {
-        try {
-          token.active = await getUserActiveStatus(Number(token.id));
-          token.lastActiveCheck = Date.now();
-        } catch (err) {
-          console.error("Không thể refresh status:", err);
+        if (!freshUser) {
+          token.active = false;
+          return token;
         }
+
+        // Cập nhật trạng thái active ngay lập tức nếu có thay đổi
+        token.active = freshUser.isActive;
+
+        const lastSync = (token.lastSessionRefresh as number) ?? 0;
+        const requestedAt = freshUser.sessionRefreshRequestedAt?.getTime() ?? 0;
+
+        // Nếu admin yêu cầu refresh session (sau khi đổi quyền/role)
+        if (requestedAt > lastSync) {
+          const fullUser = await prisma.user.findUnique({
+            where: { id: Number(token.id) },
+            include: {
+              role: {
+                include: {
+                  rolePermissions: { include: { permission: true } },
+                },
+              },
+            },
+          });
+
+          if (fullUser && fullUser.role) {
+            token.permissions = fullUser.role.rolePermissions.map(rp => rp.permission.code);
+            token.roleId = fullUser.roleId;
+            token.roleSlug = fullUser.role.slug as RoleSlug;
+            // Buộc tạo JWT Realtime mới với permission mới.
+            token.realtimeAccessToken = undefined;
+            token.realtimeAccessTokenExpiresAt = undefined;
+          }
+          token.lastSessionRefresh = Date.now();
+        }
+      } catch (err) {
+        console.error("Không thể refresh session:", err);
+      }
+
+      const realtimeTokenExpiresAt = typeof token.realtimeAccessTokenExpiresAt === 'number'
+        ? token.realtimeAccessTokenExpiresAt
+        : 0;
+      if (
+        !token.realtimeAccessToken ||
+        realtimeTokenExpiresAt < Date.now() + 5 * 60 * 1000
+      ) {
+        const credentials = createRealtimeCredentials(
+          Number(token.id),
+          Array.isArray(token.permissions) ? token.permissions : [],
+        );
+        token.realtimeAccessToken = credentials?.accessToken;
+        token.realtimeAccessTokenExpiresAt = credentials?.accessTokenExpiresAt;
+        token.channelToken = credentials?.channelToken;
+        token.globalChannelToken = credentials?.globalChannelToken;
       }
 
       return token;
     },
+
+    // Session
     async session({ session, token }) {
       return {
         ...session,
@@ -137,6 +183,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           roleSlug: token.roleSlug as RoleSlug,
           permissions: token.permissions as string[],
           active: token.active as boolean,
+          channelToken: token.channelToken as string | undefined,
+          globalChannelToken: token.globalChannelToken as string | undefined,
+          realtimeAccessToken: token.realtimeAccessToken as string | undefined,
+          realtimeAccessTokenExpiresAt: token.realtimeAccessTokenExpiresAt as number | undefined,
         },
       };
     },

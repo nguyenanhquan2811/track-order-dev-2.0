@@ -19,6 +19,10 @@ declare module "next-auth" {
       roleSlug: RoleSlug;
       permissions: string[];
       active: boolean;
+      channelToken?: string;
+      globalChannelToken?: string;
+      realtimeAccessToken?: string;
+      realtimeAccessTokenExpiresAt?: number;
     };
   }
 }
@@ -32,6 +36,11 @@ declare module "next-auth/jwt" {
     permissions: string[];
     active: boolean;
     lastActiveCheck: number;
+    channelToken?: string;
+    globalChannelToken?: string;
+    realtimeAccessToken?: string;
+    realtimeAccessTokenExpiresAt?: number;
+    lastSessionRefresh: number;   // Timestamp lần cuối refresh session (so sánh với DB)
   }
 }
 

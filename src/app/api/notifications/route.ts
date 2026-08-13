@@ -7,9 +7,6 @@ import { NotificationItem, OrderStatus, PaymentStatus, TypeNotification } from "
  * Lấy danh sách thông báo của user hiện tại
  * @param {NextRequest} req
  * @returns {NextResponse}
- * @throws {Error} Nếu có lỗi xảy ra
- * @throws {Error} Nếu user không có quyền
- * @throws {Error} Nếu có lỗi xảy ra khi fetch notification
  */
 export async function GET(req: NextRequest) {
     try {
@@ -19,73 +16,81 @@ export async function GET(req: NextRequest) {
         }
 
         const url = new URL(req.url);
-        const limit = parseInt(url.searchParams.get("limit") || "10", 10);
-        const cursor = url.searchParams.get("cursor");
         const userId = session.user.id;
 
-        // lấy danh sách thông báo của user hiện tại dựa vào user id từ session trong bảng orderStatusLog và userNotification
-        // bảng orderStatusLog là bảng chứa lịch sử thay đổi trạng thái đơn hàng
-        // bảng userNotification là bảng chứa thông báo của user hiện tại
-        const notifications = await prisma.userNotification.findMany({
-            where: {
-                userId: userId,
-            },
-            // limit + 1 để lấy dư 1 để kiểm tra hasNextPage
-            take: limit + 1,
-            // cursor là id của thông báo cuối cùng, dùng để phân trang
-            // nếu có cursor thì skip 1 để không lấy lại thông báo cuối cùng
-            ...(cursor ? { cursor: { id: parseInt(cursor, 10) }, skip: 1 } : {}),
-            orderBy: { id: "desc" },
+        // Validate và clamp limit vào [1, 50]
+        const rawLimit = parseInt(url.searchParams.get("limit") || "10", 10);
+        const limit = isNaN(rawLimit) || rawLimit < 1 ? 10 : Math.min(rawLimit, 50);
 
-            // include table orderStatusLog
-            include: {
-                log: {
-                    select: {
-                        id: true,                               // id của log
-                        orderId: true,                          // id của order
-                        createdAt: true,                        // thời gian thay đổi trạng thái
-                        order: {
-                            select: {
-                                orderCode: true                 // mã đơn hàng
-                            }
-                        },
+        // Validate cursor: phải là số nguyên dương hợp lệ
+        const rawCursor = url.searchParams.get("cursor");
+        const cursorId = rawCursor ? parseInt(rawCursor, 10) : null;
+        const cursor = cursorId && cursorId > 0 && !isNaN(cursorId) ? cursorId : null;
 
-                        toStatus: true,                         // trạng thái mới của order
-                        toPayment: true,                        // trạng thái thanh toán mới của order
-                        typeNotification: true,                 // loại thông báo
-                        changedBy: {
-                            select: { name: true }              // tên của người đã thay đổi trạng thái
-                        },
-                        oldDeliveryPerson: {
-                            select: { name: true }              // tên của người giao hàng cũ
-                        },
-                        newDeliveryPerson: {
-                            select: { name: true }              // tên của người giao hàng mới
-                        },
+        // Chạy song song: lấy notifications và đếm tổng unread
+        const [notifications, totalUnread] = await Promise.all([
+            prisma.userNotification.findMany({
+                where: { userId },
+                take: limit + 1,
+                // Prisma bao gồm chính cursor row, nên cần skip để không lặp lại
+                // phần tử cuối của trang trước.
+                ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+                orderBy: { id: "desc" },
+                include: {
+                    log: {
+                        select: {
+                            id: true,
+                            orderId: true,
+                            createdAt: true,
+                            order: {
+                                select: { orderCode: true }
+                            },
+                            toStatus: true,
+                            toPayment: true,
+                            typeNotification: true,
+                            changedBy: {
+                                select: { name: true }
+                            },
+                            oldDeliveryPerson: {
+                                select: { name: true }
+                            },
+                            newDeliveryPerson: {
+                                select: { name: true }
+                            },
+                        }
                     }
                 }
-            }
-        });
+            }),
+            // Đếm tổng unread thực tế trong DB (không phụ thuộc số item đã load)
+            prisma.userNotification.count({
+                where: { userId, isRead: false }
+            }),
+        ]);
 
+        // FIX LỖI 1: nextCursor = ID của item CUỐI CÙNG THỰC SỰ trả về (không phải item bị pop)
         let nextCursor: number | null = null;
+        let resultNotifications = notifications;
+
         if (notifications.length > limit) {
-            const nextItem = notifications.pop();
-            nextCursor = nextItem!.id;
+            // Có item dư → còn trang tiếp theo
+            resultNotifications = notifications.slice(0, limit);
+            // cursor = ID của item cuối trong danh sách trả về
+            nextCursor = resultNotifications[resultNotifications.length - 1].id;
         }
 
-        // Format lại payload để dễ dùng ở client
-        const formatted: NotificationItem[] = notifications.map(n => ({
+        // Format payload — đọc snapshot fields khi log đã bị xóa (logId = null)
+        const formatted: NotificationItem[] = resultNotifications.map(n => ({
             notificationId: n.id,
             userId: n.userId,
-            logId: n.log?.id ?? 0,                              // 0 khi log bị xóa (order deleted)
+            logId: n.log?.id ?? 0,
             isRead: n.isRead,
             createdAt: n.createdAt,
-            creatorName: n.log?.changedBy?.name,
 
-            // log có thể null khi order bị xóa
+            // Ưu tiên dữ liệu từ log (nếu còn), fallback về snapshot fields
+            creatorName: n.log?.changedBy?.name ?? n.snapshotActorName ?? undefined,
             orderId: n.log?.orderId ?? null,
-            orderCode: n.log?.order?.orderCode ?? null,
-            typeNotification: n.log?.typeNotification as TypeNotification | undefined,
+            orderCode: n.log?.order?.orderCode ?? n.snapshotOrderCode ?? null,
+            typeNotification: (n.log?.typeNotification ?? n.snapshotType) as TypeNotification | undefined,
 
             toStatus: (n.log?.toStatus ?? null) as OrderStatus | null,
             toPayment: (n.log?.toPayment ?? null) as PaymentStatus | null,
@@ -93,11 +98,10 @@ export async function GET(req: NextRequest) {
             newDeliveryPersonName: n.log?.newDeliveryPerson?.name ?? undefined,
         }));
 
-        // console.log("~~~~~ format from API GET method ", formatted);
-
         return NextResponse.json({
             data: formatted,
-            nextCursor
+            nextCursor,
+            totalUnread,
         });
     } catch (error) {
         console.error("Error fetching notifications:", error);

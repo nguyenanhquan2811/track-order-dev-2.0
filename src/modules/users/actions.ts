@@ -68,7 +68,12 @@ export async function editUserDetailsAction(formData: FormData) {
 
     try {
         // Create Data
-        const dataToUpdate: any = { name, phone_number, roleId };
+        const dataToUpdate: any = { 
+            name, 
+            phone_number, 
+            roleId, 
+            sessionRefreshRequestedAt: new Date() 
+        };
         if (password) {
             dataToUpdate.password = await bcrypt.hash(password, 12);
         }
@@ -128,7 +133,10 @@ export async function toggleUserActiveAction(formData: FormData) {
         // Update Data
         await prisma.user.update({
             where: { id: userId },
-            data: { isActive: !user.isActive },
+            data: { 
+                isActive: !user.isActive,
+                sessionRefreshRequestedAt: new Date() 
+            },
         });
 
         revalidatePath("/users");

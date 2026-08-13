@@ -3,9 +3,7 @@ import { auth } from "@/infrastructure/auth";
 import { Navbar } from "@/shared/components/Narbar";
 import styles from "./layout.module.css";
 import { SpeedInsights } from "@vercel/speed-insights/next"
-import { ActiveStatusChecker } from "@/shared/components/ActiveStatusChecker";
-import { RealtimeBrokerProvider } from '@/shared/context/RealtimeContext';
-import { PERMISSIONS } from '@/permissions/registry';
+import { RealtimeBrokerProvider } from '@/modules/realtime/context/RealtimeContext';
 // import NotificationBell from '@/shared/components/notification/NotificationBell';
 import RealtimeToast from '@/shared/components/notification/RealtimeToast';
 
@@ -32,11 +30,10 @@ export default async function DashboardLayout({
           {/* component real-time để lắng nghe sự kiện order_realtime_update từ server broadcast */}
           {session ? (
             <RealtimeBrokerProvider
-              userId={session.user.id}
-              permissions={session.user.permissions}
-              hasViewPermission={
-                session.user.permissions.includes(PERMISSIONS.ORDER.VIEW)
-              }
+              channelToken={session.user.channelToken}
+              globalChannelToken={session.user.globalChannelToken}
+              realtimeAccessToken={session.user.realtimeAccessToken}
+              realtimeAccessTokenExpiresAt={session.user.realtimeAccessTokenExpiresAt}
             >
               {children}
               <RealtimeToast />
@@ -51,9 +48,6 @@ export default async function DashboardLayout({
 
       {/* speed insights vercel */}
       <SpeedInsights sampleRate={0.1} />
-
-      {/* cheker active */}
-      {session && <ActiveStatusChecker />}
     </div>
   );
 }

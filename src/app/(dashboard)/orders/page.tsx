@@ -60,7 +60,7 @@ export default async function OrdersPage({
   const viewOrderDelivery = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
   const viewOrderStatus =
     hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) ||
-    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
+    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
   const viewPaymentStatus = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.VIEW);
   const viewOrderType = true;
   const viewOrderSLA = true;
@@ -75,8 +75,8 @@ export default async function OrdersPage({
     params.ownByMe === "own"
       ? "của tôi"
       : params.ownByMe === "notassigned"
-      ? "chưa phân công"
-      : "toàn hệ thống";
+        ? "chưa phân công"
+        : "toàn hệ thống";
 
   // Kiểm tra quyền tạo đơn
   const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
@@ -94,12 +94,12 @@ export default async function OrdersPage({
             {params.taskStatus === "action_needed"
               ? `Đơn cần thao tác (${ownByMe})`
               : params.taskStatus === "completed"
-              ? `Đơn đã hoàn thành (${ownByMe})`
-              : params.taskStatus === "unpaid"
-              ? `Đơn chưa thanh toán (${ownByMe})`
-              : params.taskStatus === "paid"
-              ? `Đơn đã thanh toán (${ownByMe})`
-              : `Quản lý Đơn hàng (${ownByMe})`}
+                ? `Đơn đã hoàn thành (${ownByMe})`
+                : params.taskStatus === "unpaid"
+                  ? `Đơn chưa thanh toán (${ownByMe})`
+                  : params.taskStatus === "paid"
+                    ? `Đơn đã thanh toán (${ownByMe})`
+                    : `Quản lý Đơn hàng (${ownByMe})`}
           </h1>
           <p className={styles.description}>
             Theo dõi danh sách đơn hàng, tiến độ xử lý, trạng thái thanh toán và hạn SLA.

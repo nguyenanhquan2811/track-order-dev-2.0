@@ -13,7 +13,7 @@ type PublicOrder = {
   deliveryPerson?: { name: string } | null;
   deliveryAddress?: string | null;
   deadline: string;
-  photos: { filePath: string }[];
+  photos: { id: number; filePath: string }[];
 };
 
 /**
@@ -103,7 +103,7 @@ export async function GET(
         : null,
       deliveryAddress: order.deliveryAddress ?? null,
       deadline: order.slaDeadline.toISOString(),
-      photos: order.photos.map((p) => ({ filePath: p.filePath })),
+      photos: order.photos.map((p) => ({ id: p.id, filePath: p.filePath })),
     };
 
     return NextResponse.json(result);

@@ -71,6 +71,7 @@ model User {
   password     String
   isActive     Boolean  @default(false)
   roleId       Int?
+  sessionRefreshRequestedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -238,16 +239,22 @@ model SystemSetting {
 model UserNotification {
   id        Int      @id @default(autoincrement())
   userId    Int
-  logId     Int
+  logId     Int?                    // nullable — trở thành null khi log bị xóa (SetNull)
   isRead    Boolean  @default(false)
   readAt    DateTime?
   createdAt DateTime @default(now())
 
-  user User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  log  OrderStatusLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  // Snapshot fields — tự đủ khi logId = null (sau khi order/log bị xóa cascade)
+  snapshotType      TypeNotification?   // loại sự kiện (ví dụ: DELETE_ORDER)
+  snapshotOrderCode String?             // mã đơn hàng tại thời điểm sự kiện
+  snapshotActorName String?             // tên người thực hiện
+
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  log  OrderStatusLog? @relation(fields: [logId], references: [id], onDelete: SetNull)
 
   @@unique([userId, logId])
   @@index([userId, isRead])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, id(sort: Desc)])   // tối ưu cursor-based pagination
   @@map("user_notifications")
 }
