@@ -11,13 +11,11 @@ import { Search, Filter, RotateCcw, PlusCircle, Package, Inbox } from "lucide-re
 import { OrderFilterParams } from "@/modules/orders/types";
 import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrdersTable from "./OrdersTable";
-import { formatDateTime } from "@/shared/utils/sla";
 import {
   STATUS_LABELS,
   PAYMENT_LABELS,
   ORDER_TYPE_LABELS,
   TASK_STATUS_LABELS,
-  OWN_BY_ME_LABELS,
   SLA_STATUS_LABELS,
   ORDER_DELIVERY_LABELS,
 } from "@/modules/orders/transitions";

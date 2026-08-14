@@ -16,8 +16,14 @@ import { FormDataForEdit } from "./types";
 
 import {
     broadcastOrderUpdate,
-    broadcastPersistedOrderUpdate,
 } from "@/modules/realtime/actions";
+import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
+import {
+    buildOrderBasicInfoUpdatedEvent,
+    buildOrderCreatedEvent,
+    buildOrderDeletedEvent,
+    buildOrderPaymentEvent,
+} from "@/modules/notifications/events/orderLifecycleEvents";
 import recordUpdateOrderEvent from "./services/recordUpdateOrder";
 import {
     checkAllowedStatusTransition,
@@ -121,12 +127,8 @@ export async function createOrderAction(formData: unknown) {
 
         // 5. Chạy Prisma Transaction 
 
-        const beforeCreateOrder: {
-            orderId: number;
-            orderCode: string;
-            logId: number;
-        } = await prisma.$transaction(async (tx) => {
-            // Tạo đơn hàng
+        const beforeCreateOrder = await prisma.$transaction(async (tx) => {
+            // 5.1. Tạo đơn hàng
             const newOrder = await tx.order.create({
                 data: {
                     orderCode: data.orderCode,
@@ -146,7 +148,7 @@ export async function createOrderAction(formData: unknown) {
                 }
             });
 
-            // Ghi nhận dòng trạng thái log đầu tiên (Audit Log & Status Log)
+            // 5.2. Ghi nhận dòng trạng thái log đầu tiên
             const log = await tx.orderStatusLog.create({
                 data: {
                     orderId: newOrder.id,
@@ -161,14 +163,29 @@ export async function createOrderAction(formData: unknown) {
                 },
                 select: { id: true }
             });
+
+            // 5.3. Resolve rule và lưu notification inbox trong cùng transaction
+            const event = buildOrderCreatedEvent({
+                orderId: newOrder.id,
+                orderCode: newOrder.orderCode,
+                orderCreatorId: userId,
+                currentDeliveryPersonId: null,
+                actor: { id: userId, name: session?.user?.name || "" },
+                logId: log.id,
+                toStatus: OrderStatus.CREATED,
+                toPayment: data.paymentStatus,
+            });
+            const recipients = await prepareOrderNotifications(tx, [event]);
+
             return {
                 orderId: newOrder.id,
                 orderCode: newOrder.orderCode,
                 logId: log.id,
+                recipients,
             };
         });
 
-        // 6. Broadcast event order_update — FIX LỖI 2: await + isolated try/catch
+        // 6. Phát realtime từ danh sách recipient đã persist sau commit
         try {
             await broadcastOrderUpdate({
                 orderId: beforeCreateOrder.orderId,
@@ -177,7 +194,7 @@ export async function createOrderAction(formData: unknown) {
                 createById: userId,
                 typeNotification: TypeNotification.CREATE_ORDER,
                 logId: beforeCreateOrder.logId,
-            });
+            }, beforeCreateOrder.recipients);
         } catch (broadcastErr) {
             console.error("[broadcast] Lỗi gửi thông báo tạo đơn realtime:", broadcastErr);
         }
@@ -231,22 +248,38 @@ export async function createOrderAction(formData: unknown) {
                     });
                 }
 
-                // Tách event thanh toán khỏi event tạo đơn. Một notification event
-                // chỉ dùng một logId để dữ liệu realtime và dữ liệu sau reload giống nhau.
-                const paymentLog = await prisma.orderStatusLog.create({
-                    data: {
+                // 7.1. Lưu payment event và recipient cùng audit log trong transaction
+                const paymentResult = await prisma.$transaction(async (tx) => {
+                    const paymentLog = await tx.orderStatusLog.create({
+                        data: {
+                            orderId: beforeCreateOrder.orderId,
+                            fromStatus: OrderStatus.CREATED,
+                            toStatus: OrderStatus.CREATED,
+                            fromPayment: null,
+                            toPayment: data.paymentStatus,
+                            note: "Đã tải chứng từ và chuyển thanh toán sang chờ duyệt",
+                            changedById: userId,
+                            typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
+                        },
+                        select: { id: true },
+                    });
+
+                    const paymentEvent = buildOrderPaymentEvent({
                         orderId: beforeCreateOrder.orderId,
-                        fromStatus: OrderStatus.CREATED,
+                        orderCode: beforeCreateOrder.orderCode,
+                        orderCreatorId: userId,
+                        currentDeliveryPersonId: null,
+                        actor: { id: userId, name: session?.user?.name || "" },
+                        logId: paymentLog.id,
                         toStatus: OrderStatus.CREATED,
-                        fromPayment: null,
                         toPayment: data.paymentStatus,
-                        note: "Đã tải chứng từ và chuyển thanh toán sang chờ duyệt",
-                        changedById: userId,
-                        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
-                    },
-                    select: { id: true },
+                    });
+                    const recipients = await prepareOrderNotifications(tx, [paymentEvent]);
+
+                    return { paymentLog, recipients };
                 });
 
+                // 7.2. Phát payment notification sau khi transaction đã commit
                 try {
                     await broadcastOrderUpdate({
                         orderId: beforeCreateOrder.orderId,
@@ -254,8 +287,8 @@ export async function createOrderAction(formData: unknown) {
                         creator: { id: userId, name: session?.user?.name || "" },
                         createById: userId,
                         typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
-                        logId: paymentLog.id,
-                    });
+                        logId: paymentResult.paymentLog.id,
+                    }, paymentResult.recipients);
                 } catch (broadcastErr) {
                     console.error("[broadcast] Lỗi gửi thông báo payment realtime:", broadcastErr);
                 }
@@ -293,7 +326,7 @@ export async function updateOrderStatusAction(formData: unknown) {
     // 2. Validate dữ liệu đầu vào bằng Zod
     const validated = updateOrderStatusSchema.safeParse(formData);
     if (!validated.success) {
-        console.log("--*-- Error validation  --*--", validated.error.issues[0].message);
+        console.log("[Error validation]: ", validated.error.issues[0].message);
         return {
             success: false,
             error: validated.error.issues[0].message,
@@ -325,11 +358,6 @@ export async function updateOrderStatusAction(formData: unknown) {
 
     // ========= main logic =========
     try {
-        let isStatusChanging = undefined;
-        let isPaymentChanging = undefined;
-        let isDeliveryInfoChanging = undefined;
-        let isDeliveryPersonChanging = undefined;
-
         // 1.check allowed status transition
         const resultStatusTransition = await checkAllowedStatusTransition(order, data, userId, permissions);
         if (resultStatusTransition.success === false) {
@@ -337,9 +365,6 @@ export async function updateOrderStatusAction(formData: unknown) {
                 success: false,
                 error: resultStatusTransition.error,
             };
-        }
-        else {
-            isStatusChanging = resultStatusTransition.isStatusChanging;
         }
 
         // 2 Kiểm tra phân quyền cập nhật thanh toán (payment:update HOẶC payment:approve)
@@ -355,9 +380,6 @@ export async function updateOrderStatusAction(formData: unknown) {
                 error: resultPaymentTransition.error,
             };
         }
-        else {
-            isPaymentChanging = resultPaymentTransition.isPaymentChanging;
-        }
 
         // 3.1 Kiểm tra phân quyền cập nhật thông tin vận chuyển.
         const resultDeliveryTransition = await checkAllowedDeliveryInfoTransition(
@@ -371,44 +393,12 @@ export async function updateOrderStatusAction(formData: unknown) {
                 error: resultDeliveryTransition.error,
             };
         }
-        else {
-            isDeliveryInfoChanging = resultDeliveryTransition.isDeliveryInfoChanging;
-            isDeliveryPersonChanging = resultDeliveryTransition.isDeliveryPersonChanging;
-        }
 
-
-        // 4. nếu thông tin cập nhật không thay đổi thì k cập nhật log.
-        let typeNotification: TypeNotification | undefined = undefined;
-        switch (true) {
-            case isStatusChanging:
-                typeNotification = TypeNotification.UPDATE_ORDER_STATUS;
-                break;
-            case isPaymentChanging:
-                typeNotification = TypeNotification.UPDATE_PAYMENT_STATUS;
-                break;
-            case isDeliveryInfoChanging:
-                typeNotification = TypeNotification.UPDATE_DELIVERY_INFO;
-                break;
-            case isDeliveryPersonChanging:
-                typeNotification = TypeNotification.UPDATE_DELIVERY_PERSON;
-                break;
-            default:
-                return {
-                    success: false,
-                    error: "Không có thông tin cập nhật!",
-                };
-        };
-
-        // 6. Chạy Prisma Transaction vs broadcast event 
+        // 4. Điều phối transaction, notification event và realtime tại service
         const resultTransaction = await recordUpdateOrderEvent(
             order,
             data,
             { id: userId, name: userName },
-            isStatusChanging,
-            isPaymentChanging,
-            isDeliveryInfoChanging,
-            isDeliveryPersonChanging,
-            typeNotification
         );
         if (resultTransaction.success === false) {
             return {
@@ -466,7 +456,10 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
             customerName: true,
             orderType: true,
             orderDelivery: true,
-            salesNote: true
+            salesNote: true,
+            createdById: true,
+            deliveryPersonId: true,
+            paymentStatus: true,
         }
     });
 
@@ -481,66 +474,73 @@ export async function updateOrderBasicInforAction(formData: FormDataForEdit) {
     }
 
     try {
-        // update thông tin cơ bản đơn hàng
-        await prisma.order.update({
-            where: { id: orderId },
-            data: {
+        // 1. Cập nhật order, log và notification inbox trong cùng transaction
+        const updateResult = await prisma.$transaction(async (tx) => {
+            // 1.1. Cập nhật thông tin cơ bản của order
+            await tx.order.update({
+                where: { id: orderId },
+                data: {
+                    orderCode: formData.orderCode,
+                    customerName: formData.customerName,
+                    orderType: formData.orderType,
+                    orderDelivery: formData.orderDelivery,
+                    salesNote: formData.salesNote,
+                    slaDeadline,
+                },
+            });
+
+            // 1.2. Ghi audit log với danh sách field đã thay đổi
+            const log = await tx.orderStatusLog.create({
+                data: {
+                    orderId,
+                    note: [
+                        "Cập nhật thông tin đơn hàng:",
+                        formData.orderCode !== order.orderCode && `Mã đơn hàng: ${formData.orderCode}`,
+                        formData.customerName !== order.customerName && `Khách hàng: ${formData.customerName}`,
+                        formData.orderType !== order.orderType && `Loại đơn hàng: ${formData.orderType}`,
+                        formData.orderDelivery !== order.orderDelivery && `Hình thức giao hàng: ${formData.orderDelivery}`,
+                        formData.salesNote !== order.salesNote && `Ghi chú bán hàng: ${formData.salesNote}`,
+                        new Date(slaDeadline).getTime() !== new Date(order.slaDeadline).getTime() && `Thời hạn giao hàng: ${formatDateTime(slaDeadline)}`,
+                    ].filter(Boolean).join("\n"),
+                    changedById: session!.user!.id,
+                    fromStatus: null,
+                    toStatus: order.orderStatus,
+                    fromPayment: null,
+                    toPayment: null,
+                    typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
+                },
+                select: { id: true },
+            });
+
+            // 1.3. Resolve settings và persist personal notification deliveries
+            const event = buildOrderBasicInfoUpdatedEvent({
+                orderId,
                 orderCode: formData.orderCode,
-                customerName: formData.customerName,
-                orderType: formData.orderType,
-                orderDelivery: formData.orderDelivery,
-                salesNote: formData.salesNote,
-                slaDeadline: slaDeadline,
-            },
-        });
-
-        // Ghi nhận lịch sử thay đổi trạng thái (Status Log & Audit Log)
-        const log = await prisma.orderStatusLog.create({
-            data: {
-                orderId: orderId,
-                // ghi note những thông tin đã thay đổi, k ghi nếu k thay đổi
-                note: [
-                    "Cập nhật thông tin đơn hàng:",
-                    formData.orderCode !== order.orderCode && `Mã đơn hàng: ${formData.orderCode}`,
-                    formData.customerName !== order.customerName && `Khách hàng: ${formData.customerName}`,
-                    formData.orderType !== order.orderType && `Loại đơn hàng: ${formData.orderType}`,
-                    formData.orderDelivery !== order.orderDelivery && `Hình thức giao hàng: ${formData.orderDelivery}`,
-                    formData.salesNote !== order.salesNote && `Ghi chú bán hàng: ${formData.salesNote}`,
-                    new Date(slaDeadline).getTime() !== new Date(order.slaDeadline).getTime() && `Thời hạn giao hàng: ${formatDateTime(slaDeadline)}`
-                ]
-                    .filter(Boolean)
-                    .join('\n'),
-                changedById: session!.user!.id,
-                fromStatus: null,
+                orderCreatorId: order.createdById,
+                currentDeliveryPersonId: order.deliveryPersonId,
+                actor: { id: session!.user!.id, name: session!.user!.name },
+                logId: log.id,
                 toStatus: order.orderStatus,
-                fromPayment: null,
-                toPayment: null,
-                oldDeliveryPersonId: null,
-                newDeliveryPersonId: null,
-                oldDeliveryAddress: null,
-                newDeliveryAddress: null,
-                oldVehicleInfo: null,
-                newVehicleInfo: null,
-                oldDispatchNote: null,
-                newDispatchNote: null,
-                typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
-            },
-            select: { id: true }
+                toPayment: order.paymentStatus,
+            });
+            const recipients = await prepareOrderNotifications(tx, [event]);
+
+            return { log, recipients };
         });
 
-        // broadcast event — FIX LỖI 2: await + isolated try/catch
+        // 2. Phát realtime sau khi transaction đã commit
         try {
             await broadcastOrderUpdate({
                 orderId: order.id,
-                orderCode: order.orderCode,
+                orderCode: formData.orderCode,
                 creator: {
                     id: session!.user!.id,
                     name: session!.user!.name,
                 },
-                createById: session!.user!.id,
+                createById: order.createdById,
                 typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
-                logId: log.id,
-            });
+                logId: updateResult.log.id,
+            }, updateResult.recipients);
         } catch (broadcastErr) {
             console.error("[broadcast] Lỗi gửi thông báo cập nhật cơ bản realtime:", broadcastErr);
         }
@@ -608,9 +608,9 @@ export async function deleteOrderAction(formData: FormData) {
             }
         }
 
-        // Tạo snapshot recipient và xóa order trong cùng transaction. Nếu delete
-        // thất bại thì notification cũng rollback, tránh phát thông báo sai.
-        const notificationRecipients = await prisma.$transaction(async (tx) => {
+        // 3. Tạo event, persist recipient và xóa order trong cùng transaction
+        const deleteResult = await prisma.$transaction(async (tx) => {
+            // 3.1. Ghi audit log xóa đơn trước khi order bị xóa
             const deleteLog = await tx.orderStatusLog.create({
                 data: {
                     orderId,
@@ -623,43 +623,28 @@ export async function deleteOrderAction(formData: FormData) {
                 select: { id: true },
             });
 
-            const deleteUsers = await tx.user.findMany({
-                where: {
-                    isActive: true,
-                    id: { not: session!.user!.id },
-                    role: {
-                        rolePermissions: {
-                            some: {
-                                permission: { code: PERMISSIONS.ORDER.UPDATE_INFOR },
-                            },
-                        },
-                    },
-                },
-                select: { id: true },
+            // 3.2. Resolve rule/permission và lưu notification snapshot
+            const event = buildOrderDeletedEvent({
+                orderId,
+                orderCode: order.orderCode,
+                orderCreatorId: order.createdById,
+                currentDeliveryPersonId: order.deliveryPersonId,
+                actor: { id: session!.user!.id, name: session!.user!.name },
+                logId: deleteLog.id,
+                toStatus: order.orderStatus,
+                toPayment: order.paymentStatus,
             });
+            const recipients = await prepareOrderNotifications(tx, [event]);
 
-            const recipients = deleteUsers.length > 0
-                ? await tx.userNotification.createManyAndReturn({
-                    data: deleteUsers.map(({ id: recipientUserId }) => ({
-                        userId: recipientUserId,
-                        logId: deleteLog.id,
-                        snapshotType: TypeNotification.DELETE_ORDER,
-                        snapshotOrderCode: order.orderCode,
-                        snapshotActorName: session!.user!.name,
-                    })),
-                    skipDuplicates: true,
-                    select: { id: true, userId: true },
-                })
-                : [];
-
-            // Cascade xóa log; FK SetNull giữ notification snapshot lại.
+            // 3.3. Xóa order; event và inbox giữ lại snapshot qua onDelete SetNull
             await tx.order.delete({ where: { id: orderId } });
-            return recipients;
+
+            return { deleteLog, recipients };
         });
 
-        // Chỉ phát realtime sau khi transaction xóa đơn đã commit thành công.
+        // 4. Chỉ phát realtime sau khi transaction xóa đơn đã commit thành công
         try {
-            await broadcastPersistedOrderUpdate({
+            await broadcastOrderUpdate({
                 orderId: order.id,
                 orderCode: order.orderCode,
                 creator: {
@@ -669,7 +654,7 @@ export async function deleteOrderAction(formData: FormData) {
                 createById: order.createdById,
                 typeNotification: TypeNotification.DELETE_ORDER,
                 logId: undefined,
-            }, notificationRecipients);
+            }, deleteResult.recipients);
         } catch (broadcastErr) {
             console.error("[broadcast] Lỗi gửi thông báo xóa đơn realtime:", broadcastErr);
         }

@@ -1,7 +1,7 @@
-import { Prisma, PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
-import { number } from "zod";
+import { DEFAULT_NOTIFICATION_RULES } from "../src/modules/notifications/catalog";
 
 const prisma = new PrismaClient();
 
@@ -227,6 +227,35 @@ async function main() {
         data: { roleId, permissionId: permission.id },
       });
     }
+  }
+
+  console.log("Seeding notification rules...");
+  for (const rule of DEFAULT_NOTIFICATION_RULES) {
+    // 1. Resolve permission ID từ permission code ổn định trong catalog
+    const permission = await prisma.permission.findUnique({
+      where: { code: rule.permissionCode },
+      select: { id: true },
+    });
+
+    if (!permission) continue;
+
+    // 2. Upsert để chạy seed nhiều lần không tạo rule trùng
+    await prisma.notificationRule.upsert({
+      where: {
+        eventCode_audienceType: {
+          eventCode: rule.eventCode,
+          audienceType: rule.audienceType,
+        },
+      },
+      update: {},
+      create: {
+        eventCode: rule.eventCode,
+        audienceType: rule.audienceType,
+        requiredPermissionId: permission.id,
+        enabled: rule.enabled,
+        excludeActor: rule.excludeActor,
+      },
+    });
   }
 
   console.log("Seeding demo users...");

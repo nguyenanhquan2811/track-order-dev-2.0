@@ -37,6 +37,14 @@ export async function GET(req: NextRequest) {
                 ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
                 orderBy: { id: "desc" },
                 include: {
+                    event: {
+                        select: {
+                            id: true,
+                            eventCode: true,
+                            typeNotification: true,
+                            snapshot: true,
+                        },
+                    },
                     log: {
                         select: {
                             id: true,
@@ -78,25 +86,56 @@ export async function GET(req: NextRequest) {
             nextCursor = resultNotifications[resultNotifications.length - 1].id;
         }
 
-        // Format payload — đọc snapshot fields khi log đã bị xóa (logId = null)
-        const formatted: NotificationItem[] = resultNotifications.map(n => ({
-            notificationId: n.id,
-            userId: n.userId,
-            logId: n.log?.id ?? 0,
-            isRead: n.isRead,
-            createdAt: n.createdAt,
+        // Format payload — ưu tiên NotificationEvent mới, fallback dữ liệu legacy
+        const formatted: NotificationItem[] = resultNotifications.map((notification) => {
+            // 1. Đọc snapshot JSON của pipeline mới bằng shape an toàn
+            const eventSnapshot = notification.event?.snapshot as {
+                orderId?: number;
+                orderCode?: string;
+                actorName?: string;
+                toStatus?: OrderStatus | null;
+                toPayment?: PaymentStatus | null;
+                oldDeliveryPersonName?: string | null;
+                newDeliveryPersonName?: string | null;
+            } | null;
 
-            // Ưu tiên dữ liệu từ log (nếu còn), fallback về snapshot fields
-            creatorName: n.log?.changedBy?.name ?? n.snapshotActorName ?? undefined,
-            orderId: n.log?.orderId ?? null,
-            orderCode: n.log?.order?.orderCode ?? n.snapshotOrderCode ?? null,
-            typeNotification: (n.log?.typeNotification ?? n.snapshotType) as TypeNotification | undefined,
-
-            toStatus: (n.log?.toStatus ?? null) as OrderStatus | null,
-            toPayment: (n.log?.toPayment ?? null) as PaymentStatus | null,
-            oldDeliveryPersonName: n.log?.oldDeliveryPerson?.name ?? undefined,
-            newDeliveryPersonName: n.log?.newDeliveryPerson?.name ?? undefined,
-        }));
+            // 2. Format cùng NotificationItem contract đang dùng ở client
+            return {
+                notificationId: notification.id,
+                userId: notification.userId,
+                eventId: notification.event?.id,
+                eventCode: notification.event?.eventCode,
+                logId: notification.log?.id ?? 0,
+                isRead: notification.isRead,
+                createdAt: notification.createdAt,
+                creatorName: eventSnapshot?.actorName
+                    ?? notification.log?.changedBy?.name
+                    ?? notification.snapshotActorName
+                    ?? undefined,
+                orderId: eventSnapshot?.orderId ?? notification.log?.orderId ?? null,
+                orderCode: eventSnapshot?.orderCode
+                    ?? notification.log?.order?.orderCode
+                    ?? notification.snapshotOrderCode
+                    ?? null,
+                typeNotification: (
+                    notification.event?.typeNotification
+                    ?? notification.log?.typeNotification
+                    ?? notification.snapshotType
+                ) as TypeNotification | undefined,
+                toStatus: eventSnapshot?.toStatus
+                    ?? (notification.log?.toStatus as OrderStatus | null)
+                    ?? null,
+                toPayment: eventSnapshot?.toPayment
+                    ?? (notification.log?.toPayment as PaymentStatus | null)
+                    ?? null,
+                oldDeliveryPersonName: eventSnapshot?.oldDeliveryPersonName
+                    ?? notification.log?.oldDeliveryPerson?.name
+                    ?? undefined,
+                newDeliveryPersonName: eventSnapshot?.newDeliveryPersonName
+                    ?? notification.log?.newDeliveryPerson?.name
+                    ?? undefined,
+            };
+        });
 
         return NextResponse.json({
             data: formatted,

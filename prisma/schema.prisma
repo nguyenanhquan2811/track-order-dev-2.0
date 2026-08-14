@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
@@ -60,30 +60,40 @@ enum TypeNotification {
   DELETE_ORDER
 }
 
+enum NotificationAudienceType {
+  ALL_ACTIVE_USERS
+  ORDER_CREATOR
+  CURRENT_DELIVERY_PERSON
+  OLD_DELIVERY_PERSON
+  NEW_DELIVERY_PERSON
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // RBAC — Users, Roles, Permissions
 // ═══════════════════════════════════════════════════════════════════
 
 model User {
-  id           Int      @id @default(autoincrement())
-  name         String
-  phone_number String   @unique
-  password     String
-  isActive     Boolean  @default(false)
-  roleId       Int?
+  id                        Int       @id @default(autoincrement())
+  name                      String
+  phone_number              String    @unique
+  password                  String
+  isActive                  Boolean   @default(false)
+  roleId                    Int?
   sessionRefreshRequestedAt DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
 
   role Role? @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
-  createdOrders   Order[]          @relation("OrderCreatedBy")
-  deliveryOrders  Order[]          @relation("OrderDeliveryPerson")
-  statusLogs      OrderStatusLog[] @relation("StatusLogChangedBy")
-  uploadedPhotos  DeliveryPhoto[]  @relation("PhotoUploadedBy")
-  oldDeliveryLogs OrderStatusLog[] @relation("StatusLogOldDeliveryPerson")
-  newDeliveryLogs OrderStatusLog[] @relation("StatusLogNewDeliveryPerson")
-  notifications   UserNotification[]
+  createdOrders             Order[]             @relation("OrderCreatedBy")
+  deliveryOrders            Order[]             @relation("OrderDeliveryPerson")
+  statusLogs                OrderStatusLog[]    @relation("StatusLogChangedBy")
+  uploadedPhotos            DeliveryPhoto[]     @relation("PhotoUploadedBy")
+  oldDeliveryLogs           OrderStatusLog[]    @relation("StatusLogOldDeliveryPerson")
+  newDeliveryLogs           OrderStatusLog[]    @relation("StatusLogNewDeliveryPerson")
+  notifications             UserNotification[]
+  notificationEventsCreated NotificationEvent[] @relation("NotificationEventActor")
+  notificationRulesUpdated  NotificationRule[]  @relation("NotificationRuleUpdatedBy")
 
   @@index([roleId])
   @@index([isActive])
@@ -110,7 +120,8 @@ model Permission {
   description String?
   group       String
 
-  rolePermissions RolePermission[]
+  rolePermissions   RolePermission[]
+  notificationRules NotificationRule[]
 
   @@index([group])
   @@map("permissions")
@@ -152,8 +163,9 @@ model Order {
   createdBy      User  @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   deliveryPerson User? @relation("OrderDeliveryPerson", fields: [deliveryPersonId], references: [id], onDelete: SetNull)
 
-  statusLogs OrderStatusLog[]
-  photos     DeliveryPhoto[]
+  statusLogs         OrderStatusLog[]
+  photos             DeliveryPhoto[]
+  notificationEvents NotificationEvent[]
 
   @@index([orderCode])
   @@index([orderStatus])
@@ -167,7 +179,7 @@ model Order {
 }
 
 model OrderStatusLog {
-  id                  Int            @id @default(autoincrement())
+  id                  Int               @id @default(autoincrement())
   orderId             Int
   typeNotification    TypeNotification?
   fromStatus          OrderStatus?
@@ -184,13 +196,14 @@ model OrderStatusLog {
   newDispatchNote     String?
   oldVehicleInfo      String?
   newVehicleInfo      String?
-  createdAt           DateTime       @default(now())
+  createdAt           DateTime          @default(now())
 
-  order             Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  changedBy         User? @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
-  oldDeliveryPerson User? @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
-  newDeliveryPerson User? @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)
-  notifications     UserNotification[]
+  order              Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy          User?               @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  oldDeliveryPerson  User?               @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
+  newDeliveryPerson  User?               @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)
+  notifications      UserNotification[]
+  notificationEvents NotificationEvent[]
 
   @@index([orderId])
   @@index([orderId, createdAt(sort: Asc)])
@@ -237,24 +250,71 @@ model SystemSetting {
 }
 
 model UserNotification {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
   userId    Int
-  logId     Int?                    // nullable — trở thành null khi log bị xóa (SetNull)
-  isRead    Boolean  @default(false)
+  logId     Int? // nullable — trở thành null khi log bị xóa (SetNull)
+  eventId   Int?
+  isRead    Boolean   @default(false)
   readAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   // Snapshot fields — tự đủ khi logId = null (sau khi order/log bị xóa cascade)
-  snapshotType      TypeNotification?   // loại sự kiện (ví dụ: DELETE_ORDER)
-  snapshotOrderCode String?             // mã đơn hàng tại thời điểm sự kiện
-  snapshotActorName String?             // tên người thực hiện
+  snapshotType      TypeNotification? // loại sự kiện (ví dụ: DELETE_ORDER)
+  snapshotOrderCode String? // mã đơn hàng tại thời điểm sự kiện
+  snapshotActorName String? // tên người thực hiện
 
-  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  log  OrderStatusLog? @relation(fields: [logId], references: [id], onDelete: SetNull)
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  log   OrderStatusLog?    @relation(fields: [logId], references: [id], onDelete: SetNull)
+  event NotificationEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
 
   @@unique([userId, logId])
+  @@unique([userId, eventId])
   @@index([userId, isRead])
   @@index([userId, createdAt(sort: Desc)])
-  @@index([userId, id(sort: Desc)])   // tối ưu cursor-based pagination
+  @@index([userId, id(sort: Desc)]) // tối ưu cursor-based pagination
   @@map("user_notifications")
+}
+
+// Một domain event đã xảy ra. Bản ghi này độc lập với realtime để notification
+// vẫn tồn tại và có thể đọc lại khi việc phát realtime tạm thời thất bại.
+model NotificationEvent {
+  id               Int              @id @default(autoincrement())
+  eventCode        String
+  typeNotification TypeNotification
+  orderId          Int?
+  logId            Int?
+  actorId          Int?
+  snapshot         Json
+  createdAt        DateTime         @default(now())
+
+  order         Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  log           OrderStatusLog?    @relation(fields: [logId], references: [id], onDelete: SetNull)
+  actor         User?              @relation("NotificationEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  notifications UserNotification[]
+
+  @@index([eventCode, createdAt(sort: Desc)])
+  @@index([orderId])
+  @@index([logId])
+  @@map("notification_events")
+}
+
+// Rule cấu hình quyền nhận notification. Audience xác định quan hệ nghiệp vụ,
+// còn requiredPermission xác định quyền tối thiểu mà user phải có để nhận.
+model NotificationRule {
+  id                   Int                      @id @default(autoincrement())
+  eventCode            String
+  audienceType         NotificationAudienceType
+  requiredPermissionId Int
+  enabled              Boolean                  @default(true)
+  excludeActor         Boolean                  @default(true)
+  updatedById          Int?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+
+  requiredPermission Permission @relation(fields: [requiredPermissionId], references: [id], onDelete: Restrict)
+  updatedBy          User?      @relation("NotificationRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([eventCode, audienceType])
+  @@index([requiredPermissionId])
+  @@map("notification_rules")
 }

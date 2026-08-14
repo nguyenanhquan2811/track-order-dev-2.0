@@ -24,6 +24,7 @@ const navItems = [
     { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
     { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
+    { href: "/settings/notifications", label: "Cài đặt thông báo", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
     { href: "/users", label: "Người dùng", permission: PERMISSIONS.USER.VIEW_LIST },
     { href: "/roles", label: "Vai trò", permission: PERMISSIONS.ROLE.VIEW_LIST },
     { href: "/audit", label: "Audit log", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
@@ -246,7 +247,7 @@ export function Navbar({ session }: { session: Session | null }) {
             >
             </label>
 
-            {/* menu */}
+            {/* ===== menu ===== */}
             <ul className={styles.navMenu}>
                 {/* desktop notification */}
                 <div className={styles.desktopNotificationWrapper} ref={desktopDropdownRef}>

@@ -1,7 +1,4 @@
-import {
-    isValidTransition,
-    STATUS_LABELS,
-} from "../transitions";
+import { isValidTransition, STATUS_LABELS } from "../transitions";
 import { UpdateOrderStatusInput } from "../types";
 import {
     Order,

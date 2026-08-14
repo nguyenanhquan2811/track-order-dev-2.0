@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+    OrderDelivery,
+    OrderStatus,
+    OrderType,
+    PaymentStatus,
+    type Order,
+} from "@prisma/client";
+import {
+    DEFAULT_NOTIFICATION_RULES,
+    NOTIFICATION_EVENT_CATALOG,
+    NOTIFICATION_EVENT_CODES,
+} from "../catalog";
+import {
+    deriveOrderNotificationEvents,
+    detectOrderChanges,
+} from "./orderEvents";
+
+/**
+ * Tạo order fixture đầy đủ để test pure notification event derivation.
+ */
+function createOrderFixture(overrides: Partial<Order> = {}): Order {
+    return {
+        id: 10,
+        orderCode: "BH00010",
+        customerName: "Khách hàng test",
+        orderType: OrderType.NORMAL4,
+        orderDelivery: OrderDelivery.DELIVERY,
+        salesNote: null,
+        orderStatus: OrderStatus.CREATED,
+        paymentStatus: PaymentStatus.NOT_CONFIRMED,
+        createdAt: new Date("2026-08-13T00:00:00.000Z"),
+        updatedAt: new Date("2026-08-13T00:00:00.000Z"),
+        slaDeadline: new Date("2026-08-13T04:00:00.000Z"),
+        createdById: 1,
+        deliveryAddress: null,
+        vehicleInfo: null,
+        dispatchNote: null,
+        deliveryPersonId: null,
+        ...overrides,
+    };
+}
+
+test("một mutation có thể sinh đồng thời status, payment, delivery-info và driver event", () => {
+    // 1. Chuẩn bị input thay đổi bốn nhóm dữ liệu
+    const order = createOrderFixture();
+    const input = {
+        orderId: order.id,
+        toStatus: OrderStatus.PREPARING,
+        toPayment: PaymentStatus.AWAIT_APPROVAL,
+        deliveryAddress: "123 Đường Test",
+        deliveryPersonId: 9,
+    };
+
+    // 2. Detect và derive event từ cùng một change set
+    const changes = detectOrderChanges(order, input);
+    const events = deriveOrderNotificationEvents({
+        order,
+        input,
+        changes,
+        actor: { id: 2, name: "Người cập nhật" },
+        logId: 100,
+    });
+
+    // 3. Xác nhận không event nào bị mất do ưu tiên switch
+    assert.deepEqual(events.map((event) => event.eventCode), [
+        NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING,
+        NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL,
+        NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,
+        NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED,
+    ]);
+});
+
+test("đổi từ tài xế cũ sang tài xế mới tạo reassign event với đủ recipient context", () => {
+    // 1. Chuẩn bị order đã có tài xế
+    const order = createOrderFixture({ deliveryPersonId: 8 });
+    const input = {
+        orderId: order.id,
+        toStatus: order.orderStatus,
+        deliveryPersonId: 9,
+    };
+
+    // 2. Derive event đổi tài xế
+    const changes = detectOrderChanges(order, input);
+    const [event] = deriveOrderNotificationEvents({
+        order,
+        input,
+        changes,
+        actor: { id: 2, name: "Điều phối" },
+        logId: 101,
+    });
+
+    // 3. Xác nhận event phân biệt đúng old/new/current driver
+    assert.equal(event.eventCode, NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED);
+    assert.equal(event.oldDeliveryPersonId, 8);
+    assert.equal(event.newDeliveryPersonId, 9);
+    assert.equal(event.currentDeliveryPersonId, 9);
+});
+
+test("mọi event trong catalog đều có ít nhất một rule cấu hình mặc định", () => {
+    // 1. Lấy tập event code có rule để kiểm tra catalog/settings không tạo dòng chết
+    const configuredEventCodes = new Set(
+        DEFAULT_NOTIFICATION_RULES.map((rule) => rule.eventCode),
+    );
+
+    // 2. Xác nhận từng catalog event đều có audience và permission mặc định
+    for (const event of NOTIFICATION_EVENT_CATALOG) {
+        assert.equal(
+            configuredEventCodes.has(event.code),
+            true,
+            `Missing default notification rule for ${event.code}`,
+        );
+    }
+});
+
+test("default rules không trùng khóa eventCode và audienceType", () => {
+    // 1. Mô phỏng unique constraint của database bằng composite key
+    const compositeKeys = DEFAULT_NOTIFICATION_RULES.map(
+        (rule) => `${rule.eventCode}:${rule.audienceType}`,
+    );
+
+    // 2. Đảm bảo migration/seed không xung đột unique constraint
+    assert.equal(new Set(compositeKeys).size, compositeKeys.length);
+});

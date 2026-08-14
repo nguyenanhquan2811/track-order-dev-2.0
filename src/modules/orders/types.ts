@@ -78,6 +78,8 @@ export interface UpdateOrderEvent {
 export interface NotificationItem {
     notificationId: number;
     userId: number;
+    eventId?: number;
+    eventCode?: string;
     logId: number;
     isRead: boolean;
     createdAt: Date;
