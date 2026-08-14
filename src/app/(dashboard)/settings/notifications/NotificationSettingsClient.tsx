@@ -115,13 +115,12 @@ export function NotificationSettingsClient({
                                                         {/* Rule info */}
                                                         <div className={styles.ruleInfo}>
                                                             <div className={styles.audience}>
-                                                                <span className={styles.fieldLabel}>Người nhận</span>
-                                                                <strong>{rule.audienceLabel}</strong>
-                                                                {rule.excludeActor && <small>Loại người thực hiện</small>}
+                                                                <strong className={styles.fieldLabel}>Người nhận</strong>
+                                                                <p>{rule.audienceLabel}</p>
                                                             </div>
 
                                                             <div className={styles.permissionField}>
-                                                                <span className={styles.fieldLabel}>Quyền bắt buộc</span>
+                                                                <strong className={styles.fieldLabel}>Quyền bắt buộc</strong>
                                                                 <PermissionSelect
                                                                     permissions={initialSettings.permissions}
                                                                     value={editableRule.requiredPermissionId}
