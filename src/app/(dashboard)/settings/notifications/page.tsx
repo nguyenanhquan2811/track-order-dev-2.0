@@ -1,39 +1,39 @@
-import { auth } from "@/infrastructure/auth";
+import Link from "next/link";
+import { hasPermission, requireActor } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
-import { requirePermission } from "@/permissions/server";
-import { getNotificationSettings } from "@/modules/notifications/settings/queries";
-import { NotificationSettingsClient } from "./NotificationSettingsClient";
+import { getPersonalNotificationSettings } from "@/modules/notifications/settings/queries";
+import { PersonalNotificationSettingsClient } from "./PersonalNotificationSettingsClient";
 import styles from "./page.module.css";
 
 export const metadata = {
-    title: "Cài đặt thông báo | Thuận Phúc Track Order",
-    description: "Thiết lập event và quyền cần có để nhận thông báo.",
+    title: "Thông báo của tôi | Thuận Phúc Track Order",
+    description: "Bật hoặc tắt các thông báo bạn muốn nhận.",
 };
 
 /**
- * Trang server bảo vệ settings bằng role:update và nạp rule trực tiếp từ database.
+ * Trang preference cá nhân. Mọi user active đều vào được nhưng chỉ thấy event role của họ đủ quyền nhận.
  */
 export default async function NotificationSettingsPage() {
-    // 1. Chặn truy cập trực tiếp nếu user không có quyền cập nhật role
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ROLE.UPDATE);
+    // 1. Xác thực actor và đọc permission hiện tại trực tiếp từ database.
+    const actor = await requireActor();
 
-    // 2. Nạp catalog, notification rules và permission options
-    const settings = await getNotificationSettings();
+    // 2. Resolve những event actor có thể nhận theo policy permission OR.
+    const settings = await getPersonalNotificationSettings(actor);
+    const canManageNotifications = hasPermission(actor, PERMISSIONS.ROLE.UPDATE);
 
-    // 3. Giao phần tương tác chỉnh sửa cho client component
+    // 3. Render preference cá nhân; link quản trị chỉ hiện với role:update.
     return (
         <section className={styles.container}>
             <div className={styles.header}>
                 <div>
-                    <h1 className={styles.title}>Cài đặt thông báo</h1>
+                    <h1 className={styles.title}>Thông báo của tôi</h1>
                     <p className={styles.description}>
-                        Quyết định event nào tạo thông báo và quyền tối thiểu user phải có để nhận.
+                        Bật hoặc tắt những thông báo bạn muốn nhận.
                     </p>
                 </div>
             </div>
 
-            <NotificationSettingsClient initialSettings={settings} />
+            <PersonalNotificationSettingsClient initialSettings={settings} />
         </section>
     );
 }

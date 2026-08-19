@@ -1,5 +1,4 @@
-import { auth } from "@/infrastructure/auth";
-import { requirePermission } from "@/permissions/server";
+import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { getRoles, getAllPermissions, groupPermissions } from "@/modules/roles/queries";
@@ -10,9 +9,7 @@ import { EditRoleButton, DeleteRoleButton } from "./RoleEditModal";
 // trang quản lý vai trò
 export default async function RolesPage() {
     // 1. lấy session
-    const session = await auth();
-    // 2. kiểm tra quyền: nếu không có quyền thì ném error, error sẽ được bắt bởi error.tsx
-    requirePermission(session, PERMISSIONS.ROLE.VIEW_LIST);
+    const actor = await requirePermissionV2(PERMISSIONS.ROLE.VIEW_LIST);
 
     // 3. lấy dữ liệu
     const roles = await getRoles();
@@ -20,9 +17,9 @@ export default async function RolesPage() {
     const groupedPermissions = groupPermissions(permissions);
 
     // 4. kiểm tra quyền để hiển thị button
-    const canCreate = hasPermission(session?.user?.permissions, PERMISSIONS.ROLE.CREATE);
-    const canUpdate = hasPermission(session?.user?.permissions, PERMISSIONS.ROLE.UPDATE);
-    const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.ROLE.DELETE);
+    const canCreate = hasPermission(actor.permissions, PERMISSIONS.ROLE.CREATE);
+    const canUpdate = hasPermission(actor.permissions, PERMISSIONS.ROLE.UPDATE);
+    const canDelete = hasPermission(actor.permissions, PERMISSIONS.ROLE.DELETE);
 
     // 5. return UI
     return (

@@ -8,13 +8,6 @@ import { loginAction } from "./actions";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import Script from "next/script";
 
-// báo cho TypeScript biết window có chứa turnstile dạng bất kỳ (any)
-declare global {
-  interface Window {
-    turnstile: any;
-  }
-}
-
 // login form component
 export default function LoginPage({
   callbackUrl,
@@ -31,13 +24,11 @@ export default function LoginPage({
   const [token, setToken] = useState("");
 
   // state cho việc xử lý capcha
-  const [isMounted, setIsMounted] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null); // Lưu lại ID của widget để xóa
 
   // render capcha khi component được mount
   useEffect(() => {
-    setIsMounted(true);
     const timer = setTimeout(() => {
       // kích hoạt lại Turnstile thủ công khi Component được render
       if (typeof window !== 'undefined' && window.turnstile && containerRef.current) {
@@ -71,9 +62,11 @@ export default function LoginPage({
   useEffect(() => {
     // Chỉ chạy khi có lỗi VÀ container đã sẵn sàng
     if (!state.error || !containerRef.current) return;
+    const turnstile = window.turnstile;
+    if (!turnstile) return;
 
     // xoá token cũ
-    setToken("");
+    queueMicrotask(() => setToken(""));
 
     // nếu container không có thì return
     if (!containerRef.current) return;
@@ -81,7 +74,7 @@ export default function LoginPage({
     // Dọn dẹp widget cũ nếu có
     if (widgetIdRef.current) {
       try {
-        window.turnstile.remove(widgetIdRef.current);
+        turnstile.remove(widgetIdRef.current);
       } catch (e) {
         console.error(e);
       }
@@ -91,7 +84,7 @@ export default function LoginPage({
     containerRef.current.innerHTML = '';
 
     // Render widget mới và lưu ID
-    widgetIdRef.current = window.turnstile.render(containerRef.current, {
+    widgetIdRef.current = turnstile.render(containerRef.current, {
       sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
       callback: (token: string) => {
         // Xử lý token tại đây
@@ -153,9 +146,7 @@ export default function LoginPage({
           </label>
 
           {/* Capcha Turnstile */}
-          {isMounted && (
-            <div ref={containerRef} />
-          )}
+          <div ref={containerRef} />
 
           {state?.error ? <p className={styles.error}>{state.error}</p> : null}
 

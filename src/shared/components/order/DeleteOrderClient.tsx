@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deleteOrderAction } from "@/modules/orders/actions";
+import { softDeleteOrderCommand } from "@/modules/orders/actions";
 
 /**
  * component UI hiển thị nút xóa đơn hàng tại trang chi tiết đơn hàng,
@@ -11,7 +11,7 @@ import { deleteOrderAction } from "@/modules/orders/actions";
  * @param orderId - ID của đơn hàng cần xóa
  * @returns component UI hiển thị nút xóa đơn hàng
  */
-export function DeleteOrderClient({ orderId }: { orderId: number }) {
+export function DeleteOrderClient({ orderId, version }: { orderId: number; version: number }) {
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState("");
     const router = useRouter();
@@ -22,16 +22,15 @@ export function DeleteOrderClient({ orderId }: { orderId: number }) {
         }
 
         setError("");
-        const formData = new FormData();
-        formData.set("orderId", String(orderId));
-
         startTransition(async () => {
-            const res = await deleteOrderAction(formData);
-            if (res.success) {
+            try {
+              const res = await softDeleteOrderCommand({ orderId, version });
+              if (res.success) {
                 // Redirect back to orders list
                 router.push("/orders");
-            } else {
-                setError(res.error ?? "Lỗi khi xóa đơn hàng.");
+              }
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : "Lỗi khi xóa đơn hàng.");
             }
         });
     }

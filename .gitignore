@@ -48,3 +48,4 @@ next-env.d.ts
 # md
 *.md
 !docs/refactor-plan.md
+!docs/refactor-architecture-and-flows.md

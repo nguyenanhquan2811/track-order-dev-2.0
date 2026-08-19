@@ -1,14 +1,12 @@
 // page danh sach don hang
 
-import { auth } from "@/infrastructure/auth";
-import { requirePermission } from "@/permissions/server";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
-import { getOrders } from "@/modules/orders/queries";
+import { requirePermissionV2 } from "@/modules/authz";
+import { getOrderList } from "@/modules/orders/queries";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { Search, Filter, RotateCcw, PlusCircle, Package, Inbox } from "lucide-react";
-import { OrderFilterParams } from "@/modules/orders/types";
 import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrdersTable from "./OrdersTable";
 import {
@@ -21,10 +19,10 @@ import {
 } from "@/modules/orders/transitions";
 
 // Helper build URL cho các Quick Filter Tabs
-function buildFilterUrl(currentParams: Record<string, any>, key: string, value?: string) {
+function buildFilterUrl(currentParams: Record<string, string | undefined>, key: string, value?: string) {
   const search = new URLSearchParams();
   Object.entries(currentParams).forEach(([k, v]) => {
-    if (v && k !== key && k !== "skip" && k !== "limit") {
+    if (v && k !== key && !["skip", "limit", "cursor", "take"].includes(k)) {
       search.set(k, String(v));
     }
   });
@@ -38,11 +36,9 @@ function buildFilterUrl(currentParams: Record<string, any>, key: string, value?:
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<OrderFilterParams>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const session = await auth();
-  // 1. Double check permission phía Server
-  requirePermission(session, PERMISSIONS.ORDER.VIEW);
+  const actor = await requirePermissionV2(PERMISSIONS.ORDER.VIEW);
 
   const params = await searchParams;
 
@@ -51,22 +47,25 @@ export default async function OrdersPage({
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
 
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
-  const { orders, hasMore } = await getOrders(whereParams(params), session);
+  const { orders, hasMore, nextCursor } = await getOrderList(actor, {
+    ...params,
+    take: 50,
+  });
 
   // Check permissions hiển thị các thông tin liên quan
   const viewSearch = true;
-  const viewOrderDelivery = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewOrderDelivery = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
   const viewOrderStatus =
-    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) ||
-    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
-  const viewPaymentStatus = hasPermission(session?.user?.permissions, PERMISSIONS.PAYMENT.VIEW);
+    hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) ||
+    hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
+  const viewPaymentStatus = hasPermission(actor.permissions, PERMISSIONS.PAYMENT.VIEW);
   const viewOrderType = true;
   const viewOrderSLA = true;
-  const viewCreateBy = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewCreateBy = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
   const viewDeliveryPerson =
-    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ||
-    hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
-  const viewCreateAt = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+    hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ||
+    hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewCreateAt = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
 
   // Text mô tả theo quyền sở hữu
   const ownByMe =
@@ -77,7 +76,7 @@ export default async function OrdersPage({
         : "toàn hệ thống";
 
   // Kiểm tra quyền tạo đơn
-  const canCreateOrder = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.CREATE);
+  const canCreateOrder = hasPermission(actor.permissions, PERMISSIONS.ORDER.CREATE);
 
   return (
     <section className={styles.container}>
@@ -322,10 +321,10 @@ export default async function OrdersPage({
               Lọc kết quả
             </button>
 
-            <a href="/orders" className={styles.resetBtn}>
+            <Link href="/orders" className={styles.resetBtn}>
               <RotateCcw size={16} />
               Xóa bộ lọc
-            </a>
+            </Link>
           </div>
         </form>
       </div>
@@ -340,11 +339,13 @@ export default async function OrdersPage({
           </div>
         ) : (
           <OrdersTable
-            initialOrders={orders as any}
+            key={JSON.stringify(params)}
+            initialOrders={orders}
             initialHasMore={hasMore}
+            initialNextCursor={nextCursor}
             filters={params as Record<string, string | undefined>}
             returnToUrl={returnToUrl}
-            sessionUserId={Number(session?.user?.id)}
+            sessionUserId={actor.id}
             viewSearch={viewSearch}
             viewOrderDelivery={viewOrderDelivery}
             viewOrderStatus={viewOrderStatus}
@@ -355,7 +356,7 @@ export default async function OrdersPage({
             viewDeliveryPerson={viewDeliveryPerson}
             viewCreateAt={viewCreateAt}
             canReceiptOrder={hasPermission(
-              session?.user?.permissions,
+              actor.permissions,
               PERMISSIONS.ORDER.UPDATE_DELIVERY
             )}
           />
@@ -363,19 +364,4 @@ export default async function OrdersPage({
       </div>
     </section>
   );
-}
-
-// Convert string query params to strong types safely
-function whereParams(p: any) {
-  const res: any = { ...p };
-  if (!res.search) delete res.search;
-  if (!res.status) delete res.status;
-  if (!res.paymentStatus) delete res.paymentStatus;
-  if (!res.orderType) delete res.orderType;
-  if (!res.orderDelivery) delete res.orderDelivery;
-  if (!res.sla) delete res.sla;
-  if (!res.startDate) delete res.startDate;
-  if (!res.endDate) delete res.endDate;
-  if (!res.taskStatus || res.taskStatus === "all") delete res.taskStatus;
-  return res;
 }

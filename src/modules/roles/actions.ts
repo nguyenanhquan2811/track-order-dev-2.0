@@ -1,8 +1,7 @@
 "use server";
 
-import { auth } from "@/infrastructure/auth";
+import { requirePermissionV2 } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
-import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { revalidatePath } from "next/cache";
 import {
@@ -11,6 +10,7 @@ import {
     deleteRoleSchema,
     unassignAllUsersFromRoleSchema,
 } from "./schema";
+import { Prisma } from "@prisma/client";
 
 // ─── Create Role ──────────────────────────────────────────────────────────────
 
@@ -24,8 +24,7 @@ export async function createRoleAction(data: {
     description?: string | null;
     permissionIds: number[];
 }) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ROLE.CREATE);
+    await requirePermissionV2(PERMISSIONS.ROLE.CREATE);
 
     const parsed = createRoleSchema.safeParse(data);
     if (!parsed.success) {
@@ -77,8 +76,7 @@ export async function updateRolePermissionsAction(data: {
     name?: string;
     description?: string | null;
 }) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ROLE.UPDATE);
+    const actor = await requirePermissionV2(PERMISSIONS.ROLE.UPDATE);
 
     const parsed = updateRolePermissionsSchema.safeParse(data);
     if (!parsed.success) {
@@ -86,6 +84,16 @@ export async function updateRolePermissionsAction(data: {
     }
 
     const { roleId, permissionIds, name, description } = parsed.data;
+
+    if (actor.roleId === roleId) {
+        const retainedPermission = await prisma.permission.findFirst({
+            where: { id: { in: permissionIds }, code: PERMISSIONS.ROLE.UPDATE },
+            select: { id: true },
+        });
+        if (!retainedPermission) {
+            return { success: false, error: "Không thể tự gỡ quyền cập nhật role đang sử dụng." };
+        }
+    }
 
     try {
         await prisma.$transaction(async (tx) => {
@@ -136,8 +144,7 @@ export async function updateRolePermissionsAction(data: {
  * Yêu cầu quyền ROLE.DELETE.
  */
 export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ROLE.DELETE);
+    const actor = await requirePermissionV2(PERMISSIONS.ROLE.DELETE);
 
     const parsed = unassignAllUsersFromRoleSchema.safeParse(data);
     if (!parsed.success) {
@@ -145,8 +152,16 @@ export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
     }
 
     const { roleId } = parsed.data;
+    if (actor.roleId === roleId) {
+        return { success: false, error: "Không thể gỡ role đang dùng khỏi chính mình." };
+    }
 
     try {
+        const role = await prisma.role.findUnique({ where: { id: roleId }, select: { slug: true } });
+        if (!role) return { success: false, error: "Role không tồn tại." };
+        if (role.slug === "admin") {
+            return { success: false, error: "Không thể gỡ hàng loạt role admin hệ thống." };
+        }
         const { count } = await prisma.user.updateMany({
             where: { roleId },
             data: { 
@@ -172,8 +187,7 @@ export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
  * Yêu cầu quyền ROLE.DELETE.
  */
 export async function deleteRoleAction(data: { roleId: number }) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ROLE.DELETE);
+    await requirePermissionV2(PERMISSIONS.ROLE.DELETE);
 
     const parsed = deleteRoleSchema.safeParse(data);
     if (!parsed.success) {
@@ -183,6 +197,11 @@ export async function deleteRoleAction(data: { roleId: number }) {
     const { roleId } = parsed.data;
 
     try {
+        const role = await prisma.role.findUnique({ where: { id: roleId }, select: { slug: true } });
+        if (!role) return { success: false, error: "Role không tồn tại." };
+        if (role.slug === "admin") {
+            return { success: false, error: "Không thể xóa role admin hệ thống." };
+        }
         // Kiểm tra còn user nào đang dùng role này không
         const userCount = await prisma.user.count({ where: { roleId } });
         if (userCount > 0) {
@@ -199,9 +218,9 @@ export async function deleteRoleAction(data: { roleId: number }) {
 
         revalidatePath("/roles");
         return { success: true };
-    } catch (err: any) {
+    } catch (err: unknown) {
         console.error("deleteRoleAction error:", err);
-        if (err?.code === "P2003") {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
             return {
                 success: false,
                 error: "Không thể xóa role vì đang có dữ liệu liên quan.",

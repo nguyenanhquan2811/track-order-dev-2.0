@@ -1,0 +1,113 @@
+import "server-only";
+
+import { PaymentStatus, PhotoType, TypeNotification } from "@prisma/client";
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/infrastructure/db";
+import { requireActor } from "@/modules/authz";
+import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
+import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
+import { orderErrors } from "../../domain/types";
+import { isValidPaymentTransition } from "../../domain/paymentStateMachine";
+import { publishCommittedOrderMutation } from "./mutationSupport";
+import { PERMISSIONS } from "@/permissions/registry";
+
+const UpdatePaymentSchema = z.object({
+  orderId: z.number().int().positive(),
+  toPayment: z.nativeEnum(PaymentStatus),
+  version: z.number().int().nonnegative(),
+  note: z.string().trim().max(1000).optional().nullable(),
+});
+
+export async function updatePaymentCommand(input: unknown) {
+  const data = UpdatePaymentSchema.parse(input);
+  const actor = await requireActor();
+
+  const committed = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    if (!order) throw orderErrors.notFound();
+
+    const approvalFlow = order.paymentStatus === PaymentStatus.AWAIT_APPROVAL &&
+      (data.toPayment === PaymentStatus.PAID || data.toPayment === PaymentStatus.NOT_CONFIRMED);
+    const authorization = authorizeOrderCommand(
+      actor,
+      approvalFlow ? PERMISSIONS.PAYMENT.APPROVE : PERMISSIONS.PAYMENT.UPDATE,
+      order,
+    );
+    if (!authorization.allowed) throw orderErrors.forbidden();
+    if (order.paymentStatus === data.toPayment) {
+      return { version: order.version, mutation: null };
+    }
+
+    if (!isValidPaymentTransition(order.paymentStatus, data.toPayment)) {
+      throw orderErrors.invalidPaymentTransition();
+    }
+    if (data.toPayment === PaymentStatus.PAID && order.paymentStatus !== PaymentStatus.AWAIT_APPROVAL) {
+      throw orderErrors.paymentApprovalRequired();
+    }
+    if (data.toPayment === PaymentStatus.PAID) {
+      const proof = await tx.deliveryPhoto.findFirst({
+        where: { orderId: order.id, photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT },
+        select: { id: true },
+      });
+      if (!proof) throw orderErrors.paymentProofRequired();
+    }
+
+    const update = await tx.order.updateMany({
+      where: { id: order.id, version: data.version, deletedAt: null },
+      data: { paymentStatus: data.toPayment, version: { increment: 1 } },
+    });
+    if (update.count === 0) {
+      throw orderErrors.versionConflict();
+    }
+
+    const log = await tx.orderStatusLog.create({
+      data: {
+        orderId: order.id,
+        fromStatus: order.orderStatus,
+        toStatus: order.orderStatus,
+        fromPayment: order.paymentStatus,
+        toPayment: data.toPayment,
+        note: data.note,
+        changedById: actor.id,
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
+      },
+      select: { id: true },
+    });
+    const eventDrafts = deriveOrderNotificationEvents({
+      order,
+      input: { orderId: order.id, toStatus: order.orderStatus, toPayment: data.toPayment, note: data.note },
+      changes: {
+        statusChanged: false,
+        paymentChanged: true,
+        deliveryInfoChanged: false,
+        deliveryPersonChanged: false,
+      },
+      actor: { id: actor.id, name: actor.name },
+      logId: log.id,
+    });
+    const recipients = await prepareOrderNotifications(tx, eventDrafts);
+
+    return {
+      version: order.version + 1,
+      mutation: {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        createdById: order.createdById,
+        logId: log.id,
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
+        recipients,
+        version: order.version + 1,
+      },
+    };
+  });
+
+  if (!committed.mutation) {
+    return { success: true as const, unchanged: true as const, version: committed.version };
+  }
+  publishCommittedOrderMutation(actor, committed.mutation);
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${data.orderId}`);
+  return { success: true as const, version: committed.version };
+}

@@ -2,14 +2,20 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { updateOrderStatusAction } from "@/modules/orders/actions";
+import {
+    assignDriverCommand,
+    transitionOrderStatusCommand,
+    updateDeliveryInfoCommand,
+    updatePaymentCommand,
+} from "@/modules/orders/actions";
 import { OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, PAYMENT_COLORS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
-import styles from "./detail.module.css";
+import styles from "@/shared/components/order/orderDetail.module.css";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
-import PhotoUploadSection, { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
+import PhotoUploadSection, { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import Loading from "@/shared/components/Loading";
+import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 // 
 interface Shipper {
     id: number;
@@ -20,6 +26,7 @@ interface Shipper {
 // 
 interface ActionPanelProps {
     orderId: number;
+    version: number;
     createById: number;
     currentStatus: OrderStatus;
     currentPaymentStatus: PaymentStatus;
@@ -30,13 +37,15 @@ interface ActionPanelProps {
     initialVehicle?: string | null;
     initialShipperId?: number | null;
     initialDispatchNote?: string | null;
-    photos?: Array<{ photoType: PhotoType }>;
-    session: any;
+    photos?: OrderPhotoView[];
+    actorId: number;
+    permissions: string[];
 }
 
 // 
 export default function OrderActionPanel({
     orderId,
+    version,
     createById,
     currentStatus,
     currentPaymentStatus,
@@ -48,15 +57,15 @@ export default function OrderActionPanel({
     initialShipperId,
     initialDispatchNote,
     photos,
-    session,
+    actorId,
+    permissions,
 }: ActionPanelProps) {
-
-    const permissions = session.user.permissions;
-
     const router = useRouter();
     const [note, setNote] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
+    const [currentVersion, setCurrentVersion] = useState(version);
+    const { markDirty, markClean } = useDirtyGuard(() => router.refresh());
 
     // Trạng thái cho form điều phối
     const hasCoordinatorPermission = (hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) && hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS));
@@ -76,18 +85,11 @@ export default function OrderActionPanel({
     const [approvalNote, setApprovalNote] = useState("");
 
 
-    // khi có thay đổi props, tái khởi tạo state
     useEffect(() => {
-        // coordinator
-        setDeliveryAddress(initialAddress || "");
-        setVehicleInfo(initialVehicle || "");
-        setDeliveryPersonId(initialShipperId ? String(initialShipperId) : "");
-        setDispatchNote(initialDispatchNote || "");
-
-        // payment
-        setPaymentStatus(currentPaymentStatus);
-        setApprovalNote("");
-    }, [initialAddress, initialVehicle, initialShipperId, initialDispatchNote, currentPaymentStatus]);
+        if (!message) return;
+        const timer = window.setTimeout(() => setMessage(null), 5000);
+        return () => window.clearTimeout(timer);
+    }, [message]);
 
 
     // gửi update trạng thái đơn hàng về server
@@ -100,45 +102,72 @@ export default function OrderActionPanel({
         const finalNote = overrideNote !== undefined ? overrideNote : note;
         const finalPaymentStatus = overridePayment !== undefined ? overridePayment : paymentStatus;
 
-        // gán các thông tin cần gửi
-        const payload: any = {
-            orderId,
-            toStatus,
-            note: finalNote.trim() || undefined,
-        };
-
-        // Gửi kèm theo trạng thái thanh toán mới nếu có
-        if (hasUpdatePaymentPermission || hasApprovePaymentPermission) {
-            if (finalPaymentStatus !== currentPaymentStatus) {
-                payload.toPayment = finalPaymentStatus;
-            }
-        }
-
-        // Gửi thông tin vận chuyển kèm theo nếu có
-        if (hasCoordinatorPermission) {
-            payload.deliveryPersonId = deliveryPersonId ? Number(deliveryPersonId) : null;
-            payload.deliveryAddress = deliveryAddress.trim() || null;
-            payload.vehicleInfo = vehicleInfo.trim() || null;
-            payload.dispatchNote = dispatchNote.trim() || null;
-        }
-
         try {
-            // Gửi yêu cầu cập nhật trạng thái đơn hàng, cập nhật vận chuyển, thanh toán
-            const result = await updateOrderStatusAction(payload);
-            // Nếu có lỗi thì hiển thị lỗi
-            if (!result.success) {
-                setMessage(result.error || "Có lỗi xảy ra khi cập nhật trạng thái đơn.");
-                return;
+            let nextVersion = currentVersion;
+
+            if (hasCoordinatorPermission) {
+                const nextAddress = deliveryAddress.trim() || null;
+                const nextVehicle = vehicleInfo.trim() || null;
+                const nextDispatchNote = dispatchNote.trim() || null;
+                if (
+                    nextAddress !== (initialAddress || null) ||
+                    nextVehicle !== (initialVehicle || null) ||
+                    nextDispatchNote !== (initialDispatchNote || null)
+                ) {
+                    const result = await updateDeliveryInfoCommand({
+                        orderId,
+                        version: nextVersion,
+                        deliveryAddress: nextAddress,
+                        vehicleInfo: nextVehicle,
+                        dispatchNote: nextDispatchNote,
+                        note: finalNote.trim() || undefined,
+                    });
+                    nextVersion = result.version;
+                }
+
+                const nextDriverId = deliveryPersonId ? Number(deliveryPersonId) : null;
+                if (nextDriverId !== (initialShipperId ?? null)) {
+                    const result = await assignDriverCommand({
+                        orderId,
+                        version: nextVersion,
+                        driverIdOrNull: nextDriverId,
+                        note: finalNote.trim() || undefined,
+                    });
+                    nextVersion = result.version;
+                }
             }
+
+            if ((hasUpdatePaymentPermission || hasApprovePaymentPermission) && finalPaymentStatus !== currentPaymentStatus) {
+                const result = await updatePaymentCommand({
+                    orderId,
+                    version: nextVersion,
+                    toPayment: finalPaymentStatus,
+                    note: finalNote.trim() || undefined,
+                });
+                nextVersion = result.version;
+            }
+
+            if (toStatus !== currentStatus) {
+                const result = await transitionOrderStatusCommand({
+                    orderId,
+                    version: nextVersion,
+                    toStatus,
+                    note: finalNote.trim() || undefined,
+                });
+                nextVersion = result.version;
+            }
+
+            setCurrentVersion(nextVersion);
 
             // Thành công: Xóa ghi chú cũ
             setNote("");
             setMessage("Thành công!");
-            // router.refresh();
+            markClean();
+            router.refresh();
         } catch (err) {
             // hiển thị lỗi
             console.error(err);
-            setMessage("Lỗi kết nối máy chủ. Vui lòng thử lại sau! " + err);
+            setMessage(err instanceof Error ? err.message : "Lỗi kết nối máy chủ. Vui lòng thử lại sau!");
         } finally {
             setIsSubmitting(false);
         }
@@ -166,7 +195,7 @@ export default function OrderActionPanel({
             <div className={styles.actionForm}>
 
                 {/* auto hide when no error or after 5s */}
-                {message && setTimeout(() => setMessage(null), 5000) && <div className={styles.errorText}>⚠ {message}</div>}
+                {message && <div className={styles.errorText}>⚠ {message}</div>}
 
                 {/* Form điền thông tin vận chuyển với quyền UPDATE_INFOR + UPDATE_STATUS*/}
                 {hasCoordinatorPermission &&
@@ -187,7 +216,7 @@ export default function OrderActionPanel({
                                             <input
                                                 type="text"
                                                 value={deliveryAddress}
-                                                onChange={(e) => setDeliveryAddress(e.target.value)}
+                                                onChange={(e) => { setDeliveryAddress(e.target.value); markDirty(); }}
                                                 placeholder="Nhập địa chỉ nhận hàng chi tiết"
                                                 className={styles.input}
                                                 style={{ padding: "0.4rem 0.5rem" }}
@@ -202,7 +231,7 @@ export default function OrderActionPanel({
                                                 <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Chọn Shipper *</label>
                                                 <select
                                                     value={deliveryPersonId}
-                                                    onChange={(e) => setDeliveryPersonId(e.target.value)}
+                                                    onChange={(e) => { setDeliveryPersonId(e.target.value); markDirty(); }}
                                                     className={styles.select}
                                                     style={{ padding: "0.4rem 0.5rem" }}
                                                     disabled={isSubmitting}
@@ -223,7 +252,7 @@ export default function OrderActionPanel({
                                             <input
                                                 type="text"
                                                 value={vehicleInfo}
-                                                onChange={(e) => setVehicleInfo(e.target.value)}
+                                                onChange={(e) => { setVehicleInfo(e.target.value); markDirty(); }}
                                                 placeholder="Biển số xe / Loại xe"
                                                 className={styles.input}
                                                 style={{ padding: "0.4rem 0.5rem" }}
@@ -237,7 +266,7 @@ export default function OrderActionPanel({
                                             <input
                                                 type="text"
                                                 value={dispatchNote}
-                                                onChange={(e) => setDispatchNote(e.target.value)}
+                                                onChange={(e) => { setDispatchNote(e.target.value); markDirty(); }}
                                                 placeholder="Ghi chú thêm cho shipper..."
                                                 className={styles.input}
                                                 style={{ padding: "0.4rem 0.5rem" }}
@@ -267,11 +296,11 @@ export default function OrderActionPanel({
                             <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
 
                             {/* === Sales/Admin: dropdown cập nhật payment === */}
-                            {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === session.user.id ? (
+                            {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === actorId ? (
                                 <>
                                     <select
                                         value={paymentStatus}
-                                        onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
+                                        onChange={(e) => { setPaymentStatus(e.target.value as PaymentStatus); markDirty(); }}
                                         className={styles.select}
                                         disabled={isSubmitting}
                                     >
@@ -359,15 +388,15 @@ export default function OrderActionPanel({
 
                                     {/* Ảnh thanh toán (nếu có) */}
                                     {/* nếu vừa có quyền payment update(và sở hữu đơn) vừa có payment approve thì k hiển thị ảnh, vì bên payment update đã có ảnh hiển thị rồi. */}
-                                    {(hasApprovePaymentPermission && createById !== session.user.id)
+                                    {(hasApprovePaymentPermission && createById !== actorId)
                                         && (
                                             <div className={styles.field} style={{ gap: "0.25rem" }}>
                                                 <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ảnh thanh toán:</label>
                                                 {(photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) || []).length > 0 ? (
 
                                                     <ViewImageMulti
-                                                        filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.filePath) || []}
-                                                        photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT)?.map((photo: any) => photo.id) || []}
+                                                        filePaths={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT).map((photo) => photo.filePath) || []}
+                                                        photoIds={photos?.filter(p => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT).map((photo) => photo.id) || []}
                                                         deletePermission={false}
                                                     />
                                                 ) : (
@@ -384,7 +413,7 @@ export default function OrderActionPanel({
                                         <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú duyệt:</label>
                                         <textarea
                                             value={approvalNote}
-                                            onChange={(e) => setApprovalNote(e.target.value)}
+                                            onChange={(e) => { setApprovalNote(e.target.value); markDirty(); }}
                                             placeholder="Nhập ghi chú duyệt hoặc lý do từ chối..."
                                             className={styles.textarea}
                                             style={{ minHeight: "60px", fontSize: "0.85rem" }}
@@ -447,7 +476,7 @@ export default function OrderActionPanel({
                             </label>
                             <textarea
                                 value={note}
-                                onChange={(e) => setNote(e.target.value)}
+                                onChange={(e) => { setNote(e.target.value); markDirty(); }}
                                 placeholder="Ghi chú thêm..."
                                 className={styles.textarea}
                                 style={{ minHeight: "100px", fontSize: "0.85rem" }}

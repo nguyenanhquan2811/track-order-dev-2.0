@@ -115,6 +115,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (!freshUser) {
           token.active = false;
+          token.permissions = [];
+          token.roleId = null;
+          token.roleSlug = null;
           return token;
         }
 
@@ -141,10 +144,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             token.permissions = fullUser.role.rolePermissions.map(rp => rp.permission.code);
             token.roleId = fullUser.roleId;
             token.roleSlug = fullUser.role.slug as RoleSlug;
-            // Buộc tạo JWT Realtime mới với permission mới.
-            token.realtimeAccessToken = undefined;
-            token.realtimeAccessTokenExpiresAt = undefined;
+          } else {
+            // P0.1 FIX: Clear permissions when role is removed or user not found
+            token.permissions = [];
+            token.roleId = null;
+            token.roleSlug = null;
           }
+          // Always invalidate realtime credentials on session refresh
+          token.realtimeAccessToken = undefined;
+          token.realtimeAccessTokenExpiresAt = undefined;
           token.lastSessionRefresh = Date.now();
         }
       } catch (err) {

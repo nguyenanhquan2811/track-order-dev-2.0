@@ -123,11 +123,6 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
  * @returns Mảng các trạng thái hợp lệ tiếp theo (đã deduplicate)
  */
 export function getAllowedTransitions(currentStatus: OrderStatus, orderDelivery: OrderDelivery, permissions: string[]): OrderStatus[] {
-    // Đơn khách đến lấy khi đã soạn xong -> chỉ được chuyển sang DELIVERED
-    if (currentStatus === OrderStatus.PREPARED && orderDelivery === OrderDelivery.SELF_PICKUP) {
-        return [OrderStatus.DELIVERED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED];
-    }
-
     const rules = TRANSITION_PERMISSION[currentStatus];
     if (!rules || rules.length === 0) return [];
 
@@ -145,8 +140,19 @@ export function getAllowedTransitions(currentStatus: OrderStatus, orderDelivery:
         }
     }
 
-    // Deduplicate: loại bỏ trùng lặp nếu nhiều rule trả về cùng 1 status
-    return [...new Set(allowedTransitions)];
+    const deduplicated = [...new Set(allowedTransitions)];
+    // SELF_PICKUP bỏ qua bước DELIVERING về mặt cấu trúc, nhưng vẫn phải thỏa
+    // đúng permission matrix của bước giao hàng.
+    if (
+        currentStatus === OrderStatus.PREPARED &&
+        orderDelivery === OrderDelivery.SELF_PICKUP &&
+        deduplicated.includes(OrderStatus.DELIVERING)
+    ) {
+        return deduplicated.map((status) =>
+            status === OrderStatus.DELIVERING ? OrderStatus.DELIVERED : status
+        );
+    }
+    return deduplicated;
 }
 
 /**

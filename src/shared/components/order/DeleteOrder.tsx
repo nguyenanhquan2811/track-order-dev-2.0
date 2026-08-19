@@ -1,17 +1,14 @@
-import { auth } from "@/infrastructure/auth";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { DeleteOrderClient } from "./DeleteOrderClient";
 
-export async function DeleteOrder({ orderId }: { orderId: number }) {
-    const session = await auth();
-    
+export function DeleteOrder({ orderId, version, permissions }: { orderId: number; version: number; permissions: string[] }) {
     // Kiểm tra quyền xóa đơn hàng
-    const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.DELETE);
+    const canDelete = hasPermission(permissions, PERMISSIONS.ORDER.DELETE);
 
     if (!canDelete) {
         return null; // Ẩn nút xóa nếu không có quyền
     }
 
-    return <DeleteOrderClient orderId={orderId} />;
+    return <DeleteOrderClient orderId={orderId} version={version} />;
 }

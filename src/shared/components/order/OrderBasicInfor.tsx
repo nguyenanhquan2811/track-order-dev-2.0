@@ -1,16 +1,17 @@
 import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@prisma/client";
-import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_TYPE_LABELS, ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/sla";
-import OrderBasicInforEdit from "@/app/(dashboard)/orders/[id]/OrderBasicInforEdit";
+import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
+import { formatDateTime } from "@/shared/utils/dateTime";
+import OrderBasicInforEdit from "@/shared/components/order/OrderBasicInforEdit";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { CopyButton } from "@/shared/components/order/Copy";
-import GenerateTrackingLinkButton from "@/app/(dashboard)/generateLinkTracking/GenerateTrackingLinkButton";
+import GenerateTrackingLinkButton from "@/modules/tracking/client/GenerateTrackingLinkButton";
 
 import styles from "@/shared/components/order/detail.module.css";
 
 type orderProps = {
     orderId: number;
+    version: number;
     orderStatus: OrderStatus;
     orderCode: string;
     createdAt: Date;
@@ -26,6 +27,7 @@ type orderProps = {
 
 export default async function OrderBasicInfor({
     orderId,
+    version,
     orderStatus,
     orderCode,
     createdAt,
@@ -49,22 +51,25 @@ export default async function OrderBasicInfor({
                         Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}
                     </p>
                 </div>
-                {hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) && (
-                    // nút edit thông tin cơ bản    
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
-                        <OrderBasicInforEdit
-                            orderId={orderId}
-                            orderCode={orderCode}
-                            customerName={customerName}
-                            orderType={orderType}
-                            orderDelivery={orderDelivery}
-                            salesNote={salesNote || null}
-                            permissions={permissions}
-                        />
-                        {/* lấy link tra cứu đơn hàng công khai cho khách hàng */}
-                        <GenerateTrackingLinkButton orderCode={orderCode} />
-                    </div>
-                )}
+                {(hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_BASIC) ||
+                    hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC)) && (
+                        // nút edit thông tin cơ bản    
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
+                            <OrderBasicInforEdit
+                                key={`${orderId}:${version}`}
+                                orderId={orderId}
+                                version={version}
+                                orderCode={orderCode}
+                                customerName={customerName}
+                                orderType={orderType}
+                                orderDelivery={orderDelivery}
+                                salesNote={salesNote || null}
+                                permissions={permissions}
+                            />
+                            {/* lấy link tra cứu đơn hàng công khai cho khách hàng */}
+                            <GenerateTrackingLinkButton orderCode={orderCode} />
+                        </div>
+                    )}
             </div>
 
             {/* Thông tin cơ bản */}

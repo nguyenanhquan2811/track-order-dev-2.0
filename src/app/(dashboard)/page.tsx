@@ -1,207 +1,56 @@
 import styles from "./page.module.css";
-import { prisma } from "@/infrastructure/db";
-import { formatDateTime } from "@/shared/utils/sla";
+import { formatDateTime } from "@/shared/utils/dateTime";
 import Link from "next/link";
 import { Package, Truck, CheckCircle, Clock, AlertTriangle, CreditCard, ShoppingBag } from "lucide-react";
-import { OrderStatus, PaymentStatus } from "@prisma/client";
-import { auth } from "@/infrastructure/auth";
+import { getDashboardStats } from "@/modules/orders/queries";
+import { requirePermissionV2 } from "@/modules/authz";
+import { PERMISSIONS } from "@/permissions/registry";
 import DashboardDateFilter from "./DashboardDateFilter";
 import { STATUS_LABELS, STATUS_COLORS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
-import RecentOrdersSentinel from "./RecentOrdersSentinel";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
+import { vietnamDateRange } from "@/shared/utils/timezone";
 
 export default async function DashboardHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ startDate?: string; endDate?: string; limit?: string }>;
+  searchParams: Promise<{ startDate?: string; endDate?: string }>;
 }) {
-  const session = await auth();
+  const actor = await requirePermissionV2(PERMISSIONS.ORDER.VIEW);
   const params = await searchParams;
 
-  // Lấy ngày tạo từ query params hoặc mặc định là ngày hôm nay (tránh timezone shift)
-  const localDate = new Date();
-  const offset = localDate.getTimezoneOffset();
-  const localToday = new Date(localDate.getTime() - (offset * 60 * 1000));
-  const defaultDateStr = localToday.toISOString().split('T')[0];
-  const startDateStr = params.startDate || defaultDateStr;
-  const endDateStr = params.endDate || defaultDateStr;
+  const {
+    startDate: startDateStr,
+    endDate: endDateStr,
+    startInclusive,
+    endExclusive,
+  } = vietnamDateRange(params.startDate, params.endDate);
 
-  const [year, month, day] = startDateStr.split('-').map(Number);
-  const startOfDay = new Date(year, month - 1, day, 0, 0, 0, 0);
-  const [endYear, endMonth, endDay] = endDateStr.split('-').map(Number);
-  const endOfDay = new Date(endYear, endMonth - 1, endDay, 23, 59, 59, 999);
+  const stats = await getDashboardStats(
+    actor,
+    startInclusive,
+    endExclusive,
+    100,
+  );
+  const {
+    totalOrders,
+    deliveringOrders,
+    deliveredOrders,
+    pendingOrders,
+    slaViolatedOrders,
+    notHaveStockOrders,
+    paidOrders,
+    awaitApprovalPaymentOrders,
+    unpaidOrders,
+    deliveryOrdersCount,
+    selfPickupOrdersCount,
+    allPendingOrders,
+    allUnpaidOrders,
+    recentOrders,
+  } = stats;
 
-  // Thống kê đơn hàng (tổng quan của ngày được lọc)
-  // tổng đơn
-  const totalOrders = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-    },
-  });
-
-  // đang giao
-  const deliveringOrders = await prisma.order.count({
-    where: {
-      orderStatus: OrderStatus.DELIVERING,
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-    },
-  });
-
-  // đã hoàn thành
-  const deliveredOrders = await prisma.order.count({
-    where: {
-      orderStatus: OrderStatus.DELIVERED,
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-    },
-  });
-
-  // chờ xử lý
-  const pendingOrders = await prisma.order.count({
-    where: {
-      orderStatus: {
-        in: [OrderStatus.CREATED, OrderStatus.PREPARING, OrderStatus.PREPARED]
-      },
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-    },
-  });
-
-  // Thống kê chi tiết khác
-  // 1. Trễ SLA (chưa hoàn thành và quá hạn)
-  const now = new Date();
-  const slaViolatedOrders = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      slaDeadline: {
-        lt: now,
-      },
-      orderStatus: {
-        notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED]
-      }
-    }
-  });
-
-  // 2. chưa có hàng
-  const notHaveStockOrders = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      orderStatus: OrderStatus.NO_STOCK
-    }
-  })
-
-  // 3. Tình trạng thanh toán
-  const paidOrders = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CASH] }
-    }
-  });
-
-  const awaitApprovalPaymentOrders = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      paymentStatus: PaymentStatus.AWAIT_APPROVAL
-    }
-  });
-
-  const unpaidOrders = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      paymentStatus: {
-        in: [PaymentStatus.NOT_CONFIRMED, PaymentStatus.PAY_LATER, PaymentStatus.DEBT, PaymentStatus.AWAIT_APPROVAL]
-      }
-    }
-  });
-
-  // 4. Phương thức vận chuyển
-  const deliveryOrdersCount = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      orderDelivery: "DELIVERY"
-    }
-  });
-
-  const selfPickupOrdersCount = await prisma.order.count({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-      orderDelivery: "SELF_PICKUP"
-    }
-  });
-
-  // thống kê tất cả đơn tồn đọng chưa kịp xử lý trong hệ thống
-  const allPendingOrders = await prisma.order.count({
-    where: {
-      orderStatus: {
-        notIn: [OrderStatus.CANCELLED, OrderStatus.DELIVERED]
-      }
-    }
-  });
-
-  // thống kê tất cả đơn chưa thanh toán thành công, bao gồm chờ duyệt.
-  const allUnpaidOrders = await prisma.order.count({
-    where: {
-      paymentStatus: {
-        in: [PaymentStatus.NOT_CONFIRMED, PaymentStatus.PAY_LATER, PaymentStatus.DEBT, PaymentStatus.AWAIT_APPROVAL]
-      }
-    }
-  });
-
-  // giới hạn số lượng đơn hiển thị trên dashboard
-  const limit = parseInt(params.limit || "100", 10);
-
-  // Lấy all đơn của ngày lọc
-  const recentOrders = await prisma.order.findMany({
-    where: {
-      createdAt: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-    },
-    take: limit,
-    orderBy: { createdAt: "desc" },
-    include: {
-      deliveryPerson: { select: { name: true } }
-    }
-  });
-
-  // kiểm tra còn đơn nào không
-  const hasMore = totalOrders > recentOrders.length;
-
-  // format lại ngày tháng năm để hiển thị, + 1 vào tháng vì getMonth() trả về 0-11
-  const startDate = (startOfDay).getDate() + "/" + ((startOfDay).getMonth() + 1) + "/" + (startOfDay).getFullYear(); // 
-  const endDate = (endOfDay).getDate() + "/" + ((endOfDay).getMonth() + 1) + "/" + (endOfDay).getFullYear();
+  const displayDate = (value: string) => value.split("-").reverse().join("/");
+  const startDate = displayDate(startDateStr);
+  const endDate = displayDate(endDateStr);
 
   return (
     <section className={styles.page} >
@@ -210,7 +59,7 @@ export default async function DashboardHomePage({
         <div>
           <h2 className={styles.title} style={{ margin: 0, fontSize: "1.75rem" }}>Tổng quan hệ thống</h2>
           <p className={styles.description} style={{ margin: "0.5rem 0 0 0" }}>
-            Xin chào <strong>{session?.user?.name}</strong>, dưới đây là tình hình hoạt động của các đơn hàng trong hệ thống.
+            Xin chào <strong>{actor.name}</strong>, dưới đây là tình hình hoạt động của các đơn hàng trong hệ thống.
           </p>
         </div>
         <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} />
@@ -532,8 +381,6 @@ export default async function DashboardHomePage({
                     </tr>
                   ))}
 
-                  {/* hiển thị nút load thêm khi còn đơn hàng */}
-                  <RecentOrdersSentinel hasMore={hasMore} currentLimit={limit} />
                 </tbody>
               </table>
             </div>

@@ -1,39 +1,36 @@
 "use client"
 
-import { updateOrderStatusAction } from "@/modules/orders/actions";
-import { OrderStatus } from "@prisma/client";
+import { assignDriverCommand } from "@/modules/orders/actions";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 interface ReceiptOrderProps {
     orderId: number;
     userId?: number;
-    currentStatus: OrderStatus;
+    version: number;
 }
 
 // 
-export default function ReceiptOrder({ orderId, userId, currentStatus }: ReceiptOrderProps) {
+export default function ReceiptOrder({ orderId, userId, version }: ReceiptOrderProps) {
 
     const router = useRouter();
     const [message, setMessage] = useState<string | undefined>();
 
     async function handleAssignOrder() {
         try {
-            const result = await (updateOrderStatusAction({
+            const result = await assignDriverCommand({
                 orderId,
-                toStatus: currentStatus,
-                deliveryPersonId: userId,
+                driverIdOrNull: userId,
+                version,
                 note: "Tài xế tự nhận đơn",
-            }));
+            });
             if (result?.success) {
-                setMessage(result?.message);
+                setMessage("Đã nhận giao hàng");
                 // tự động nhảy đến đơn đã chọn
                 router.push(`/orders/${orderId}`);
-            } else {
-                setMessage(result?.error);
             }
-        } catch (error) {
-            setMessage("Lỗi khi nhận đơn: " + error);
+        } catch (error: unknown) {
+            setMessage("Lỗi khi nhận đơn: " + (error instanceof Error ? error.message : "Không rõ nguyên nhân"));
         }
 
     };
@@ -71,31 +68,29 @@ export default function ReceiptOrder({ orderId, userId, currentStatus }: Receipt
 
 
 // 
-export function UnReciptOrder({ orderId, currentStatus }: ReceiptOrderProps) {
+export function UnReciptOrder({ orderId, version }: ReceiptOrderProps) {
     const router = useRouter();
     const [message, setMessage] = useState<string | undefined>();
 
     async function handleUnassignOrder() {
         try {
-            const result = await (updateOrderStatusAction({
+            const result = await assignDriverCommand({
                 orderId,
-                toStatus: currentStatus,
-                deliveryPersonId: null,
+                driverIdOrNull: null,
+                version,
                 note: "Hủy giao hàng",
-            }));
+            });
             // setMessage(undefined);
             // router.refresh();
             if (result?.success) {
-                setMessage(result?.message);
+                setMessage("Đã hủy nhận giao hàng");
                 setTimeout(() => {
                     // router.push("/orders");
                     setMessage(undefined);
                     router.refresh();
                 }, 4000);
-            } else {
-                setMessage(result?.error);
             }
-        } catch (error) {
+        } catch {
             setMessage("Lỗi khi hủy nhận đơn");
         }
     };

@@ -6,6 +6,10 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 import { RealtimeBrokerProvider } from '@/modules/realtime/context/RealtimeContext';
 // import NotificationBell from '@/shared/components/notification/NotificationBell';
 import RealtimeToast from '@/shared/components/notification/RealtimeToast';
+import { NotificationProvider } from "@/shared/context/NotificationContext";
+import { getNotificationPage } from "@/modules/notifications/queries";
+import { getCurrentActor } from "@/modules/authz";
+import type { RoleSlug } from "@/types/auth";
 
 // layout dashboard, được dùng cho các route con trong src/app/(dashboard)/...
 export default async function DashboardLayout({
@@ -13,9 +17,32 @@ export default async function DashboardLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await auth();
+  const [authSession, actor] = await Promise.all([auth(), getCurrentActor()]);
+  const session = authSession && actor.isActive && actor.roleId !== null && actor.roleSlug !== null
+    ? {
+        ...authSession,
+        user: {
+          ...authSession.user,
+          id: actor.id,
+          name: actor.name,
+          phone: actor.phone,
+          roleId: actor.roleId,
+          roleSlug: actor.roleSlug as RoleSlug,
+          permissions: actor.permissions,
+          active: true,
+        },
+      }
+    : null;
+  const initialNotifications = session
+    ? await getNotificationPage(actor.id, { limit: 30 })
+    : { data: [], totalUnread: 0, nextCursor: null };
 
   return (
+    <NotificationProvider
+      initialItems={initialNotifications.data}
+      initialUnreadCount={initialNotifications.totalUnread}
+      initialNextCursor={initialNotifications.nextCursor}
+    >
     <div className={styles.shell}>
       {/* sidebar navigation menu */}
       <div className={styles.sideBarWrapper}> {/* giữ layout cho dashboard nổi */}
@@ -49,5 +76,6 @@ export default async function DashboardLayout({
       {/* speed insights vercel */}
       <SpeedInsights sampleRate={0.1} />
     </div>
+    </NotificationProvider>
   );
 }

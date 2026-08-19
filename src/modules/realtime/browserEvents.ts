@@ -1,0 +1,4 @@
+export const REALTIME_BROWSER_EVENTS = {
+  ORDER_REFRESH: "order_realtime_refresh",
+  NOTIFICATION: "order_realtime_notification",
+} as const;

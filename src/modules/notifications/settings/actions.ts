@@ -1,70 +1,226 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@/infrastructure/auth";
+import { requireActor, requirePermissionV2 } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
 import { PERMISSIONS } from "@/permissions/registry";
-import { requirePermission } from "@/permissions/server";
-import { updateNotificationRulesSchema } from "./schema";
+import {
+    updateNotificationRulesSchema,
+    updateOwnNotificationPreferencesSchema,
+} from "./schema";
 
 /**
- * Cập nhật trạng thái bật/tắt và permission bắt buộc của notification rules.
- * Audience không nhận từ client vì đây là logic nghiệp vụ do code kiểm soát.
+ * Cập nhật policy quản trị: mỗi event giữ một rule, danh sách permission được thay theo logic OR.
  */
 export async function updateNotificationRulesAction(input: unknown) {
-    // 1. Kiểm tra quyền ở server, không phụ thuộc việc link settings có hiển thị hay không
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.ROLE.UPDATE);
+    // 1. Chỉ actor có role:update được thay đổi điều kiện nhận notification của toàn hệ thống.
+    const actor = await requirePermissionV2(PERMISSIONS.ROLE.UPDATE);
 
-    // 2. Validate toàn bộ payload trước khi mở transaction
+    // 2. Validate payload trước khi có bất kỳ database write nào.
     const parsed = updateNotificationRulesSchema.safeParse(input);
     if (!parsed.success) {
-        return {
-            success: false,
-            error: parsed.error.issues[0].message,
-        };
+        return { success: false, error: parsed.error.issues[0].message };
     }
 
     const ruleIds = parsed.data.rules.map((rule) => rule.id);
+    const uniqueRuleIds = new Set(ruleIds);
     const permissionIds = Array.from(new Set(
-        parsed.data.rules.map((rule) => rule.requiredPermissionId),
+        parsed.data.rules.flatMap((rule) => rule.permissionIds),
     ));
 
+    if (uniqueRuleIds.size !== ruleIds.length) {
+        return { success: false, error: "Không được gửi trùng notification rule." };
+    }
+
+    const hasDuplicatePermissionInRule = parsed.data.rules.some((rule) =>
+        new Set(rule.permissionIds).size !== rule.permissionIds.length,
+    );
+
+    if (hasDuplicatePermissionInRule) {
+        return { success: false, error: "Không được chọn trùng permission trong cùng một event." };
+    }
+
     try {
-        // 3. Xác nhận rule và permission đều tồn tại để tránh update một phần
-        const [ruleCount, permissionCount] = await Promise.all([
-            prisma.notificationRule.count({ where: { id: { in: ruleIds } } }),
+        // 3. Đọc policy hiện tại và xác nhận mọi permission trong payload thực sự tồn tại.
+        const [currentRules, permissionCount] = await Promise.all([
+            prisma.notificationRule.findMany({
+                where: { id: { in: ruleIds } },
+                select: {
+                    id: true,
+                    enabled: true,
+                    permissionRequirements: {
+                        select: { permissionId: true },
+                    },
+                },
+            }),
             prisma.permission.count({ where: { id: { in: permissionIds } } }),
         ]);
 
-        if (ruleCount !== ruleIds.length || permissionCount !== permissionIds.length) {
-            return {
-                success: false,
-                error: "Notification rule hoặc permission không hợp lệ.",
-            };
+        if (currentRules.length !== ruleIds.length || permissionCount !== permissionIds.length) {
+            return { success: false, error: "Notification rule hoặc permission không hợp lệ." };
         }
 
-        // 4. Cập nhật tất cả rule atomically và ghi nhận người chỉnh sửa
-        await prisma.$transaction(
-            parsed.data.rules.map((rule) => prisma.notificationRule.update({
-                where: { id: rule.id },
-                data: {
-                    enabled: rule.enabled,
-                    requiredPermissionId: rule.requiredPermissionId,
-                    updatedById: session!.user!.id,
-                },
+        // 4. So sánh payload với policy hiện tại để chỉ giữ lại các thay đổi thực sự.
+        const currentRulesById = new Map(currentRules.map((rule) => [rule.id, rule]));
+        const policyChanges = parsed.data.rules.map((rule) => {
+            const currentRule = currentRulesById.get(rule.id)!;
+            const currentPermissionIds = new Set(
+                currentRule.permissionRequirements.map((requirement) => requirement.permissionId),
+            );
+            const nextPermissionIds = new Set(rule.permissionIds);
+            const permissionIdsToDelete = [...currentPermissionIds]
+                .filter((permissionId) => !nextPermissionIds.has(permissionId));
+            const permissionIdsToCreate = [...nextPermissionIds]
+                .filter((permissionId) => !currentPermissionIds.has(permissionId));
+
+            return {
+                ruleId: rule.id,
+                enabledChanged: currentRule.enabled !== rule.enabled,
+                nextEnabled: rule.enabled,
+                permissionIdsToDelete,
+                permissionIdsToCreate,
+            };
+        });
+        const changedRuleIds = policyChanges
+            .filter((change) => change.enabledChanged
+                || change.permissionIdsToDelete.length > 0
+                || change.permissionIdsToCreate.length > 0)
+            .map((change) => change.ruleId);
+
+        if (changedRuleIds.length === 0) {
+            return { success: true };
+        }
+
+        // 5. Gom các thay đổi cùng loại để chỉ chạy bulk query cần thiết trong một transaction.
+        const enabledRuleIds = policyChanges
+            .filter((change) => change.enabledChanged && change.nextEnabled)
+            .map((change) => change.ruleId);
+        const disabledRuleIds = policyChanges
+            .filter((change) => change.enabledChanged && !change.nextEnabled)
+            .map((change) => change.ruleId);
+        const permissionOnlyChangedRuleIds = policyChanges
+            .filter((change) => !change.enabledChanged
+                && (change.permissionIdsToDelete.length > 0 || change.permissionIdsToCreate.length > 0))
+            .map((change) => change.ruleId);
+        const permissionLinksToDelete = policyChanges.flatMap((change) =>
+            change.permissionIdsToDelete.map((permissionId) => ({
+                notificationRuleId: change.ruleId,
+                permissionId,
+            })),
+        );
+        const permissionLinksToCreate = policyChanges.flatMap((change) =>
+            change.permissionIdsToCreate.map((permissionId) => ({
+                notificationRuleId: change.ruleId,
+                permissionId,
             })),
         );
 
-        // 5. Làm mới server page sau khi lưu thành công
-        revalidatePath("/settings/notifications");
+        // 6. Ghi riêng các rule/permission đã thay đổi; permission giữ nguyên không bị đụng đến.
+        await prisma.$transaction(
+            [
+                ...(permissionOnlyChangedRuleIds.length > 0
+                    ? [prisma.notificationRule.updateMany({
+                        where: { id: { in: permissionOnlyChangedRuleIds } },
+                        data: { updatedById: actor.id },
+                    })]
+                    : []),
+                ...(enabledRuleIds.length > 0
+                    ? [prisma.notificationRule.updateMany({
+                        where: { id: { in: enabledRuleIds } },
+                        data: { enabled: true, updatedById: actor.id },
+                    })]
+                    : []),
+                ...(disabledRuleIds.length > 0
+                    ? [prisma.notificationRule.updateMany({
+                        where: { id: { in: disabledRuleIds } },
+                        data: { enabled: false, updatedById: actor.id },
+                    })]
+                    : []),
+                ...(permissionLinksToDelete.length > 0
+                    ? [prisma.notificationRulePermission.deleteMany({
+                        where: { OR: permissionLinksToDelete },
+                    })]
+                    : []),
+                ...(permissionLinksToCreate.length > 0
+                    ? [prisma.notificationRulePermission.createMany({
+                        data: permissionLinksToCreate,
+                    })]
+                    : []),
+            ],
+        );
 
+        // 7. Làm mới cả trang quản trị và màn hình preference cá nhân bị ảnh hưởng.
+        revalidatePath("/settings/notifications/manage");
+        revalidatePath("/settings/notifications");
         return { success: true };
     } catch (error) {
         console.error("updateNotificationRulesAction error:", error);
-        return {
-            success: false,
-            error: "Không thể cập nhật cài đặt thông báo. Vui lòng thử lại.",
-        };
+        return { success: false, error: "Không thể cập nhật cài đặt thông báo. Vui lòng thử lại." };
+    }
+}
+
+/**
+ * Cập nhật preference của chính actor. Permission hệ thống luôn được kiểm tra lại ở backend.
+ */
+export async function updateOwnNotificationPreferencesAction(input: unknown) {
+    // 1. Mọi user active có thể điều chỉnh preference của chính mình.
+    const actor = await requireActor();
+
+    // 2. Validate event code và trạng thái bật/tắt.
+    const parsed = updateOwnNotificationPreferencesSchema.safeParse(input);
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0].message };
+    }
+
+    const eventCodes = parsed.data.preferences.map((preference) => preference.eventCode);
+    const uniqueEventCodes = new Set(eventCodes);
+    if (uniqueEventCodes.size !== eventCodes.length) {
+        return { success: false, error: "Không được gửi trùng event preference." };
+    }
+
+    // 3. Chỉ giữ các event mà role hiện tại đạt ít nhất một permission của rule đang bật.
+    const eligibleRules = await prisma.notificationRule.findMany({
+        where: {
+            eventCode: { in: eventCodes },
+            enabled: true,
+            permissionRequirements: {
+                some: { permission: { code: { in: actor.permissions } } },
+            },
+        },
+        select: { eventCode: true },
+    });
+    const eligibleEventCodes = new Set(eligibleRules.map((rule) => rule.eventCode));
+
+    if (eventCodes.some((eventCode) => !eligibleEventCodes.has(eventCode))) {
+        return { success: false, error: "Bạn không được phép cấu hình một hoặc nhiều loại thông báo đã chọn." };
+    }
+
+    try {
+        // 4. Upsert preference theo userId + eventCode; không thay đổi policy chung.
+        await prisma.$transaction(
+            parsed.data.preferences.map((preference) =>
+                prisma.userNotificationPreference.upsert({
+                    where: {
+                        userId_eventCode: {
+                            userId: actor.id,
+                            eventCode: preference.eventCode,
+                        },
+                    },
+                    update: { enabled: preference.enabled },
+                    create: {
+                        userId: actor.id,
+                        eventCode: preference.eventCode,
+                        enabled: preference.enabled,
+                    },
+                }),
+            ),
+        );
+
+        // 5. Làm mới danh sách preference của actor hiện tại.
+        revalidatePath("/settings/notifications");
+        return { success: true };
+    } catch (error) {
+        console.error("updateOwnNotificationPreferencesAction error:", error);
+        return { success: false, error: "Không thể lưu lựa chọn thông báo. Vui lòng thử lại." };
     }
 }

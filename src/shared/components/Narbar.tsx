@@ -3,51 +3,133 @@
 // Loading state for menu links
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./Navbar.module.css";
-import { MenuIcon, Bell } from "lucide-react";
-import { PERMISSIONS } from "@/permissions/registry";
+import { MenuIcon, Bell, ChevronDown } from "lucide-react";
+import { PERMISSIONS, type PermissionCode } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import Loading from "@/shared/components/Loading";
 import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
-import { NotificationItem } from '@/modules/orders/types';
+import type { NotificationItem } from '@/modules/orders/types';
 import { getInformationNotification } from '@/modules/realtime/context/notificationHelpers'
+import { useNotifications } from "@/shared/context/NotificationContext";
 
+interface NavItem {
+    href: string;
+    label: string;
+    permission?: PermissionCode;
+}
 
-// menu cho dashboard
-const navItems = [
+// 1. Menu chính
+const primaryNavItems: NavItem[] = [
     { href: "/", label: "Dashboard", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders", label: "Tất Cả Đơn hàng", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật", permission: PERMISSIONS.ORDER.UPDATE_INFOR },
     { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
-    { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
-    { href: "/settings/notifications", label: "Cài đặt thông báo", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
-    { href: "/users", label: "Người dùng", permission: PERMISSIONS.USER.VIEW_LIST },
-    { href: "/roles", label: "Vai trò", permission: PERMISSIONS.ROLE.VIEW_LIST },
-    { href: "/audit", label: "Audit log", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
+    { href: "/audit", label: "Lịch sử", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
 ];
 
-interface NotificationResponse {
-    data?: NotificationItem[];
-    totalUnread?: number;
-}
+// 2. Menu Cài đặt (Hiển thị submenu nếu > 1 quyền, hoặc hiển thị trực tiếp nếu chỉ có 1 quyền)
+const settingsNavItems: NavItem[] = [
+    { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
+    { href: "/settings/notifications", label: "Cài đặt thông báo", permission: PERMISSIONS.ORDER.VIEW },
+    { href: "/settings/notifications/manage", label: "Quản lý thông báo", permission: PERMISSIONS.ROLE.UPDATE },
+    { href: "/users", label: "Người dùng", permission: PERMISSIONS.USER.VIEW_LIST },
+    { href: "/roles", label: "Vai trò", permission: PERMISSIONS.ROLE.VIEW_LIST },
+];
+
+
 
 export function Navbar({ session }: { session: Session | null }) {
     const [loadingHref, setLoadingHref] = useState<string | null>(null);
     const pathname = usePathname();
+    const searchParams = useSearchParams();
     const menuCheckboxRef = useRef<HTMLInputElement>(null);
 
-    // ==== Notification state ====
-    const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-    const [unreadCount, setUnreadCount] = useState(0);
+    const { state: { items: notifications, unreadCount }, markRead } = useNotifications();
     const [isOpen, setIsOpen] = useState(false);
     const mobileDropdownRef = useRef<HTMLDivElement>(null);
     const desktopDropdownRef = useRef<HTMLDivElement>(null);
-    const knownNotificationIds = useRef(new Set<number>());
 
+    // Lọc danh sách menu Cài đặt theo quyền của user
+    const allowedSettingsItems = settingsNavItems.filter(
+        (item) => !item.permission || hasPermission(session?.user?.permissions, item.permission)
+    );
+
+    // Kiểm tra menu item hiện tại có đang active không
+    const isItemActive = (href: string) => {
+        const [itemPath, itemQuery] = href.split("?");
+        const itemParams = new URLSearchParams(itemQuery || "");
+
+        // 1. Dashboard (root)
+        if (itemPath === "/") {
+            return pathname === "/";
+        }
+
+        // 2. Orders routes (phân biệt Tất Cả Đơn hàng, Đơn cần cập nhật, Đơn chưa Hoàn Thành)
+        if (itemPath === "/orders") {
+            if (!pathname.startsWith("/orders")) return false;
+
+            const currentTaskStatus = searchParams.get("taskStatus");
+            const currentOwnByMe = searchParams.get("ownByMe");
+
+            // Link: Đơn chưa Hoàn Thành (/orders?taskStatus=action_needed&ownByMe=own)
+            if (itemParams.get("taskStatus") === "action_needed" && itemParams.get("ownByMe") === "own") {
+                return pathname === "/orders" && currentTaskStatus === "action_needed" && currentOwnByMe === "own";
+            }
+
+            // Link: Đơn cần cập nhật (/orders?taskStatus=action_needed)
+            if (itemParams.get("taskStatus") === "action_needed") {
+                return pathname === "/orders" && currentTaskStatus === "action_needed" && currentOwnByMe !== "own";
+            }
+
+            // Link: Tất Cả Đơn hàng (/orders) hoặc các trang con (/orders/[id], /orders/create)
+            if (!itemQuery) {
+                if (pathname === "/orders") {
+                    return currentTaskStatus !== "action_needed";
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        // 3. Settings notifications vs Manage notifications
+        if (itemPath === "/settings/notifications") {
+            return pathname === "/settings/notifications";
+        }
+
+        if (itemPath === "/settings/notifications/manage") {
+            return pathname === "/settings/notifications/manage" || pathname.startsWith("/settings/notifications/manage/");
+        }
+
+        // 4. Các menu khác có query params nếu có
+        if (itemQuery) {
+            if (pathname !== itemPath) return false;
+            for (const [key, value] of itemParams.entries()) {
+                if (searchParams.get(key) !== value) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // 5. Mặc định: đúng đường dẫn hoặc là đường dẫn con
+        return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+    };
+
+    const isAnySettingActive = allowedSettingsItems.some((item) => isItemActive(item.href));
+    const [prevPath, setPrevPath] = useState(pathname);
+    const [isSettingsOpen, setIsSettingsOpen] = useState(isAnySettingActive);
+
+    // Cập nhật trạng thái mở submenu Cài đặt khi chuyển trang
+    if (prevPath !== pathname) {
+        setPrevPath(pathname);
+        setIsSettingsOpen(isAnySettingActive);
+    }
 
     // ========== Menu ==========
     // Tự động đóng menu trên mobile và noti khi ấn vào link(kể cả tab hiện tại).
@@ -57,7 +139,7 @@ export function Navbar({ session }: { session: Session | null }) {
         }
         const timer = setTimeout(() => setIsOpen(false), 0);
         return () => clearTimeout(timer);
-    }, [pathname]);
+    }, [pathname, searchParams]);
 
     // Reset loading state when navigation occurs
     useEffect(() => {
@@ -72,71 +154,43 @@ export function Navbar({ session }: { session: Session | null }) {
         }
     }, [loadingHref]);
 
-    // ==== Load notifications + totalUnread on mount ====
-    useEffect(() => {
-        fetch('/api/notifications?limit=20')
-            .then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return res.json();
-            })
-            .then((data: NotificationResponse) => {
-                const list: NotificationItem[] = data.data || [];
-                knownNotificationIds.current = new Set(list.map(item => item.notificationId));
-                setNotifications(list);
-                // FIX UX: dùng totalUnread từ DB thay vì đếm từ danh sách đã load
-                setUnreadCount(typeof data.totalUnread === 'number' ? data.totalUnread : list.filter((n) => !n.isRead).length);
-            })
-            .catch(console.error);
-    }, []);
+    // Render từng item menu link
+    const renderNavLink = (item: NavItem, isSubLink = false) => {
+        // nếu user có quyền update_infor thì bỏ qua link /orders?taskStatus=action_needed&ownByMe=own
+        if (
+            hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR) &&
+            item.href === "/orders?taskStatus=action_needed&ownByMe=own"
+        ) {
+            return null;
+        }
 
-    // ==== Sync unread badge khi trang notification đánh dấu đã đọc ====
-    useEffect(() => {
-        const handler = (e: CustomEvent) => {
-            const { type, notificationId } = e.detail as { type: 'single' | 'all'; notificationId?: number };
-            if (type === 'all') {
-                setUnreadCount(0);
-                setNotifications(prev => prev.map(n => ({ ...n, isRead: true }))); // set read cho tat cả thông báo
-            } else if (type === 'single' && notificationId) {
-                setNotifications(prev =>
-                    prev.map(n => n.notificationId === notificationId ? { ...n, isRead: true } : n)
-                );
-                setUnreadCount(prev => Math.max(0, prev - 1)); // giảm số thông báo chưa đọc
-            }
-        };
-        window.addEventListener('notification_read_sync', handler as EventListener);
-        return () => window.removeEventListener('notification_read_sync', handler as EventListener);
-    }, []);
+        const isActive = isItemActive(item.href);
 
-    // ==== Listen realtime notification event ==== 
-    useEffect(() => {
-        const handler = (e: CustomEvent) => {
-            const newItem = e.detail as NotificationItem;
-            if (knownNotificationIds.current.has(newItem.notificationId)) return;
-
-            knownNotificationIds.current.add(newItem.notificationId);
-            setNotifications((prev) => [newItem, ...prev.slice(0, 19)]);
-            if (!newItem.isRead) setUnreadCount((c) => c + 1);
-        };
-        window.addEventListener('order_realtime_notification', handler as EventListener);
-        return () => window.removeEventListener('order_realtime_notification', handler as EventListener);
-    }, []);
+        return (
+            <Link
+                key={item.href}
+                className={`${styles.dashboardLink} ${isSubLink ? styles.subLink : ''} ${isActive ? styles.activeLink : ''} ${loadingHref === item.href ? styles.loadingLink : ''}`}
+                href={item.href}
+                onClick={() => setLoadingHref(item.href)}
+                prefetch={false}
+            >
+                {loadingHref === item.href ? (
+                    <div className={styles.loaddingContainer}>
+                        <Loading />
+                        {item.label}
+                    </div>
+                ) : (
+                    item.label
+                )}
+            </Link>
+        );
+    };
 
     // Đánh dấu thông báo là đã đọc trên db khi user click vào
     const handleItemClick = async (item: NotificationItem) => {
         if (item.isRead === false) {
             try {
-                const res = await fetch('/api/notifications', {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ notificationId: item.notificationId })
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-                // Chỉ cập nhật state qua listener notification_read_sync để tránh
-                // Navbar tự giảm unreadCount hai lần.
-                window.dispatchEvent(new CustomEvent('notification_read_sync', {
-                    detail: { type: 'single', notificationId: item.notificationId }
-                }));
+                await markRead(item.notificationId);
             } catch (err) {
                 console.error('Lỗi khi đánh dấu đã đọc:', err);
             }
@@ -161,7 +215,7 @@ export function Navbar({ session }: { session: Session | null }) {
                 {notifications.length === 0 ? (
                     <div className={styles.emptyNotification}>Không có thông báo mới</div>
                 ) : (
-                    notifications.map((item) => (
+                    notifications.slice(0, 20).map((item) => (
                         <div
                             key={item.notificationId}
                             onClick={() => handleItemClick(item)}
@@ -272,36 +326,36 @@ export function Navbar({ session }: { session: Session | null }) {
                 {isOpen && renderNotificationDropdown(false)}
 
 
-                {/* menu items */}
-                {navItems
-                    .filter((item) => hasPermission(session?.user?.permissions, item.permission))
-                    .map((item) => {
-                        // nếu user có quyền update_infor thì bỏ qua link /orders/task/action_needed&ownByMe=own
-                        if (hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR) &&
-                            item.href === "/orders?taskStatus=action_needed&ownByMe=own") {
-                            return null;
-                        }
+                {/* 1. Menu chính */}
+                {primaryNavItems
+                    .filter((item) => !item.permission || hasPermission(session?.user?.permissions, item.permission))
+                    .map((item) => renderNavLink(item))}
 
-                        return (
-                            <Link
-                                key={item.href}
-                                className={`${styles.dashboardLink} ${loadingHref === item.href ? styles.loadingLink : ''}`}
-                                href={item.href}
-                                onClick={() => setLoadingHref(item.href)}
-                                prefetch={false}
-                            >
-                                {loadingHref === item.href ? (
-                                    <div className={styles.loaddingContainer}>
-                                        <Loading />
-                                        {item.label}
-                                    </div>
-                                ) : (
-                                    item.label
-                                )}
-                            </Link>
-                        )
-                    })
-                }
+                {/* 2. Menu Cài đặt: nếu chỉ có 1 quyền -> hiển thị trực tiếp item; nếu > 1 quyền -> hiển thị submenu Cài đặt */}
+                {allowedSettingsItems.length === 1 && renderNavLink(allowedSettingsItems[0])}
+
+                {allowedSettingsItems.length > 1 && (
+                    <li className={styles.submenuWrapper}>
+                        <button
+                            type="button"
+                            className={`${styles.dashboardLink} ${styles.submenuTrigger} ${isAnySettingActive && !isSettingsOpen ? styles.submenuTriggerActive : ''}`}
+                            onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+                            aria-expanded={isSettingsOpen}
+                        >
+                            <span>Cài đặt</span>
+                            <ChevronDown
+                                size={16}
+                                className={`${styles.submenuChevron} ${isSettingsOpen ? styles.submenuChevronOpen : ''}`}
+                            />
+                        </button>
+
+                        {isSettingsOpen && (
+                            <div className={styles.submenuList}>
+                                {allowedSettingsItems.map((item) => renderNavLink(item, true))}
+                            </div>
+                        )}
+                    </li>
+                )}
 
                 {/* button logout */}
                 <div style={{

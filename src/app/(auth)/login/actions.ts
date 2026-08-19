@@ -55,12 +55,12 @@ export async function loginAction(
     });
 
     return { error: null };
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof AuthError) {
       // Xử lý lỗi
       switch (error.type) {
         case "CredentialsSignin": {
-          const code = (error as any).code;
+          const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
 
           if (code === "INCORRECT_PASSWORD") {
             return { error: "Số điện thoại hoặc mật khẩu không đúng." };

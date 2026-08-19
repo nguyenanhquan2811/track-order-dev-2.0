@@ -1,0 +1,175 @@
+import "server-only";
+
+import { OrderDelivery, OrderStatus, PhotoType, TypeNotification } from "@prisma/client";
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/infrastructure/db";
+import { requireActor } from "@/modules/authz";
+import { hasPermission } from "@/modules/authz/domain/actor";
+import { authorizeOrderStatusTransition } from "@/modules/authz/policies/orderCommands";
+import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
+import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
+import { PERMISSIONS } from "@/permissions/registry";
+import { orderErrors } from "../../domain/types";
+import { isValidStatusTransition } from "../../domain/orderStateMachine";
+import { publishCommittedOrderMutation } from "./mutationSupport";
+import { TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
+
+const TransitionOrderStatusSchema = z.object({
+  orderId: z.number().int().positive(),
+  toStatus: z.nativeEnum(OrderStatus),
+  version: z.number().int().nonnegative(),
+  note: z.string().trim().max(1000).optional().nullable(),
+});
+
+async function validateEvidence(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  order: Awaited<ReturnType<typeof prisma.order.findUnique>> & {},
+  toStatus: OrderStatus,
+) {
+  if (!order) return;
+
+  // Kiểm tra khi chuyển sang trạng thái PREPARED 
+  if (toStatus === OrderStatus.PREPARED) {
+    // và orderDelivery === DELIVERY
+    if (order.orderDelivery === OrderDelivery.DELIVERY) {
+      if (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId) {
+        throw orderErrors.invalidStatusTransition("Thiếu thông tin điều phối");
+      }
+    } else if (!order.deliveryPersonId) {
+      throw orderErrors.invalidStatusTransition("Thiếu người phụ trách giao đơn");
+    }
+  }
+
+  // Kiểm tra khi chuyển sang trạng thái DELIVERING
+  if (toStatus === OrderStatus.DELIVERING) {
+    const beforePhoto = await tx.deliveryPhoto.findFirst({
+      where: { orderId: order.id, photoType: PhotoType.BEFORE_DELIVERY },
+      select: { id: true },
+    });
+    if (!beforePhoto) {
+      throw orderErrors.invalidStatusTransition("Thiếu ảnh trước khi giao");
+    }
+  }
+
+  // Kiểm tra khi chuyển sang trạng thái DELIVERED
+  if (toStatus === OrderStatus.DELIVERED) {
+    const requiredTypes = order.orderDelivery === OrderDelivery.DELIVERY
+      ? [PhotoType.AFTER_DELIVERY, PhotoType.RECEIPT]
+      : [PhotoType.AFTER_DELIVERY];
+    const photos = await tx.deliveryPhoto.findMany({
+      where: { orderId: order.id, photoType: { in: requiredTypes } },
+      select: { photoType: true },
+    });
+    const present = new Set(photos.map((photo) => photo.photoType));
+    if (requiredTypes.some((type) => !present.has(type))) {
+      throw orderErrors.invalidStatusTransition("Thiếu ảnh giao hàng bắt buộc");
+    }
+  }
+}
+
+// Xử lý chuyển trạng thái đơn hàng
+export async function transitionOrderStatusCommand(input: unknown) {
+  const data = TransitionOrderStatusSchema.parse(input);
+  const actor = await requireActor();
+
+  // Bắt đầu transaction
+  const committed = await prisma.$transaction(async (tx) => {
+    // Tìm đơn hàng
+    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    if (!order) throw orderErrors.notFound();
+
+    // Kiểm tra quyền
+    const authorization = authorizeOrderStatusTransition(actor, order, data.toStatus);
+    if (!authorization.allowed) throw orderErrors.forbidden();
+
+    // Kiểm tra chuyển trạng thái hợp lệ
+    if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
+      throw orderErrors.invalidStatusTransition();
+    }
+
+    // Kiểm tra quyền khi chuyển sang trạng thái DELIVERING hoặc DELIVERED
+    if (
+      (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED) &&
+      order.deliveryPersonId !== actor.id &&
+      !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)
+    ) {
+      throw orderErrors.forbidden();
+    }
+
+    // Validate bằng chứng
+    await validateEvidence(tx, order, data.toStatus);
+
+    // Cập nhật trạng thái đơn hàng
+    const deliveredAt = data.toStatus === OrderStatus.DELIVERED
+      ? (order.deliveredAt ?? new Date())
+      : order.deliveredAt;
+    const update = await tx.order.updateMany({
+      where: { id: order.id, version: data.version, deletedAt: null },
+      data: {
+        orderStatus: data.toStatus,
+        deliveredAt,
+        version: { increment: 1 },
+      },
+    });
+    if (update.count === 0) {
+      throw orderErrors.versionConflict();
+    }
+    if (data.toStatus === OrderStatus.DELIVERED && deliveredAt) {
+      await tx.trackingToken.updateMany({
+        where: { orderId: order.id, expiresAt: null, revokedAt: null },
+        data: {
+          expiresAt: new Date(deliveredAt.getTime() + TRACKING_EXPIRY_DAYS * 24 * 60 * 60 * 1000),
+        },
+      });
+    }
+
+    // Tạo log
+    const log = await tx.orderStatusLog.create({
+      data: {
+        orderId: order.id,
+        fromStatus: order.orderStatus,
+        toStatus: data.toStatus,
+        fromPayment: order.paymentStatus,
+        toPayment: order.paymentStatus,
+        note: data.note,
+        changedById: actor.id,
+        oldDeliveryPersonId: order.deliveryPersonId,
+        newDeliveryPersonId: order.deliveryPersonId,
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+      },
+      select: { id: true },
+    });
+
+    // Tạo event
+    const eventDrafts = deriveOrderNotificationEvents({
+      order,
+      input: { orderId: order.id, toStatus: data.toStatus, note: data.note },
+      changes: {
+        statusChanged: true,
+        paymentChanged: false,
+        deliveryInfoChanged: false,
+        deliveryPersonChanged: false,
+      },
+      actor: { id: actor.id, name: actor.name },
+      logId: log.id,
+    });
+    // Gửi thông báo cho người dùng có liên quan
+    const recipients = await prepareOrderNotifications(tx, eventDrafts);
+
+    return {
+      orderId: order.id,
+      orderCode: order.orderCode,
+      createdById: order.createdById,
+      logId: log.id,
+      typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+      recipients,
+      version: order.version + 1,
+    };
+  });
+
+  publishCommittedOrderMutation(actor, committed);
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${data.orderId}`);
+  return { success: true as const, version: committed.version };
+}

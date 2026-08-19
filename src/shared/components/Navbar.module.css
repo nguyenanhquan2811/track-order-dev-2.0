@@ -82,8 +82,10 @@
     font-weight: 550;
     text-decoration: none;
     transition: all 0.3s ease;
+    border: none;
     border-bottom: 2px solid var(--color-bg);
     border-right: 2px solid var(--color-bg);
+    background: transparent;
     display: flex;
     align-items: center;
 }
@@ -92,6 +94,59 @@
 .dashboardLink:focus {
     background-color: var(--color-primary);
     color: var(--color-surface);
+}
+
+.activeLink {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+    border-bottom-color: var(--color-primary);
+    border-right-color: var(--color-primary);
+    font-weight: 600;
+}
+
+/* ================== Submenu ================== */
+.submenuWrapper {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.submenuTrigger {
+    width: 100%;
+    background: transparent;
+    cursor: pointer;
+    justify-content: space-between;
+}
+
+.submenuTriggerActive {
+    border-bottom-color: var(--color-primary);
+    border-right-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.submenuChevron {
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.submenuChevronOpen {
+    transform: rotate(180deg);
+}
+
+.submenuList {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.25rem 0 0.25rem 0.5rem;
+    margin-left: 0.4rem;
+    border-left: 2px solid var(--color-border);
+}
+
+.subLink {
+    font-size: 0.9rem;
+    padding: 0.45rem 0.4rem;
+    font-weight: 500;
+    font-style: italic;
 }
 
 .loadingLink {
@@ -414,6 +469,31 @@
     .dashboardLink {
         text-align: right;
         padding-right: 1rem;
+        justify-content: flex-end;
+    }
+
+    .submenuTrigger {
+        text-align: right;
+        padding-right: 1rem;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+
+    .submenuChevron {
+        margin-left: 0;
+    }
+
+    .submenuList {
+        padding: 0.25rem 1rem 0.25rem 0;
+        margin-left: 0;
+        margin-right: 0.4rem;
+        border-left: none;
+        border-right: 2px solid var(--color-border);
+    }
+
+    .subLink {
+        text-align: right;
+        padding-right: 0.5rem;
         justify-content: flex-end;
     }
 

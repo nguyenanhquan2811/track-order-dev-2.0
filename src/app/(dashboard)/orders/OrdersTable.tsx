@@ -1,14 +1,8 @@
 "use client";
 
-// OrdersTable — Client Component (no useState for orders)
-//
-// Cơ chế infinite scroll:
-//   Thay vì lưu orders vào useState (gây stale sau router.refresh),
-//   mỗi lần scroll đến cuối sẽ gọi router.push với limit lớn hơn.
-//   Server Component re-fetch và truyền initialOrders mới xuống,
-//   component chỉ render thẳng từ props → luôn nhất quán với server.
+// OrdersTable — cursor pagination. Each load reads exactly one page and appends.
 
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "./page.module.css";
@@ -21,7 +15,7 @@ import {
   PAYMENT_COLORS,
   getSlaIndicator,
 } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/sla";
+import { formatDateTime } from "@/shared/utils/dateTime";
 import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
 import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@/modules/orders/types";
 
@@ -29,6 +23,7 @@ import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@/modules/
 
 type Order = {
   id: number;
+  version: number;
   orderCode: string;
   customerName: string;
   deliveryAddress: string | null;
@@ -45,6 +40,7 @@ type Order = {
 interface OrdersTableProps {
   initialOrders: Order[];
   initialHasMore: boolean;
+  initialNextCursor: string | null;
   filters: Record<string, string | undefined>;
   returnToUrl: string;
   sessionUserId: number;
@@ -62,13 +58,14 @@ interface OrdersTableProps {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const PAGE_LIMIT = 100;
+const PAGE_LIMIT = 50;
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function OrdersTable({
   initialOrders,
   initialHasMore,
+  initialNextCursor,
   filters,
   returnToUrl,
   sessionUserId,
@@ -85,6 +82,14 @@ export default function OrdersTable({
 }: OrdersTableProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [additionalOrders, setAdditionalOrders] = useState<Order[]>([]);
+  const [nextCursor, setNextCursor] = useState(initialNextCursor);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const orders = useMemo(() => {
+    const firstPageIds = new Set(initialOrders.map((order) => order.id));
+    return [...initialOrders, ...additionalOrders.filter((order) => !firstPageIds.has(order.id))];
+  }, [additionalOrders, initialOrders]);
 
   // Debounce 1000ms để tránh refresh liên tục khi nhận nhiều event realtime
   useEffect(() => {
@@ -100,32 +105,41 @@ export default function OrdersTable({
     };
   }, [router]);
 
-  // Luôn đồng bộ với props: số đơn hiện tại = initialOrders.length
-  // Dùng ref để không trigger re-render
-  const currentLimitRef = useRef(initialOrders.length);
-  currentLimitRef.current = initialOrders.length; // sync mỗi lần render
-
   // Sentinel element cho IntersectionObserver
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  // Tải thêm đơn bằng cách tăng limit trên URL → Server re-fetch
-  function loadMore() {
-    if (isPending || !initialHasMore) return;
-
-    const nextLimit = currentLimitRef.current + PAGE_LIMIT;
-
+  async function loadMore() {
+    if (isLoadingMore || !hasMore || !nextCursor) return;
+    setIsLoadingMore(true);
     const params = new URLSearchParams();
-    // Giữ nguyên tất cả filter hiện tại
     Object.entries(filters).forEach(([key, val]) => {
-      if (val) params.set(key, val);
+      if (val && !["limit", "skip", "cursor", "take"].includes(key)) params.set(key, val);
     });
-    // Tăng limit, bỏ skip (load từ đầu với limit lớn hơn)
-    params.set("limit", String(nextLimit));
+    params.set("cursor", nextCursor);
+    params.set("take", String(PAGE_LIMIT));
 
-    startTransition(() => {
-      // scroll: false để không scroll lên đầu trang
-      router.push(`/orders?${params.toString()}`, { scroll: false });
-    });
+    try {
+      const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const page = await response.json() as {
+        orders: Array<Order & { createdAt: string; slaDeadline: string | null }>;
+        hasMore: boolean;
+        nextCursor: string | null;
+      };
+      const normalized = page.orders.map((order) => ({
+        ...order,
+        createdAt: new Date(order.createdAt),
+        slaDeadline: order.slaDeadline ? new Date(order.slaDeadline) : null,
+      }));
+      setAdditionalOrders((current) => {
+        const ids = new Set(current.map((order) => order.id));
+        return [...current, ...normalized.filter((order) => !ids.has(order.id))];
+      });
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+    } finally {
+      setIsLoadingMore(false);
+    }
   }
 
   // IntersectionObserver — theo dõi sentinel ở cuối bảng
@@ -148,13 +162,13 @@ export default function OrdersTable({
     observer.observe(sentinel);
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialHasMore, isPending]);
+  }, [hasMore, isLoadingMore, nextCursor]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <>
       {/* Overlay mờ khi đang load thêm — không block UI */}
-      {isPending && (
+      {(isPending || isLoadingMore) && (
         <div
           style={{
             position: "sticky",
@@ -172,7 +186,7 @@ export default function OrdersTable({
         </div>
       )}
 
-      <div className={styles.tableContainer} style={isPending ? { opacity: 0.7 } : {}}>
+      <div className={styles.tableContainer} style={isPending || isLoadingMore ? { opacity: 0.7 } : {}}>
         <table className={styles.table}>
           <thead>
             <tr>
@@ -191,8 +205,7 @@ export default function OrdersTable({
             </tr>
           </thead>
           <tbody>
-            {/* Render trực tiếp từ props — không qua useState */}
-            {initialOrders.map((order) => {
+            {orders.map((order) => {
               const sla = order.slaDeadline
                 ? getSlaIndicator(order.slaDeadline, order.orderStatus)
                 : null;
@@ -218,12 +231,12 @@ export default function OrdersTable({
                             ? (<ReceiptOrder
                               orderId={order.id}
                               userId={sessionUserId}
-                              currentStatus={order.orderStatus}
+                              version={order.version}
                             />)
                             : order.deliveryPerson?.id === sessionUserId && order.orderStatus !== OrderStatus.DELIVERED &&
                             (<UnReciptOrder
                               orderId={order.id}
-                              currentStatus={order.orderStatus}
+                              version={order.version}
                             />)
                           )
                           : null}
@@ -352,7 +365,7 @@ export default function OrdersTable({
       <div ref={sentinelRef} style={{ height: "1px" }} aria-hidden="true" />
 
       {/* Thông báo hết dữ liệu */}
-      {!initialHasMore && initialOrders.length > 0 && (
+      {!hasMore && orders.length > 0 && (
         <div
           style={{
             textAlign: "center",
@@ -362,7 +375,7 @@ export default function OrdersTable({
             opacity: 0.6,
           }}
         >
-          Đã hiển thị tất cả {initialOrders.length} đơn hàng
+          Đã hiển thị tất cả {orders.length} đơn hàng
         </div>
       )}
     </>

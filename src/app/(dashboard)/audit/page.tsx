@@ -1,8 +1,7 @@
-import { auth } from "@/infrastructure/auth";
-import { requirePermission } from "@/permissions/server";
+import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getAuditLogs } from "@/modules/audit/queries";
-import { formatDateTime } from "@/shared/utils/sla";
+import { formatDateTime } from "@/shared/utils/dateTime";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import styles from "./page.module.css";
 import Link from "next/link";
@@ -14,9 +13,7 @@ export default async function AuditLogPage({
 }: {
     searchParams: Promise<{ search?: string }>;
 }) {
-    const session = await auth();
-    // Chỉ cho phép tài khoản có quyền ORDER_STATUS_HISTORY_VIEW
-    requirePermission(session, PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW);
+    await requirePermissionV2(PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW);
 
     const params = await searchParams;
     const logs = await getAuditLogs(params.search);
@@ -69,7 +66,7 @@ export default async function AuditLogPage({
                 {logs.length === 0 ? (
                     <div className={styles.emptyState}>
                         <h3 className={styles.emptyTitle}>Không tìm thấy lịch sử</h3>
-                        <p>Không có bản ghi nào khớp với mã đơn "{params.search}".</p>
+                        <p>Không có bản ghi nào khớp với mã đơn &quot;{params.search}&quot;.</p>
                     </div>
                 ) : (
                     <div className={styles.tableScroll}>
@@ -98,6 +95,8 @@ export default async function AuditLogPage({
                                         <tr key={log.id}>
                                             {/* Mã đơn */}
                                             <td>
+                                                {log.order ? (
+                                                    <>
                                                 <Link
                                                     href={`/orders/${log.order.id}`}
                                                     className={styles.orderCodeLink}
@@ -106,6 +105,10 @@ export default async function AuditLogPage({
                                                     {log.order.orderCode}
                                                 </Link>
                                                 <div className={styles.customerName}>{log.order.customerName}</div>
+                                                    </>
+                                                ) : (
+                                                    <span className={styles.customerName}>Đơn đã xóa</span>
+                                                )}
                                             </td>
 
                                             {/* Người thực hiện */}

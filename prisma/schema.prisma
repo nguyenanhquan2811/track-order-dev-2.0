@@ -8,9 +8,9 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-// ═══════════════════════════════════════════════════════════════
-// ENUMS
-// ═══════════════════════════════════════════════════════════════
+// ==================================================================
+// ------------------------------ ENUMS -----------------------------
+// ==================================================================
 
 enum OrderStatus {
   CREATED
@@ -60,17 +60,9 @@ enum TypeNotification {
   DELETE_ORDER
 }
 
-enum NotificationAudienceType {
-  ALL_ACTIVE_USERS
-  ORDER_CREATOR
-  CURRENT_DELIVERY_PERSON
-  OLD_DELIVERY_PERSON
-  NEW_DELIVERY_PERSON
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// RBAC — Users, Roles, Permissions
-// ═══════════════════════════════════════════════════════════════════
+// ==================================================================
+// --------------------- RBAC — Users, Roles, Permissions ----------
+// ==================================================================
 
 model User {
   id                        Int       @id @default(autoincrement())
@@ -85,15 +77,18 @@ model User {
 
   role Role? @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
-  createdOrders             Order[]             @relation("OrderCreatedBy")
-  deliveryOrders            Order[]             @relation("OrderDeliveryPerson")
-  statusLogs                OrderStatusLog[]    @relation("StatusLogChangedBy")
-  uploadedPhotos            DeliveryPhoto[]     @relation("PhotoUploadedBy")
-  oldDeliveryLogs           OrderStatusLog[]    @relation("StatusLogOldDeliveryPerson")
-  newDeliveryLogs           OrderStatusLog[]    @relation("StatusLogNewDeliveryPerson")
+  createdOrders             Order[]                      @relation("OrderCreatedBy")
+  deliveryOrders            Order[]                      @relation("OrderDeliveryPerson")
+  statusLogs                OrderStatusLog[]             @relation("StatusLogChangedBy")
+  uploadedPhotos            DeliveryPhoto[]              @relation("PhotoUploadedBy")
+  oldDeliveryLogs           OrderStatusLog[]             @relation("StatusLogOldDeliveryPerson")
+  newDeliveryLogs           OrderStatusLog[]             @relation("StatusLogNewDeliveryPerson")
   notifications             UserNotification[]
-  notificationEventsCreated NotificationEvent[] @relation("NotificationEventActor")
-  notificationRulesUpdated  NotificationRule[]  @relation("NotificationRuleUpdatedBy")
+  notificationPreferences   UserNotificationPreference[]
+  notificationEventsCreated NotificationEvent[]          @relation("NotificationEventActor")
+  notificationRulesUpdated  NotificationRule[]           @relation("NotificationRuleUpdatedBy")
+  deletedOrders             Order[]                      @relation("OrderDeletedBy")
+  trackingTokensCreated     TrackingToken[]              @relation("TrackingTokenCreatedBy")
 
   @@index([roleId])
   @@index([isActive])
@@ -120,8 +115,8 @@ model Permission {
   description String?
   group       String
 
-  rolePermissions   RolePermission[]
-  notificationRules NotificationRule[]
+  rolePermissions             RolePermission[]
+  notificationRulePermissions NotificationRulePermission[]
 
   @@index([group])
   @@map("permissions")
@@ -138,9 +133,9 @@ model RolePermission {
   @@map("role_permissions")
 }
 
-// ═══════════════════════════════════════════════════════════════
-// ORDERS
-// ═══════════════════════════════════════════════════════════════
+// ==================================================================
+// ------------------------------ ORDERS --------------------------
+// ==================================================================
 
 model Order {
   id               Int           @id @default(autoincrement())
@@ -159,13 +154,19 @@ model Order {
   vehicleInfo      String?
   dispatchNote     String?
   deliveryPersonId Int?
+  version          Int           @default(0)
+  deliveredAt      DateTime?
+  deletedAt        DateTime?
+  deletedById      Int?
 
   createdBy      User  @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   deliveryPerson User? @relation("OrderDeliveryPerson", fields: [deliveryPersonId], references: [id], onDelete: SetNull)
+  deletedBy      User? @relation("OrderDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
 
   statusLogs         OrderStatusLog[]
   photos             DeliveryPhoto[]
   notificationEvents NotificationEvent[]
+  trackingTokens     TrackingToken[]
 
   @@index([orderCode])
   @@index([orderStatus])
@@ -175,12 +176,13 @@ model Order {
   @@index([createdAt(sort: Desc)])
   @@index([slaDeadline])
   @@index([orderStatus, createdAt(sort: Desc)])
+  @@index([deletedAt])
   @@map("orders")
 }
 
 model OrderStatusLog {
   id                  Int               @id @default(autoincrement())
-  orderId             Int
+  orderId             Int?
   typeNotification    TypeNotification?
   fromStatus          OrderStatus?
   toStatus            OrderStatus
@@ -198,7 +200,7 @@ model OrderStatusLog {
   newVehicleInfo      String?
   createdAt           DateTime          @default(now())
 
-  order              Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order              Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
   changedBy          User?               @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
   oldDeliveryPerson  User?               @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
   newDeliveryPerson  User?               @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)
@@ -214,7 +216,7 @@ model DeliveryPhoto {
   id           Int       @id @default(autoincrement())
   orderId      Int
   photoType    PhotoType
-  filePath     String
+  filePath     String    @unique
   fileSize     Int
   mimeType     String
   latitude     Float?
@@ -248,6 +250,10 @@ model SystemSetting {
 
   @@map("system_settings")
 }
+
+// ==================================================================
+// --------------------- Notification System ----------------------
+// ==================================================================
 
 model UserNotification {
   id        Int       @id @default(autoincrement())
@@ -298,23 +304,101 @@ model NotificationEvent {
   @@map("notification_events")
 }
 
-// Rule cấu hình quyền nhận notification. Audience xác định quan hệ nghiệp vụ,
-// còn requiredPermission xác định quyền tối thiểu mà user phải có để nhận.
+// Mỗi event có một rule cấu hình người nhận theo tập permission OR.
+// User có ít nhất một permission trong NotificationRulePermission sẽ nhận event,
+// trừ actor khi excludeActor được bật.
 model NotificationRule {
-  id                   Int                      @id @default(autoincrement())
-  eventCode            String
-  audienceType         NotificationAudienceType
-  requiredPermissionId Int
-  enabled              Boolean                  @default(true)
-  excludeActor         Boolean                  @default(true)
-  updatedById          Int?
-  createdAt            DateTime                 @default(now())
-  updatedAt            DateTime                 @updatedAt
+  id           Int                      @id @default(autoincrement())
+  eventCode    String
+  enabled      Boolean                  @default(true)
+  excludeActor Boolean                  @default(true)
+  updatedById  Int?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
 
-  requiredPermission Permission @relation(fields: [requiredPermissionId], references: [id], onDelete: Restrict)
-  updatedBy          User?      @relation("NotificationRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  permissionRequirements NotificationRulePermission[]
+  updatedBy              User?                        @relation("NotificationRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  @@unique([eventCode, audienceType])
-  @@index([requiredPermissionId])
+  @@unique([eventCode])
   @@map("notification_rules")
+}
+
+// Một rule nhận notification cho phép nhiều quyền. User có ít nhất một quyền
+// trong danh sách này là đạt điều kiện permission của rule.
+model NotificationRulePermission {
+  notificationRuleId Int
+  permissionId       Int
+
+  notificationRule NotificationRule @relation(fields: [notificationRuleId], references: [id], onDelete: Cascade)
+  permission       Permission       @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([notificationRuleId, permissionId])
+  @@index([permissionId])
+  @@map("notification_rule_permissions")
+}
+
+// Lựa chọn cá nhân. Bản ghi chỉ được tạo khi user thay đổi mặc định; không thể
+// giúp user nhận event mà role của họ không đủ điều kiện permission.
+model UserNotificationPreference {
+  userId    Int
+  eventCode String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventCode])
+  @@index([eventCode])
+  @@map("user_notification_preferences")
+}
+
+// ==================================================================
+// ------------------------- Idempotency --------------------------
+// ==================================================================
+
+model MutationIdempotency {
+  id         Int      @id @default(autoincrement())
+  mutationId String   @unique
+  resultHash String?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+  @@map("mutation_idempotency")
+}
+
+// ==================================================================
+// ------------------------ Tracking Token ------------------------
+// ==================================================================
+
+model TrackingToken {
+  id          Int       @id @default(autoincrement())
+  tokenHash   String    @unique
+  orderId     Int
+  createdById Int?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  scopes      Json
+  createdAt   DateTime  @default(now())
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("TrackingTokenCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([expiresAt])
+  @@map("tracking_tokens")
+}
+
+// ==================================================================
+// -------------------------- Rate Limit --------------------------
+// ==================================================================
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+  @@map("rate_limit_buckets")
 }

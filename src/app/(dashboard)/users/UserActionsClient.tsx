@@ -3,35 +3,43 @@
 import { useRef, useState, useTransition } from "react";
 import styles from "./page.module.css";
 import {
-    editUserDetailsAction,
-    toggleUserActiveAction,
-    deleteUserAction,
-    createUserAction,
+    assignRoleAction,
+    createUserCommand,
+    deleteUserCommand,
+    editProfileAction,
+    resetPasswordAction,
+    toggleActiveAction,
 } from "@/modules/users/actions";
 import type { UserWithRole, RoleOption } from "@/modules/users/types";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { TrashIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 // Edit detail info user
 export function EditUserDetails({
-    session,
+    actorId,
+    permissions,
     user,
     roles,
 }: {
-    session: any;
+    actorId: number;
+    permissions: string[];
     user: UserWithRole;
     roles: RoleOption[];
 }) {
     // check permision
-    const canUpdate = hasPermission(session?.user?.permissions, PERMISSIONS.USER.UPDATE);
-    const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.USER.DELETE);
+    const isSelf = actorId === user.id;
+    const canUpdate = hasPermission(permissions, PERMISSIONS.USER.UPDATE);
+    const canDelete = !isSelf && hasPermission(permissions, PERMISSIONS.USER.DELETE);
+    const canResetPassword = hasPermission(permissions, PERMISSIONS.USER.RESET_PASSWORD);
 
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);
+    const router = useRouter();
 
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -43,12 +51,31 @@ export function EditUserDetails({
 
 
         startTransition(async () => {
-            const res = await editUserDetailsAction(formData);
-            if (res.success) {
+            try {
+                const profileResult = await editProfileAction({
+                    userId: user.id,
+                    name: String(formData.get("name") ?? ""),
+                    phone: String(formData.get("phone_number") ?? ""),
+                });
+                if (!profileResult.success) throw new Error(profileResult.error);
+
+                const roleValue = formData.get("roleId");
+                const roleId = roleValue === "" || roleValue === null ? null : Number(roleValue);
+                if (roleValue !== null && roleId !== (user.role?.id ?? null)) {
+                    const roleResult = await assignRoleAction({ userId: user.id, roleId });
+                    if (!roleResult.success) throw new Error(roleResult.error);
+                }
+
+                const password = String(formData.get("password") ?? "");
+                if (password) {
+                    await resetPasswordAction({ userId: user.id, newPassword: password });
+                }
+
                 setSuccess(true);
+                router.refresh();
                 setTimeout(() => { setOpen(false); setSuccess(false); }, 1200);
-            } else {
-                setError(res.error ?? "Lỗi không xác định.");
+            } catch (cause) {
+                setError(cause instanceof Error ? cause.message : "Lỗi không xác định.");
             }
         });
     }
@@ -56,12 +83,11 @@ export function EditUserDetails({
     function handleDelete() {
         if (!confirm(`Bạn có chắc chắn muốn xóa tài khoản ${user.name}? Hành động này không thể hoàn tác.`)) return;
         setError("");
-        const formData = new FormData();
-        formData.set("userId", String(user.id));
         startTransition(async () => {
-            const res = await deleteUserAction(formData);
+            const res = await deleteUserCommand({ userId: user.id });
             if (res.success) {
                 setOpen(false);
+                router.refresh();
             } else {
                 setError(res.error ?? "Lỗi xóa người dùng.");
             }
@@ -70,12 +96,10 @@ export function EditUserDetails({
 
     function handleToggleActive() {
         setError("");
-        const formData = new FormData();
-        formData.set("userId", String(user.id));
         startTransition(async () => {
-            const res = await toggleUserActiveAction(formData);
+            const res = await toggleActiveAction({ userId: user.id, isActive: !user.isActive });
             if (res.success) {
-                // success, UI will update automatically from revalidatePath
+                router.refresh();
             } else {
                 setError(res.error ?? "Lỗi cập nhật trạng thái.");
             }
@@ -168,7 +192,7 @@ export function EditUserDetails({
                                     placeholder="Để trống nếu không đổi"
                                     className={styles.formInput}
                                     minLength={6}
-                                    disabled={!canUpdate || pending}
+                                    disabled={!canResetPassword || pending}
                                 />
                             </div>
 
@@ -176,7 +200,7 @@ export function EditUserDetails({
                             {success && <p className={styles.successMsg}>✓ Đã cập nhật thành công!</p>}
 
                             <div className={styles.modalActions} style={{ marginTop: "2rem", width: "100%", justifyContent: "center" }}>
-                                {canUpdate && user.role?.slug !== "admin" && (
+                                {canUpdate && !isSelf && user.role?.slug !== "admin" && (
                                     <button
                                         type="button"
                                         className={`${styles.btn} ${user.isActive ? styles.btnSecondary : styles.btnPrimary}`}
@@ -226,6 +250,7 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);
+    const router = useRouter();
 
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -233,10 +258,17 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
         setSuccess(false);
         const formData = new FormData(e.currentTarget);
         startTransition(async () => {
-            const res = await createUserAction(formData);
+            const roleValue = formData.get("roleId");
+            const res = await createUserCommand({
+                name: String(formData.get("name") ?? ""),
+                phone: String(formData.get("phone_number") ?? ""),
+                password: String(formData.get("password") ?? ""),
+                roleId: roleValue === "" || roleValue === null ? null : Number(roleValue),
+            });
             if (res.success) {
                 setSuccess(true);
                 formRef.current?.reset();
+                router.refresh();
                 setTimeout(() => { setOpen(false); setSuccess(false); }, 1200);
             } else {
                 setError(res.error ?? "Lỗi không xác định.");

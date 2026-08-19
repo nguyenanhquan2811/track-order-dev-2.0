@@ -1,5 +1,4 @@
-import { auth } from "@/infrastructure/auth";
-import { requirePermission } from "@/permissions/server";
+import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getCalendarSettings, getHolidays } from "@/modules/calendar/queries";
 import { CalendarClient } from "./CalendarClient";
@@ -11,11 +10,7 @@ export const metadata = {
 };
 
 export default async function CalendarSettingsPage() {
-    // 1. Lấy session người dùng đăng nhập
-    const session = await auth();
-    
-    // 2. Yêu cầu quyền truy cập cấu hình hệ thống
-    requirePermission(session, PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+    await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     // 3. Truy vấn dữ liệu từ database
     const settings = await getCalendarSettings();

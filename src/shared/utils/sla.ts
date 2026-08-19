@@ -1,17 +1,7 @@
+import "server-only";
+
 import { prisma } from "@/infrastructure/db";
 import { OrderType } from "@prisma/client";
-
-
-// format date time ( UTC +7 )
-export function formatDateTime(date: Date): string {
-    const local = new Date(date.getTime() + 7 * 60 * 60 * 1000);
-    const d = String(local.getUTCDate()).padStart(2, "0");
-    const m = String(local.getUTCMonth() + 1).padStart(2, "0");
-    const y = local.getUTCFullYear();
-    const hr = String(local.getUTCHours()).padStart(2, "0");
-    const min = String(local.getUTCMinutes()).padStart(2, "0");
-    return `${hr}:${min} - ${d}/${m}/${y}`;
-}
 
 
 // Định dạng ngày thành chuỗi YYYY-MM-DD theo múi giờ Việt Nam (UTC+7)
@@ -118,7 +108,7 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
 
     // Chuyển sang local time (UTC+7) để tính toán
     const localCreated = new Date(createdAt.getTime() + 7 * 60 * 60 * 1000);
-    let startTime = new Date(localCreated);
+    const startTime = new Date(localCreated);
 
     // 1. Điều chỉnh điểm bắt đầu theo giờ hành chính
     const hour = startTime.getUTCHours();
@@ -145,7 +135,7 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
     const workHours = workMinutes / 60;
 
     // 3. ===== Tính expected = start + 4/8/72 giờ làm việc (4 * 60 * 60 * 1000 ms) ================================================================
-    let expected = new Date(startTime.getTime() + (orderType === "NORMAL4" ? 4 : orderType === "NORMAL6" ? 8 : workHours * 3) * 60 * 60 * 1000);
+    const expected = new Date(startTime.getTime() + (orderType === "NORMAL4" ? 4 : orderType === "NORMAL6" ? 8 : workHours * 3) * 60 * 60 * 1000);
     // =============================================================================================================================================
 
 

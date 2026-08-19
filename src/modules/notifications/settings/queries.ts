@@ -1,60 +1,91 @@
 import { prisma } from "@/infrastructure/db";
+import type { Actor } from "@/modules/authz";
 import { NOTIFICATION_EVENT_CATALOG } from "../catalog";
 
-export const NOTIFICATION_AUDIENCE_LABELS = {
-    ALL_ACTIVE_USERS: "Tất cả người dùng đang hoạt động",
-    ORDER_CREATOR: "Người tạo đơn",
-    CURRENT_DELIVERY_PERSON: "Người giao hàng hiện tại",
-    OLD_DELIVERY_PERSON: "Người giao hàng cũ",
-    NEW_DELIVERY_PERSON: "Người giao hàng mới",
-} as const;
-
 /**
- * Lấy catalog event và ghép với các rule đang lưu trong database cho trang settings.
+ * Lấy dữ liệu cho trang quản trị notification.
+ * Trang này hiển thị event theo card và cho phép role:update sửa tập permission OR của từng event.
  */
-export async function getNotificationSettings() {
-    // 1. Lấy toàn bộ rule và permission có thể chọn song song
+export async function getNotificationManagementSettings() {
+    // 1. Lấy toàn bộ rule, permission đang được chọn và permission options cùng lúc.
     const [rules, permissions] = await Promise.all([
         prisma.notificationRule.findMany({
             include: {
-                requiredPermission: {
-                    select: {
-                        id: true,
-                        code: true,
-                        description: true,
+                permissionRequirements: {
+                    include: {
+                        permission: {
+                            select: { id: true, code: true, description: true },
+                        },
                     },
+                    orderBy: { permission: { code: "asc" } },
                 },
             },
             orderBy: [{ eventCode: "asc" }, { id: "asc" }],
         }),
         prisma.permission.findMany({
-            select: {
-                id: true,
-                code: true,
-                description: true,
-                group: true,
-            },
+            select: { id: true, code: true, description: true, group: true },
             orderBy: [{ group: "asc" }, { code: "asc" }],
         }),
     ]);
 
-    // 2. Ghép rule vào catalog để UI hiển thị event theo nhóm nghiệp vụ ổn định
+    // 2. Ghép policy duy nhất của từng event vào catalog để UI luôn giữ nhóm card ổn định.
+    const rulesByEventCode = new Map(rules.map((rule) => [rule.eventCode, {
+        id: rule.id,
+        permissionIds: rule.permissionRequirements.map((requirement) => requirement.permissionId),
+        permissions: rule.permissionRequirements.map((requirement) => requirement.permission),
+        enabled: rule.enabled,
+    }]));
     const events = NOTIFICATION_EVENT_CATALOG.map((catalogItem) => ({
         ...catalogItem,
-        rules: rules
-            .filter((rule) => rule.eventCode === catalogItem.code)
-            .map((rule) => ({
-                id: rule.id,
-                audienceType: rule.audienceType,
-                audienceLabel: NOTIFICATION_AUDIENCE_LABELS[rule.audienceType],
-                requiredPermissionId: rule.requiredPermissionId,
-                requiredPermission: rule.requiredPermission,
-                enabled: rule.enabled,
-                excludeActor: rule.excludeActor,
-            })),
+        rule: rulesByEventCode.get(catalogItem.code) ?? null,
     }));
 
     return { events, permissions };
 }
 
-export type NotificationSettingsData = Awaited<ReturnType<typeof getNotificationSettings>>;
+/**
+ * Lấy các event mà actor có thể nhận theo permission hiện tại của role.
+ * Event được hiển thị khi role có ít nhất một permission trong policy đang bật.
+ */
+export async function getPersonalNotificationSettings(actor: Actor) {
+    // 1. Lấy rule đang bật có ít nhất một permission giao với role hiện tại.
+    const [eligibleRules, preferences] = await Promise.all([
+        prisma.notificationRule.findMany({
+            where: {
+                enabled: true,
+                permissionRequirements: {
+                    some: {
+                        permission: { code: { in: actor.permissions } },
+                    },
+                },
+            },
+            select: { eventCode: true },
+        }),
+        prisma.userNotificationPreference.findMany({
+            where: { userId: actor.id },
+            select: { eventCode: true, enabled: true },
+        }),
+    ]);
+
+    // 2. Tạo map preference; event không có preference được bật mặc định.
+    const preferenceByEvent = new Map(
+        preferences.map((preference) => [preference.eventCode, preference.enabled]),
+    );
+
+    // 3. Ghép catalog với các event role hiện tại được phép nhận.
+    const eligibleEventCodes = new Set(eligibleRules.map((rule) => rule.eventCode));
+    const events = NOTIFICATION_EVENT_CATALOG
+        .filter((catalogItem) => eligibleEventCodes.has(catalogItem.code))
+        .map((catalogItem) => ({
+            ...catalogItem,
+            enabled: preferenceByEvent.get(catalogItem.code) ?? true,
+        }));
+
+    return {
+        roleSlug: actor.roleSlug,
+        events,
+    };
+}
+
+export type NotificationManagementSettingsData = Awaited<ReturnType<typeof getNotificationManagementSettings>>;
+export type PersonalNotificationSettingsData = Awaited<ReturnType<typeof getPersonalNotificationSettings>>;

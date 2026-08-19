@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import type { Actor } from "@/modules/authz/domain/actor";
+import { hasPermission, isAuthenticated } from "@/modules/authz/domain/actor";
+import {
+  authorizeOrderCommand,
+  authorizeOrderStatusTransition,
+} from "@/modules/authz/policies/orderCommands";
+import { buildOrderVisibilityWhere, canActorAccessOrder } from "@/modules/authz/policies/orderVisibility";
+import { PERMISSIONS } from "@/permissions/registry";
+
+function actor(overrides: Partial<Actor> = {}): Actor {
+  return {
+    id: 1,
+    name: "Test",
+    phone: "0123",
+    roleId: 1,
+    roleSlug: "admin",
+    permissions: [],
+    isActive: true,
+    ...overrides,
+  };
+}
+
+const admin = actor({
+  permissions: [
+    PERMISSIONS.ORDER.VIEW_ENTIRE, "order:create", PERMISSIONS.ORDER.UPDATE_BASIC, "order:update:status",
+    "payment:update", "payment:approve", "order:update:delivery", "order:update:infor", "order:delete",
+  ],
+});
+const sales = actor({ id: 2, roleSlug: "sales", permissions: ["order:create", "order:view"] });
+const driver = actor({
+  id: 3,
+  roleSlug: "delivery",
+  permissions: ["order:update:delivery", "order:update:status", "order:view"],
+});
+const accountant = actor({
+  id: 5,
+  roleSlug: "accountant",
+  permissions: [PERMISSIONS.ORDER.VIEW_ENTIRE, "payment:approve"],
+});
+
+const ownOrder = { createdById: 2, deliveryPersonId: null, orderStatus: "CREATED", paymentStatus: "NOT_CONFIRMED" };
+const unassignedOrder = { createdById: 99, deliveryPersonId: null, orderStatus: "PREPARED", paymentStatus: "AWAIT_APPROVAL" };
+const assignedOrder = { ...unassignedOrder, deliveryPersonId: 3 };
+const otherDriverOrder = { ...unassignedOrder, deliveryPersonId: 88 };
+
+describe("actor helpers", () => {
+  it("rejects anonymous and inactive actors", () => {
+    expect(isAuthenticated(actor({ id: 0, isActive: false }))).toBe(false);
+    expect(hasPermission(actor({ isActive: false, permissions: ["order:create"] }), "order:create")).toBe(false);
+  });
+
+  it("accepts a permission only for an active actor", () => {
+    expect(hasPermission(admin, "order:create")).toBe(true);
+  });
+});
+
+describe("order visibility policy", () => {
+  it("gives VIEW_ENTIRE actors an unrestricted clause", () => {
+    expect(buildOrderVisibilityWhere(admin)).toEqual({});
+  });
+
+  it("scopes sales strictly to orders they created", () => {
+    expect(buildOrderVisibilityWhere(sales)).toEqual({ createdById: sales.id });
+    expect(canActorAccessOrder(sales, ownOrder)).toBe(true);
+    expect(canActorAccessOrder(sales, unassignedOrder)).toBe(false);
+  });
+
+  it("lets delivery actors see assigned and claimable unassigned orders", () => {
+    expect(buildOrderVisibilityWhere(driver)).toEqual({
+      OR: [{ deliveryPersonId: driver.id }, { deliveryPersonId: null }],
+    });
+    expect(canActorAccessOrder(driver, assignedOrder)).toBe(true);
+    expect(canActorAccessOrder(driver, unassignedOrder)).toBe(true);
+    expect(canActorAccessOrder(driver, otherDriverOrder)).toBe(false);
+  });
+
+  it("does not grant unassigned visibility merely from a similarly named permission", () => {
+    const fallback = actor({ id: 7, roleSlug: "viewer", permissions: ["order:update:delivery"] });
+    expect(canActorAccessOrder(fallback, unassignedOrder)).toBe(false);
+  });
+});
+
+describe("order command authorization", () => {
+  it("allows an admin command in any row scope", () => {
+    expect(authorizeOrderStatusTransition(admin, otherDriverOrder, "PREPARED").allowed).toBe(true);
+    expect(authorizeOrderCommand(admin, PERMISSIONS.ORDER.DELETE, otherDriverOrder).allowed).toBe(true);
+  });
+
+  it("denies a command before row policy when permission is missing", () => {
+    const result = authorizeOrderStatusTransition(sales, ownOrder, "PREPARED");
+    expect(result).toEqual({ allowed: false, reason: "Missing permission: order:update:status" });
+  });
+
+  it("requires deletion permission when cancelling an order", () => {
+    const coordinator = actor({
+      id: 4,
+      roleSlug: "coordinator",
+      permissions: [
+        PERMISSIONS.ORDER.VIEW_ENTIRE,
+        "order:update:status",
+        "order:update:infor",
+        "order:update:delivery",
+      ],
+    });
+
+    expect(authorizeOrderStatusTransition(coordinator, ownOrder, "CANCELLED")).toEqual({
+      allowed: false,
+      reason: "Missing permission: order:delete",
+    });
+  });
+
+  it("allows a driver to claim an unassigned order", () => {
+    expect(authorizeOrderCommand(driver, PERMISSIONS.ORDER.UPDATE_DELIVERY, unassignedOrder).allowed).toBe(true);
+  });
+
+  it("denies a driver access to another driver's order", () => {
+    expect(authorizeOrderCommand(driver, PERMISSIONS.ORDER.UPDATE_DELIVERY, otherDriverOrder)).toEqual({
+      allowed: false,
+      reason: "Order not in actor scope",
+    });
+  });
+
+  it("separates payment update from payment approval", () => {
+    expect(authorizeOrderCommand(accountant, PERMISSIONS.PAYMENT.UPDATE, unassignedOrder).allowed).toBe(false);
+    expect(authorizeOrderCommand(accountant, PERMISSIONS.PAYMENT.APPROVE, unassignedOrder).allowed).toBe(true);
+  });
+
+  it("enforces the dedicated basic-update permission", () => {
+    expect(authorizeOrderCommand(sales, PERMISSIONS.ORDER.UPDATE_BASIC, ownOrder).reason)
+      .toBe(`Missing permission: ${PERMISSIONS.ORDER.UPDATE_BASIC}`);
+  });
+});

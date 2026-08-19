@@ -6,7 +6,9 @@
 export const PERMISSIONS = {
     ORDER: {
         VIEW: "order:view",
+        VIEW_ENTIRE: "order:view:entire",
         CREATE: "order:create",
+        UPDATE_BASIC: "order:update:basic",
         UPDATE_INFOR: "order:update:infor",
         UPDATE_STATUS: "order:update:status",
         UPDATE_DELIVERY: "order:update:delivery",

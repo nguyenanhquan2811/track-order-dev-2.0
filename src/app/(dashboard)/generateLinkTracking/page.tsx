@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { generateTrackingLinkAction } from "./actions";
+import {
+    generateTrackingLinkCommand as generateTrackingLinkAction,
+    revokeTrackingLinksCommand,
+} from "@/modules/tracking/actions";
 import { Clock } from "lucide-react";
 import styles from "./page.module.css";
 import { EXPIRY_DAYS } from "./constants";
@@ -64,6 +67,25 @@ export default function GenerateLinkTrackingPage() {
         }
     }
 
+    async function handleRevoke() {
+        const formattedOrderCode = orderCode.trim().toUpperCase().startsWith('BH')
+            ? orderCode.trim().toUpperCase()
+            : 'BH' + orderCode.trim().toUpperCase();
+        if (!formattedOrderCode || !window.confirm(`Thu hồi tất cả link đang hoạt động của ${formattedOrderCode}?`)) return;
+        setLoading(true);
+        setError("");
+        try {
+            const result = await revokeTrackingLinksCommand(formattedOrderCode);
+            setLink("");
+            setExpiresAt(null);
+            setError(`Đã thu hồi ${result.revoked} link.`);
+        } catch (error) {
+            setError(error instanceof Error ? error.message : "Không thể thu hồi link.");
+        } finally {
+            setLoading(false);
+        }
+    }
+
     /** Format ngày hết hạn */
     function formatExpiry(iso: string): string {
         const d = new Date(iso);
@@ -113,6 +135,14 @@ export default function GenerateLinkTrackingPage() {
                         disabled={loading}
                     >
                         {loading ? "Đang tạo..." : "Tạo link tra cứu"}
+                    </button>
+                    <button
+                        className={styles.btnGenerate}
+                        onClick={handleRevoke}
+                        disabled={loading || !orderCode.trim()}
+                        type="button"
+                    >
+                        Thu hồi link cũ
                     </button>
                 </div>
 

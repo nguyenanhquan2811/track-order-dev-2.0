@@ -1,13 +1,10 @@
-import { auth } from "@/infrastructure/auth";
-import { requirePermission } from "@/permissions/server";
+import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import CreateOrderForm from "./CreateOrderForm";
 import styles from "./create.module.css";
 
 export default async function CreateOrderPage() {
-    const session = await auth();
-    // 1. Kiểm tra phân quyền tạo đơn hàng phía Server
-    requirePermission(session, PERMISSIONS.ORDER.CREATE);
+    await requirePermissionV2(PERMISSIONS.ORDER.CREATE);
 
     return (
         <section className={styles.container}>

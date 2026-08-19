@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { usePathname } from "next/navigation";
 import styles from "./RefreshButton.module.css";
 import { RefreshCw } from "lucide-react";
 import Loading from "./Loading";
@@ -26,12 +26,17 @@ export function RefreshButton({
   const [showConfirm, setShowConfirm] = useState(false);
   const pathname = usePathname();
   const isDirtyRef = useRef(false);
-  const lastRefreshRef = useRef<number>(Date.now());
-  // const router = useRouter();
+  const lastRefreshRef = useRef<number | null>(null);
+
+  const executeRefresh = useCallback(() => {
+    setIsRefreshing(true);
+    window.location.reload();
+  }, []);
 
   // Reset dirty state khi người dùng điều hướng sang trang khác
   useEffect(() => {
     isDirtyRef.current = false;
+    lastRefreshRef.current = Date.now();
   }, [pathname]);
 
   // Đánh dấu dirty khi người dùng nhập liệu vào form
@@ -67,7 +72,7 @@ export function RefreshButton({
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         const now = Date.now();
-        const elapsed = now - lastRefreshRef.current;
+        const elapsed = lastRefreshRef.current === null ? 0 : now - lastRefreshRef.current;
 
         // Chỉ refresh nếu đã đủ thời gian tối thiểu và không có dữ liệu đang nhập dở
         if (!isDirtyRef.current && elapsed > MIN_VISIBILITY_INTERVAL) {
@@ -83,20 +88,7 @@ export function RefreshButton({
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [enableAutoRefreshOnVisible]);
-
-  // refresh lại trang
-  const executeRefresh = () => {
-    setIsRefreshing(true);
-
-    // force re-render lại page
-    // router.refresh();
-    window.location.reload();
-
-    setTimeout(() => {
-      setIsRefreshing(false);
-    }, 300);
-  };
+  }, [enableAutoRefreshOnVisible, executeRefresh]);
 
   // xử lý khi click refresh button
   const handleRefresh = () => {

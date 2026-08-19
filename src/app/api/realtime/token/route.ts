@@ -1,20 +1,13 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/infrastructure/auth";
+import { requireActor } from "@/modules/authz";
 import { createRealtimeCredentials } from "@/lib/crypto";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (!session.user.active) {
-    return NextResponse.json({ error: "Account inactive" }, { status: 403 });
-  }
+  const actor = await requireActor();
 
   const credentials = createRealtimeCredentials(
-    session.user.id,
-    session.user.permissions,
+    actor.id,
+    actor.permissions,
   );
 
   if (!credentials) {

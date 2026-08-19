@@ -70,22 +70,24 @@ async function prepareSingleNotificationEvent(
     tx: Prisma.TransactionClient,
     eventDraft: NotificationEventDraft,
 ): Promise<PreparedNotificationRecipient[]> {
-    // 1. Đọc các rule đang bật cùng permission bắt buộc
-    const rules = await tx.notificationRule.findMany({
-        where: {
-            eventCode: eventDraft.eventCode,
-            enabled: true,
-        },
+    // 1. Đọc policy duy nhất của event cùng danh sách permission OR được phép nhận.
+    const rule = await tx.notificationRule.findUnique({
+        where: { eventCode: eventDraft.eventCode },
         include: {
-            requiredPermission: {
-                select: { code: true },
+            permissionRequirements: {
+                select: {
+                    permission: {
+                        select: { code: true },
+                    },
+                },
             },
         },
-        orderBy: { id: "asc" },
     });
 
-    // 2. Resolve người nhận từ audience, active status và permission
-    const recipientIds = await resolveNotificationRecipientIds(tx, eventDraft, rules);
+    // 2. Resolve người nhận từ policy đang bật, permission role và preference cá nhân.
+    const recipientIds = rule?.enabled
+        ? await resolveNotificationRecipientIds(tx, eventDraft, rule)
+        : [];
 
     // 3. Tạo snapshot trước khi order hoặc user relation có thể thay đổi
     const snapshot = await buildNotificationSnapshot(tx, eventDraft);

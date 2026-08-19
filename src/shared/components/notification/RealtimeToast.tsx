@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { NotificationItem, TypeNotification } from '@/modules/orders/types';
 import { getInformationNotification } from '@/modules/realtime/context/notificationHelpers';
 import styles from "./RealtimeToast.module.css";
+import { useNotifications } from "@/shared/context/NotificationContext";
 
 // Toast entry bao gồm item + id để track timer riêng
 interface ToastEntry {
@@ -16,6 +17,7 @@ let toastIdCounter = 0;
 export default function RealtimeToast() {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const router = useRouter();
+  const { markRead } = useNotifications();
   // FIX UX: Track timers bằng useRef để clear khi toast bị trim hoặc unmount
   const timerMapRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -80,16 +82,7 @@ export default function RealtimeToast() {
 
     if (item.isRead === false && item.notificationId) {
       try {
-        const res = await fetch('/api/notifications', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ notificationId: item.notificationId })
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        // Sync badge Navbar và trang notification
-        window.dispatchEvent(new CustomEvent('notification_read_sync', {
-          detail: { type: 'single', notificationId: item.notificationId }
-        }));
+        await markRead(item.notificationId);
       } catch (err) {
         console.error('[toast] Lỗi khi đánh dấu đã đọc:', err);
       }

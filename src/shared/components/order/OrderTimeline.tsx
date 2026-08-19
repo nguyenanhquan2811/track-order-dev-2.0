@@ -1,6 +1,6 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/sla";
+import { formatDateTime } from "@/shared/utils/dateTime";
 import styles from "@/shared/components/order/detail.module.css";
 
 
@@ -25,7 +25,7 @@ type Props = {
     } & {
         id: number;
         createdAt: Date;
-        orderId: number;
+        orderId: number | null;
         fromStatus: OrderStatus | null;
         toStatus: OrderStatus;
         fromPayment: PaymentStatus | null;

@@ -1,3 +1,8 @@
+if (process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production') {
+  console.error('❌ Seed script is blocked in production environment.');
+  process.exit(1);
+}
+
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
@@ -8,7 +13,9 @@ const prisma = new PrismaClient();
 const PERMISSIONS = [
   //Order
   { code: "order:view", description: "Xem danh sách đơn hàng", group: "order" },
+  { code: "order:view:entire", description: "Xem toàn bộ đơn hàng hệ thống", group: "order" },
   { code: "order:create", description: "Tạo đơn hàng", group: "order" },
+  { code: "order:update:basic", description: "Cập nhật thông tin cơ bản đơn hàng", group: "order" },
   { code: "order:update:infor", description: "Cập nhật thông tin giao hàng", group: "order" },
   { code: "order:update:status", description: "Cập nhật trạng thái đơn hàng", group: "order" },
   { code: "order:update:delivery", description: "Cập nhật ảnh giao hàng", group: "order" },
@@ -78,12 +85,14 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order:create",
     "order:view:detail",
     "order:view:detail:public",
+    "order:update:basic",
     "payment:view",
     "payment:view:detail",
     "payment:update",
     "order_status_history:view",
   ],
   coordinator: [
+    "order:view:entire",
     "order:view",
     "order:view:detail",
     "order:update:status",
@@ -99,6 +108,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order_status_history:view",
   ],
   accountant: [
+    "order:view:entire",
     "order:view",
     "order:view:detail",
     "payment:view",
@@ -231,29 +241,27 @@ async function main() {
 
   console.log("Seeding notification rules...");
   for (const rule of DEFAULT_NOTIFICATION_RULES) {
-    // 1. Resolve permission ID từ permission code ổn định trong catalog
-    const permission = await prisma.permission.findUnique({
-      where: { code: rule.permissionCode },
-      select: { id: true },
+    // 1. Resolve toàn bộ permission ID của event từ các code ổn định trong catalog.
+    const permissions = await prisma.permission.findMany({
+      where: { code: { in: rule.permissionCodes } },
+      select: { id: true, code: true },
     });
 
-    if (!permission) continue;
+    if (permissions.length !== rule.permissionCodes.length) {
+      console.warn(`Skipping notification rule ${rule.eventCode}: missing permission.`);
+      continue;
+    }
 
-    // 2. Upsert để chạy seed nhiều lần không tạo rule trùng
+    // 2. Upsert một rule duy nhất cho mỗi event để chạy seed nhiều lần không tạo dòng trùng.
     await prisma.notificationRule.upsert({
-      where: {
-        eventCode_audienceType: {
-          eventCode: rule.eventCode,
-          audienceType: rule.audienceType,
-        },
-      },
+      where: { eventCode: rule.eventCode },
       update: {},
       create: {
         eventCode: rule.eventCode,
-        audienceType: rule.audienceType,
-        requiredPermissionId: permission.id,
         enabled: rule.enabled,
-        excludeActor: rule.excludeActor,
+        permissionRequirements: {
+          create: permissions.map((permission) => ({ permissionId: permission.id })),
+        },
       },
     });
   }

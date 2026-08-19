@@ -1,0 +1,63 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { PhotoType } from "@prisma/client";
+import { requireActor } from "@/modules/authz/server/guards";
+import { validateUploadMeta, sanitizeFileName } from "./validateUpload";
+import { prisma } from "@/infrastructure/db";
+import { assertPhotoMutationAllowed } from "./photoAuthorization";
+import { orderErrors } from "../../domain/types";
+
+/**
+ * Server Action: Issue a signed Supabase Storage upload URL.
+ * 
+ * Fixes P0.2: All validation happens server-side before issuing URL.
+ * Client cannot bypass by calling Supabase directly.
+ * 
+ * Flow:
+ * 1. Authenticate actor & Check upload permission
+ * 2. Validate upload metadata (type, size, orderId) — SERVER SIDE
+ * 3. Verify order exists and actor has access
+ * 4. Return signed upload URL
+ */
+export async function issueUploadUrlCommand(input: unknown): Promise<{
+  uploadUrl: string;
+  token: string;
+  path: string;
+}> {
+  const actor = await requireActor();
+
+  // 2. Validate upload metadata server-side
+  const meta = validateUploadMeta(input);
+
+  // 3. Verify order exists and actor has access
+  const order = await prisma.order.findFirst({
+    where: { id: meta.orderId, deletedAt: null },
+    select: {
+      id: true,
+      createdById: true,
+      deliveryPersonId: true,
+      orderStatus: true,
+      orderDelivery: true,
+      paymentStatus: true,
+    },
+  });
+  if (!order) throw orderErrors.notFound();
+  assertPhotoMutationAllowed(actor, order, meta.photoType as PhotoType);
+
+  // 4. Build safe storage path
+  const safeName = sanitizeFileName(meta.fileName);
+  const ext = safeName.split('.').pop() ?? 'jpg';
+  const storagePath = `orders/${meta.orderId}/${meta.photoType}/${actor.id}-${randomUUID()}.${ext}`;
+
+  // 5. Issue signed upload URL from Supabase
+  const { supabaseAdmin } = await import('@/lib/supabaseServer');
+  const { data, error } = await supabaseAdmin.storage
+    .from('photos')
+    .createSignedUploadUrl(storagePath);
+
+  if (error || !data) {
+    throw orderErrors.uploadServiceUnavailable();
+  }
+
+  return { uploadUrl: data.signedUrl, token: data.token, path: storagePath };
+}

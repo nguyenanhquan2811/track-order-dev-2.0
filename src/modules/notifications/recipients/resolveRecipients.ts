@@ -1,99 +1,83 @@
-import { NotificationAudienceType, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { PERMISSIONS } from "@/permissions/registry";
 import type { NotificationEventDraft } from "../types";
 
 interface NotificationRuleForResolution {
-    audienceType: NotificationAudienceType;
     excludeActor: boolean;
-    requiredPermission: {
-        code: string;
-    };
+    permissionRequirements: {
+        permission: { code: string };
+    }[];
 }
 
 /**
- * Lấy user ID ứng với một audience nghiệp vụ trong context của order event.
- * Function này chỉ xác định ứng viên; bước kiểm tra active và permission chạy riêng sau đó.
- */
-function getAudienceCandidateIds(
-    event: NotificationEventDraft,
-    audienceType: NotificationAudienceType,
-): number[] | null {
-    // 1. Trả về null cho audience toàn hệ thống để resolver dùng query không giới hạn ID
-    if (audienceType === NotificationAudienceType.ALL_ACTIVE_USERS) {
-        return null;
-    }
-
-    // 2. Chọn ID theo quan hệ của user với order
-    const audienceUserId = {
-        [NotificationAudienceType.ORDER_CREATOR]: event.orderCreatorId,
-        [NotificationAudienceType.CURRENT_DELIVERY_PERSON]: event.currentDeliveryPersonId,
-        [NotificationAudienceType.OLD_DELIVERY_PERSON]: event.oldDeliveryPersonId,
-        [NotificationAudienceType.NEW_DELIVERY_PERSON]: event.newDeliveryPersonId,
-    }[audienceType];
-
-    return audienceUserId ? [audienceUserId] : [];
-}
-
-/**
- * Truy vấn các ứng viên đang active và có permission bắt buộc của rule.
- */
-async function filterCandidatesByPermission(
-    tx: Prisma.TransactionClient,
-    candidateIds: number[] | null,
-    permissionCode: string,
-): Promise<number[]> {
-    // 1. Dừng sớm khi audience quan hệ không có user phù hợp
-    if (candidateIds && candidateIds.length === 0) {
-        return [];
-    }
-
-    // 2. Lọc đồng thời trạng thái active và permission hiện tại từ database
-    const users = await tx.user.findMany({
-        where: {
-            isActive: true,
-            ...(candidateIds ? { id: { in: candidateIds } } : {}),
-            role: {
-                rolePermissions: {
-                    some: {
-                        permission: { code: permissionCode },
-                    },
-                },
-            },
-        },
-        select: { id: true },
-    });
-
-    return users.map((user) => user.id);
-}
-
-/**
- * Hợp nhất recipient từ tất cả rule đang bật của một event.
- * Set bảo đảm một user chỉ nhận một notification dù khớp nhiều audience.
+ * Resolve người nhận từ một policy event duy nhất.
+ * User active có ít nhất một permission trong policy sẽ nhận khi họ được xem order:
+ * có quyền xem toàn bộ, hoặc là người tạo/người giao hiện tại của order.
+ * Preference cá nhân và cấu hình loại actor được áp dụng sau cùng.
  */
 export async function resolveNotificationRecipientIds(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
-    rules: NotificationRuleForResolution[],
+    rule: NotificationRuleForResolution | null,
 ): Promise<number[]> {
-    const recipientIds = new Set<number>();
+    if (!rule) return [];
 
-    // 1. Giải quyết từng rule độc lập để logic audience luôn tường minh
-    for (const rule of rules) {
-        const candidateIds = getAudienceCandidateIds(event, rule.audienceType);
-        const allowedUserIds = await filterCandidatesByPermission(
-            tx,
-            candidateIds,
-            rule.requiredPermission.code,
-        );
+    // 1. Lấy tập permission OR của event; rule không có permission thì không có người nhận.
+    const permissionCodes = rule.permissionRequirements.map(({ permission }) => permission.code);
 
-        // 2. Thêm user đạt permission và áp dụng cấu hình loại người thực hiện
-        for (const userId of allowedUserIds) {
-            if (rule.excludeActor && userId === event.actor.id) {
-                continue;
-            }
+    if (permissionCodes.length === 0) return [];
 
-            recipientIds.add(userId);
-        }
-    }
+    // 2. User không có quyền xem toàn bộ chỉ được nhận notification của order do mình tạo/giao.
+    const relatedUserIds = Array.from(new Set([
+        event.orderCreatorId,
+        event.currentDeliveryPersonId,
+    ].filter((id): id is number => typeof id === "number")));
 
-    return Array.from(recipientIds);
+    // 3. Lọc đồng thời permission của event và phạm vi xem order ngay tại database.
+    const users = await tx.user.findMany({
+        where: {
+            isActive: true,
+            AND: [
+                {
+                    role: {
+                        rolePermissions: {
+                            some: { permission: { code: { in: permissionCodes } } },
+                        },
+                    },
+                },
+                {
+                    OR: [
+                        {
+                            role: {
+                                rolePermissions: {
+                                    some: { permission: { code: PERMISSIONS.ORDER.VIEW_ENTIRE } },
+                                },
+                            },
+                        },
+                        { id: { in: relatedUserIds } },
+                    ],
+                },
+            ],
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    // 4. User có thể tự tắt event được phép nhận; không có preference nghĩa là bật mặc định.
+    const mutedPreferences = await tx.userNotificationPreference.findMany({
+        where: {
+            eventCode: event.eventCode,
+            enabled: false,
+            userId: { in: users.map((user) => user.id) },
+        },
+        select: { userId: true },
+    });
+    const mutedUserIds = new Set(mutedPreferences.map((preference) => preference.userId));
+
+    // 5. Loại user đã tắt event và actor để không gửi lại notification do chính họ tạo.
+    return users
+        .filter((user) => !mutedUserIds.has(user.id))
+        .filter((user) => !rule.excludeActor || user.id !== event.actor.id)
+        .map((user) => user.id);
 }

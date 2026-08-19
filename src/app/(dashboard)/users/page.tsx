@@ -1,9 +1,8 @@
-import { auth } from "@/infrastructure/auth";
-import { requirePermission } from "@/permissions/server";
+import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { getUsers, getAllRolesForSelect } from "@/modules/users/queries";
-import { formatDateTime } from "@/shared/utils/sla";
+import { formatDateTime } from "@/shared/utils/dateTime";
 import styles from "./page.module.css";
 import { Search } from "lucide-react";
 import Link from "next/link";
@@ -18,10 +17,7 @@ export default async function UsersPage({
 }: {
     searchParams: Promise<{ search?: string }>;
 }) {
-    // b1: lấy session
-    const session = await auth();
-    // b2: kiểm tra quyền: nếu không có quyền thì ném error, error sẽ được bắt bởi error.tsx
-    requirePermission(session, PERMISSIONS.USER.VIEW_LIST);
+    const actor = await requirePermissionV2(PERMISSIONS.USER.VIEW_LIST);
 
     const params = await searchParams;
     const search = params.search || "";
@@ -29,7 +25,7 @@ export default async function UsersPage({
     const users = await getUsers(search);
     const roles = await getAllRolesForSelect();
 
-    const canUpdate = hasPermission(session?.user?.permissions, PERMISSIONS.USER.UPDATE);
+    const canUpdate = hasPermission(actor.permissions, PERMISSIONS.USER.UPDATE);
     // const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.USER.DELETE);
     // const canReset = hasPermission(session?.user?.permissions, PERMISSIONS.USER.RESET_PASSWORD);
 
@@ -132,7 +128,8 @@ export default async function UsersPage({
                                         <td>
 
                                             <EditUserDetails
-                                                session={session}
+                                                actorId={actor.id}
+                                                permissions={actor.permissions}
                                                 user={user}
                                                 roles={roles}
                                             />

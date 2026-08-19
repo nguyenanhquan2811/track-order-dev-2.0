@@ -1,220 +1,131 @@
-"use client";
-
-import { useState, useEffect } from "react";
-import { useParams } from "next/navigation";
 import { AlertCircle, Image as ImageIcon } from "lucide-react";
 import styles from "./page.module.css";
-import { STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
-import { formatDateTime } from "@/shared/utils/sla";
-import { ViewImageMulti } from "@/app/(dashboard)/orders/[id]/UploadImage";
-import { EXPIRY_DAYS } from "@/app/(dashboard)/generateLinkTracking/constants";
+import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
+import { PUBLIC_TRACKING_RATE_LIMIT, TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
+import { getPublicOrderByToken, TrackingLookupError } from "@/modules/tracking/queries";
+import { formatDateTime } from "@/shared/utils/dateTime";
+import { headers } from "next/headers";
+import { consumeDistributedRateLimit } from "@/infrastructure/distributedRateLimit";
+import Image from "next/image";
 
-interface PublicOrder {
-    orderCode: string;
-    orderStatus: string;
-    customerName: string;
-    deliveryPerson?: { name: string } | null;
-    deliveryAddress?: string | null;
-    deadline: string;
-    photos: { filePath: string, id: number }[];
-}
-
-interface ErrorState {
-    message: string;
-    status: number;
-}
-
-
-export default function PublicTrackingPage() {
-    const params = useParams();
-    const token = params.token as string;
-
-    const [order, setOrder] = useState<PublicOrder | null>(null);
-    const [error, setError] = useState<ErrorState | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    // check link 
-    useEffect(() => {
-        if (!token) {
-            setError({ message: "Token không hợp lệ.", status: 400 });
-            setLoading(false);
-            return;
-        }
-
-        const fetchOrder = async () => {
-            try {
-                const encodedToken = encodeURIComponent(token);
-                const res = await fetch(`/api/public/orders/${encodedToken}`);
-
-                if (!res.ok) {
-                    let message = "Không thể tải thông tin đơn hàng.";
-                    if (res.status === 410) {
-                        message = `Link đã hết hạn. Đơn hàng đã được giao thành công hơn ${EXPIRY_DAYS} ngày.`;
-                    } else if (res.status === 400) {
-                        message = "Link không hợp lệ hoặc đã bị thay đổi.";
-                    } else if (res.status === 404) {
-                        message = "Không tìm thấy đơn hàng.";
-                    }
-                    setError({ message, status: res.status });
-                    return;
-                }
-
-                const data: PublicOrder = await res.json();
-                setOrder(data);
-                // Fetch photos associated with the order
-                // const fetchedPhotos = await getPhotos(data);
-                // setPhotos(fetchedPhotos);
-            } catch (err) {
-                console.error("Fetch error:", err);
-                setError({
-                    message: "Có lỗi xảy ra khi kết nối. Vui lòng thử lại sau.",
-                    status: 500
-                });
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchOrder();
-    }, [token]);
-
-    // realtime
-
-
-    const getStatusBannerClass = (status: string) => {
-        if (status === "DELIVERED") return styles.statusBannerDelivered;
-        if (status === "DELIVERING") return styles.statusBannerDelivering;
-        return styles.statusBannerDefault;
-    };
-
-    const getStatusColorClass = (status: string) => {
-        if (status === "DELIVERED") return styles.statusDelivered;
-        if (status === "DELIVERING") return styles.statusDelivering;
-        return styles.statusDefault;
-    };
-
-    // trang loading
-    if (loading) {
-        return (
-            <div className={styles.page}>
-                <div className={styles.loading}>
-                    <div className={styles.spinner} />
-                    <p>Đang tải thông tin đơn hàng...</p>
-                </div>
-            </div>
-        );
-    }
-
-    // trang error
-    if (error) {
-        return (
-            <div className={styles.page}>
-                <div className={styles.card} style={{ maxWidth: "480px", textAlign: "center", padding: "2rem" }}>
-                    <div style={{ marginBottom: "1.5rem", color: "var(--color-danger)" }}>
-                        <AlertCircle size={48} strokeWidth={1.5} />
-                    </div>
-                    <h2 className={styles.title}>Không thể truy cập</h2>
-                    <p style={{ color: "var(--color-muted)", marginBottom: "1.5rem", lineHeight: 1.6 }}>
-                        {error.message}
-                    </p>
-                </div>
-            </div>
-        );
-    }
-
-    if (!order) return null;
-
-    const deadlineDate = new Date(order.deadline);
-    const statusLabel = STATUS_LABELS[order.orderStatus as keyof typeof STATUS_LABELS] || order.orderStatus;
-    const statusColor = STATUS_COLORS[order.orderStatus as keyof typeof STATUS_COLORS] || "#6b7280";
-
-
-    return (
-        <div className={styles.page}>
-            {/* Header */}
-            <div className={styles.header}>
-                <div className={styles.brand}>TRACKING • PUBLIC</div>
-                <h1 className={styles.title}>Theo dõi đơn hàng</h1>
-                <p style={{ color: "var(--color-muted)", maxWidth: "420px", margin: "0.5rem auto 0" }}>
-                    Thông tin được cung cấp công khai. Link tự động hết hạn sau {EXPIRY_DAYS} ngày kể từ khi giao hàng thành công.
-                </p>
-            </div>
-
-            {/* Main Card */}
-            <div className={styles.card}>
-                {/* Status Banner */}
-                <div className={`${styles.statusBanner} ${getStatusBannerClass(order.orderStatus)}`}>
-                    <div>
-                        <div className={styles.statusLabel}>TRẠNG THÁI HIỆN TẠI</div>
-                        <div className={`${styles.statusValue} ${getStatusColorClass(order.orderStatus)}`}>
-                            {statusLabel}
-                        </div>
-                    </div>
-
-                    <div className={styles.orderCode}>
-                        {order.orderCode}
-                    </div>
-                </div>
-
-                {/* Details */}
-                <div className={styles.details}>
-                    <div className={styles.detailItem}>
-                        <div className={styles.detailLabel}>Khách hàng</div>
-                        <div className={styles.detailValue}>{order.customerName}</div>
-                    </div>
-
-                    {order.deliveryPerson && (
-                        <div className={styles.detailItem}>
-                            <div className={styles.detailLabel}>Người giao hàng</div>
-                            <div className={styles.detailValue}>{order.deliveryPerson.name}</div>
-                        </div>
-                    )}
-
-                    <div className={styles.detailItem}>
-                        <div className={styles.detailLabel}>Hạn Giao</div>
-                        <div className={styles.detailValue} style={{ color: statusColor }}>
-                            {formatDateTime(deadlineDate)}
-                        </div>
-                    </div>
-
-                    {order.deliveryAddress && (
-                        <div className={`${styles.detailItem} ${styles.detailItemFull}`}>
-                            <div className={styles.detailLabel}>Địa chỉ giao hàng</div>
-                            <div className={styles.detailValue}>{order.deliveryAddress}</div>
-                        </div>
-                    )}
-                </div>
-
-                {/* Photos Section */}
-                <div className={styles.photosSection}>
-                    <div className={styles.photosTitle}>
-                        <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />
-                        HÌNH ẢNH MINH CHỨNG ({order.photos.length})
-                    </div>
-
-                    {order.photos.length > 0 ? (
-                        <ViewImageMulti
-                            filePaths={order.photos.map((photo) => photo.filePath)}
-                            photoIds={order.photos.map((photo) => Number(photo.id))}
-                            deletePermission={false}
-                        />
-                    ) : (
-                        <div className={styles.noPhotos}>
-                            Chưa có hình ảnh minh chứng cho đơn hàng này.
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            {/* Footer note */}
-            <div style={{
-                marginTop: "2rem",
-                textAlign: "center",
-                color: "var(--color-muted)",
-                fontSize: "0.8rem",
-                maxWidth: "420px"
-            }}>
-                Link này được bảo mật và mã hóa đầu cuối. Vui lòng không chia sẻ nếu không cần thiết.            </div>
+function errorView(message: string) {
+  return (
+    <div className={styles.page}>
+      <div className={styles.card} style={{ maxWidth: "480px", textAlign: "center", padding: "2rem" }}>
+        <div style={{ marginBottom: "1.5rem", color: "var(--color-danger)" }}>
+          <AlertCircle size={48} strokeWidth={1.5} />
         </div>
-    );
+        <h2 className={styles.title}>Không thể truy cập</h2>
+        <p style={{ color: "var(--color-muted)", marginBottom: "1.5rem", lineHeight: 1.6 }}>{message}</p>
+      </div>
+    </div>
+  );
+}
+
+export default async function PublicTrackingPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const requestHeaders = await headers();
+  const clientIp = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim()
+    ?? requestHeaders.get("x-real-ip")
+    ?? "unknown";
+  const rateLimit = await consumeDistributedRateLimit({
+    identifier: clientIp,
+    route: "public:tracking:page",
+    ...PUBLIC_TRACKING_RATE_LIMIT,
+  });
+  if (!rateLimit.allowed) return errorView("Quá nhiều yêu cầu. Vui lòng thử lại sau.");
+  let order: Awaited<ReturnType<typeof getPublicOrderByToken>>;
+  try {
+    order = await getPublicOrderByToken(token);
+  } catch (error) {
+    if (error instanceof TrackingLookupError) return errorView(error.message);
+    return errorView("Có lỗi xảy ra khi tải thông tin. Vui lòng thử lại sau.");
+  }
+
+  const statusLabel = STATUS_LABELS[order.orderStatus] ?? order.orderStatus;
+  const statusColor = STATUS_COLORS[order.orderStatus] ?? "#6b7280";
+  const bannerClass = order.orderStatus === "DELIVERED"
+    ? styles.statusBannerDelivered
+    : order.orderStatus === "DELIVERING"
+      ? styles.statusBannerDelivering
+      : styles.statusBannerDefault;
+  const statusClass = order.orderStatus === "DELIVERED"
+    ? styles.statusDelivered
+    : order.orderStatus === "DELIVERING"
+      ? styles.statusDelivering
+      : styles.statusDefault;
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <div className={styles.brand}>TRACKING • PUBLIC</div>
+        <h1 className={styles.title}>Theo dõi đơn hàng</h1>
+        <p style={{ color: "var(--color-muted)", maxWidth: "420px", margin: "0.5rem auto 0" }}>
+          Link tự động hết hạn sau {TRACKING_EXPIRY_DAYS} ngày kể từ khi giao hàng thành công.
+        </p>
+      </div>
+
+      <div className={styles.card}>
+        <div className={`${styles.statusBanner} ${bannerClass}`}>
+          <div>
+            <div className={styles.statusLabel}>TRẠNG THÁI HIỆN TẠI</div>
+            <div className={`${styles.statusValue} ${statusClass}`}>{statusLabel}</div>
+          </div>
+          <div className={styles.orderCode}>{order.orderCode}</div>
+        </div>
+
+        <div className={styles.details}>
+          <div className={styles.detailItem}>
+            <div className={styles.detailLabel}>Khách hàng</div>
+            <div className={styles.detailValue}>{order.customerName}</div>
+          </div>
+          {order.deliveryPerson && (
+            <div className={styles.detailItem}>
+              <div className={styles.detailLabel}>Người giao hàng</div>
+              <div className={styles.detailValue}>{order.deliveryPerson.name}</div>
+            </div>
+          )}
+          <div className={styles.detailItem}>
+            <div className={styles.detailLabel}>Hạn giao</div>
+            <div className={styles.detailValue} style={{ color: statusColor }}>{formatDateTime(order.deadline)}</div>
+          </div>
+          {order.deliveryAddress && (
+            <div className={`${styles.detailItem} ${styles.detailItemFull}`}>
+              <div className={styles.detailLabel}>Địa chỉ giao hàng</div>
+              <div className={styles.detailValue}>{order.deliveryAddress}</div>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.photosSection}>
+          <div className={styles.photosTitle}>
+            <ImageIcon size={16} style={{ marginRight: "0.5rem" }} />
+            HÌNH ẢNH MINH CHỨNG ({order.photos.length})
+          </div>
+          {order.photos.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+              {order.photos.map((photo) => (
+                <a key={photo.id} href={photo.filePath} target="_blank" rel="noreferrer">
+                  <Image
+                    src={photo.filePath}
+                    alt={`Ảnh minh chứng ${photo.id}`}
+                    width={120}
+                    height={120}
+                    unoptimized
+                    style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8 }}
+                  />
+                </a>
+              ))}
+            </div>
+          ) : (
+            <div className={styles.noPhotos}>Chưa có hình ảnh minh chứng cho đơn hàng này.</div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ marginTop: "2rem", textAlign: "center", color: "var(--color-muted)", fontSize: "0.8rem", maxWidth: "420px" }}>
+        Link sử dụng token ngẫu nhiên có thể thu hồi. Vui lòng chỉ chia sẻ cho người cần tra cứu.
+      </div>
+    </div>
+  );
 }

@@ -1,87 +1,34 @@
 "use client";
 
 import styles from "./page.module.css";
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useState, useMemo } from "react";
 import { NotificationItem, TypeNotification } from "@/modules/orders/types";
 import { TYPENOTIFICATION_LABELS } from "@/modules/orders/transitions";
 import { Bell, CheckCheck, Search, Inbox } from "lucide-react";
 import { getInformationNotification } from "@/modules/realtime/context/notificationHelpers";
-
-interface NotificationResponse {
-    data?: NotificationItem[];
-    nextCursor?: number | null;
-    totalUnread?: number;
-}
+import { useNotifications } from "@/shared/context/NotificationContext";
 
 export default function NotificationPage() {
-    const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-    const [unreadCount, setUnreadCount] = useState(0);
+    const {
+        state: { items: notifications, unreadCount, nextCursor },
+        markRead,
+        markAllRead,
+        loadMore,
+        isLoadingMore,
+    } = useNotifications();
     const [filterRead, setFilterRead] = useState<"all" | "unread" | "read">("all");
     const [filterType, setFilterType] = useState<string>("all");
     const [searchQuery, setSearchQuery] = useState("");
-    const [nextCursor, setNextCursor] = useState<number | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
     const [isMarkingAll, setIsMarkingAll] = useState(false);
-    const knownNotificationIds = useRef(new Set<number>());
-
-    // ==== Fetch initial notifications ====
-    useEffect(() => {
-        fetch('/api/notifications?limit=30')
-            .then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return res.json();
-            })
-            .then((data: NotificationResponse) => {
-                const fetchedList: NotificationItem[] = data.data || [];
-                knownNotificationIds.current = new Set(fetchedList.map(item => item.notificationId));
-                setNotifications(fetchedList);
-                // FIX UX: dùng totalUnread từ DB
-                setUnreadCount(typeof data.totalUnread === 'number' ? data.totalUnread : fetchedList.filter((n) => !n.isRead).length);
-                setNextCursor(data.nextCursor || null);
-            })
-            .catch(console.error)
-            .finally(() => setIsLoading(false));
-    }, []);
-
-    // ==== Listen realtime notification event ====
-    useEffect(() => {
-        const handler = (e: CustomEvent) => {
-            const newItem = e.detail as NotificationItem;
-            if (knownNotificationIds.current.has(newItem.notificationId)) return;
-
-            knownNotificationIds.current.add(newItem.notificationId);
-            setNotifications((prev) => [newItem, ...prev]);
-            if (!newItem.isRead) setUnreadCount((c) => c + 1);
-        };
-        window.addEventListener('order_realtime_notification', handler as EventListener);
-        return () => window.removeEventListener('order_realtime_notification', handler as EventListener);
-    }, []);
 
     // ==== Mark all as read ====
     const handleMarkAllRead = async () => {
         if (unreadCount === 0 || isMarkingAll) return;
         setIsMarkingAll(true);
-        // Optimistic update
-        const prevNotifications = notifications;
-        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-        setUnreadCount(0);
         try {
-            const res = await fetch('/api/notifications', {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ markAll: true }),
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            // Sync badge Navbar
-            window.dispatchEvent(new CustomEvent('notification_read_sync', {
-                detail: { type: 'all' }
-            }));
+            await markAllRead();
         } catch (error) {
             console.error('Error marking all as read:', error);
-            // Rollback optimistic update
-            setNotifications(prevNotifications);
-            setUnreadCount(prevNotifications.filter(n => !n.isRead).length);
         } finally {
             setIsMarkingAll(false);
         }
@@ -90,29 +37,10 @@ export default function NotificationPage() {
     // ==== Mark single notification as read on click ====
     const handleItemClick = async (item: NotificationItem) => {
         if (!item.isRead) {
-            // Optimistic update
-            setUnreadCount((c) => Math.max(0, c - 1));
-            setNotifications((prev) =>
-                prev.map((n) => (n.notificationId === item.notificationId ? { ...n, isRead: true } : n))
-            );
             try {
-                const res = await fetch('/api/notifications', {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ notificationId: item.notificationId }),
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                // Sync badge Navbar
-                window.dispatchEvent(new CustomEvent('notification_read_sync', {
-                    detail: { type: 'single', notificationId: item.notificationId }
-                }));
+                await markRead(item.notificationId);
             } catch (error) {
                 console.error('Error marking notification as read:', error);
-                // Rollback optimistic update
-                setUnreadCount((c) => c + 1);
-                setNotifications((prev) =>
-                    prev.map((n) => (n.notificationId === item.notificationId ? { ...n, isRead: false } : n))
-                );
             }
         }
     };
@@ -120,23 +48,10 @@ export default function NotificationPage() {
     // ==== Load more notifications ====
     const handleLoadMore = async () => {
         if (!nextCursor || isLoadingMore) return;
-        setIsLoadingMore(true);
         try {
-            const res = await fetch(`/api/notifications?limit=30&cursor=${nextCursor}`);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            const newList: NotificationItem[] = data.data || [];
-            newList.forEach(item => knownNotificationIds.current.add(item.notificationId));
-            setNotifications((prev) => {
-                const existingIds = new Set(prev.map(n => n.notificationId));
-                const unique = newList.filter(n => !existingIds.has(n.notificationId));
-                return [...prev, ...unique];
-            });
-            setNextCursor(data.nextCursor || null); // cursor cho lần load tiếp theo
+            await loadMore();
         } catch (error) {
             console.error('Error loading more notifications:', error);
-        } finally {
-            setIsLoadingMore(false);
         }
     };
 
@@ -284,9 +199,7 @@ export default function NotificationPage() {
                 </div>
 
                 <div className={styles.notificationList}>
-                    {isLoading ? (
-                        <div className={styles.emptyState}>Đang tải thông báo...</div>
-                    ) : filteredNotifications.length === 0 ? (
+                    {filteredNotifications.length === 0 ? (
                         <div className={styles.emptyState}>
                             <Inbox size={48} className={styles.emptyIcon} />
                             <p>Không có thông báo nào phù hợp với bộ lọc</p>

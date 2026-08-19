@@ -1,11 +1,12 @@
 import { prisma } from "@/infrastructure/db";
 import { UserWithRole, RoleOption } from "./types";
+import type { Prisma } from "@prisma/client";
 
 /**
  * Lấy danh sách tất cả users, kèm role, có thể tìm kiếm theo tên/SĐT.
  */
 export async function getUsers(search?: string): Promise<UserWithRole[]> {
-    const whereClause: any = {};
+    const whereClause: Prisma.UserWhereInput = {};
 
     if (search && search.trim() !== "") {
         const s = search.trim();

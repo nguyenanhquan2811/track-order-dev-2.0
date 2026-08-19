@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import isRateLimited, { CleanupRateLimitStore } from "@/lib/rateLimit";
 
 
-console.log("========================= đã chạy proxy ===========================");
 /**
  * In-memory rate limiting store.
  * WARNING: Chỉ hoạt động cho single-instance deployment.
@@ -235,4 +234,3 @@ export const config = {
     "/api/auth/:path*",
   ],
 };
-

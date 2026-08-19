@@ -1,4 +1,5 @@
 import { prisma } from "@/infrastructure/db";
+import type { Prisma } from "@prisma/client";
 
 /**
  * Lấy toàn bộ lịch sử log của hệ thống, có hỗ trợ filter theo orderCode.
@@ -6,7 +7,7 @@ import { prisma } from "@/infrastructure/db";
  * thay đổi shipper, địa chỉ, xe, ghi chú, thời điểm.
  */
 export async function getAuditLogs(search?: string) {
-    const whereClause: any = {};
+    const whereClause: Prisma.OrderStatusLogWhereInput = {};
 
     if (search && search.trim().length > 0) {
         whereClause.order = {

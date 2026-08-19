@@ -1,4 +1,4 @@
-import { NotificationAudienceType, OrderStatus, PaymentStatus, TypeNotification } from "@prisma/client";
+import { OrderStatus, PaymentStatus, TypeNotification } from "@prisma/client";
 import { PERMISSIONS } from "@/permissions/registry";
 
 /**
@@ -92,40 +92,33 @@ export const PAYMENT_STATUS_EVENT_CODES: Record<PaymentStatus, NotificationEvent
 
 export interface DefaultNotificationRule {
     eventCode: NotificationEventCode;
-    audienceType: NotificationAudienceType;
-    permissionCode: string;
+    permissionCodes: string[];
     enabled: boolean;
-    excludeActor: boolean;
 }
 
 /**
- * Rule mặc định mô phỏng hành vi hiện tại và tạo sẵn các dòng có thể bật trong settings.
- * Recipient liên quan trực tiếp vẫn phải có quyền xem chi tiết đơn hàng.
+ * Rule mặc định tạo một policy cho mỗi event.
+ * Mỗi tập permission dùng logic OR; actor tạo event được loại trừ theo default của database.
  */
 export const DEFAULT_NOTIFICATION_RULES: DefaultNotificationRule[] = [
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.UPDATE_INFOR, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.UPDATE_INFOR, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING, audienceType: NotificationAudienceType.ORDER_CREATOR, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED, audienceType: NotificationAudienceType.ORDER_CREATOR, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CANCELLED, audienceType: NotificationAudienceType.ORDER_CREATOR, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED, audienceType: NotificationAudienceType.CURRENT_DELIVERY_PERSON, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.UPDATE_INFOR, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED, audienceType: NotificationAudienceType.NEW_DELIVERY_PERSON, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.UPDATE_INFOR, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED, audienceType: NotificationAudienceType.OLD_DELIVERY_PERSON, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.UPDATE_INFOR, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED, audienceType: NotificationAudienceType.OLD_DELIVERY_PERSON, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED, audienceType: NotificationAudienceType.NEW_DELIVERY_PERSON, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.PAYMENT.APPROVE, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.PAYMENT.APPROVE, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID, audienceType: NotificationAudienceType.ORDER_CREATOR, permissionCode: PERMISSIONS.ORDER.VIEW_DETAIL, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.PAYMENT.APPROVE, enabled: true, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.PAYMENT.VIEW, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.PAYMENT.VIEW, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.PAYMENT.VIEW, enabled: false, excludeActor: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELETED, audienceType: NotificationAudienceType.ALL_ACTIVE_USERS, permissionCode: PERMISSIONS.ORDER.UPDATE_INFOR, enabled: true, excludeActor: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CANCELLED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL, permissionCodes: [PERMISSIONS.PAYMENT.APPROVE], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID, permissionCodes: [PERMISSIONS.PAYMENT.APPROVE, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH, permissionCodes: [PERMISSIONS.PAYMENT.APPROVE], enabled: true },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELETED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
 ];

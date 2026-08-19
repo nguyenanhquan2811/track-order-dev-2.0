@@ -2,15 +2,48 @@
 
 import { FormEvent, useState, useEffect, DragEvent, ClipboardEvent, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createOrderAction } from "@/modules/orders/actions";
+import { createOrderCommand } from "@/modules/orders/actions";
+import { uploadOrderPhotosDirect } from "@/modules/orders/client/uploadOrderPhotos";
 import { createOrderSchema } from "@/modules/orders/schema";
-import { OrderType, OrderDelivery, PaymentStatus } from "@prisma/client";
+import { OrderType, OrderDelivery, PaymentStatus, PhotoType } from "@prisma/client";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import { Camera, Upload, Loader2 } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
-import { compressImage } from "../[id]/UploadImage";
+import { compressImage } from "@/shared/components/order/OrderPhotos";
+import { useIsMobile } from "@/shared/hooks/useIsMobile";
+
+function LocalImagePreview({ file, index }: { file: File; index: number }) {
+    const [previewUrl, setPreviewUrl] = useState("");
+    useEffect(() => {
+        const url = URL.createObjectURL(file);
+        const frame = requestAnimationFrame(() => setPreviewUrl(url));
+        return () => {
+            cancelAnimationFrame(frame);
+            URL.revokeObjectURL(url);
+        };
+    }, [file]);
+
+    if (!previewUrl) return null;
+    return (
+        <Image
+            src={previewUrl}
+            alt={`Thumbnail ${index}`}
+            width={80}
+            height={80}
+            unoptimized
+            style={{
+                width: "80px",
+                height: "80px",
+                objectFit: "cover",
+                borderRadius: "var(--radius-md)",
+                border: "1px solid var(--color-border)",
+            }}
+        />
+    );
+}
 
 export default function CreateOrderForm() {
     const router = useRouter();
@@ -21,18 +54,12 @@ export default function CreateOrderForm() {
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("NOT_CONFIRMED");
     const [salesNote, setSalesNote] = useState("");
     const [files, setFiles] = useState<File[]>([]);
+    const mutationIdRef = useRef<string | null>(null);
 
     const [error, setError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isOver, setIsOver] = useState(false);
-    const [isMobile, setIsMobile] = useState(false);
-
-    useEffect(() => {
-        setIsMobile(window.innerWidth < 768);
-        const handleResize = () => setIsMobile(window.innerWidth < 768);
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
-    }, []);
+    const isMobile = useIsMobile();
 
     // Camera states cho máy tính
     const [showWebcam, setShowWebcam] = useState(false);
@@ -51,13 +78,13 @@ export default function CreateOrderForm() {
             const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
             streamRef.current = stream;
             setShowWebcam(true);
-        } catch (error) {
+        } catch {
             try {
                 // Thử lại với camera mặc định (ví dụ camera trước hoặc webcam PC)
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 streamRef.current = stream;
                 setShowWebcam(true);
-            } catch (err) {
+            } catch {
                 setError("Không thể mở camera trên thiết bị này. Vui lòng cấp quyền truy cập máy ảnh cho trình duyệt.");
             }
         }
@@ -75,7 +102,7 @@ export default function CreateOrderForm() {
                 canvas.toBlob((blob) => {
                     if (blob) {
                         const file = new File([blob], `webcam_${Date.now()}.jpg`, { type: "image/jpeg" });
-                        handleAddFiles([file] as any);
+                        handleAddFiles([file]);
                     }
                     closeWebcam();
                 }, "image/jpeg", 0.9);
@@ -246,44 +273,50 @@ export default function CreateOrderForm() {
             return;
         }
 
-        // 2. Tạo FormData để gửi lên Server Action
-        const submitData = new FormData();
-        submitData.append("orderCode", code);
-        submitData.append("customerName", name);
-        submitData.append("orderType", orderType);
-        submitData.append("orderDelivery", orderDelivery);
-        submitData.append("paymentStatus", paymentStatus);
-        if (salesNote.trim()) {
-            submitData.append("salesNote", salesNote.trim());
-        }
-
         if (paymentStatus === PaymentStatus.AWAIT_APPROVAL) {
             if (files.length === 0) {
                 setError("Vui lòng chọn ảnh minh chứng thanh toán");
                 return;
             }
-            files.forEach(file => {
-                submitData.append("files", file);
-            });
         }
 
-        // 3. Gọi Server Action để tạo đơn hàng
+        // Tạo draft trước; chỉ chuyển AWAIT_APPROVAL sau khi storage xác nhận có chứng từ.
         setIsSubmitting(true);
         try {
-            const result = await createOrderAction(submitData);
-            if (!result.success) {
-                setError(result.error || "Có lỗi xảy ra khi tạo đơn hàng.");
-                return;
-            }
-            // if orderDelivery is SELF_PICKUP, auto set status order to self pickup
+            // Tạo mutationId để tránh lặp lại khi user submit nhiều lần
+            mutationIdRef.current ??= crypto.randomUUID();
+            const result = await createOrderCommand({
+                ...validated.data,
+                mutationId: mutationIdRef.current,
+            });
 
-            // Tạo thành công: chuyển hướng đến đơn mới tạo
+            // Upload chứng từ thanh toán nếu cần
+            if (result.needsPaymentProof) {
+                try {
+                    await uploadOrderPhotosDirect({
+                        orderId: result.orderId,
+                        photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT,
+                        files,
+                        submitPaymentForApproval: true,
+                        version: result.version,
+                    });
+                } catch (uploadError) {
+                    const message = uploadError instanceof Error ? uploadError.message : String(uploadError);
+                    setError(`Đơn ${result.orderCode} đã được lưu ở trạng thái chưa xác nhận, nhưng tải chứng từ thất bại: ${message}. Bạn có thể bấm Tạo đơn lại để thử tiếp.`);
+                    return;
+                }
+            }
+            // Reset mutationIdRef
+            mutationIdRef.current = null;
+            // Chuyển sang trang danh sách đơn
             router.push(`/orders`);
             router.refresh();
-        } catch (err) {
+        } catch (err: unknown) {
+            // Hiển thị lỗi
             console.error("Lỗi submit form:", err);
-            setError("Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
+            setError(err instanceof Error ? err.message : "Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
         } finally {
+            // Dừng loading
             setIsSubmitting(false);
         }
     }
@@ -417,17 +450,7 @@ export default function CreateOrderForm() {
                         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "1rem" }}>
                             {files.map((file, index) => (
                                 <div key={index} style={{ position: "relative" }}>
-                                    <img
-                                        src={URL.createObjectURL(file)}
-                                        alt={`Thumbnail ${index}`}
-                                        style={{
-                                            width: "80px",
-                                            height: "80px",
-                                            objectFit: "cover",
-                                            borderRadius: "0.375rem",
-                                            border: "1px solid var(--color-border)"
-                                        }}
-                                    />
+                                    <LocalImagePreview file={file} index={index} />
                                     <button
                                         type="button"
                                         onClick={() => handleRemoveFile(index)}
@@ -577,9 +600,9 @@ export default function CreateOrderForm() {
 
             {/* Actions */}
             <div className={styles.actions}>
-                <a href="/orders" className={styles.cancelBtn}>
+                <Link href="/orders" className={styles.cancelBtn}>
                     Hủy bỏ
-                </a>
+                </Link>
                 <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>
                     {isSubmitting ? "Đang tạo đơn..." : "Tạo đơn hàng"}
                 </button>
@@ -616,4 +639,3 @@ export default function CreateOrderForm() {
         </form>
     );
 }
-

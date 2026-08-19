@@ -1,8 +1,7 @@
 "use server";
 
-import { auth } from "@/infrastructure/auth";
+import { requirePermissionV2 } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
-import { requirePermission } from "@/permissions/server";
 import { PERMISSIONS } from "@/permissions/registry";
 import { revalidatePath } from "next/cache";
 import { scheduleSettingsSchema, addHolidaySchema, deleteHolidaySchema } from "./schema";
@@ -11,8 +10,7 @@ import { scheduleSettingsSchema, addHolidaySchema, deleteHolidaySchema } from ".
  * Cập nhật cấu hình lịch làm việc hành chính
  */
 export async function updateScheduleSettingsAction(formData: FormData) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+    await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     const parsed = scheduleSettingsSchema.safeParse({
         workDays: formData.get("workDays"),
@@ -57,8 +55,7 @@ export async function updateScheduleSettingsAction(formData: FormData) {
  * Thêm ngày nghỉ lễ mới
  */
 export async function addHolidayAction(formData: FormData) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+    await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     const parsed = addHolidaySchema.safeParse({
         date: formData.get("date"),
@@ -104,8 +101,7 @@ export async function addHolidayAction(formData: FormData) {
  * Xóa ngày nghỉ lễ
  */
 export async function deleteHolidayAction(formData: FormData) {
-    const session = await auth();
-    requirePermission(session, PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+    await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     const parsed = deleteHolidaySchema.safeParse({
         id: formData.get("id"),

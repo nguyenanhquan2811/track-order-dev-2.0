@@ -1,19 +1,10 @@
 "use client";
 
-import { useActionState, useState, useEffect, useRef, useCallback } from "react";
+import { useActionState, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import styles from "./register.module.css";
 import { registerAction, type FormState } from "@/app/(auth)/register/actions";
 import Script from "next/script";
-import { refresh } from "next/cache";
-
-
-// Thêm đoạn này vào đầu file để báo cho TypeScript biết window có chứa turnstile dạng bất kỳ (any)
-declare global {
-    interface Window {
-        turnstile: any;
-    }
-}
 
 export default function RegisterForm() {
     const [state, formAction, isPending] = useActionState(registerAction, {} as FormState);
@@ -26,13 +17,11 @@ export default function RegisterForm() {
     const [renderedAt] = useState(() => Date.now());
 
     // state cho việc xử lý capcha
-    const [isMounted, setIsMounted] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
     const widgetIdRef = useRef<string | null>(null); // Lưu lại ID của widget để xóa
 
     // render capcha khi component được mount
     useEffect(() => {
-        setIsMounted(true);
         const timer = setTimeout(() => {
             // kích hoạt lại Turnstile thủ công khi Component được render
             if (typeof window !== 'undefined' && window.turnstile && containerRef.current) {
@@ -40,10 +29,9 @@ export default function RegisterForm() {
                 containerRef.current.innerHTML = '';
                 // đợi 1 nhịp ngắn để React kịp dựng thẻ div ra DOM rồi mới vẽ
 
-                window.turnstile.render(containerRef.current, {
+                widgetIdRef.current = window.turnstile.render(containerRef.current, {
                     sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
                     callback: (token: string) => {
-                        widgetIdRef.current = token; // Lưu lại token
                         console.log("✓ Captcha token:", token);
                     },
                 });
@@ -63,11 +51,13 @@ export default function RegisterForm() {
     useEffect(() => {
         // Chỉ chạy khi có lỗi VÀ container đã sẵn sàng
         if (!state.error || !containerRef.current) return;
+        const turnstile = window.turnstile;
+        if (!turnstile) return;
 
         // Dọn dẹp widget cũ nếu có
         if (widgetIdRef.current) {
             try {
-                window.turnstile.remove(widgetIdRef.current);
+                turnstile.remove(widgetIdRef.current);
             } catch (e) {
                 console.error(e);
             }
@@ -77,7 +67,7 @@ export default function RegisterForm() {
         containerRef.current.innerHTML = '';
 
         // Render widget mới và lưu ID
-        widgetIdRef.current = window.turnstile.render(containerRef.current, {
+        widgetIdRef.current = turnstile.render(containerRef.current, {
             sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
             callback: (token: string) => {
                 // Xử lý token tại đây
@@ -161,9 +151,7 @@ export default function RegisterForm() {
                         />
                     </label>
                     {/* Capcha Turnstile */}
-                    {isMounted && (
-                        <div ref={containerRef} />
-                    )}
+                    <div ref={containerRef} />
 
                     {state?.error ? <p className={styles.error}>{state.error}</p> : null}
                     {state?.success ? <p className={styles.success}>{state.success}</p> : null}
