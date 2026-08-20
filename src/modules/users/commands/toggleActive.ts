@@ -41,6 +41,12 @@ export async function toggleActiveAction(input: unknown) {
         where: { id: data.userId },
         data: { isActive: data.isActive, sessionRefreshRequestedAt: new Date() },
       });
+      if (!data.isActive) {
+        await tx.pushSubscription.updateMany({
+          where: { userId: data.userId, active: true },
+          data: { active: false },
+        });
+      }
       return { success: true as const };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (!result.success) return result;

@@ -14,7 +14,7 @@ function actor(overrides: Partial<Actor> = {}): Actor {
     phone: "0002",
     roleId: 2,
     roleSlug: "sales",
-    permissions: ["order:view"],
+    permissions: ["order:view", "order:create"],
     isActive: true,
     ...overrides,
   };

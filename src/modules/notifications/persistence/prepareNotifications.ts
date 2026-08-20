@@ -3,8 +3,15 @@ import { resolveNotificationRecipientIds } from "../recipients/resolveRecipients
 import type {
     NotificationEventDraft,
     NotificationEventSnapshot,
+    PreparedNotificationBatch,
     PreparedNotificationRecipient,
 } from "../types";
+import { buildWebPushPayload } from "../push/payload";
+
+const EMPTY_NOTIFICATION_BATCH: PreparedNotificationBatch = {
+    recipients: [],
+    pushDeliveryIds: [],
+};
 
 /**
  * Lấy tên tài xế để snapshot notification không phụ thuộc vào quan hệ order sau này.
@@ -69,7 +76,7 @@ async function buildNotificationSnapshot(
 async function prepareSingleNotificationEvent(
     tx: Prisma.TransactionClient,
     eventDraft: NotificationEventDraft,
-): Promise<PreparedNotificationRecipient[]> {
+): Promise<PreparedNotificationBatch> {
     // 1. Đọc policy duy nhất của event cùng danh sách permission OR được phép nhận.
     const rule = await tx.notificationRule.findUnique({
         where: { eventCode: eventDraft.eventCode },
@@ -110,7 +117,7 @@ async function prepareSingleNotificationEvent(
 
     // 5. Dừng khi không có user thỏa rule
     if (recipientIds.length === 0) {
-        return [];
+        return EMPTY_NOTIFICATION_BATCH;
     }
 
     // 6. Lưu inbox delivery theo eventId; logId cũ để null nhằm hỗ trợ nhiều event trên một log
@@ -131,7 +138,7 @@ async function prepareSingleNotificationEvent(
     });
 
     // 7. Chuẩn bị payload đã persist để realtime không phải query và resolve lại
-    return userNotifications.map((notification) => ({
+    const recipients = userNotifications.map((notification) => ({
         notificationId: notification.id,
         userId: notification.userId,
         eventId: notificationEvent.id,
@@ -140,6 +147,51 @@ async function prepareSingleNotificationEvent(
         createdAt: notificationEvent.createdAt,
         snapshot,
     }));
+
+    // 8. Chỉ tạo outbox cho subscription đang active tại thời điểm transaction.
+    // Worker vẫn preflight lại active/expiration/user trước network call ở Phase 3.
+    const subscriptions = await tx.pushSubscription.findMany({
+        where: {
+            userId: { in: userNotifications.map((notification) => notification.userId) },
+            active: true,
+            OR: [
+                { expirationTime: null },
+                { expirationTime: { gt: new Date() } },
+            ],
+        },
+        select: { id: true, userId: true },
+    });
+    const subscriptionsByUserId = new Map<number, { id: number }[]>();
+    for (const subscription of subscriptions) {
+        const current = subscriptionsByUserId.get(subscription.userId) ?? [];
+        current.push({ id: subscription.id });
+        subscriptionsByUserId.set(subscription.userId, current);
+    }
+
+    const deliveryRows = recipients.flatMap((recipient) => {
+        const payload = buildWebPushPayload(recipient);
+        return (subscriptionsByUserId.get(recipient.userId) ?? []).map((subscription) => ({
+            notificationId: recipient.notificationId,
+            subscriptionId: subscription.id,
+            payload: payload as unknown as Prisma.InputJsonValue,
+            tag: payload.tag,
+        }));
+    });
+
+    if (deliveryRows.length === 0) {
+        return { recipients, pushDeliveryIds: [] };
+    }
+
+    const pushDeliveries = await tx.pushDelivery.createManyAndReturn({
+        data: deliveryRows,
+        skipDuplicates: true,
+        select: { id: true },
+    });
+
+    return {
+        recipients,
+        pushDeliveryIds: pushDeliveries.map((delivery) => delivery.id),
+    };
 }
 
 /**
@@ -149,14 +201,19 @@ async function prepareSingleNotificationEvent(
 export async function prepareOrderNotifications(
     tx: Prisma.TransactionClient,
     eventDrafts: NotificationEventDraft[],
-): Promise<PreparedNotificationRecipient[]> {
+): Promise<PreparedNotificationBatch> {
     const preparedRecipients: PreparedNotificationRecipient[] = [];
+    const pushDeliveryIds: number[] = [];
 
     // 1. Xử lý từng event và gom tất cả personal delivery đã persist
     for (const eventDraft of eventDrafts) {
-        const eventRecipients = await prepareSingleNotificationEvent(tx, eventDraft);
-        preparedRecipients.push(...eventRecipients);
+        const eventBatch = await prepareSingleNotificationEvent(tx, eventDraft);
+        preparedRecipients.push(...eventBatch.recipients);
+        pushDeliveryIds.push(...eventBatch.pushDeliveryIds);
     }
 
-    return preparedRecipients;
+    return {
+        recipients: preparedRecipients,
+        pushDeliveryIds: Array.from(new Set(pushDeliveryIds)),
+    };
 }

@@ -10,6 +10,9 @@ import { NotificationProvider } from "@/shared/context/NotificationContext";
 import { getNotificationPage } from "@/modules/notifications/queries";
 import { getCurrentActor } from "@/modules/authz";
 import type { RoleSlug } from "@/types/auth";
+import { PushNotificationBridge } from "@/shared/components/notification/PushNotificationBridge";
+
+export const maxDuration = 60;
 
 // layout dashboard, được dùng cho các route con trong src/app/(dashboard)/...
 export default async function DashboardLayout({
@@ -43,6 +46,7 @@ export default async function DashboardLayout({
       initialUnreadCount={initialNotifications.totalUnread}
       initialNextCursor={initialNotifications.nextCursor}
     >
+    {session && <PushNotificationBridge />}
     <div className={styles.shell}>
       {/* sidebar navigation menu */}
       <div className={styles.sideBarWrapper}> {/* giữ layout cho dashboard nổi */}

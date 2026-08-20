@@ -87,7 +87,7 @@ export async function updatePaymentCommand(input: unknown) {
       actor: { id: actor.id, name: actor.name },
       logId: log.id,
     });
-    const recipients = await prepareOrderNotifications(tx, eventDrafts);
+    const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
 
     return {
       version: order.version + 1,
@@ -97,7 +97,8 @@ export async function updatePaymentCommand(input: unknown) {
         createdById: order.createdById,
         logId: log.id,
         typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
-        recipients,
+        recipients: notificationBatch.recipients,
+        pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: order.version + 1,
       },
     };

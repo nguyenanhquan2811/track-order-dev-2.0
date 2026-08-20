@@ -81,14 +81,15 @@ export async function updateBasicInfoCommand(input: unknown) {
       toStatus: order.orderStatus,
       toPayment: order.paymentStatus,
     });
-    const recipients = await prepareOrderNotifications(tx, [event]);
+    const notificationBatch = await prepareOrderNotifications(tx, [event]);
     return {
       orderId: order.id,
       orderCode: order.orderCode,
       createdById: order.createdById,
       logId: log.id,
       typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
-      recipients,
+      recipients: notificationBatch.recipients,
+      pushDeliveryIds: notificationBatch.pushDeliveryIds,
       version: order.version + 1,
     };
   });

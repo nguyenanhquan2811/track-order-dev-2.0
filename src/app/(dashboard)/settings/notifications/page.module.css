@@ -32,6 +32,133 @@
     position: relative;
 }
 
+.pushCard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+    padding: 1.1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+}
+
+.pushCardContent {
+    min-width: 0;
+}
+
+.pushCardTitle {
+    margin: 0 0 0.45rem;
+    color: var(--color-text);
+    font-size: 1rem;
+}
+
+.pushCardContent p {
+    margin: 0;
+}
+
+.workerPanel {
+    margin-bottom: 1.25rem;
+    padding: 1.1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+}
+
+.workerPanelHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.healthOk,
+.healthError {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.healthOk {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.healthError {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.workerAlert {
+    margin: 0.8rem 0 0;
+    padding: 0.7rem;
+    border-radius: var(--radius-md);
+    color: #991b1b;
+    background: #fef2f2;
+}
+
+.workerMetrics {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.workerMetrics div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+}
+
+.workerMetrics strong {
+    color: var(--color-text);
+    font-size: 1.25rem;
+}
+
+.workerMetrics span,
+.workerMeta {
+    color: var(--color-muted);
+    font-size: 0.78rem;
+}
+
+.workerMeta {
+    margin: 0.8rem 0 0;
+}
+
+.pushEnableButton,
+.pushDisableButton {
+    flex: 0 0 auto;
+    padding: 0.7rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pushEnableButton {
+    border: 0;
+    color: var(--color-surface);
+    background: var(--color-primary);
+}
+
+.pushDisableButton {
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    background: transparent;
+}
+
+.pushEnableButton:disabled,
+.pushDisableButton:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
 .groupCard {
     display: flex;
     flex-direction: column;
@@ -237,6 +364,20 @@
 
     .header {
         flex-direction: column;
+    }
+
+    .pushCard {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .pushEnableButton,
+    .pushDisableButton {
+        width: 100%;
+    }
+
+    .workerMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .eventPolicy {

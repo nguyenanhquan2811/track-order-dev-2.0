@@ -15,6 +15,7 @@ import type { Session } from "next-auth";
 import type { NotificationItem } from '@/modules/orders/types';
 import { getInformationNotification } from '@/modules/realtime/context/notificationHelpers'
 import { useNotifications } from "@/shared/context/NotificationContext";
+import { preparePushForLogout } from "@/modules/notifications/push/client";
 
 interface NavItem {
     href: string;
@@ -51,6 +52,7 @@ export function Navbar({ session }: { session: Session | null }) {
 
     const { state: { items: notifications, unreadCount }, markRead } = useNotifications();
     const [isOpen, setIsOpen] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
     const mobileDropdownRef = useRef<HTMLDivElement>(null);
     const desktopDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -232,6 +234,18 @@ export function Navbar({ session }: { session: Session | null }) {
         </div>
     );
 
+    const handleLogout = async () => {
+        if (isLoggingOut) return;
+        setIsLoggingOut(true);
+        try {
+            await preparePushForLogout();
+        } catch (error) {
+            console.warn("Không thể hoàn tất cleanup Web Push khi đăng xuất", error);
+        } finally {
+            await signOut({ callbackUrl: "/login" });
+        }
+    };
+
     return (
         <main className={styles.sidebar}>
             {/* header */}
@@ -367,9 +381,10 @@ export function Navbar({ session }: { session: Session | null }) {
                     <button
                         type="button"
                         className={styles.buttonLogout}
-                        onClick={() => signOut({ callbackUrl: "/login" })}
+                        onClick={handleLogout}
+                        disabled={isLoggingOut}
                     >
-                        Đăng xuất
+                        {isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
                     </button>
                 </div>
             </ul>

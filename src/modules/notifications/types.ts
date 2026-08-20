@@ -43,3 +43,19 @@ export interface PreparedNotificationRecipient {
     createdAt: Date;
     snapshot: NotificationEventSnapshot;
 }
+
+export interface PreparedNotificationBatch {
+    recipients: PreparedNotificationRecipient[];
+    pushDeliveryIds: number[];
+}
+
+export interface WebPushPayloadV1 {
+    version: 1;
+    notificationId: number;
+    eventCode: NotificationEventCode;
+    title: string;
+    body: string;
+    url: string;
+    tag: string;
+    createdAt: string;
+}

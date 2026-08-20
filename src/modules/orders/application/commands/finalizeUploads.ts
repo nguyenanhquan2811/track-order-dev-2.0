@@ -148,7 +148,7 @@ export async function finalizeUploadsCommand(input: unknown) {
       toStatus: current.orderStatus,
       toPayment: PaymentStatus.AWAIT_APPROVAL,
     });
-    const recipients = await prepareOrderNotifications(tx, [event]);
+    const notificationBatch = await prepareOrderNotifications(tx, [event]);
     return {
       version: current.version + 1,
       mutation: {
@@ -157,7 +157,8 @@ export async function finalizeUploadsCommand(input: unknown) {
         createdById: current.createdById,
         logId: log.id,
         typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
-        recipients,
+        recipients: notificationBatch.recipients,
+        pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: current.version + 1,
       },
     };

@@ -1,0 +1,125 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  getCurrentPushSubscription,
+  isIosDevice,
+  isStandaloneDisplayMode,
+  reconcileCurrentPushSubscription,
+  resolvePushDeviceState,
+  subscribeCurrentDevice,
+  supportsWebPush,
+  unsubscribeCurrentDevice,
+  type PushDeviceState,
+} from "@/modules/notifications/push/client";
+import styles from "./page.module.css";
+
+const STATE_COPY: Record<PushDeviceState, string> = {
+  unsupported: "Trình duyệt này không hỗ trợ Web Push.",
+  "ios-not-installed": "Trên iPhone/iPad, hãy thêm ứng dụng vào Màn hình chính rồi mở từ biểu tượng ứng dụng. Yêu cầu iOS/iPadOS 16.4 trở lên.",
+  default: "Nhận cập nhật đơn hàng ngay cả khi ứng dụng đang đóng hoặc màn hình bị khóa.",
+  denied: "Quyền thông báo đã bị chặn. Hãy bật lại trong cài đặt trình duyệt hoặc hệ điều hành.",
+  subscribed: "Thiết bị này đang nhận thông báo đẩy.",
+  error: "Không thể cập nhật thông báo đẩy. Vui lòng thử lại.",
+};
+
+export function PushDeviceCard() {
+  const [state, setState] = useState<PushDeviceState>("default");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    const supported = supportsWebPush();
+    if (!supported) {
+      setState("unsupported");
+      setBusy(false);
+      return;
+    }
+
+    const ios = isIosDevice();
+    const standalone = isStandaloneDisplayMode();
+    if (ios && !standalone) {
+      setState("ios-not-installed");
+      setBusy(false);
+      return;
+    }
+
+    try {
+      const current = await getCurrentPushSubscription();
+      setState(resolvePushDeviceState({
+        supported,
+        ios,
+        standalone,
+        permission: Notification.permission,
+        subscribed: Boolean(current),
+      }));
+      if (current && Notification.permission === "granted") {
+        await reconcileCurrentPushSubscription();
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : STATE_COPY.error);
+      setState("error");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refresh(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refresh]);
+
+  async function handleEnable() {
+    setBusy(true);
+    setError("");
+    try {
+      await subscribeCurrentDevice();
+      setState("subscribed");
+    } catch (cause) {
+      if (Notification.permission === "denied") setState("denied");
+      else {
+        setError(cause instanceof Error ? cause.message : STATE_COPY.error);
+        setState("error");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDisable() {
+    setBusy(true);
+    setError("");
+    try {
+      await unsubscribeCurrentDevice();
+      setState("default");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : STATE_COPY.error);
+      setState("error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const actionable = state === "default" || state === "error" || state === "subscribed";
+  return (
+    <section className={styles.pushCard} aria-live="polite">
+      <div className={styles.pushCardContent}>
+        <h2 className={styles.pushCardTitle}>Thông báo đẩy trên thiết bị này</h2>
+        <p className={state === "error" ? styles.errorMessage : styles.eventDescription}>
+          {error || STATE_COPY[state]}
+        </p>
+      </div>
+      {actionable && (
+        <button
+          type="button"
+          className={state === "subscribed" ? styles.pushDisableButton : styles.pushEnableButton}
+          onClick={state === "subscribed" ? handleDisable : handleEnable}
+          disabled={busy}
+        >
+          {busy ? "Đang xử lý..." : state === "subscribed" ? "Tắt trên thiết bị này" : "Bật thông báo"}
+        </button>
+      )}
+      {busy && !actionable && <p className={styles.eventDescription}>Đang kiểm tra thiết bị...</p>}
+    </section>
+  );
+}

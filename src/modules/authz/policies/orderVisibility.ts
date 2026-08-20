@@ -19,25 +19,24 @@ export function buildOrderVisibilityWhere(
     return {};
   }
 
+  // User has CREATE permission
   if (actor.permissions.includes(PERMISSIONS.ORDER.CREATE)) {
     return { createdById: actor.id };
   }
 
-  if (actor.permissions.includes(PERMISSIONS.ORDER.UPDATE_DELIVERY)
-    && !actor.permissions.includes(PERMISSIONS.ORDER.UPDATE_INFOR)
-  ) {
-    if (view === 'list') {
+  // User has UPDATE_DELIVERY permission (deliveryPerson)
+  if (actor.permissions.includes(PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
+    if (view === 'detail') {
+      return {
+        OR: [
+          { deliveryPersonId: actor.id }
+        ]
+      }
+    } else {
       return {
         OR: [
           { deliveryPersonId: actor.id },
           { deliveryPersonId: null }
-        ]
-      }
-    }
-    else if (view === 'detail') {
-      return {
-        OR: [
-          { deliveryPersonId: actor.id },
         ],
       };
     }

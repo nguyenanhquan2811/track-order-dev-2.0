@@ -70,11 +70,7 @@ export function buildOrderListWhere(
 ): { where: Prisma.OrderWhereInput; input: z.output<typeof OrderListSchema> } {
   const input = OrderListSchema.parse(rawInput);
   const filters: Prisma.OrderWhereInput[] = [
-    {
-      OR: [
-        buildOrderVisibilityWhere(actor, 'list') as Prisma.OrderWhereInput,
-      ]
-    },
+    buildOrderVisibilityWhere(actor, 'list') as Prisma.OrderWhereInput,
     { deletedAt: null },
   ];
 

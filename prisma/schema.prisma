@@ -60,6 +60,15 @@ enum TypeNotification {
   DELETE_ORDER
 }
 
+enum PushDeliveryStatus {
+  PENDING
+  PROCESSING
+  RETRY
+  SENT
+  DEAD
+  CANCELLED
+}
+
 // ==================================================================
 // --------------------- RBAC — Users, Roles, Permissions ----------
 // ==================================================================
@@ -87,6 +96,7 @@ model User {
   notificationPreferences   UserNotificationPreference[]
   notificationEventsCreated NotificationEvent[]          @relation("NotificationEventActor")
   notificationRulesUpdated  NotificationRule[]           @relation("NotificationRuleUpdatedBy")
+  pushSubscriptions         PushSubscription[]
   deletedOrders             Order[]                      @relation("OrderDeletedBy")
   trackingTokensCreated     TrackingToken[]              @relation("TrackingTokenCreatedBy")
 
@@ -269,9 +279,10 @@ model UserNotification {
   snapshotOrderCode String? // mã đơn hàng tại thời điểm sự kiện
   snapshotActorName String? // tên người thực hiện
 
-  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  log   OrderStatusLog?    @relation(fields: [logId], references: [id], onDelete: SetNull)
-  event NotificationEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  log            OrderStatusLog?    @relation(fields: [logId], references: [id], onDelete: SetNull)
+  event          NotificationEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  pushDeliveries PushDelivery[]
 
   @@unique([userId, logId])
   @@unique([userId, eventId])
@@ -308,13 +319,13 @@ model NotificationEvent {
 // User có ít nhất một permission trong NotificationRulePermission sẽ nhận event,
 // trừ actor khi excludeActor được bật.
 model NotificationRule {
-  id           Int                      @id @default(autoincrement())
+  id           Int      @id @default(autoincrement())
   eventCode    String
-  enabled      Boolean                  @default(true)
-  excludeActor Boolean                  @default(true)
+  enabled      Boolean  @default(true)
+  excludeActor Boolean  @default(true)
   updatedById  Int?
-  createdAt    DateTime                 @default(now())
-  updatedAt    DateTime                 @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   permissionRequirements NotificationRulePermission[]
   updatedBy              User?                        @relation("NotificationRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
@@ -350,6 +361,74 @@ model UserNotificationPreference {
   @@id([userId, eventCode])
   @@index([eventCode])
   @@map("user_notification_preferences")
+}
+
+// Một browser/PWA installation có một Web Push subscription. DELETE API chỉ
+// đặt active=false để delivery đang chờ có thể được worker kết thúc an toàn.
+model PushSubscription {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  deviceId       String
+  endpoint       String    @unique @db.Text
+  p256dh         String    @db.Text
+  authKey        String    @db.Text
+  expirationTime DateTime?
+  deviceLabel    String?
+  active         Boolean   @default(true)
+  lastSeenAt     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries PushDelivery[]
+
+  @@index([userId, active])
+  @@index([deviceId])
+  @@map("push_subscriptions")
+}
+
+// Durable outbox: mỗi inbox notification được gửi tối đa một lần đến mỗi
+// subscription. attemptCount chỉ tăng ngay trước network call thật sự.
+model PushDelivery {
+  id             Int                @id @default(autoincrement())
+  notificationId Int
+  subscriptionId Int
+  payload        Json
+  tag            String
+  status         PushDeliveryStatus @default(PENDING)
+  attemptCount   Int                @default(0)
+  nextAttemptAt  DateTime           @default(now())
+  lockedAt       DateTime?
+  sentAt         DateTime?
+  lastError      String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  notification UserNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  subscription PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@unique([notificationId, subscriptionId])
+  @@index([status, nextAttemptAt])
+  @@index([subscriptionId, tag, status])
+  @@map("push_deliveries")
+}
+
+// Singleton id=1 dùng để phân biệt queue backlog với cron/worker không còn chạy.
+model PushWorkerState {
+  id                     Int       @id
+  lastCronAttemptAt      DateTime?
+  lastCronSuccessAt      DateTime?
+  lastImmediateAttemptAt DateTime?
+  lastImmediateSuccessAt DateTime?
+  lastError              String?
+  lastClaimed            Int       @default(0)
+  lastSent               Int       @default(0)
+  lastRetried            Int       @default(0)
+  lastDead               Int       @default(0)
+  lastCancelled          Int       @default(0)
+  updatedAt              DateTime  @updatedAt
+
+  @@map("push_worker_state")
 }
 
 // ==================================================================

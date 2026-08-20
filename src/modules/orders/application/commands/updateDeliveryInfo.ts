@@ -92,7 +92,7 @@ export async function updateDeliveryInfoCommand(input: unknown) {
       actor: { id: actor.id, name: actor.name },
       logId: log.id,
     });
-    const recipients = await prepareOrderNotifications(tx, eventDrafts);
+    const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
     return {
       version: order.version + 1,
       mutation: {
@@ -101,7 +101,8 @@ export async function updateDeliveryInfoCommand(input: unknown) {
         createdById: order.createdById,
         logId: log.id,
         typeNotification: TypeNotification.UPDATE_DELIVERY_INFO,
-        recipients,
+        recipients: notificationBatch.recipients,
+        pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: order.version + 1,
       },
     };

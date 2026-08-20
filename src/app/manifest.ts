@@ -6,7 +6,9 @@ export default function manifest(): MetadataRoute.Manifest {
         name: 'Track Order',
         short_name: 'Track Order',
         description: 'Theo dõi đơn hàng',
+        id: '/',
         start_url: '/',
+        scope: '/',
 
         // ẨN THANH TÌM KIẾM
         display: 'standalone',
@@ -16,7 +18,7 @@ export default function manifest(): MetadataRoute.Manifest {
         icons: [
             {
                 src: '/icon-192.png',
-                sizes: '192x192',
+                sizes: '320x320',
                 type: 'image/png',
             },
             {

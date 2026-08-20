@@ -1,9 +1,8 @@
-import Link from "next/link";
-import { hasPermission, requireActor } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireActor } from "@/modules/authz";
 import { getPersonalNotificationSettings } from "@/modules/notifications/settings/queries";
 import { PersonalNotificationSettingsClient } from "./PersonalNotificationSettingsClient";
 import styles from "./page.module.css";
+import { PushDeviceCard } from "./PushDeviceCard";
 
 export const metadata = {
     title: "Thông báo của tôi | Thuận Phúc Track Order",
@@ -19,8 +18,6 @@ export default async function NotificationSettingsPage() {
 
     // 2. Resolve những event actor có thể nhận theo policy permission OR.
     const settings = await getPersonalNotificationSettings(actor);
-    const canManageNotifications = hasPermission(actor, PERMISSIONS.ROLE.UPDATE);
-
     // 3. Render preference cá nhân; link quản trị chỉ hiện với role:update.
     return (
         <section className={styles.container}>
@@ -33,6 +30,7 @@ export default async function NotificationSettingsPage() {
                 </div>
             </div>
 
+            <PushDeviceCard />
             <PersonalNotificationSettingsClient initialSettings={settings} />
         </section>
     );

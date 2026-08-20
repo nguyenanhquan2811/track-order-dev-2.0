@@ -49,3 +49,5 @@ next-env.d.ts
 *.md
 !docs/refactor-plan.md
 !docs/refactor-architecture-and-flows.md
+!docs/web-push-rollout.md
+node_modules

@@ -105,7 +105,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
         toStatus: order.orderStatus,
         toPayment: initialPaymentStatus,
       });
-      const recipients = await prepareOrderNotifications(tx, [event]);
+      const notificationBatch = await prepareOrderNotifications(tx, [event]);
       const result: CreateOrderResult = {
         success: true,
         orderId: order.id,
@@ -128,7 +128,8 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
           createdById: actor.id,
           logId: log.id,
           typeNotification: TypeNotification.CREATE_ORDER,
-          recipients,
+          recipients: notificationBatch.recipients,
+          pushDeliveryIds: notificationBatch.pushDeliveryIds,
           version: order.version,
         },
       };

@@ -27,7 +27,10 @@ export class OrderOperationError extends Error {
 export const orderErrors = {
   notFound: () => new OrderOperationError("Không tìm thấy đơn hàng hoặc đơn hàng đã bị xoá."),
   forbidden: () => new OrderOperationError("Bạn không có quyền thực hiện thao tác này trên đơn hàng."),
-  versionConflict: () => new OrderOperationError("Đơn hàng vừa được cập nhật bởi người khác. Vui lòng tải lại trang trước khi thao tác tiếp."),
+  versionConflict: () => new OrderOperationError(
+    "Đơn hàng vừa được cập nhật bởi người khác. Vui lòng tải lại trang trước khi thao tác tiếp.",
+    "VERSION_CONFLICT",
+  ),
   invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `Chưa thể chuyển trạng thái đơn hàng: ${reason}.` : "Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
   invalidPaymentTransition: () => new OrderOperationError("Trạng thái thanh toán được chọn không hợp lệ với đơn hàng hiện tại."),
   paymentApprovalRequired: () => new OrderOperationError("Chỉ có thể xác nhận đã thanh toán khi đơn đang chờ duyệt thanh toán."),

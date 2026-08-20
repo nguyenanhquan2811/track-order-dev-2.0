@@ -1,8 +1,10 @@
 import "server-only";
 
+import { after } from "next/server";
 import type { TypeNotification } from "@prisma/client";
 import type { Actor } from "@/modules/authz";
 import type { PreparedNotificationRecipient } from "@/modules/notifications/types";
+import { drainPushOutbox } from "@/modules/notifications/push/drainPushOutbox";
 import { broadcastOrderUpdate } from "@/modules/realtime/actions";
 import { logger } from "@/infrastructure/logger";
 
@@ -13,6 +15,7 @@ export interface CommittedOrderMutation {
   logId: number;
   typeNotification: TypeNotification;
   recipients: PreparedNotificationRecipient[];
+  pushDeliveryIds: number[];
   version: number;
 }
 
@@ -20,19 +23,37 @@ export function publishCommittedOrderMutation(
   actor: Actor,
   mutation: CommittedOrderMutation,
 ): void {
-  void broadcastOrderUpdate({
-    orderId: mutation.orderId,
-    orderCode: mutation.orderCode,
-    creator: { id: actor.id, name: actor.name },
-    createById: mutation.createdById,
-    typeNotification: mutation.typeNotification,
-    logId: mutation.logId,
-  }, mutation.recipients).catch((error) => {
-    logger.error("Realtime publish failed after committed order mutation", {
-      actorId: actor.id,
-      orderId: mutation.orderId,
-      error: error instanceof Error ? error.message : String(error),
+  after(async () => {
+    const tasks: Promise<unknown>[] = [
+      broadcastOrderUpdate({
+        orderId: mutation.orderId,
+        orderCode: mutation.orderCode,
+        creator: { id: actor.id, name: actor.name },
+        createById: mutation.createdById,
+        typeNotification: mutation.typeNotification,
+        logId: mutation.logId,
+      }, mutation.recipients),
+    ];
+
+    if (mutation.pushDeliveryIds.length > 0) {
+      tasks.push(drainPushOutbox({
+        source: "immediate",
+        pushDeliveryIds: mutation.pushDeliveryIds,
+        maxDeliveries: 8,
+        concurrency: 4,
+        timeBudgetMs: 4_000,
+      }));
+    }
+
+    const results = await Promise.allSettled(tasks);
+    results.forEach((result, index) => {
+      if (result.status !== "rejected") return;
+      logger.error("Post-commit order publication failed", {
+        actorId: actor.id,
+        orderId: mutation.orderId,
+        channel: index === 0 ? "realtime" : "push",
+        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
     });
   });
 }
-

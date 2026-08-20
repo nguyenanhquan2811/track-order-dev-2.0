@@ -155,7 +155,7 @@ export async function transitionOrderStatusCommand(input: unknown) {
       logId: log.id,
     });
     // Gửi thông báo cho người dùng có liên quan
-    const recipients = await prepareOrderNotifications(tx, eventDrafts);
+    const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
 
     return {
       orderId: order.id,
@@ -163,7 +163,8 @@ export async function transitionOrderStatusCommand(input: unknown) {
       createdById: order.createdById,
       logId: log.id,
       typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
-      recipients,
+      recipients: notificationBatch.recipients,
+      pushDeliveryIds: notificationBatch.pushDeliveryIds,
       version: order.version + 1,
     };
   });
