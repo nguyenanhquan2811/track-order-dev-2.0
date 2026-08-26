@@ -79,7 +79,7 @@ public/sw.js                 # Service worker Web Push
 - Login/registration đều xác minh Cloudflare Turnstile và dùng rate limit lưu trong PostgreSQL, vì vậy giới hạn vẫn đúng khi chạy nhiều instance.
 - User đăng ký công khai luôn có `isActive=false` và chưa có role. Admin phải kích hoạt và gán role.
 - JWT chứa thông tin phục vụ UI, nhưng authorization nhạy cảm dùng actor đọc mới từ database.
-- Đổi role, permission liên quan, trạng thái active, mật khẩu hoặc thông tin đăng nhập làm tăng `User.sessionVersion`; JWT cũ bị thu hồi khi version không khớp.
+- Đổi role hoặc permission làm tăng `User.authorizationVersion`; JWT hiện tại tự đồng bộ claims và được ký lại nên user không phải đăng nhập lại. Đổi trạng thái active, mật khẩu hoặc thông tin đăng nhập mới tăng `User.sessionVersion` để thu hồi phiên cũ.
 - `src/proxy.ts` bảo vệ route, kiểm tra trusted host và gắn CSP nonce. Không đặt business authorization chỉ ở proxy.
 - Nguồn mã permission chuẩn là `src/permissions/registry.ts`; seed phải được cập nhật đồng bộ khi thêm mã quyền.
 
@@ -123,7 +123,7 @@ public/sw.js                 # Service worker Web Push
 - Mutation cố drain push ngay sau commit. Supabase Cron gọi `/api/internal/push/drain` mỗi 5 phút làm fallback và `/api/internal/push/cleanup` hằng ngày.
 - Internal worker endpoint xác thực Bearer token bằng `PUSH_WORKER_SECRET`.
 - Realtime là tín hiệu nhanh, không phải source of truth. Client phải reconcile từ notification inbox sau reconnect/token rotation.
-- Private channel có tên HMAC từ `CHANNEL_SECRET`. JWT Realtime ngắn hạn được ký bằng `SUPABASE_JWT_SECRET` và policy kiểm tra cả `session_version`.
+- Private channel có tên HMAC từ `CHANNEL_SECRET`. JWT Realtime ngắn hạn được ký bằng `SUPABASE_JWT_SECRET` và policy kiểm tra cả `session_version` lẫn `authorization_version`.
 - Không rotate VAPID key tùy tiện; subscription hiện tại gắn với public key và sẽ phải subscribe lại khi đổi key.
 
 ### Public tracking

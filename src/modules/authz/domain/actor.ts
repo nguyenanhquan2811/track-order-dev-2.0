@@ -8,6 +8,8 @@ export interface Actor {
   isActive: boolean;
   /** Có trên actor đã xác thực; optional để các policy thuần không phụ thuộc session. */
   sessionVersion?: number;
+  /** Version của role/permission hiện tại, dùng để rotate authorization claims. */
+  authorizationVersion?: number;
 }
 
 /**
@@ -23,6 +25,7 @@ export const ANONYMOUS_ACTOR: Actor = {
   permissions: [],
   isActive: false,
   sessionVersion: undefined,
+  authorizationVersion: undefined,
 };
 
 export function isAuthenticated(actor: Actor): boolean {

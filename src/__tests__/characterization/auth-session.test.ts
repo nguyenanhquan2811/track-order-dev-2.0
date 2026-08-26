@@ -1,86 +1,99 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
+import type { JWT } from "next-auth/jwt";
+import {
+  refreshSessionClaims,
+  type CurrentSessionUser,
+} from "@/infrastructure/sessionClaims";
 
-// Simulating the FIXED pattern from src/infrastructure/auth.ts lines 140-151
-// (P0.1 fix applied in Phase 1 WP1.1)
-type SessionToken = {
-    active?: boolean;
-    permissions: string[];
-    roleId: number | null;
-    roleSlug: string | null;
-    realtimeAccessToken?: string;
-    realtimeAccessTokenExpiresAt?: number;
-};
-
-type FullUser = {
-    roleId: number | null;
-    role: {
-        slug: string;
-        rolePermissions: Array<{ permission: { code: string } }>;
-    } | null;
-};
-
-function simulateJwtCallback(token: SessionToken, fullUser: FullUser | null) {
-    if (fullUser && fullUser.role) {
-        token.permissions = fullUser.role.rolePermissions.map((rp) => rp.permission.code);
-        token.roleId = fullUser.roleId;
-        token.roleSlug = fullUser.role.slug;
-    } else {
-        // P0.1 FIX: Clear permissions when role is removed or user not found
-        token.permissions = [];
-        token.roleId = null;
-        token.roleSlug = null;
-    }
-    // Always invalidate realtime credentials on session refresh
-    token.realtimeAccessToken = undefined;
-    token.realtimeAccessTokenExpiresAt = undefined;
-    return token;
+function makeToken(overrides: Partial<JWT> = {}): JWT {
+  return {
+    id: 7,
+    phone: "0900000001",
+    roleId: 2,
+    roleSlug: "sales",
+    permissions: ["order:view"],
+    active: true,
+    sessionVersion: 3,
+    authorizationVersion: 4,
+    ...overrides,
+  } as JWT;
 }
 
-describe("Auth Session JWT Callback Logic", () => {
-    it("P0.1 FIXED: clears permissions when role is set to null", () => {
-        const token = {
-            permissions: ["ORDER.CREATE", "ORDER.DELETE"],
-            roleId: 1,
-            roleSlug: "admin",
-            realtimeAccessToken: "old-token",
-            realtimeAccessTokenExpiresAt: 9999,
-        };
-        const fullUserWithNullRole = {
-            id: 1,
-            roleId: null,
-            role: null // Role was deleted or set to null
-        };
-        
-        const updatedToken = simulateJwtCallback(token, fullUserWithNullRole);
-        
-        // FIXED: Permissions are now cleared when role is null
-        expect(updatedToken.permissions).toEqual([]);
-        expect(updatedToken.roleId).toBeNull();
-        expect(updatedToken.roleSlug).toBeNull();
-        // Realtime credentials are invalidated
-        expect(updatedToken.realtimeAccessToken).toBeUndefined();
+function makeUser(overrides: Partial<CurrentSessionUser> = {}): CurrentSessionUser {
+  return {
+    name: "User",
+    phone_number: "0900000001",
+    isActive: true,
+    roleId: 2,
+    sessionVersion: 3,
+    authorizationVersion: 4,
+    role: {
+      slug: "sales",
+      rolePermissions: [{ permission: { code: "order:view" } }],
+    },
+    ...overrides,
+  };
+}
+
+describe("Auth session claim refresh", () => {
+  it("giữ session và rotate JWT/Realtime claims khi role hoặc permission đổi", () => {
+    const token = makeToken({
+      realtimeAccessToken: "old-realtime-token",
+      realtimeAccessTokenExpiresAt: Date.now() + 60_000,
+      globalChannelToken: "old-global-channel",
+    });
+    const user = makeUser({
+      roleId: 3,
+      authorizationVersion: 5,
+      role: {
+        slug: "delivery",
+        rolePermissions: [{ permission: { code: "order:update:delivery" } }],
+      },
     });
 
-    it("P0.1 FIXED: clears permissions when user is not found", () => {
-        const token: SessionToken = {
-            active: true,
-            permissions: ["ORDER.CREATE"],
-            roleId: 2,
-            roleSlug: "sales",
-        };
-        
-        // Simulating the FIXED inactive state logic
-        const freshUser = null; // User not found
-        if (!freshUser) {
-            token.active = false;
-            token.permissions = [];
-            token.roleId = null;
-            token.roleSlug = null;
-        }
+    const refreshed = refreshSessionClaims(token, user);
 
-        expect(token.active).toBe(false);
-        // FIXED: Permissions are now cleared
-        expect(token.permissions).toEqual([]);
-        expect(token.roleId).toBeNull();
+    expect(refreshed).not.toBeNull();
+    expect(refreshed).toMatchObject({
+      roleId: 3,
+      roleSlug: "delivery",
+      permissions: ["order:update:delivery"],
+      sessionVersion: 3,
+      authorizationVersion: 5,
     });
+    expect(refreshed?.realtimeAccessToken).toBeUndefined();
+    expect(refreshed?.realtimeAccessTokenExpiresAt).toBeUndefined();
+    expect(refreshed?.globalChannelToken).toBeUndefined();
+  });
+
+  it("không rotate Realtime token khi authorization claims không đổi", () => {
+    const token = makeToken({ realtimeAccessToken: "current-realtime-token" });
+
+    const refreshed = refreshSessionClaims(token, makeUser());
+
+    expect(refreshed?.realtimeAccessToken).toBe("current-realtime-token");
+  });
+
+  it("vẫn thu hồi cứng khi sessionVersion đổi", () => {
+    const refreshed = refreshSessionClaims(
+      makeToken({ sessionVersion: 3 }),
+      makeUser({ sessionVersion: 4 }),
+    );
+
+    expect(refreshed).toBeNull();
+  });
+
+  it("giữ phiên nhưng xóa toàn bộ quyền khi role bị gỡ", () => {
+    const refreshed = refreshSessionClaims(
+      makeToken(),
+      makeUser({ roleId: null, role: null, authorizationVersion: 5 }),
+    );
+
+    expect(refreshed).toMatchObject({
+      roleId: null,
+      roleSlug: null,
+      permissions: [],
+      authorizationVersion: 5,
+    });
+  });
 });

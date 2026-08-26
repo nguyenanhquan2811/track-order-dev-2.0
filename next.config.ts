@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
   },
 
   // deploy standalone, tự động tách các file cần thiết để chạy mà không cần toàn bộ mã nguồn ban đầu.
-  output: 'standalone',
+  // output: 'standalone',
 
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

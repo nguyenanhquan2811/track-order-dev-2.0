@@ -52,7 +52,7 @@ export async function assignRoleAction(input: unknown) {
         where: { id: data.userId },
         data: {
           roleId: data.roleId,
-          sessionVersion: { increment: 1 },
+          authorizationVersion: { increment: 1 },
         },
       });
       return { success: true as const };

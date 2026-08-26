@@ -6,6 +6,7 @@ import { createRealtimeCredentials } from "@/lib/crypto";
 import { logger } from "@/infrastructure/logger";
 import { authorizeCredentials } from "@/infrastructure/credentialsAuth";
 import { REALTIME_TOKEN_REFRESH_MARGIN_MS } from "@/lib/realtimeTokenPolicy";
+import { refreshSessionClaims } from "@/infrastructure/sessionClaims";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   // trustHost: true = cho phép dùng host domain tự config
@@ -47,21 +48,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.permissions = user.permissions;
         token.active = user.active;
         token.sessionVersion = user.sessionVersion;
+        token.authorizationVersion = user.authorizationVersion;
       }
 
       if (!user) try {
-        // Mọi thay đổi nhạy cảm tăng sessionVersion; mismatch thu hồi JWT cũ.
+        // Chỉ thay đổi credential/trạng thái mới thu hồi session. Thay đổi RBAC
+        // được đồng bộ vào chính JWT hiện tại để user không phải đăng nhập lại.
         const freshUser = await prisma.user.findUnique({
           where: { id: Number(token.id) },
-          select: { isActive: true, sessionVersion: true },
+          select: {
+            name: true,
+            phone_number: true,
+            isActive: true,
+            roleId: true,
+            sessionVersion: true,
+            authorizationVersion: true,
+            role: {
+              select: {
+                slug: true,
+                rolePermissions: {
+                  select: { permission: { select: { code: true } } },
+                },
+              },
+            },
+          },
         });
 
-        if (!freshUser) return null;
-
-        if (token.sessionVersion !== freshUser.sessionVersion) return null;
-
-        // Cập nhật trạng thái active ngay lập tức nếu có thay đổi
-        token.active = freshUser.isActive;
+        const refreshedToken = refreshSessionClaims(token, freshUser);
+        if (!refreshedToken) return null;
+        token = refreshedToken;
       } catch (err) {
         logger.error("Không thể refresh session", {
           errorType: err instanceof Error ? err.name : "UnknownError",
@@ -81,6 +96,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           Number(token.id),
           Array.isArray(token.permissions) ? token.permissions : [],
           Number(token.sessionVersion),
+          Number(token.authorizationVersion),
         );
         token.realtimeAccessToken = credentials?.accessToken;
         token.realtimeAccessTokenExpiresAt = credentials?.accessTokenExpiresAt;
@@ -99,8 +115,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: token.id as number,
           name: session.user?.name ?? "",
           phone: token.phone as string,
-          roleId: token.roleId as number,
-          roleSlug: token.roleSlug as RoleSlug,
+          roleId: token.roleId as number | null,
+          roleSlug: token.roleSlug as RoleSlug | null,
           permissions: token.permissions as string[],
           active: token.active as boolean,
           channelToken: token.channelToken as string | undefined,

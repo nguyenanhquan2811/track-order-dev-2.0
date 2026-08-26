@@ -36,6 +36,7 @@ interface CredentialUserRecord {
   isActive: boolean;
   roleId: number | null;
   sessionVersion: number;
+  authorizationVersion: number;
   role: {
     slug: string;
     rolePermissions: Array<{ permission: { code: string } }>;
@@ -137,5 +138,6 @@ export async function authorizeCredentials(
     permissions: user.role.rolePermissions.map((item) => item.permission.code),
     active: user.isActive,
     sessionVersion: user.sessionVersion,
+    authorizationVersion: user.authorizationVersion,
   };
 }

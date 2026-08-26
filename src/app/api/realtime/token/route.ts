@@ -15,9 +15,21 @@ export async function GET() {
     });
     if (rateLimitResponse) return rateLimitResponse;
     const sessionVersion = actor.sessionVersion;
+    const authorizationVersion = actor.authorizationVersion;
     if (typeof sessionVersion !== "number" || !Number.isInteger(sessionVersion) || sessionVersion < 0) {
       throw new AuthorizationError(
         "Không thể xác minh phiên đăng nhập.",
+        "REVOKED",
+        actor,
+      );
+    }
+    if (
+      typeof authorizationVersion !== "number"
+      || !Number.isInteger(authorizationVersion)
+      || authorizationVersion < 0
+    ) {
+      throw new AuthorizationError(
+        "Không thể xác minh quyền truy cập.",
         "REVOKED",
         actor,
       );
@@ -27,6 +39,7 @@ export async function GET() {
       actor.id,
       actor.permissions,
       sessionVersion,
+      authorizationVersion,
     );
 
     if (!credentials) {

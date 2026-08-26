@@ -36,7 +36,7 @@ import {
   updateRolePermissionsAction,
 } from "./actions";
 
-describe("role session revocation", () => {
+describe("role authorization claim rotation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requirePermission.mockResolvedValue({ id: 1, roleId: 99 });
@@ -46,19 +46,19 @@ describe("role session revocation", () => {
     mocks.userUpdateMany.mockResolvedValue({ count: 2 });
   });
 
-  it("thu hồi session của mọi user khi bộ quyền của role thay đổi", async () => {
+  it("rotate authorization claims của mọi user khi bộ quyền của role thay đổi", async () => {
     await expect(updateRolePermissionsAction({ roleId: 2, permissionIds: [5] }))
       .resolves.toEqual({ success: true });
 
     expect(mocks.userUpdateMany).toHaveBeenCalledWith({
       where: { roleId: 2 },
       data: {
-        sessionVersion: { increment: 1 },
+        authorizationVersion: { increment: 1 },
       },
     });
   });
 
-  it("thu hồi session khi gỡ role hàng loạt", async () => {
+  it("rotate authorization claims khi gỡ role hàng loạt", async () => {
     await expect(unassignAllUsersFromRoleAction({ roleId: 2 }))
       .resolves.toEqual({ success: true, unassignedCount: 2 });
 
@@ -66,7 +66,7 @@ describe("role session revocation", () => {
       where: { roleId: 2 },
       data: {
         roleId: null,
-        sessionVersion: { increment: 1 },
+        authorizationVersion: { increment: 1 },
       },
     });
   });

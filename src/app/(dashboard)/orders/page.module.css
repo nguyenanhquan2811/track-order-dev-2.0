@@ -316,11 +316,11 @@
 
 .table {
   width: 100%;
-  min-width: 1150px;
+  min-width: var(--table-desktop-min-width, 100%);
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .table th {
@@ -358,44 +358,62 @@
 
 /* Column Widths (Desktop) */
 .colOrderCode {
-  width: 100px;
+  width: 95px;
+  min-width: 95px;
+  max-width: 95px;
 }
 
 .colCustomer {
-  width: 20vw !important;
+  width: 100%;
   min-width: 200px;
 }
 
 .colStatus {
   width: 135px;
+  min-width: 135px;
+  max-width: 135px;
 }
 
 .colDeliveryPerson {
   width: 125px;
+  min-width: 125px;
+  max-width: 125px;
 }
 
 .colSla {
   width: 140px;
+  min-width: 140px;
+  max-width: 140px;
 }
 
 .colType {
   width: 105px;
+  min-width: 105px;
+  max-width: 105px;
 }
 
 .colDelivery {
   width: 115px;
+  min-width: 115px;
+  max-width: 115px;
 }
 
 .colPayment {
   width: 125px;
+  min-width: 125px;
+  max-width: 125px;
 }
 
 .colCreator {
   width: 120px;
+  min-width: 120px;
+  max-width: 120px;
 }
 
 .colCreatedAt {
   width: 140px;
+  min-width: 140px;
+  max-width: 140px;
 }
 
 .customerName {
@@ -440,6 +458,7 @@
   padding: 5px 5px;
   min-height: 20px;
   width: 100%;
+  max-width: 95px;
   box-sizing: border-box;
   text-align: center;
   transition: all 0.15s ease;
@@ -466,6 +485,8 @@
   gap: 0.35rem;
   align-items: stretch;
   width: 100%;
+  max-width: 95px;
+  box-sizing: border-box;
 }
 
 /* --- Badges styling ----------------------------- */
@@ -492,15 +513,16 @@
   }
 
   .table {
-    min-width: 750px;
-    /* Thu gọn chiều rộng tối thiểu của bảng trên mobile */
+    min-width: var(--table-mobile-min-width, 100%);
+    /* Tự động tính toán chiều rộng tối thiểu theo các cột thực tế hiển thị */
     font-size: 0.78rem;
   }
 
   .table th {
-    padding: 0.45rem 0.25rem;
-    font-size: 0.72rem;
+    padding: 0.45rem 0.35rem;
+    font-size: 0.9rem;
     font-weight: 700;
+    text-align: center;
   }
 
   .table td {
@@ -511,44 +533,62 @@
 
   /* Compact Column Widths on Mobile */
   .colOrderCode {
-    width: 72px;
+    width: 85px;
+    min-width: 85px;
+    max-width: 85px;
   }
 
   .colCustomer {
-    width: auto;
+    width: 100%;
     min-width: 150px;
   }
 
   .colStatus {
     width: 95px;
+    min-width: 95px;
+    max-width: 95px;
   }
 
   .colDeliveryPerson {
     width: 85px;
+    min-width: 85px;
+    max-width: 85px;
   }
 
   .colSla {
     width: 100px;
+    min-width: 100px;
+    max-width: 100px;
   }
 
   .colType {
     width: 75px;
+    min-width: 75px;
+    max-width: 75px;
   }
 
   .colDelivery {
     width: 80px;
+    min-width: 80px;
+    max-width: 80px;
   }
 
   .colPayment {
     width: 90px;
+    min-width: 90px;
+    max-width: 90px;
   }
 
   .colCreator {
     width: 75px;
+    min-width: 75px;
+    max-width: 75px;
   }
 
   .colCreatedAt {
     width: 95px;
+    min-width: 95px;
+    max-width: 95px;
   }
 
   .orderLink {
@@ -564,6 +604,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 72px;
   }
 
   .orderLink:active {
@@ -573,6 +614,7 @@
 
   .orderCodeCell {
     gap: 0.25rem;
+    max-width: 72px;
   }
 
   .badge {

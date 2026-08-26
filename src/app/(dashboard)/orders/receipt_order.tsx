@@ -92,7 +92,7 @@ function BaseDriverActionButton({
           color: "#ffffff",
           backgroundColor:
             variant === "primary" ? "var(--color-primary)" : "var(--color-danger)",
-          padding: "8px 2px",
+          padding: "12px 4px",
           minHeight: "20px",
           borderRadius: "var(--radius-sm)",
           border: "none",

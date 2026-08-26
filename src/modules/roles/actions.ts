@@ -122,11 +122,12 @@ async function updateRolePermissions(data: {
                 });
             }
 
-            // Thu hồi toàn bộ session vì claims quyền cũ không còn đáng tin cậy.
+            // Đánh dấu claims RBAC đã cũ. JWT sẽ tự đồng bộ và rotate mà không
+            // bắt người dùng đăng nhập lại.
             await tx.user.updateMany({
                 where: { roleId },
                 data: {
-                    sessionVersion: { increment: 1 },
+                    authorizationVersion: { increment: 1 },
                 },
             });
         });
@@ -169,7 +170,7 @@ async function unassignAllUsersFromRole(data: { roleId: number }) {
             where: { roleId },
             data: { 
                 roleId: null,
-                sessionVersion: { increment: 1 },
+                authorizationVersion: { increment: 1 },
             },
         });
 

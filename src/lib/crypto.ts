@@ -59,6 +59,7 @@ export function createRealtimeCredentials(
   userId: number,
   permissions: string[],
   sessionVersion: number,
+  authorizationVersion: number,
 ): RealtimeCredentials | null {
   const jwtSecret = process.env.SUPABASE_JWT_SECRET;
   if (!jwtSecret) return null;
@@ -82,6 +83,7 @@ export function createRealtimeCredentials(
     global_channel_token: globalChannelToken,
     permissions,
     session_version: sessionVersion,
+    authorization_version: authorizationVersion,
   };
 
   const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');

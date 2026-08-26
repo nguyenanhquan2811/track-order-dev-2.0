@@ -21,6 +21,7 @@ function dependencies(): CredentialAuthDependencies {
       isActive: true,
       roleId: 2,
       sessionVersion: 3,
+      authorizationVersion: 6,
       role: {
         slug: "sales",
         rolePermissions: [{ permission: { code: "order:view" } }],
@@ -48,7 +49,7 @@ describe("credentials authorization security boundary", () => {
 
     expect(deps.verifyTurnstile).toHaveBeenCalledWith("captcha-token", "192.0.2.10");
     expect(deps.consumeRateLimit).toHaveBeenCalledTimes(3);
-    expect(result).toMatchObject({ id: "7", sessionVersion: 3 });
+    expect(result).toMatchObject({ id: "7", sessionVersion: 3, authorizationVersion: 6 });
   });
 
   it("chặn trước khi gọi Turnstile khi precheck đã quá giới hạn", async () => {

@@ -26,7 +26,7 @@ vi.mock("@/infrastructure/db", () => ({
 
 import { assignRoleAction } from "./assignRole";
 
-describe("assignRoleAction session revocation", () => {
+describe("assignRoleAction authorization claim rotation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requirePermission.mockResolvedValue({ id: 1, roleSlug: "admin" });
@@ -40,7 +40,7 @@ describe("assignRoleAction session revocation", () => {
     mocks.userUpdate.mockResolvedValue({});
   });
 
-  it("thu hồi session cũ khi đổi role", async () => {
+  it("rotate authorization claims mà không thu hồi session khi đổi role", async () => {
     await expect(assignRoleAction({ userId: 2, roleId: 3 }))
       .resolves.toEqual({ success: true });
 
@@ -48,7 +48,7 @@ describe("assignRoleAction session revocation", () => {
       where: { id: 2 },
       data: {
         roleId: 3,
-        sessionVersion: { increment: 1 },
+        authorizationVersion: { increment: 1 },
       },
     });
   });

@@ -107,7 +107,7 @@ const OrderRow = React.memo(function OrderRow({
     >
       {/* Số chứng từ */}
       {viewSearch && (
-        <td>
+        <td className={styles.colOrderCode}>
           <div className={styles.orderCodeCell}>
             <Link
               href={`/orders/${order.id}?returnTo=${returnToUrl}`}
@@ -135,7 +135,7 @@ const OrderRow = React.memo(function OrderRow({
 
       {/* Khách hàng */}
       {viewSearch && (
-        <td style={{ wordBreak: "break-word" }}>
+        <td className={styles.colCustomer} style={{ wordBreak: "break-word" }}>
           <div className={styles.customerName}>{order.customerName}</div>
           <div className={styles.customerAddress}>
             {order.deliveryAddress ? `Đ/c: ${order.deliveryAddress}` : "Chưa có địa chỉ"}
@@ -145,7 +145,7 @@ const OrderRow = React.memo(function OrderRow({
 
       {/* Trạng thái đơn */}
       {viewOrderStatus && (
-        <td>
+        <td className={styles.colStatus}>
           <span
             className={styles.badge}
             style={{
@@ -161,7 +161,7 @@ const OrderRow = React.memo(function OrderRow({
 
       {/* Người giao */}
       {viewDeliveryPerson && (
-        <td style={{ fontSize: "0.85rem" }}>
+        <td className={styles.colDeliveryPerson} style={{ fontSize: "0.85rem" }}>
           {order.deliveryPerson ? (
             <span style={{ color: "var(--color-text)" }}>
               {order.deliveryPerson.name}
@@ -182,7 +182,7 @@ const OrderRow = React.memo(function OrderRow({
 
       {/* SLA Deadline */}
       {viewOrderSLA && (
-        <td>
+        <td className={styles.colSla}>
           <div className={styles.slaContainer}>
             <span className={styles.slaTime}>
               {order.slaDeadline ? formatDateTime(order.slaDeadline) : "—"}
@@ -204,7 +204,7 @@ const OrderRow = React.memo(function OrderRow({
 
       {/* Loại đơn */}
       {viewOrderType && (
-        <td>
+        <td className={styles.colType}>
           <span className={styles.badge}>
             {ORDER_TYPE_LABELS[order.orderType]}
           </span>
@@ -212,11 +212,16 @@ const OrderRow = React.memo(function OrderRow({
       )}
 
       {/* Phương thức nhận hàng */}
-      {viewOrderDelivery && <td>{ORDER_DELIVERY_LABELS[order.orderDelivery]}</td>}
+      {viewOrderDelivery && (
+        <td className={styles.colDelivery}>
+          {ORDER_DELIVERY_LABELS[order.orderDelivery]}
+        </td>
+      )}
 
       {/* Thanh toán */}
       {viewPaymentStatus && (
         <td
+          className={styles.colPayment}
           style={{
             color:
               order.paymentStatus === PaymentStatus.PAID ||
@@ -231,14 +236,16 @@ const OrderRow = React.memo(function OrderRow({
 
       {/* Người tạo */}
       {viewCreateBy && (
-        <td style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
+        <td className={styles.colCreator} style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
           {order.createdBy.name}
         </td>
       )}
 
       {/* Ngày tạo */}
       {viewCreateAt && (
-        <td style={{ fontSize: "0.85rem" }}>{formatDateTime(order.createdAt)}</td>
+        <td className={styles.colCreatedAt} style={{ fontSize: "0.85rem" }}>
+          {formatDateTime(order.createdAt)}
+        </td>
       )}
     </tr>
   );
@@ -277,6 +284,64 @@ export default function OrdersTable({
     const firstPageIds = new Set(initialOrders.map((order) => order.id));
     return [...initialOrders, ...additionalOrders.filter((order) => !firstPageIds.has(order.id))];
   }, [additionalOrders, initialOrders]);
+
+  // Tính tổng min-width dynamic cho desktop & mobile dựa trên các cột thực tế được cấp quyền hiển thị
+  const tableMinWidthStyles = useMemo(() => {
+    let desktopWidth = 0;
+    let mobileWidth = 0;
+
+    if (viewSearch) {
+      desktopWidth += 95 + 200; // colOrderCode + colCustomer
+      mobileWidth += 72 + 150;
+    }
+    if (viewOrderStatus) {
+      desktopWidth += 135;
+      mobileWidth += 95;
+    }
+    if (viewDeliveryPerson) {
+      desktopWidth += 125;
+      mobileWidth += 85;
+    }
+    if (viewOrderSLA) {
+      desktopWidth += 140;
+      mobileWidth += 100;
+    }
+    if (viewOrderType) {
+      desktopWidth += 105;
+      mobileWidth += 75;
+    }
+    if (viewOrderDelivery) {
+      desktopWidth += 115;
+      mobileWidth += 80;
+    }
+    if (viewPaymentStatus) {
+      desktopWidth += 125;
+      mobileWidth += 90;
+    }
+    if (viewCreateBy) {
+      desktopWidth += 120;
+      mobileWidth += 75;
+    }
+    if (viewCreateAt) {
+      desktopWidth += 140;
+      mobileWidth += 95;
+    }
+
+    return {
+      "--table-desktop-min-width": `${desktopWidth}px`,
+      "--table-mobile-min-width": `${mobileWidth}px`,
+    } as React.CSSProperties;
+  }, [
+    viewSearch,
+    viewOrderStatus,
+    viewDeliveryPerson,
+    viewOrderSLA,
+    viewOrderType,
+    viewOrderDelivery,
+    viewPaymentStatus,
+    viewCreateBy,
+    viewCreateAt,
+  ]);
 
   // Stable state ref để IntersectionObserver không bị hủy và tạo mới liên tục
   const stateRef = useRef({
@@ -371,7 +436,7 @@ export default function OrdersTable({
   return (
     <>
       <div className={styles.tableContainer}>
-        <table className={styles.table}>
+        <table className={styles.table} style={tableMinWidthStyles}>
           <thead>
             <tr>
               {viewSearch && <th className={styles.colOrderCode}>Số BH</th>}

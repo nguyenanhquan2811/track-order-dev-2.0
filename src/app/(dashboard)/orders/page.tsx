@@ -53,21 +53,22 @@ export default async function OrdersPage({
     take: 200,
   });
 
+  const hasViewEntir = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
+  const hasCreate = hasPermission(actor.permissions, PERMISSIONS.ORDER.CREATE);
+  const hasUpdateInfor = hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
+  const hasUpdateStatus = hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
+  const hasViewPayment = hasPermission(actor.permissions, PERMISSIONS.PAYMENT.VIEW);
+
   // Check permissions hiển thị các thông tin liên quan
   const viewSearch = true;
-  const viewOrderDelivery = hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_BASIC);
-  const viewOrderStatus =
-    hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_BASIC) ||
-    hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
-  const viewPaymentStatus = hasPermission(actor.permissions, PERMISSIONS.PAYMENT.VIEW);
+  const viewOrderDelivery = hasViewEntir || hasCreate || hasUpdateInfor;
+  const viewOrderStatus = hasViewEntir || hasCreate || hasUpdateStatus;
+  const viewPaymentStatus = hasViewEntir || hasViewPayment;
   const viewOrderType = true;
   const viewOrderSLA = true;
-  const viewCreateBy = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
-  const viewDeliveryPerson =
-    hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ||
-
-    hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
-  const viewCreateAt = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
+  const viewCreateBy = hasViewEntir;
+  const viewDeliveryPerson = hasCreate || hasUpdateInfor || hasViewEntir;
+  const viewCreateAt = hasViewEntir || hasCreate;
 
   // Text mô tả theo quyền sở hữu
   const ownByMe =
@@ -76,9 +77,6 @@ export default async function OrdersPage({
       : params.ownByMe === "notassigned"
         ? "chưa phân công"
         : "toàn hệ thống";
-
-  // Kiểm tra quyền tạo đơn
-  const canCreateOrder = hasPermission(actor.permissions, PERMISSIONS.ORDER.CREATE);
 
   return (
     <section className={styles.container}>
@@ -105,7 +103,7 @@ export default async function OrdersPage({
           </p>
         </div>
 
-        {canCreateOrder && (
+        {hasCreate && (
           <Link href="/orders/create" className={styles.createBtn} prefetch={false}>
             <PlusCircle size={18} />
             Tạo đơn mới
@@ -357,10 +355,7 @@ export default async function OrdersPage({
             viewCreateBy={viewCreateBy}
             viewDeliveryPerson={viewDeliveryPerson}
             viewCreateAt={viewCreateAt}
-            canReceiptOrder={hasPermission(
-              actor.permissions,
-              PERMISSIONS.ORDER.UPDATE_DELIVERY
-            )}
+            canReceiptOrder={hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)}
           />
         )}
       </div>

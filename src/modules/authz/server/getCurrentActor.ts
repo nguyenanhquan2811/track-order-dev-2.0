@@ -27,6 +27,7 @@ export const getCurrentActor = cache(async (): Promise<Actor> => {
         isActive: true,
         roleId: true,
         sessionVersion: true,
+        authorizationVersion: true,
         role: {
           select: {
             slug: true,
@@ -49,6 +50,7 @@ export const getCurrentActor = cache(async (): Promise<Actor> => {
       permissions: user.role.rolePermissions.map(({ permission }) => permission.code),
       isActive: user.isActive,
       sessionVersion: user.sessionVersion,
+      authorizationVersion: user.authorizationVersion,
     };
   } catch {
     return ANONYMOUS_ACTOR;

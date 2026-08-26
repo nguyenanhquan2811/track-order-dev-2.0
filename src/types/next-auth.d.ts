@@ -9,6 +9,7 @@ declare module "next-auth" {
     permissions: string[];
     active: boolean;
     sessionVersion: number;
+    authorizationVersion: number;
   }
 
   interface Session {
@@ -16,8 +17,8 @@ declare module "next-auth" {
       id: number;
       name: string;
       phone: string;
-      roleId: number;
-      roleSlug: RoleSlug;
+      roleId: number | null;
+      roleSlug: RoleSlug | null;
       permissions: string[];
       active: boolean;
       channelToken?: string;
@@ -32,8 +33,8 @@ declare module "next-auth/jwt" {
   interface JWT {
     id: number;
     phone: string;
-    roleId: number;
-    roleSlug: RoleSlug;
+    roleId: number | null;
+    roleSlug: RoleSlug | null;
     permissions: string[];
     active: boolean;
     channelToken?: string;
@@ -41,6 +42,7 @@ declare module "next-auth/jwt" {
     realtimeAccessToken?: string;
     realtimeAccessTokenExpiresAt?: number;
     sessionVersion: number;
+    authorizationVersion: number;
   }
 }
 
