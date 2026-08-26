@@ -8,7 +8,7 @@ describe("Order Transitions", () => {
         const transitions = getAllowedTransitions(
             OrderStatus.CREATED,
             OrderDelivery.DELIVERY,
-            [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.DELETE]
+            [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR]
         );
         expect(transitions).toContain(OrderStatus.PREPARING);
         expect(transitions).toContain(OrderStatus.NO_STOCK);
@@ -19,7 +19,7 @@ describe("Order Transitions", () => {
         const transitions = getAllowedTransitions(
             OrderStatus.NO_STOCK,
             OrderDelivery.DELIVERY,
-            [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.DELETE]
+            [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR]
         );
         expect(transitions).toContain(OrderStatus.PREPARING);
         expect(transitions).toContain(OrderStatus.CANCELLED);
@@ -32,6 +32,6 @@ describe("Order Transitions", () => {
             OrderStatus.PREPARED,
             OrderDelivery.SELF_PICKUP,
             [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY]
-        )).toEqual([OrderStatus.DELIVERED, OrderStatus.NO_STOCK]);
+        )).toEqual([OrderStatus.DELIVERED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED]);
     });
 });

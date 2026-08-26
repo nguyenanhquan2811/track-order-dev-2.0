@@ -43,6 +43,6 @@ export async function GET(
     if (error instanceof TrackingLookupError) {
       return NextResponse.json({ error: error.message }, { status: error.status, headers: rateHeaders });
     }
-    return NextResponse.json({ error: "Lỗi hệ thống. Vui lòng thử lại sau." }, { status: 500, headers: rateHeaders });
+    return NextResponse.json({ error: "Không thể tải thông tin đơn hàng. Vui lòng thử lại." }, { status: 500, headers: rateHeaders });
   }
 }

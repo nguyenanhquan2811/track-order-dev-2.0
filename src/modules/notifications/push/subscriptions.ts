@@ -87,7 +87,7 @@ export async function upsertPushSubscription(
     throw new z.ZodError([{
       code: "custom",
       path: ["expirationTime"],
-      message: "Push subscription has expired",
+      message: "Đăng ký thông báo đã hết hạn.",
     }]);
   }
 

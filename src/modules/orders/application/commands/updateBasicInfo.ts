@@ -12,44 +12,69 @@ import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { orderErrors } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
+import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 
-const UpdateBasicInfoSchema = z.object({
-  orderId: z.number().int().positive(),
-  version: z.number().int().nonnegative(),
-  customerName: z.string().trim().min(2).max(255),
-  orderType: z.nativeEnum(OrderType),
-  orderDelivery: z.nativeEnum(OrderDelivery),
+const BasicInfoFieldsSchema = z.object({
+  customerName: z.string().trim().min(2).max(255).optional(),
+  orderType: z.nativeEnum(OrderType).optional(),
+  orderDelivery: z.nativeEnum(OrderDelivery).optional(),
   salesNote: z.string().trim().max(1000).nullable().optional(),
 });
+
+const UpdateBasicInfoSchema = BasicInfoFieldsSchema.extend({
+  orderId: z.number().int().positive(),
+  version: z.number().int().nonnegative(),
+  expected: BasicInfoFieldsSchema.optional(),
+}).refine((value) =>
+  value.customerName !== undefined ||
+  value.orderType !== undefined ||
+  value.orderDelivery !== undefined ||
+  value.salesNote !== undefined,
+{ message: "Không có thông tin cơ bản cần cập nhật" });
 
 // 
 export async function updateBasicInfoCommand(input: unknown) {
   const data = UpdateBasicInfoSchema.parse(input);
   const actor = await requireActor();
 
-  const current = await prisma.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
-  if (!current) throw orderErrors.notFound();
-  // Thêm điều kiện để kiểm tra xem order có đang ở trạng thái có thể cập nhật hay không
-  const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_BASIC, current);
-  if (!authorization.allowed) throw orderErrors.forbidden();
-
-  const slaDeadline = data.orderType !== current.orderType
-    ? await calculateSlaDeadline(current.createdAt, data.orderType)
-    : current.slaDeadline;
-
   const committed = await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) throw orderErrors.notFound();
     const freshAuthorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_BASIC, order);
     if (!freshAuthorization.allowed) throw orderErrors.forbidden();
 
+    const changed =
+      (data.customerName !== undefined && data.customerName !== order.customerName) ||
+      (data.orderType !== undefined && data.orderType !== order.orderType) ||
+      (data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery) ||
+      (data.salesNote !== undefined && data.salesNote !== order.salesNote);
+    if (!changed) return { version: order.version, mutation: null };
+
+    const semanticSnapshotMatches =
+      (data.customerName === undefined ||
+        (hasOwn(data.expected, "customerName") && data.expected?.customerName === order.customerName)) &&
+      (data.orderType === undefined ||
+        (hasOwn(data.expected, "orderType") && data.expected?.orderType === order.orderType)) &&
+      (data.orderDelivery === undefined ||
+        (hasOwn(data.expected, "orderDelivery") && data.expected?.orderDelivery === order.orderDelivery)) &&
+      (data.salesNote === undefined ||
+        (hasOwn(data.expected, "salesNote") && data.expected?.salesNote === order.salesNote));
+    const effectiveVersion = resolveOrderMutationVersion({
+      currentVersion: order.version,
+      requestedVersion: data.version,
+      semanticSnapshotMatches,
+    });
+    const slaDeadline = data.orderType !== undefined && data.orderType !== order.orderType
+      ? await calculateSlaDeadline(order.createdAt, data.orderType)
+      : order.slaDeadline;
+
     const update = await tx.order.updateMany({
-      where: { id: order.id, version: data.version, deletedAt: null },
+      where: { id: order.id, version: effectiveVersion },
       data: {
-        customerName: data.customerName,
-        orderType: data.orderType,
-        orderDelivery: data.orderDelivery,
-        salesNote: data.salesNote || null,
+        ...(data.customerName !== undefined ? { customerName: data.customerName } : {}),
+        ...(data.orderType !== undefined ? { orderType: data.orderType } : {}),
+        ...(data.orderDelivery !== undefined ? { orderDelivery: data.orderDelivery } : {}),
+        ...(data.salesNote !== undefined ? { salesNote: data.salesNote } : {}),
         slaDeadline,
         version: { increment: 1 },
       },
@@ -83,18 +108,24 @@ export async function updateBasicInfoCommand(input: unknown) {
     });
     const notificationBatch = await prepareOrderNotifications(tx, [event]);
     return {
-      orderId: order.id,
-      orderCode: order.orderCode,
-      createdById: order.createdById,
-      logId: log.id,
-      typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
-      recipients: notificationBatch.recipients,
-      pushDeliveryIds: notificationBatch.pushDeliveryIds,
       version: order.version + 1,
+      mutation: {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        createdById: order.createdById,
+        logId: log.id,
+        typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
+        recipients: notificationBatch.recipients,
+        pushDeliveryIds: notificationBatch.pushDeliveryIds,
+        version: order.version + 1,
+      },
     };
   });
 
-  publishCommittedOrderMutation(actor, committed);
+  if (!committed.mutation) {
+    return { success: true as const, unchanged: true as const, version: committed.version };
+  }
+  publishCommittedOrderMutation(actor, committed.mutation);
   revalidatePath("/orders");
   revalidatePath(`/orders/${data.orderId}`);
   return { success: true as const, version: committed.version };

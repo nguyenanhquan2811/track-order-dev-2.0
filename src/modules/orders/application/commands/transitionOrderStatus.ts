@@ -5,20 +5,20 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { requireActor } from "@/modules/authz";
-import { hasPermission } from "@/modules/authz/domain/actor";
 import { authorizeOrderStatusTransition } from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { PERMISSIONS } from "@/permissions/registry";
 import { orderErrors } from "../../domain/types";
 import { isValidStatusTransition } from "../../domain/orderStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
+import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 
 const TransitionOrderStatusSchema = z.object({
   orderId: z.number().int().positive(),
   toStatus: z.nativeEnum(OrderStatus),
   version: z.number().int().nonnegative(),
+  expectedOrderStatus: z.nativeEnum(OrderStatus).optional(),
   note: z.string().trim().max(1000).optional().nullable(),
 });
 
@@ -76,12 +76,20 @@ export async function transitionOrderStatusCommand(input: unknown) {
   // Bắt đầu transaction
   const committed = await prisma.$transaction(async (tx) => {
     // Tìm đơn hàng
-    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) throw orderErrors.notFound();
 
     // Kiểm tra quyền
     const authorization = authorizeOrderStatusTransition(actor, order, data.toStatus);
-    if (!authorization.allowed) throw orderErrors.forbidden();
+    if (!authorization.allowed) throw orderErrors.forbidden(authorization.reason);
+
+    const effectiveVersion = resolveOrderMutationVersion({
+      currentVersion: order.version,
+      requestedVersion: data.version,
+      semanticSnapshotMatches:
+        data.expectedOrderStatus !== undefined &&
+        order.orderStatus === data.expectedOrderStatus,
+    });
 
     // Kiểm tra chuyển trạng thái hợp lệ
     if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
@@ -91,8 +99,9 @@ export async function transitionOrderStatusCommand(input: unknown) {
     // Kiểm tra quyền khi chuyển sang trạng thái DELIVERING hoặc DELIVERED
     if (
       (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED) &&
-      order.deliveryPersonId !== actor.id &&
-      !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)
+      order.deliveryPersonId !== actor.id
+      // &&
+      // !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)
     ) {
       throw orderErrors.forbidden();
     }
@@ -105,16 +114,20 @@ export async function transitionOrderStatusCommand(input: unknown) {
       ? (order.deliveredAt ?? new Date())
       : order.deliveredAt;
     const update = await tx.order.updateMany({
-      where: { id: order.id, version: data.version, deletedAt: null },
+      where: { id: order.id, version: effectiveVersion },
       data: {
         orderStatus: data.toStatus,
         deliveredAt,
         version: { increment: 1 },
       },
     });
+
+    // Kiểm tra version conflict
     if (update.count === 0) {
       throw orderErrors.versionConflict();
     }
+
+    // Xử lý DELIVERED
     if (data.toStatus === OrderStatus.DELIVERED && deliveredAt) {
       await tx.trackingToken.updateMany({
         where: { orderId: order.id, expiresAt: null, revokedAt: null },

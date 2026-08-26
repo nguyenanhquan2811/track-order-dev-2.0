@@ -5,7 +5,7 @@ import { getSupabaseBrowser } from "@/lib/supabaseBrowserClient";
 import {
   discardUploadsCommand,
   finalizeUploadsCommand,
-  issueUploadUrlCommand,
+  issueUploadUrlsCommand,
 } from "../actions";
 import { OrderOperationError, orderErrors } from "../domain/types";
 
@@ -24,7 +24,7 @@ export async function uploadOrderPhotosDirect({
   submitPaymentForApproval = false,
   version,
 }: DirectUploadOptions) {
-  const tickets = await Promise.all(files.map((file) => issueUploadUrlCommand({
+  const tickets = await issueUploadUrlsCommand(files.map((file) => ({
     orderId,
     photoType,
     fileName: file.name,

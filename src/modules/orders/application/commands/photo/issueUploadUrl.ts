@@ -5,7 +5,7 @@ import { requireActor } from "@/modules/authz/server/guards";
 import { validateUploadMeta, sanitizeFileName } from "./validateUpload";
 import { prisma } from "@/infrastructure/db";
 import { assertPhotoMutationAllowed } from "./photoAuthorization";
-import { orderErrors } from "../../domain/types";
+import { orderErrors } from "@/modules/orders/domain/types";
 
 /**
  * Server Action: Issue a signed Supabase Storage upload URL.
@@ -31,7 +31,7 @@ export async function issueUploadUrlCommand(input: unknown): Promise<{
 
   // 3. Verify order exists and actor has access
   const order = await prisma.order.findFirst({
-    where: { id: meta.orderId, deletedAt: null },
+    where: { id: meta.orderId },
     select: {
       id: true,
       createdById: true,

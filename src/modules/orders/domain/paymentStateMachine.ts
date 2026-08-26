@@ -5,12 +5,45 @@
 import type { PaymentStatus } from '@prisma/client';
 
 const PAYMENT_TRANSITIONS: Record<string, string[]> = {
-  NOT_CONFIRMED: ['CASH', 'PAY_LATER', 'DEBT', 'AWAIT_APPROVAL'],
-  CASH: ['NOT_CONFIRMED'],
-  PAY_LATER: ['AWAIT_APPROVAL', 'DEBT', 'NOT_CONFIRMED'],
-  DEBT: ['AWAIT_APPROVAL', 'NOT_CONFIRMED'],
-  AWAIT_APPROVAL: ['PAID', 'NOT_CONFIRMED'],
-  PAID: [],
+  NOT_CONFIRMED: [
+    'PAY_LATER',
+    'DEBT',
+    'AWAIT_APPROVAL',
+    'CASH'
+  ],
+
+  PAY_LATER: [
+    'NOT_CONFIRMED',
+    'DEBT',
+    'AWAIT_APPROVAL',
+    'CASH'
+  ],
+
+  DEBT: [
+    'NOT_CONFIRMED',
+    'PAY_LATER',
+    'AWAIT_APPROVAL',
+    'CASH'
+  ],
+
+  AWAIT_APPROVAL: [
+    'NOT_CONFIRMED',
+    'PAY_LATER',
+    'DEBT',
+    'CASH',
+    'PAID'
+  ],
+
+  CASH: [
+    'NOT_CONFIRMED',
+    'PAY_LATER',
+    'DEBT',
+    'AWAIT_APPROVAL'
+  ],
+
+  PAID: [
+    'NOT_CONFIRMED'
+  ],
 };
 
 export function getAllowedPaymentTransitions(

@@ -18,7 +18,7 @@ export function toOrderActionError(error: unknown): OrderOperationError {
     const firstMessage = error.issues[0]?.message;
     const message = firstMessage && !/invalid|required|expected|too (small|big)/i.test(firstMessage)
       ? firstMessage
-      : "Thông tin đơn hàng không hợp lệ. Vui lòng kiểm tra lại các trường bắt buộc.";
+      : "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.";
     return new OrderOperationError(message, "INVALID_INPUT");
   }
   return new OrderOperationError("Không thể hoàn tất thao tác với đơn hàng. Vui lòng thử lại sau.");

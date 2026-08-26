@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   upsert: vi.fn(),
   deactivate: vi.fn(),
+  rateLimit: vi.fn(),
 }));
 
 vi.mock("@/modules/authz", () => ({
@@ -17,6 +18,9 @@ vi.mock("@/modules/notifications/push/subscriptions", () => ({
   upsertPushSubscription: mocks.upsert,
   deactivatePushSubscription: mocks.deactivate,
 }));
+vi.mock("@/infrastructure/httpRateLimit", () => ({
+  distributedRateLimitResponse: mocks.rateLimit,
+}));
 
 import { DELETE, GET, POST } from "./route";
 
@@ -26,6 +30,7 @@ describe("push subscription API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireActor.mockResolvedValue(actor);
+    mocks.rateLimit.mockResolvedValue(null);
     mocks.list.mockResolvedValue([]);
     mocks.upsert.mockResolvedValue({ id: 1 });
     mocks.deactivate.mockResolvedValue({ deactivated: true });

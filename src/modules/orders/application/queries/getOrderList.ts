@@ -16,19 +16,28 @@ import { isValidVietnamDate, startOfVietnamDate } from "@/shared/utils/timezone"
 
 const DateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isValidVietnamDate, "Ngày không hợp lệ");
 
+const emptyStringToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
+const optionalQueryFilter = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(emptyStringToUndefined, schema.optional());
+
 const OrderListSchema = z.object({
-  search: z.string().trim().max(255).optional(),
-  ownByMe: z.enum(["own", "notassigned"]).optional(),
-  taskStatus: z.enum(["action_needed", "completed", "unpaid", "paid"]).optional(),
-  status: z.nativeEnum(OrderStatus).optional(),
-  paymentStatus: z.nativeEnum(PaymentStatus).optional(),
-  orderType: z.nativeEnum(OrderType).optional(),
-  orderDelivery: z.nativeEnum(OrderDelivery).optional(),
-  startDate: DateOnlySchema.optional(),
-  endDate: DateOnlySchema.optional(),
-  sla: z.enum(["late", "on_time"]).optional(),
-  cursor: z.string().max(200).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(50),
+  search: optionalQueryFilter(z.string().trim().max(255)),
+  ownByMe: optionalQueryFilter(z.enum(["own", "notassigned"])),
+  taskStatus: optionalQueryFilter(z.enum(["action_needed", "completed", "unpaid", "paid"])),
+  status: optionalQueryFilter(z.nativeEnum(OrderStatus)),
+  paymentStatus: optionalQueryFilter(z.nativeEnum(PaymentStatus)),
+  orderType: optionalQueryFilter(z.nativeEnum(OrderType)),
+  orderDelivery: optionalQueryFilter(z.nativeEnum(OrderDelivery)),
+  startDate: optionalQueryFilter(DateOnlySchema),
+  endDate: optionalQueryFilter(DateOnlySchema),
+  sla: optionalQueryFilter(z.enum(["late", "on_time"])),
+  cursor: optionalQueryFilter(z.string().max(200)),
+  take: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(200).default(50),
+  ),
 }).superRefine((value, context) => {
   if (value.startDate && value.endDate && value.startDate > value.endDate) {
     context.addIssue({ code: "custom", path: ["endDate"], message: "Ngày kết thúc phải từ ngày bắt đầu trở đi" });
@@ -71,7 +80,6 @@ export function buildOrderListWhere(
   const input = OrderListSchema.parse(rawInput);
   const filters: Prisma.OrderWhereInput[] = [
     buildOrderVisibilityWhere(actor, 'list') as Prisma.OrderWhereInput,
-    { deletedAt: null },
   ];
 
   if (input.search) {

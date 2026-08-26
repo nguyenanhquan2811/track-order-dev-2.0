@@ -39,7 +39,10 @@ export async function toggleActiveAction(input: unknown) {
 
       await tx.user.update({
         where: { id: data.userId },
-        data: { isActive: data.isActive, sessionRefreshRequestedAt: new Date() },
+        data: {
+          isActive: data.isActive,
+          sessionVersion: { increment: 1 },
+        },
       });
       if (!data.isActive) {
         await tx.pushSubscription.updateMany({

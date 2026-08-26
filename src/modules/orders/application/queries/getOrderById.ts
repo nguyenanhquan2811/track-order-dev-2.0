@@ -9,7 +9,7 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
   const order = await prisma.order.findFirst({
     where: {
       AND: [
-        { id: orderId, deletedAt: null },
+        { id: orderId },
         buildOrderVisibilityWhere(actor),
       ],
     },

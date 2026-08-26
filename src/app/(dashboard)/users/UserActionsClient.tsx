@@ -3,18 +3,16 @@
 import { useRef, useState, useTransition } from "react";
 import styles from "./page.module.css";
 import {
-    assignRoleAction,
     createUserCommand,
     deleteUserCommand,
-    editProfileAction,
-    resetPasswordAction,
     toggleActiveAction,
+    updateUserFromEditorAction,
 } from "@/modules/users/actions";
 import type { UserWithRole, RoleOption } from "@/modules/users/types";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { TrashIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
 
 // Edit detail info user
 export function EditUserDetails({
@@ -39,7 +37,6 @@ export function EditUserDetails({
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);
-    const router = useRouter();
 
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -52,30 +49,25 @@ export function EditUserDetails({
 
         startTransition(async () => {
             try {
-                const profileResult = await editProfileAction({
+                const roleValue = formData.get("roleId");
+                const roleId = roleValue === "" || roleValue === null ? null : Number(roleValue);
+                const password = String(formData.get("password") ?? "");
+                const roleChanged = roleValue !== null && roleId !== (user.role?.id ?? null);
+                const result = await updateUserFromEditorAction({
                     userId: user.id,
                     name: String(formData.get("name") ?? ""),
                     phone: String(formData.get("phone_number") ?? ""),
+                    ...(roleChanged ? { roleId } : {}),
+                    ...(password ? { newPassword: password } : {}),
                 });
-                if (!profileResult.success) throw new Error(profileResult.error);
-
-                const roleValue = formData.get("roleId");
-                const roleId = roleValue === "" || roleValue === null ? null : Number(roleValue);
-                if (roleValue !== null && roleId !== (user.role?.id ?? null)) {
-                    const roleResult = await assignRoleAction({ userId: user.id, roleId });
-                    if (!roleResult.success) throw new Error(roleResult.error);
-                }
-
-                const password = String(formData.get("password") ?? "");
-                if (password) {
-                    await resetPasswordAction({ userId: user.id, newPassword: password });
+                if (!result.success) {
+                    throw new Error("error" in result ? result.error : "Không thể cập nhật người dùng. Vui lòng thử lại.");
                 }
 
                 setSuccess(true);
-                router.refresh();
                 setTimeout(() => { setOpen(false); setSuccess(false); }, 1200);
             } catch (cause) {
-                setError(cause instanceof Error ? cause.message : "Lỗi không xác định.");
+                setError(cause instanceof Error ? cause.message : "Không thể cập nhật người dùng. Vui lòng thử lại.");
             }
         });
     }
@@ -87,7 +79,6 @@ export function EditUserDetails({
             const res = await deleteUserCommand({ userId: user.id });
             if (res.success) {
                 setOpen(false);
-                router.refresh();
             } else {
                 setError(res.error ?? "Lỗi xóa người dùng.");
             }
@@ -98,9 +89,7 @@ export function EditUserDetails({
         setError("");
         startTransition(async () => {
             const res = await toggleActiveAction({ userId: user.id, isActive: !user.isActive });
-            if (res.success) {
-                router.refresh();
-            } else {
+            if (!res.success) {
                 setError(res.error ?? "Lỗi cập nhật trạng thái.");
             }
         });
@@ -191,7 +180,7 @@ export function EditUserDetails({
                                     name="password"
                                     placeholder="Để trống nếu không đổi"
                                     className={styles.formInput}
-                                    minLength={6}
+                                    minLength={PASSWORD_MIN_LENGTH}
                                     disabled={!canResetPassword || pending}
                                 />
                             </div>
@@ -250,7 +239,6 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);
-    const router = useRouter();
 
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -268,10 +256,9 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
             if (res.success) {
                 setSuccess(true);
                 formRef.current?.reset();
-                router.refresh();
                 setTimeout(() => { setOpen(false); setSuccess(false); }, 1200);
             } else {
-                setError(res.error ?? "Lỗi không xác định.");
+                setError(res.error ?? "Không thể tạo người dùng. Vui lòng thử lại.");
             }
         });
     }
@@ -328,9 +315,9 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
                                     id="create-password"
                                     type="password"
                                     name="password"
-                                    placeholder="Tối thiểu 6 ký tự"
+                                    placeholder={`Tối thiểu ${PASSWORD_MIN_LENGTH} ký tự`}
                                     className={styles.formInput}
-                                    minLength={6}
+                                    minLength={PASSWORD_MIN_LENGTH}
                                     required
                                 />
                             </div>

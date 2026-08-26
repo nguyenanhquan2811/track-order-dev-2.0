@@ -15,11 +15,17 @@ const EditProfileSchema = z.object({
 export async function editProfileAction(input: unknown) {
   const actor = await requireActor();
   const data = EditProfileSchema.parse(input);
-  
+
   // Only self-edit or admin with user:update:infor
   if (data.userId !== actor.id && !actor.permissions.includes(PERMISSIONS.USER.UPDATE)) {
-    return { success: false, error: 'Cannot edit other users profile' };
+    return { success: false, error: 'Bạn không có quyền chỉnh sửa thông tin người dùng này.' };
   }
+
+  const currentUser = await prisma.user.findUnique({
+    where: { id: data.userId },
+    select: { phone_number: true },
+  });
+  if (!currentUser) return { success: false, error: "Không tìm thấy người dùng" };
 
   // Check phone uniqueness
   const existing = await prisma.user.findFirst({
@@ -32,7 +38,15 @@ export async function editProfileAction(input: unknown) {
   try {
     await prisma.user.update({
       where: { id: data.userId },
-      data: { name: data.name, phone_number: data.phone },
+      data: {
+        name: data.name,
+        phone_number: data.phone,
+        // Số điện thoại là định danh đăng nhập. Thu hồi session để token cũ
+        // không tiếp tục mang định danh trước khi thay đổi.
+        ...(currentUser.phone_number !== data.phone ? {
+          sessionVersion: { increment: 1 },
+        } : {}),
+      },
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

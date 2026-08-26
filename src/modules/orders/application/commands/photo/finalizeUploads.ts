@@ -8,8 +8,8 @@ import { requireActor } from "@/modules/authz";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { buildOrderPaymentEvent } from "@/modules/notifications/events/orderLifecycleEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { orderErrors } from "../../domain/types";
-import { publishCommittedOrderMutation } from "./mutationSupport";
+import { orderErrors } from "../../../domain/types";
+import { publishCommittedOrderMutation } from "../mutationSupport";
 import { assertPhotoMutationAllowed } from "./photoAuthorization";
 import { UploadMetaSchema } from "./validateUpload";
 
@@ -36,7 +36,7 @@ interface StorageMetadata {
 export async function finalizeUploadsCommand(input: unknown) {
   const data = FinalizeUploadsSchema.parse(input);
   const actor = await requireActor();
-  const order = await prisma.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+  const order = await prisma.order.findUnique({ where: { id: data.orderId } });
   if (!order) throw orderErrors.notFound();
 
   for (const upload of data.uploads) {
@@ -73,7 +73,7 @@ export async function finalizeUploadsCommand(input: unknown) {
   }
 
   const committed = await prisma.$transaction(async (tx) => {
-    const current = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    const current = await tx.order.findUnique({ where: { id: data.orderId } });
     if (!current) throw orderErrors.notFound();
     for (const upload of verifiedUploads) {
       assertPhotoMutationAllowed(actor, current, upload.photoType as PhotoType);
@@ -118,7 +118,7 @@ export async function finalizeUploadsCommand(input: unknown) {
     }
 
     const update = await tx.order.updateMany({
-      where: { id: current.id, version: data.version, deletedAt: null },
+      where: { id: current.id, version: data.version },
       data: { paymentStatus: PaymentStatus.AWAIT_APPROVAL, version: { increment: 1 } },
     });
     if (update.count === 0) {

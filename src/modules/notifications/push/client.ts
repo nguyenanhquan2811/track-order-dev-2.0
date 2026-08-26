@@ -113,7 +113,7 @@ export async function getCurrentPushSubscription(): Promise<PushSubscription | n
 
 export async function subscribeCurrentDevice(): Promise<PushSubscription> {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  if (!publicKey) throw new Error("Thiếu cấu hình VAPID public key.");
+  if (!publicKey) throw new Error("Thông báo đẩy đang tạm gián đoạn.");
 
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("Quyền thông báo chưa được cấp.");

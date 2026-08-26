@@ -64,7 +64,7 @@ export function NotificationSettingsClient({ initialSettings }: NotificationSett
                 setMessage(result.error ?? "Không thể lưu cài đặt.");
                 return;
             }
-            setMessage("Đã lưu policy notification.");
+            setMessage("Đã lưu cài đặt thông báo.");
         });
     }
 

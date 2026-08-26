@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   getCurrentPushSubscription,
   isIosDevice,
@@ -15,8 +16,8 @@ import {
 import styles from "./page.module.css";
 
 const STATE_COPY: Record<PushDeviceState, string> = {
-  unsupported: "Trình duyệt này không hỗ trợ Web Push.",
-  "ios-not-installed": "Trên iPhone/iPad, hãy thêm ứng dụng vào Màn hình chính rồi mở từ biểu tượng ứng dụng. Yêu cầu iOS/iPadOS 16.4 trở lên.",
+  unsupported: "Trình duyệt này không hỗ trợ thông báo đẩy.",
+  "ios-not-installed": "Hãy thêm ứng dụng vào Màn hình chính để nhận thông báo.",
   default: "Nhận cập nhật đơn hàng ngay cả khi ứng dụng đang đóng hoặc màn hình bị khóa.",
   denied: "Quyền thông báo đã bị chặn. Hãy bật lại trong cài đặt trình duyệt hoặc hệ điều hành.",
   subscribed: "Thiết bị này đang nhận thông báo đẩy.",
@@ -108,6 +109,11 @@ export function PushDeviceCard() {
         <p className={state === "error" ? styles.errorMessage : styles.eventDescription}>
           {error || STATE_COPY[state]}
         </p>
+        {state === "ios-not-installed" && (
+          <Link className={styles.pushGuideLink} href="/settings/notifications/ios-guide" prefetch={false}>
+            Xem hướng dẫn trên iPhone/iPad
+          </Link>
+        )}
       </div>
       {actionable && (
         <button

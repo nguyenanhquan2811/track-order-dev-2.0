@@ -54,7 +54,7 @@ export default async function UsersPage({
                     </div>
                     <button type="submit" className={styles.searchBtn}>Tìm kiếm</button>
                     {search && (
-                        <Link href="/users" className={styles.resetLink}>
+                        <Link href="/users" className={styles.resetLink} prefetch={false}>
                             Xóa bộ lọc
                         </Link>
                     )}

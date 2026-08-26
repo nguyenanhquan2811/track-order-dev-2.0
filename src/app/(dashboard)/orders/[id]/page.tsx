@@ -7,7 +7,7 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { requirePermissionV2 } from "@/modules/authz";
 import { getAssignableDrivers, getOrderByIdScoped } from "@/modules/orders/queries";
 import { getAllowedTransitions } from "@/modules/orders/transitions";
-import { PhotoType, OrderStatus, OrderDelivery, PaymentStatus } from "@prisma/client";
+import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import { hasPermission } from "@/permissions/guards";
 
@@ -72,14 +72,30 @@ export default async function OrderDetailPage({
     return (
         <DirtyFormsProvider>
             <div style={{ padding: "1rem 0" }}>
-                <OrderDetailRealtimeRefresh orderId={orderId} />
+                <OrderDetailRealtimeRefresh orderId={orderId} version={order.version} />
                 <RefreshButton enableAutoRefreshOnVisible={true} />
 
                 {/* Link quay lại trang dẫn */}
-                <div style={{ marginBottom: "1rem" }}>
+                <div style={{
+                    marginBottom: "1rem",
+                    justifyContent: "space-between",
+                    display: "grid",
+                    gridTemplateColumns: "auto auto",
+                }}>
                     <Link href={returnTo} className={styles.backLink} prefetch={false}>
                         <ArrowLeft size={16} /> Quay lại
                     </Link>
+                    {/* delete order */}
+                    {hasPermission(permissions, PERMISSIONS.ORDER.DELETE)
+                        && (
+                            <div style={{
+                                display: "flex",
+                                justifyContent: "flex-end",
+                            }}>
+                                <DeleteOrder orderId={order.id} version={order.version} />
+                            </div>
+                        )
+                    }
                 </div>
 
                 {/* chi tiết đơn hàng */}
@@ -108,25 +124,14 @@ export default async function OrderDetailPage({
 
                         {/* === Form xử lý hành động (Action Panel) === */}
                         {(
-                            (
-                                hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) &&
-                                (
-                                    order.orderStatus !== OrderStatus.DELIVERED &&
-                                    order.orderStatus !== OrderStatus.CANCELLED
-                                )
-                            ) ||
-                            (
-                                hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE) ||
-                                hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE)
-                            ) &&
-                            (
-                                order.paymentStatus !== PaymentStatus.PAID &&
-                                order.paymentStatus !== PaymentStatus.CASH
-                            )
+                            hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) ||
+                            hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) ||
+                            hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE) ||
+                            hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE)
                         ) && (
                                 <div className={styles.card}>
                                     <OrderActionPanel
-                                        key={`${order.id}:${order.version}`}
+                                        key={order.id}
                                         orderId={order.id}
                                         version={order.version}
                                         createById={order.createdById}
@@ -215,9 +220,9 @@ export default async function OrderDetailPage({
                             <OrderTimeline statusLogs={order.statusLogs} />
                         </div>
 
-                        {/* delete order */}
-                        <DeleteOrder orderId={order.id} version={order.version} permissions={permissions} />
+
                     </div>
+
                 </div>
             </div >
         </DirtyFormsProvider>

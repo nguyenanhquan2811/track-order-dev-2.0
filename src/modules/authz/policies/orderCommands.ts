@@ -27,12 +27,12 @@ export function authorizeOrderCommand(
 ): AuthorizationResult {
   // 1. Check global permission
   if (!hasPermission(actor, requiredPermission)) {
-    return { allowed: false, reason: `Missing permission: ${requiredPermission}` };
+    return { allowed: false, reason: "Bạn không có quyền thực hiện thao tác này." };
   }
 
   // 2. Check row-level access (can actor see this order?)
   if (!canActorAccessOrder(actor, order)) {
-    return { allowed: false, reason: 'Order not in actor scope' };
+    return { allowed: false, reason: "Bạn không có quyền truy cập đơn hàng này." };
   }
 
   // 3. Command-specific ownership rules
@@ -42,7 +42,7 @@ export function authorizeOrderCommand(
       // Unless has VIEW_ENTIRE (admin/coordinator)
       if (!hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)) {
         if (order.deliveryPersonId !== null && order.deliveryPersonId !== actor.id) {
-          return { allowed: false, reason: 'Cannot reassign order assigned to another driver' };
+          return { allowed: false, reason: "Không thể phân công lại đơn hàng đang được giao cho người khác." };
         }
       }
       break;
@@ -62,25 +62,27 @@ export function authorizeOrderStatusTransition(
   toStatus: string,
 ): AuthorizationResult {
   if (!canActorAccessOrder(actor, order)) {
-    return { allowed: false, reason: "Order not in actor scope" };
+    return { allowed: false, reason: "Bạn không có quyền truy cập đơn hàng này." };
   }
 
   if (toStatus === "CANCELLED") {
-    return hasPermission(actor, PERMISSIONS.ORDER.DELETE)
-      ? { allowed: true }
-      : { allowed: false, reason: `Missing permission: ${PERMISSIONS.ORDER.DELETE}` };
+    if (!hasPermission(actor, PERMISSIONS.ORDER.UPDATE_STATUS)) {
+      return { allowed: false, reason: "Bạn không có quyền hủy đơn hàng này." };
+    }
+    return { allowed: true };
   }
 
   if (order.orderStatus === "CANCELLED" && toStatus === "CREATED") {
-    const canReopen = hasPermission(actor, PERMISSIONS.ORDER.CREATE) ||
-      hasPermission(actor, PERMISSIONS.ORDER.UPDATE_STATUS);
-    return canReopen
+    return (
+      (hasPermission(actor, PERMISSIONS.ORDER.CREATE) && actor.id === order.createdById) ||
+      hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)
+    )
       ? { allowed: true }
-      : { allowed: false, reason: "Missing permission to reopen order" };
+      : { allowed: false, reason: "Bạn không có quyền mở lại đơn hàng này." };
   }
 
   if (!hasPermission(actor, PERMISSIONS.ORDER.UPDATE_STATUS)) {
-    return { allowed: false, reason: `Missing permission: ${PERMISSIONS.ORDER.UPDATE_STATUS}` };
+    return { allowed: false, reason: "Bạn không có quyền cập nhật trạng thái đơn hàng." };
   }
 
   const needsDeliveryPermission = order.orderStatus === "PREPARED" || order.orderStatus === "DELIVERING";
@@ -92,8 +94,8 @@ export function authorizeOrderStatusTransition(
     return {
       allowed: false,
       reason: needsDeliveryPermission
-        ? `Missing permission: ${PERMISSIONS.ORDER.UPDATE_DELIVERY}`
-        : "Missing order information/delivery update permission",
+        ? "Bạn không có quyền cập nhật thông tin giao hàng."
+        : "Bạn không có quyền cập nhật thông tin đơn hàng hoặc giao hàng.",
     };
   }
 

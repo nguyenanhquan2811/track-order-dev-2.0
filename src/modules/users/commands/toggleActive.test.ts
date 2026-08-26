@@ -41,7 +41,10 @@ describe("user deactivation push lifecycle", () => {
 
     expect(mocks.userUpdate).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 2 },
-      data: expect.objectContaining({ isActive: false }),
+      data: expect.objectContaining({
+        isActive: false,
+        sessionVersion: { increment: 1 },
+      }),
     }));
     expect(mocks.subscriptionUpdateMany).toHaveBeenCalledWith({
       where: { userId: 2, active: true },
@@ -52,6 +55,9 @@ describe("user deactivation push lifecycle", () => {
   it("không deactivate subscription khi kích hoạt lại user", async () => {
     mocks.userFindUnique.mockResolvedValue({ id: 2, isActive: false, role: { slug: "sales" } });
     await toggleActiveAction({ userId: 2, isActive: true });
+    expect(mocks.userUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ sessionVersion: { increment: 1 } }),
+    }));
     expect(mocks.subscriptionUpdateMany).not.toHaveBeenCalled();
   });
 });

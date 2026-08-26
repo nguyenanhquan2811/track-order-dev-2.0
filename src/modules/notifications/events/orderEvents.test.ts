@@ -39,8 +39,6 @@ function createOrderFixture(overrides: Partial<Order> = {}): Order {
         deliveryPersonId: null,
         version: 0,
         deliveredAt: null,
-        deletedAt: null,
-        deletedById: null,
         ...overrides,
     };
 }

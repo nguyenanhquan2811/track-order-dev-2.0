@@ -11,6 +11,7 @@ import {
     unassignAllUsersFromRoleSchema,
 } from "./schema";
 import { Prisma } from "@prisma/client";
+import { logger } from "@/infrastructure/logger";
 
 // ─── Create Role ──────────────────────────────────────────────────────────────
 
@@ -18,7 +19,7 @@ import { Prisma } from "@prisma/client";
  * Tạo role mới với danh sách permissions.
  * Yêu cầu quyền ROLE.CREATE.
  */
-export async function createRoleAction(data: {
+async function createRole(data: {
     name: string;
     slug: string;
     description?: string | null;
@@ -28,7 +29,7 @@ export async function createRoleAction(data: {
 
     const parsed = createRoleSchema.safeParse(data);
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
+        return { success: false, error: "Thông tin vai trò chưa hợp lệ." };
     }
 
     const { name, slug, description, permissionIds } = parsed.data;
@@ -37,7 +38,7 @@ export async function createRoleAction(data: {
         // Kiểm tra slug trùng
         const existing = await prisma.role.findUnique({ where: { slug } });
         if (existing) {
-            return { success: false, error: `Slug "${slug}" đã được sử dụng.` };
+            return { success: false, error: `Mã vai trò “${slug}” đã được sử dụng.` };
         }
 
         await prisma.$transaction(async (tx) => {
@@ -59,8 +60,8 @@ export async function createRoleAction(data: {
         revalidatePath("/roles");
         return { success: true };
     } catch (err) {
-        console.error("createRoleAction error:", err);
-        return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
+        logger.error("Không thể tạo vai trò", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        return { success: false, error: "Không thể tạo vai trò. Vui lòng thử lại." };
     }
 }
 
@@ -70,7 +71,7 @@ export async function createRoleAction(data: {
  * Cập nhật permissions của một role (replace toàn bộ).
  * Yêu cầu quyền ROLE.UPDATE.
  */
-export async function updateRolePermissionsAction(data: {
+async function updateRolePermissions(data: {
     roleId: number;
     permissionIds: number[];
     name?: string;
@@ -80,7 +81,7 @@ export async function updateRolePermissionsAction(data: {
 
     const parsed = updateRolePermissionsSchema.safeParse(data);
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
+        return { success: false, error: "Thông tin vai trò chưa hợp lệ." };
     }
 
     const { roleId, permissionIds, name, description } = parsed.data;
@@ -91,7 +92,7 @@ export async function updateRolePermissionsAction(data: {
             select: { id: true },
         });
         if (!retainedPermission) {
-            return { success: false, error: "Không thể tự gỡ quyền cập nhật role đang sử dụng." };
+            return { success: false, error: "Bạn không thể tự gỡ quyền quản lý vai trò." };
         }
     }
 
@@ -121,18 +122,20 @@ export async function updateRolePermissionsAction(data: {
                 });
             }
 
-            // Đánh dấu yêu cầu refresh session cho tất cả user đang dùng role này
+            // Thu hồi toàn bộ session vì claims quyền cũ không còn đáng tin cậy.
             await tx.user.updateMany({
                 where: { roleId },
-                data: { sessionRefreshRequestedAt: new Date() },
+                data: {
+                    sessionVersion: { increment: 1 },
+                },
             });
         });
 
         revalidatePath("/roles");
         return { success: true };
     } catch (err) {
-        console.error("updateRolePermissionsAction error:", err);
-        return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
+        logger.error("Không thể cập nhật vai trò", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        return { success: false, error: "Không thể cập nhật vai trò. Vui lòng thử lại." };
     }
 }
 
@@ -143,30 +146,30 @@ export async function updateRolePermissionsAction(data: {
  * Dùng trước khi xóa role.
  * Yêu cầu quyền ROLE.DELETE.
  */
-export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
+async function unassignAllUsersFromRole(data: { roleId: number }) {
     const actor = await requirePermissionV2(PERMISSIONS.ROLE.DELETE);
 
     const parsed = unassignAllUsersFromRoleSchema.safeParse(data);
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
+        return { success: false, error: "Vai trò không hợp lệ." };
     }
 
     const { roleId } = parsed.data;
     if (actor.roleId === roleId) {
-        return { success: false, error: "Không thể gỡ role đang dùng khỏi chính mình." };
+        return { success: false, error: "Bạn không thể tự gỡ vai trò đang sử dụng." };
     }
 
     try {
         const role = await prisma.role.findUnique({ where: { id: roleId }, select: { slug: true } });
-        if (!role) return { success: false, error: "Role không tồn tại." };
+        if (!role) return { success: false, error: "Vai trò không tồn tại." };
         if (role.slug === "admin") {
-            return { success: false, error: "Không thể gỡ hàng loạt role admin hệ thống." };
+            return { success: false, error: "Không thể gỡ vai trò quản trị hệ thống." };
         }
         const { count } = await prisma.user.updateMany({
             where: { roleId },
             data: { 
                 roleId: null,
-                sessionRefreshRequestedAt: new Date()
+                sessionVersion: { increment: 1 },
             },
         });
 
@@ -174,8 +177,8 @@ export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
         revalidatePath("/users");
         return { success: true, unassignedCount: count };
     } catch (err) {
-        console.error("unassignAllUsersFromRoleAction error:", err);
-        return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
+        logger.error("Không thể gỡ vai trò khỏi người dùng", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        return { success: false, error: "Không thể gỡ vai trò. Vui lòng thử lại." };
     }
 }
 
@@ -186,28 +189,28 @@ export async function unassignAllUsersFromRoleAction(data: { roleId: number }) {
  * Nếu còn users đang dùng role → trả về lỗi (yêu cầu gỡ users trước).
  * Yêu cầu quyền ROLE.DELETE.
  */
-export async function deleteRoleAction(data: { roleId: number }) {
+async function deleteRole(data: { roleId: number }) {
     await requirePermissionV2(PERMISSIONS.ROLE.DELETE);
 
     const parsed = deleteRoleSchema.safeParse(data);
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
+        return { success: false, error: "Vai trò không hợp lệ." };
     }
 
     const { roleId } = parsed.data;
 
     try {
         const role = await prisma.role.findUnique({ where: { id: roleId }, select: { slug: true } });
-        if (!role) return { success: false, error: "Role không tồn tại." };
+        if (!role) return { success: false, error: "Vai trò không tồn tại." };
         if (role.slug === "admin") {
-            return { success: false, error: "Không thể xóa role admin hệ thống." };
+            return { success: false, error: "Không thể xóa vai trò quản trị hệ thống." };
         }
         // Kiểm tra còn user nào đang dùng role này không
         const userCount = await prisma.user.count({ where: { roleId } });
         if (userCount > 0) {
             return {
                 success: false,
-                error: `Không thể xóa: Còn ${userCount} người dùng đang được gán role này. Hãy gỡ role khỏi tất cả người dùng trước.`,
+                error: `Vai trò đang được gán cho ${userCount} người dùng. Hãy gỡ vai trò trước.`,
                 hasUsers: true,
                 userCount,
                 roleId,
@@ -219,13 +222,37 @@ export async function deleteRoleAction(data: { roleId: number }) {
         revalidatePath("/roles");
         return { success: true };
     } catch (err: unknown) {
-        console.error("deleteRoleAction error:", err);
+        logger.error("Không thể xóa vai trò", { errorType: err instanceof Error ? err.name : "UnknownError" });
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
             return {
                 success: false,
-                error: "Không thể xóa role vì đang có dữ liệu liên quan.",
+                error: "Vai trò đang liên kết với dữ liệu khác nên chưa thể xóa.",
             };
         }
-        return { success: false, error: "Lỗi hệ thống. Vui lòng thử lại." };
+        return { success: false, error: "Không thể xóa vai trò. Vui lòng thử lại." };
     }
+}
+
+async function runRoleAction<T>(action: () => Promise<T>): Promise<T | { success: false; error: string }> {
+    try {
+        return await action();
+    } catch {
+        return { success: false, error: "Không thể hoàn tất thao tác. Vui lòng thử lại." };
+    }
+}
+
+export async function createRoleAction(data: Parameters<typeof createRole>[0]) {
+    return runRoleAction(() => createRole(data));
+}
+
+export async function updateRolePermissionsAction(data: Parameters<typeof updateRolePermissions>[0]) {
+    return runRoleAction(() => updateRolePermissions(data));
+}
+
+export async function unassignAllUsersFromRoleAction(data: Parameters<typeof unassignAllUsersFromRole>[0]) {
+    return runRoleAction(() => unassignAllUsersFromRole(data));
+}
+
+export async function deleteRoleAction(data: Parameters<typeof deleteRole>[0]) {
+    return runRoleAction(() => deleteRole(data));
 }

@@ -33,7 +33,7 @@ export async function getPublicOrderByToken(rawToken: string) {
       },
     },
   });
-  if (!token || token.revokedAt || token.order.deletedAt) {
+  if (!token || token.revokedAt) {
     throw new TrackingLookupError(404, "Không tìm thấy đơn hàng hoặc link đã bị thu hồi.");
   }
 

@@ -25,6 +25,7 @@ const actor = {
   isActive: true,
 };
 
+// Mock dữ liệu cho commmit order mutation để test
 function mutation(pushDeliveryIds: number[]) {
   return {
     orderId: 10,
@@ -57,9 +58,9 @@ describe("committed order publication", () => {
     expect(mocks.drain).toHaveBeenCalledWith({
       source: "immediate",
       pushDeliveryIds: [3, 4, 5],
-      maxDeliveries: 8,
-      concurrency: 4,
-      timeBudgetMs: 4_000,
+      maxDeliveries: 24,
+      concurrency: 8,
+      timeBudgetMs: 8_000,
     });
   });
 

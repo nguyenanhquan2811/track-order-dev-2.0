@@ -3,16 +3,18 @@
 import { withCommandTimer } from "@/infrastructure/commandTimer";
 import { assignDriverCommand as assignDriver } from "./application/commands/assignDriver";
 import { createOrderCommand as createOrder } from "./application/commands/createOrder";
-import { deletePhotoCommand as deletePhoto } from "./application/commands/deletePhoto";
-import { discardUploadsCommand as discardUploads } from "./application/commands/discardUploads";
-import { finalizeUploadsCommand as finalizeUploads } from "./application/commands/finalizeUploads";
-import { issueUploadUrlCommand as issueUploadUrl } from "./application/commands/issueUploadUrl";
-import { softDeleteOrderCommand as softDeleteOrder } from "./application/commands/softDeleteOrder";
+import { deletePhotoCommand as deletePhoto } from "./application/commands/photo/deletePhoto";
+import { discardUploadsCommand as discardUploads } from "./application/commands/photo/discardUploads";
+import { finalizeUploadsCommand as finalizeUploads } from "./application/commands/photo/finalizeUploads";
+import { issueUploadUrlCommand as issueUploadUrl } from "./application/commands/photo/issueUploadUrl";
+import { deleteOrderCommand as deleteOrder } from "./application/commands/deleteOrder";
 import { transitionOrderStatusCommand as transitionOrderStatus } from "./application/commands/transitionOrderStatus";
 import { updateBasicInfoCommand as updateBasicInfo } from "./application/commands/updateBasicInfo";
 import { updateDeliveryInfoCommand as updateDeliveryInfo } from "./application/commands/updateDeliveryInfo";
+import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
 import { toOrderActionError } from "./application/orderActionError";
+import { orderErrors } from "./domain/types";
 
 async function runOrderAction<T>(commandName: string, command: () => Promise<T>): Promise<T> {
   try {
@@ -52,9 +54,24 @@ export async function issueUploadUrlCommand(input: unknown) {
   return runOrderAction("order.issueUploadUrl", () => issueUploadUrl(input));
 }
 
-// Xoá mềm đơn hàng
-export async function softDeleteOrderCommand(input: unknown) {
-  return runOrderAction("order.softDelete", () => softDeleteOrder(input));
+/**
+ * Cấp toàn bộ signed URL của một lượt chọn ảnh trong một Server Action.
+ * Browser vẫn tải trực tiếp lên Storage và finalize riêng sau khi mọi upload
+ * thành công, nên giảm invocation mà không bỏ bước xác nhận/cleanup.
+ */
+export async function issueUploadUrlsCommand(inputs: unknown) {
+  return runOrderAction("order.issueUploadUrls", async () => {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 10) {
+      throw orderErrors.invalidUpload();
+    }
+
+    return Promise.all(inputs.map((input) => issueUploadUrl(input)));
+  });
+}
+
+// Xoá vĩnh viễn đơn hàng
+export async function deleteOrderCommand(input: unknown) {
+  return runOrderAction("order.delete", () => deleteOrder(input));
 }
 
 // Thay đổi trạng thái đơn hàng
@@ -70,6 +87,11 @@ export async function updateBasicInfoCommand(input: unknown) {
 // Cập nhật thông tin giao hàng
 export async function updateDeliveryInfoCommand(input: unknown) {
   return runOrderAction("order.updateDeliveryInfo", () => updateDeliveryInfo(input));
+}
+
+// Lưu atomically các field thuộc scope giao hàng trên form chi tiết.
+export async function updateDeliveryFromPanelCommand(input: unknown) {
+  return runOrderAction("order.updateDeliveryFromPanel", () => updateDeliveryFromPanel(input));
 }
 
 // Cập nhật thông tin thanh toán

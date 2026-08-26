@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeFileName, UploadMetaSchema } from "@/modules/orders/application/commands/validateUpload";
+import { sanitizeFileName, UploadMetaSchema, MAX_FILE_SIZE_BYTES } from "@/modules/orders/application/commands/photo/validateUpload";
 
 function upload(overrides: Record<string, unknown> = {}) {
   return {
@@ -21,9 +21,9 @@ describe("direct-upload metadata validation", () => {
     expect(UploadMetaSchema.safeParse(upload({ mimeType })).success).toBe(false);
   });
 
-  it("enforces a positive 10 MiB maximum", () => {
-    expect(UploadMetaSchema.safeParse(upload({ sizeBytes: 10 * 1024 * 1024 })).success).toBe(true);
-    expect(UploadMetaSchema.safeParse(upload({ sizeBytes: 10 * 1024 * 1024 + 1 })).success).toBe(false);
+  it(`enforces a positive ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MiB maximum`, () => {
+    expect(UploadMetaSchema.safeParse(upload({ sizeBytes: MAX_FILE_SIZE_BYTES })).success).toBe(true);
+    expect(UploadMetaSchema.safeParse(upload({ sizeBytes: MAX_FILE_SIZE_BYTES + 1 })).success).toBe(false);
     expect(UploadMetaSchema.safeParse(upload({ sizeBytes: 0 })).success).toBe(false);
   });
 

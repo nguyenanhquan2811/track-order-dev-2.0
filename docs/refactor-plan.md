@@ -753,7 +753,7 @@ Tasks:
 - [ ] Backfill và bỏ notification legacy read graph.
 - [ ] Drop legacy columns/index chỉ sau observation window.
 - [ ] Xóa dead delivery queries.
-- [ ] Xóa residue `lastActiveCheck` của cơ chế ActiveStatusChecker cũ.
+- [x] Xóa residue `lastActiveCheck` và cơ chế refresh timestamp cũ; dùng `sessionVersion` làm nguồn thu hồi duy nhất.
 - [ ] Split `sla/pure.ts` và `sla/server.ts`.
 - [ ] Thêm `server-only` vào toàn bộ server entry.
 - [ ] Enforce module boundary/cycle check.

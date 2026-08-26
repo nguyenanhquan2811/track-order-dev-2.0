@@ -5,10 +5,11 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { PERMISSIONS } from "@/permissions/registry";
+import { passwordSchema } from "../passwordSchema";
 
 const ResetPasswordSchema = z.object({
   userId: z.number().int().positive(),
-  newPassword: z.string().min(6).max(100),
+  newPassword: passwordSchema,
 });
 
 export async function resetPasswordAction(input: unknown) {
@@ -20,7 +21,10 @@ export async function resetPasswordAction(input: unknown) {
 
   await prisma.user.update({
     where: { id: data.userId },
-    data: { password: hashedPassword, sessionRefreshRequestedAt: new Date() },
+    data: {
+      password: hashedPassword,
+      sessionVersion: { increment: 1 },
+    },
   });
 
   revalidatePath("/users");

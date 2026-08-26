@@ -8,6 +8,7 @@ import Link from "next/link";
 import styles from "./page.module.css";
 import { Search, Filter, RotateCcw, PlusCircle, Package, Inbox } from "lucide-react";
 import { RefreshButton } from "@/shared/components/RefreshButton";
+import { ScrollToTopButton } from "@/shared/components/ScrollToTopButton";
 import OrdersTable from "./OrdersTable";
 import {
   STATUS_LABELS,
@@ -49,23 +50,24 @@ export default async function OrdersPage({
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
   const { orders, hasMore, nextCursor } = await getOrderList(actor, {
     ...params,
-    take: 50,
+    take: 200,
   });
 
   // Check permissions hiển thị các thông tin liên quan
   const viewSearch = true;
-  const viewOrderDelivery = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewOrderDelivery = hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_BASIC);
   const viewOrderStatus =
-    hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) ||
+    hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_BASIC) ||
     hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
   const viewPaymentStatus = hasPermission(actor.permissions, PERMISSIONS.PAYMENT.VIEW);
   const viewOrderType = true;
   const viewOrderSLA = true;
-  const viewCreateBy = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+  const viewCreateBy = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
   const viewDeliveryPerson =
     hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ||
-    hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
-  const viewCreateAt = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+
+    hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
+  const viewCreateAt = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
 
   // Text mô tả theo quyền sở hữu
   const ownByMe =
@@ -81,7 +83,7 @@ export default async function OrdersPage({
   return (
     <section className={styles.container}>
       {/* Tải lại dữ liệu khi có thay đổi */}
-      <RefreshButton enableAutoRefreshOnVisible={true} />
+      <RefreshButton />
 
       {/* Header Section */}
       <div className={styles.headerCard}>
@@ -112,7 +114,7 @@ export default async function OrdersPage({
       </div>
 
       {/* Filter Card */}
-      <div className={styles.filterCard}>
+      <div id="orders-filter-card" className={styles.filterCard}>
         {/* Quick Filter Tabs (Sở hữu & Nhóm đơn) */}
         <div className={styles.quickTabsContainer}>
           {/* Tabs theo Sở hữu */}
@@ -321,7 +323,7 @@ export default async function OrdersPage({
               Lọc kết quả
             </button>
 
-            <Link href="/orders" className={styles.resetBtn}>
+            <Link href="/orders" className={styles.resetBtn} prefetch={false}>
               <RotateCcw size={16} />
               Xóa bộ lọc
             </Link>
@@ -362,6 +364,9 @@ export default async function OrdersPage({
           />
         )}
       </div>
+
+      {/* Nút cuộn lên đầu trang khi lướt qua form filter */}
+      <ScrollToTopButton targetId="orders-filter-card" />
     </section>
   );
 }

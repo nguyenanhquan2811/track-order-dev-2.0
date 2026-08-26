@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { updateBasicInfoCommand } from "@/modules/orders/actions";
 import { OrderDelivery, OrderType } from "@prisma/client";
 import { ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
@@ -9,6 +9,7 @@ import { hasPermission } from "@/permissions/guards";
 import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
+import { OrderRealtimeConflictDialog } from "./OrderRealtimeConflictDialog";
 
 type orderProps = {
     orderId: number;
@@ -20,6 +21,38 @@ type orderProps = {
     salesNote: string | null;
     permissions: string[];
 };
+
+interface BasicSnapshot {
+    customerName: string;
+    orderType: OrderType;
+    orderDelivery: OrderDelivery;
+    salesNote: string | null;
+}
+
+interface BasicDirtyFields {
+    customerName: boolean;
+    orderType: boolean;
+    orderDelivery: boolean;
+    salesNote: boolean;
+}
+
+const CLEAN_BASIC_FIELDS: BasicDirtyFields = {
+    customerName: false,
+    orderType: false,
+    orderDelivery: false,
+    salesNote: false,
+};
+
+function normalizeNote(value: string | null | undefined): string | null {
+    return value?.trim() || null;
+}
+
+function basicSnapshotEquals(left: BasicSnapshot, right: BasicSnapshot): boolean {
+    return left.customerName === right.customerName &&
+        left.orderType === right.orderType &&
+        left.orderDelivery === right.orderDelivery &&
+        left.salesNote === right.salesNote;
+}
 
 export default function OrderBasicInforEdit({
     orderId,
@@ -35,14 +68,100 @@ export default function OrderBasicInforEdit({
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
-    const { markDirty, markClean } = useDirtyGuard(() => router.refresh());
+    const refresh = useCallback(() => router.refresh(), [router]);
+    const { markDirty, markClean } = useDirtyGuard(refresh);
+    const [currentVersion, setCurrentVersion] = useState(version);
 
     // 
-    const [localOrderCode, setLocalOrderCode] = useState(orderCode);
+    const [localOrderCode] = useState(orderCode);
     const [localCustomerName, setLocalCustomerName] = useState(customerName);
     const [localOrderType, setLocalOrderType] = useState<OrderType>(orderType as OrderType);
     const [localOrderDelivery, setLocalOrderDelivery] = useState<OrderDelivery>(orderDelivery as OrderDelivery);
     const [localSalesNote, setLocalSalesNote] = useState(salesNote || "");
+    const initialSnapshot: BasicSnapshot = {
+        customerName,
+        orderType: orderType as OrderType,
+        orderDelivery: orderDelivery as OrderDelivery,
+        salesNote: normalizeNote(salesNote),
+    };
+    const [acknowledged, setAcknowledged] = useState(initialSnapshot);
+    const [dirtyFields, setDirtyFields] = useState<BasicDirtyFields>(CLEAN_BASIC_FIELDS);
+    const [pendingRemote, setPendingRemote] = useState<BasicSnapshot | null>(null);
+    const lastServerSnapshotRef = useRef(initialSnapshot);
+    const isDirty = Object.values(dirtyFields).some(Boolean);
+
+    useEffect(() => {
+        if (isDirty) markDirty();
+        else markClean();
+    }, [isDirty, markClean, markDirty]);
+
+    useEffect(() => {
+        const latest: BasicSnapshot = {
+            customerName,
+            orderType: orderType as OrderType,
+            orderDelivery: orderDelivery as OrderDelivery,
+            salesNote: normalizeNote(salesNote),
+        };
+        const timer = window.setTimeout(() => {
+            setCurrentVersion((current) => Math.max(current, version));
+            if (!basicSnapshotEquals(lastServerSnapshotRef.current, latest)) {
+                if (isDirty) {
+                    setPendingRemote(latest);
+                } else {
+                    setLocalCustomerName(latest.customerName);
+                    setLocalOrderType(latest.orderType);
+                    setLocalOrderDelivery(latest.orderDelivery);
+                    setLocalSalesNote(latest.salesNote ?? "");
+                    setAcknowledged(latest);
+                }
+                lastServerSnapshotRef.current = latest;
+            }
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [customerName, isDirty, orderDelivery, orderType, salesNote, version]);
+
+    function acceptRemoteChange() {
+        if (!pendingRemote) return;
+        setLocalCustomerName(pendingRemote.customerName);
+        setLocalOrderType(pendingRemote.orderType);
+        setLocalOrderDelivery(pendingRemote.orderDelivery);
+        setLocalSalesNote(pendingRemote.salesNote ?? "");
+        setAcknowledged(pendingRemote);
+        setDirtyFields(CLEAN_BASIC_FIELDS);
+        setPendingRemote(null);
+    }
+
+    function continueEditing() {
+        if (!pendingRemote) return;
+        const nextDraft: BasicSnapshot = {
+            customerName: dirtyFields.customerName ? localCustomerName.trim() : pendingRemote.customerName,
+            orderType: dirtyFields.orderType ? localOrderType : pendingRemote.orderType,
+            orderDelivery: dirtyFields.orderDelivery ? localOrderDelivery : pendingRemote.orderDelivery,
+            salesNote: dirtyFields.salesNote ? normalizeNote(localSalesNote) : pendingRemote.salesNote,
+        };
+        setLocalCustomerName(nextDraft.customerName);
+        setLocalOrderType(nextDraft.orderType);
+        setLocalOrderDelivery(nextDraft.orderDelivery);
+        setLocalSalesNote(nextDraft.salesNote ?? "");
+        setAcknowledged(pendingRemote);
+        setDirtyFields({
+            customerName: nextDraft.customerName !== pendingRemote.customerName,
+            orderType: nextDraft.orderType !== pendingRemote.orderType,
+            orderDelivery: nextDraft.orderDelivery !== pendingRemote.orderDelivery,
+            salesNote: nextDraft.salesNote !== pendingRemote.salesNote,
+        });
+        setPendingRemote(null);
+    }
+
+    function cancelEditing() {
+        setLocalCustomerName(acknowledged.customerName);
+        setLocalOrderType(acknowledged.orderType);
+        setLocalOrderDelivery(acknowledged.orderDelivery);
+        setLocalSalesNote(acknowledged.salesNote ?? "");
+        setDirtyFields(CLEAN_BASIC_FIELDS);
+        setPendingRemote(null);
+        setIsEditing(false);
+    }
 
     // Kiểm tra quyền chỉnh sửa đơn hàng
     if (!hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_BASIC)) {
@@ -53,23 +172,37 @@ export default function OrderBasicInforEdit({
         setError(null);
         setIsLoading(true);
 
-        const formData = {
-            orderId,
-            customerName: localCustomerName.trim(),
-            orderType: localOrderType,
-            orderDelivery: localOrderDelivery,
-            salesNote: localSalesNote.trim() || undefined,
+        const changes = {
+            ...(dirtyFields.customerName ? { customerName: localCustomerName.trim() } : {}),
+            ...(dirtyFields.orderType ? { orderType: localOrderType } : {}),
+            ...(dirtyFields.orderDelivery ? { orderDelivery: localOrderDelivery } : {}),
+            ...(dirtyFields.salesNote ? { salesNote: normalizeNote(localSalesNote) } : {}),
+        };
+        const expected = {
+            ...(dirtyFields.customerName ? { customerName: acknowledged.customerName } : {}),
+            ...(dirtyFields.orderType ? { orderType: acknowledged.orderType } : {}),
+            ...(dirtyFields.orderDelivery ? { orderDelivery: acknowledged.orderDelivery } : {}),
+            ...(dirtyFields.salesNote ? { salesNote: acknowledged.salesNote } : {}),
         };
 
         try {
-            const result = await updateBasicInfoCommand({ ...formData, version });
+            const result = await updateBasicInfoCommand({ orderId, version: currentVersion, expected, ...changes });
             if (result.success) {
+                setCurrentVersion(result.version);
+                setAcknowledged({
+                    customerName: localCustomerName.trim(),
+                    orderType: localOrderType,
+                    orderDelivery: localOrderDelivery,
+                    salesNote: normalizeNote(localSalesNote),
+                });
+                setDirtyFields(CLEAN_BASIC_FIELDS);
+                setPendingRemote(null);
                 setIsEditing(false);
-                markClean();
-                router.refresh();
+                refresh();
             }
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Có lỗi xảy ra khi cập nhật đơn hàng.");
+            setError(cause instanceof Error ? cause.message : "Không thể cập nhật đơn hàng. Vui lòng thử lại.");
+            refresh();
         } finally {
             setIsLoading(false);
         }
@@ -77,6 +210,13 @@ export default function OrderBasicInforEdit({
 
     return (
         <div>
+            {pendingRemote && (
+                <OrderRealtimeConflictDialog
+                    scope="basic"
+                    onAcceptRemote={acceptRemoteChange}
+                    onContinueEditing={continueEditing}
+                />
+            )}
             {isEditing ? (
                 <div style={editableInfor}>
                     {error && <div style={errorDisplay}>{error}</div>}
@@ -87,7 +227,6 @@ export default function OrderBasicInforEdit({
                         <input
                             type="text"
                             value={localOrderCode} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => setLocalOrderCode(e.target.value)}
                             disabled
                         // style={disabledInput}
                         />
@@ -99,7 +238,14 @@ export default function OrderBasicInforEdit({
                         <input
                             type="text"
                             value={localCustomerName} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => { setLocalCustomerName(e.target.value); markDirty(); }}
+                            onChange={(e) => {
+                                const value = e.target.value;
+                                setLocalCustomerName(value);
+                                setDirtyFields((current) => ({
+                                    ...current,
+                                    customerName: value.trim() !== acknowledged.customerName,
+                                }));
+                            }}
                             placeholder="Nhập tên khách hàng"
                             required
                         />
@@ -110,7 +256,11 @@ export default function OrderBasicInforEdit({
                         <label>Loại đơn hàng</label> <br />
                         <select
                             value={localOrderType} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => { setLocalOrderType(e.target.value as OrderType); markDirty(); }}
+                            onChange={(e) => {
+                                const value = e.target.value as OrderType;
+                                setLocalOrderType(value);
+                                setDirtyFields((current) => ({ ...current, orderType: value !== acknowledged.orderType }));
+                            }}
                         >
                             <option value="NORMAL4">{ORDER_TYPE_DETAIL_LABELS.NORMAL4}</option>
                             <option value="NORMAL6">{ORDER_TYPE_DETAIL_LABELS.NORMAL6}</option>
@@ -124,7 +274,11 @@ export default function OrderBasicInforEdit({
                         <label>Phương thức nhận hàng</label> <br />
                         <select
                             value={localOrderDelivery} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => { setLocalOrderDelivery(e.target.value as OrderDelivery); markDirty(); }}
+                            onChange={(e) => {
+                                const value = e.target.value as OrderDelivery;
+                                setLocalOrderDelivery(value);
+                                setDirtyFields((current) => ({ ...current, orderDelivery: value !== acknowledged.orderDelivery }));
+                            }}
                         >
                             <option value="DELIVERY">🚚 Nhà máy vận chuyển</option>
                             <option value="SELF_PICKUP">🏠 Khách tự đến lấy</option>
@@ -136,7 +290,14 @@ export default function OrderBasicInforEdit({
                         <label>Ghi chú bán hàng</label> <br />
                         <textarea
                             value={localSalesNote}
-                            onChange={(e) => { setLocalSalesNote(e.target.value); markDirty(); }}
+                            onChange={(e) => {
+                                const value = e.target.value;
+                                setLocalSalesNote(value);
+                                setDirtyFields((current) => ({
+                                    ...current,
+                                    salesNote: normalizeNote(value) !== acknowledged.salesNote,
+                                }));
+                            }}
                             placeholder="Ghi chú của Sales"
                             rows={3}
                         />
@@ -147,13 +308,13 @@ export default function OrderBasicInforEdit({
                         <button
                             style={saveButton}
                             onClick={handleUpdate}
-                            disabled={isLoading} // Chặn bấm liên tục khi đang lưu
+                            disabled={isLoading || !isDirty || pendingRemote !== null} // Chặn bấm liên tục khi đang lưu
                         >
                             {isLoading ? "Đang lưu..." : "Lưu thay đổi"}
                         </button>
                         <button
                             style={cancelButton}
-                            onClick={() => { setIsEditing(false); markClean(); }}
+                            onClick={cancelEditing}
                             disabled={isLoading}
                         >
                             Hủy

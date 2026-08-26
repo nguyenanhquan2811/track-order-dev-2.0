@@ -7,8 +7,23 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
 import { DEFAULT_NOTIFICATION_RULES } from "../src/modules/notifications/catalog";
+import { BCRYPT_MAX_PASSWORD_BYTES, PASSWORD_MIN_LENGTH, passwordByteLength } from "../src/modules/users/passwordPolicy";
 
 const prisma = new PrismaClient();
+const shouldSeedDemoData = process.env.SEED_DEMO_DATA === "true";
+
+function getDemoPassword(): string {
+  const password = process.env.SEED_DEMO_PASSWORD ?? "";
+  if (
+    password.length < PASSWORD_MIN_LENGTH ||
+    passwordByteLength(password) > BCRYPT_MAX_PASSWORD_BYTES
+  ) {
+    throw new Error(
+      `SEED_DEMO_PASSWORD must be at least ${PASSWORD_MIN_LENGTH} characters and no more than ${BCRYPT_MAX_PASSWORD_BYTES} UTF-8 bytes.`,
+    );
+  }
+  return password;
+}
 
 const PERMISSIONS = [
   //Order
@@ -21,7 +36,7 @@ const PERMISSIONS = [
   { code: "order:update:delivery", description: "Cập nhật ảnh giao hàng", group: "order" },
   { code: "order:delete", description: "Xoá đơn hàng", group: "order" },
   { code: "order:view:detail", description: "Xem chi tiết đơn hàng", group: "order" },
-  { code: "order:view:detail:public", description: "Xem chi tiết đơn công khai", group: "order" },
+  { code: "order:view:detail:public", description: "Tạo Link tra cứu đơn hàng công khai", group: "order" },
 
   //Payment
   { code: "payment:view", description: "Xem trạng thái thanh toán", group: "payment" },
@@ -122,38 +137,32 @@ const DEMO_USERS = [
   {
     name: "Admin Demo",
     phone: "0987654321",
-    password: "123456",
     roleSlug: "admin",
     isActive: true,
   },
   {
     name: "Sales Demo",
     phone: "0987654322",
-    password: "123456",
     roleSlug: "sales"
   },
   {
     name: "Coordinator Demo",
     phone: "0987654323",
-    password: "123456",
     roleSlug: "coordinator",
   },
   {
     name: "Delivery 1",
     phone: "0987654324",
-    password: "123456",
     roleSlug: "delivery",
   },
   {
     name: "Delivery 2",
     phone: "0987654325",
-    password: "123456",
     roleSlug: "delivery",
   },
   {
     name: "Accountant Demo",
     phone: "0987654320",
-    password: "123456",
     roleSlug: "accountant",
   },
 ] as const;
@@ -266,28 +275,30 @@ async function main() {
     });
   }
 
-  console.log("Seeding demo users...");
-  for (const user of DEMO_USERS) {
-    const roleId = roleMap.get(user.roleSlug);
-    if (!roleId) continue;
+  let demoAdminId: number | null = null;
+  if (shouldSeedDemoData) {
+    console.log("Seeding explicitly enabled demo users...");
+    const passwordHash = await bcrypt.hash(getDemoPassword(), 12);
+    for (const user of DEMO_USERS) {
+      const roleId = roleMap.get(user.roleSlug);
+      if (!roleId) continue;
 
-    const passwordHash = await bcrypt.hash(user.password, 12);
-
-    await prisma.user.upsert({
-      where: { phone_number: user.phone },
-      update: {
-        name: user.name,
-        password: passwordHash,
-        roleId,
-        isActive: true,
-      },
-      create: {
-        name: user.name,
-        phone_number: user.phone,
-        password: passwordHash,
-        roleId,
-      },
-    });
+      const record = await prisma.user.upsert({
+        where: { phone_number: user.phone },
+        update: {},
+        create: {
+          name: user.name,
+          phone_number: user.phone,
+          password: passwordHash,
+          roleId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      if (user.roleSlug === "admin") demoAdminId = record.id;
+    }
+  } else {
+    console.log("Skipping demo users and orders; set SEED_DEMO_DATA=true to opt in.");
   }
 
   console.log("Seeding holidays...");
@@ -313,19 +324,21 @@ async function main() {
     });
   }
 
-  console.log("Seeding orders...");
-  for (const order of ORDERS) {
-    await prisma.order.upsert({
-      where: { orderCode: order.orderCode },
-      update: {
-        customerName: order.customerName,
-        orderType: order.orderType,
-        orderDelivery: order.orderDelivery,
-        paymentStatus: order.paymentStatus,
-        orderStatus: order.orderStatus,
-      },
-      create: order,
-    });
+  if (demoAdminId !== null) {
+    console.log("Seeding demo orders...");
+    for (const order of ORDERS) {
+      await prisma.order.upsert({
+        where: { orderCode: order.orderCode },
+        update: {
+          customerName: order.customerName,
+          orderType: order.orderType,
+          orderDelivery: order.orderDelivery,
+          paymentStatus: order.paymentStatus,
+          orderStatus: order.orderStatus,
+        },
+        create: { ...order, createdById: demoAdminId },
+      });
+    }
   }
 
   console.log("Lên DB hết rồi nhá.🎉");

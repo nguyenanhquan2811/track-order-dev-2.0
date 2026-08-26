@@ -50,15 +50,15 @@ export default function DashboardError({ error, reset }: ErrorProps) {
                         ? "Từ chối truy cập (403)"
                         : isUnauthorized
                             ? "Chưa đăng nhập"
-                            : "Đã xảy ra lỗi"}
+                            : "Không thể tải trang"}
                 </h2>
 
                 <p style={descriptionStyle}>
                     {isForbidden
-                        ? "Tài khoản của bạn không được cấp quyền hoặc được gán để truy cập trang này. Vui lòng liên hệ với Quản trị viên để biết thêm chi tiết."
+                        ? "Bạn không có quyền xem trang này. Hãy liên hệ quản trị viên nếu cần hỗ trợ."
                         : isUnauthorized
-                            ? "Phiên làm việc của bạn đã hết hạn hoặc bạn chưa đăng nhập. Vui lòng đăng nhập lại."
-                            : "Hệ thống gặp sự cố ngoài ý muốn trong lúc tải trang này. Bạn có thể thử lại hoặc quay lại Dashboard chính."}
+                            ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                            : "Không thể tải trang. Vui lòng thử lại."}
                 </p>
 
                 <div style={actionsStyle}>

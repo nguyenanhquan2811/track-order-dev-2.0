@@ -23,7 +23,7 @@ export async function deleteUserCommand(input: unknown) {
           where: { id: { not: userId }, isActive: true, role: { slug: "admin" } },
         });
         if (otherActiveAdmins === 0) {
-          return { success: false as const, error: "Không thể xóa admin cuối cùng." };
+          return { success: false as const, error: "Không thể xóa quản trị viên cuối cùng." };
         }
       }
       await tx.user.delete({ where: { id: userId } });
@@ -34,10 +34,10 @@ export async function deleteUserCommand(input: unknown) {
     return { success: true as const };
   } catch (error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
-      return { success: false as const, error: "User đang liên kết với dữ liệu nghiệp vụ và không thể xóa." };
+      return { success: false as const, error: "Người dùng đang liên kết với dữ liệu khác nên chưa thể xóa." };
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
-      return { success: false as const, error: "Dữ liệu admin vừa thay đổi. Vui lòng thử lại." };
+      return { success: false as const, error: "Dữ liệu quản trị vừa thay đổi. Vui lòng thử lại." };
     }
     throw error;
   }

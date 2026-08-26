@@ -4,7 +4,7 @@ import { auth } from "@/infrastructure/auth";
 import { redirect } from "next/navigation";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  account_deactivated: "Tài khoản của bạn đã bị vô hiệu hóa. Vui lòng liên hệ Admin.",
+  account_deactivated: "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.",
 };
 
 export default async function LoginRoutePage({

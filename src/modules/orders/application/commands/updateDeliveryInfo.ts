@@ -11,6 +11,13 @@ import { prepareOrderNotifications } from "@/modules/notifications/persistence/p
 import { orderErrors } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
+import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
+
+const ExpectedDeliveryInfoSchema = z.object({
+  deliveryAddress: z.string().nullable().optional(),
+  vehicleInfo: z.string().nullable().optional(),
+  dispatchNote: z.string().nullable().optional(),
+});
 
 const UpdateDeliveryInfoSchema = z.object({
   orderId: z.number().int().positive(),
@@ -18,6 +25,7 @@ const UpdateDeliveryInfoSchema = z.object({
   deliveryAddress: z.string().trim().max(500).nullable().optional(),
   vehicleInfo: z.string().trim().max(255).nullable().optional(),
   dispatchNote: z.string().trim().max(1000).nullable().optional(),
+  expected: ExpectedDeliveryInfoSchema.optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 }).refine((value) =>
   value.deliveryAddress !== undefined ||
@@ -30,7 +38,7 @@ export async function updateDeliveryInfoCommand(input: unknown) {
   const actor = await requireActor();
 
   const committed = await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) throw orderErrors.notFound();
     const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_INFOR, order);
     if (!authorization.allowed) throw orderErrors.forbidden();
@@ -41,8 +49,21 @@ export async function updateDeliveryInfoCommand(input: unknown) {
       (data.dispatchNote !== undefined && data.dispatchNote !== order.dispatchNote);
     if (!changed) return { version: order.version, mutation: null };
 
+    const semanticSnapshotMatches =
+      (data.deliveryAddress === undefined ||
+        (hasOwn(data.expected, "deliveryAddress") && data.expected?.deliveryAddress === order.deliveryAddress)) &&
+      (data.vehicleInfo === undefined ||
+        (hasOwn(data.expected, "vehicleInfo") && data.expected?.vehicleInfo === order.vehicleInfo)) &&
+      (data.dispatchNote === undefined ||
+        (hasOwn(data.expected, "dispatchNote") && data.expected?.dispatchNote === order.dispatchNote));
+    const effectiveVersion = resolveOrderMutationVersion({
+      currentVersion: order.version,
+      requestedVersion: data.version,
+      semanticSnapshotMatches,
+    });
+
     const update = await tx.order.updateMany({
-      where: { id: order.id, version: data.version, deletedAt: null },
+      where: { id: order.id, version: effectiveVersion },
       data: {
         ...(data.deliveryAddress !== undefined ? { deliveryAddress: data.deliveryAddress || null } : {}),
         ...(data.vehicleInfo !== undefined ? { vehicleInfo: data.vehicleInfo || null } : {}),

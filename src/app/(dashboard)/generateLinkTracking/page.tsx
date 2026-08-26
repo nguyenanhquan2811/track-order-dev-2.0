@@ -13,22 +13,21 @@ export default function GenerateLinkTrackingPage() {
     const [orderCode, setOrderCode] = useState("");
     const [link, setLink] = useState("");
     const [expiresAt, setExpiresAt] = useState<string | null>(null);
-    const [error, setError] = useState("");
+    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
 
     async function handleGenerate() {
-        setError("");
+        setFeedback(null);
         setLink("");
         setExpiresAt(null);
         setCopied(false);
 
-        const formattedOrderCode = orderCode.trim().toUpperCase().startsWith('BH') ? orderCode.trim().toUpperCase() : 'BH' + orderCode.trim().toUpperCase();
-
-        if (!formattedOrderCode.trim()) {
-            setError("Vui lòng nhập mã đơn hàng.");
+        if (!orderCode.trim()) {
+            setFeedback({ type: "error", text: "Vui lòng nhập mã đơn hàng." });
             return;
         }
+        const formattedOrderCode = orderCode.trim().toUpperCase().startsWith('BH') ? orderCode.trim().toUpperCase() : 'BH' + orderCode.trim().toUpperCase();
 
         setLoading(true);
         try {
@@ -37,10 +36,10 @@ export default function GenerateLinkTrackingPage() {
                 setLink(result.link);
                 setExpiresAt(result.expiresAt ?? null);
             } else {
-                setError(result.error || "Đã có lỗi xảy ra.");
+                setFeedback({ type: "error", text: result.error || "Không thể tạo link. Vui lòng thử lại." });
             }
         } catch {
-            setError("Đã có lỗi xảy ra khi tạo link.");
+            setFeedback({ type: "error", text: "Không thể tạo link. Vui lòng thử lại." });
         } finally {
             setLoading(false);
         }
@@ -73,14 +72,18 @@ export default function GenerateLinkTrackingPage() {
             : 'BH' + orderCode.trim().toUpperCase();
         if (!formattedOrderCode || !window.confirm(`Thu hồi tất cả link đang hoạt động của ${formattedOrderCode}?`)) return;
         setLoading(true);
-        setError("");
+        setFeedback(null);
         try {
             const result = await revokeTrackingLinksCommand(formattedOrderCode);
-            setLink("");
-            setExpiresAt(null);
-            setError(`Đã thu hồi ${result.revoked} link.`);
-        } catch (error) {
-            setError(error instanceof Error ? error.message : "Không thể thu hồi link.");
+            if (result.success) {
+                setLink("");
+                setExpiresAt(null);
+                setFeedback({ type: "success", text: `Đã thu hồi ${result.revoked} link.` });
+            } else {
+                setFeedback({ type: "error", text: result.error });
+            }
+        } catch {
+            setFeedback({ type: "error", text: "Không thể thu hồi link. Vui lòng thử lại." });
         } finally {
             setLoading(false);
         }
@@ -146,8 +149,14 @@ export default function GenerateLinkTrackingPage() {
                     </button>
                 </div>
 
-                {/* Error */}
-                {error && <p className={styles.errorMsg}>{error}</p>}
+                {feedback && (
+                    <p
+                        className={feedback.type === "success" ? styles.successMsg : styles.errorMsg}
+                        role={feedback.type === "error" ? "alert" : "status"}
+                    >
+                        {feedback.text}
+                    </p>
+                )}
             </div>
 
             {/* Result */}
@@ -162,7 +171,7 @@ export default function GenerateLinkTrackingPage() {
                             onClick={(e) => (e.target as HTMLInputElement).select()}
                         />
                         <button className={styles.btnCopy} onClick={handleCopy}>
-                            {copied ? "✓ Đã copy" : "Copy"}
+                            {copied ? "✓ Đã sao chép" : "Sao chép"}
                         </button>
                     </div>
 

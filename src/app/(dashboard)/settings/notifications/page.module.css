@@ -58,6 +58,19 @@
     margin: 0;
 }
 
+.pushGuideLink {
+    display: inline-flex;
+    margin-top: 0.5rem;
+    color: var(--color-primary);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.pushGuideLink:hover {
+    text-decoration: underline;
+}
+
 .workerPanel {
     margin-bottom: 1.25rem;
     padding: 1.1rem;

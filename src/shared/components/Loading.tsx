@@ -47,7 +47,7 @@ const Dash = keyframes`
     }
 `;
 const Path = styled.circle`
-    stroke: var(--color-primary, #2563eb);
+    stroke: var(--color-primary);
     stroke-linecap: round;
     stroke-dasharray: 150;
     stroke-dashoffset: 150;

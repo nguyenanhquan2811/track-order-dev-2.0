@@ -1,18 +1,24 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ authorize: vi.fn(), health: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authorize: vi.fn(), health: vi.fn(), rateLimit: vi.fn() }));
 vi.mock("@/modules/notifications/push/internalAuth", () => ({
   isAuthorizedPushWorkerRequest: mocks.authorize,
 }));
 vi.mock("@/modules/notifications/push/health", () => ({
   getPushHealthSnapshot: mocks.health,
 }));
+vi.mock("@/infrastructure/httpRateLimit", () => ({
+  distributedRateLimitResponse: mocks.rateLimit,
+}));
 
 import { GET } from "./route";
 
 describe("internal push health route", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.rateLimit.mockResolvedValue(null);
+  });
 
   it("trả 503 độc lập khi cron/queue unhealthy", async () => {
     mocks.authorize.mockReturnValue(true);

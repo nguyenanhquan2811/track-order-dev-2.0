@@ -80,7 +80,7 @@ model User {
   password                  String
   isActive                  Boolean   @default(false)
   roleId                    Int?
-  sessionRefreshRequestedAt DateTime?
+  sessionVersion            Int       @default(0)
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
 
@@ -97,7 +97,6 @@ model User {
   notificationEventsCreated NotificationEvent[]          @relation("NotificationEventActor")
   notificationRulesUpdated  NotificationRule[]           @relation("NotificationRuleUpdatedBy")
   pushSubscriptions         PushSubscription[]
-  deletedOrders             Order[]                      @relation("OrderDeletedBy")
   trackingTokensCreated     TrackingToken[]              @relation("TrackingTokenCreatedBy")
 
   @@index([roleId])
@@ -166,12 +165,8 @@ model Order {
   deliveryPersonId Int?
   version          Int           @default(0)
   deliveredAt      DateTime?
-  deletedAt        DateTime?
-  deletedById      Int?
-
   createdBy      User  @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   deliveryPerson User? @relation("OrderDeliveryPerson", fields: [deliveryPersonId], references: [id], onDelete: SetNull)
-  deletedBy      User? @relation("OrderDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
 
   statusLogs         OrderStatusLog[]
   photos             DeliveryPhoto[]
@@ -186,7 +181,6 @@ model Order {
   @@index([createdAt(sort: Desc)])
   @@index([slaDeadline])
   @@index([orderStatus, createdAt(sort: Desc)])
-  @@index([deletedAt])
   @@map("orders")
 }
 
@@ -210,7 +204,7 @@ model OrderStatusLog {
   newVehicleInfo      String?
   createdAt           DateTime          @default(now())
 
-  order              Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  order              Order?              @relation(fields: [orderId], references: [id], onDelete: Cascade)
   changedBy          User?               @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
   oldDeliveryPerson  User?               @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
   newDeliveryPerson  User?               @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)

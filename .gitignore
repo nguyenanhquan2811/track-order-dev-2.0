@@ -47,7 +47,11 @@ next-env.d.ts
 
 # md
 *.md
+!README.md
+!agent.md
 !docs/refactor-plan.md
 !docs/refactor-architecture-and-flows.md
 !docs/web-push-rollout.md
+
+# note module
 node_modules

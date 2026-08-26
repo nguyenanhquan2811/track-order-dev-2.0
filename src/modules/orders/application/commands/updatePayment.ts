@@ -12,11 +12,13 @@ import { orderErrors } from "../../domain/types";
 import { isValidPaymentTransition } from "../../domain/paymentStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
+import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 
 const UpdatePaymentSchema = z.object({
   orderId: z.number().int().positive(),
   toPayment: z.nativeEnum(PaymentStatus),
   version: z.number().int().nonnegative(),
+  expectedPaymentStatus: z.nativeEnum(PaymentStatus).optional(),
   note: z.string().trim().max(1000).optional().nullable(),
 });
 
@@ -25,7 +27,7 @@ export async function updatePaymentCommand(input: unknown) {
   const actor = await requireActor();
 
   const committed = await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) throw orderErrors.notFound();
 
     const approvalFlow = order.paymentStatus === PaymentStatus.AWAIT_APPROVAL &&
@@ -39,6 +41,14 @@ export async function updatePaymentCommand(input: unknown) {
     if (order.paymentStatus === data.toPayment) {
       return { version: order.version, mutation: null };
     }
+
+    const effectiveVersion = resolveOrderMutationVersion({
+      currentVersion: order.version,
+      requestedVersion: data.version,
+      semanticSnapshotMatches:
+        data.expectedPaymentStatus !== undefined &&
+        order.paymentStatus === data.expectedPaymentStatus,
+    });
 
     if (!isValidPaymentTransition(order.paymentStatus, data.toPayment)) {
       throw orderErrors.invalidPaymentTransition();
@@ -55,7 +65,7 @@ export async function updatePaymentCommand(input: unknown) {
     }
 
     const update = await tx.order.updateMany({
-      where: { id: order.id, version: data.version, deletedAt: null },
+      where: { id: order.id, version: effectiveVersion },
       data: { paymentStatus: data.toPayment, version: { increment: 1 } },
     });
     if (update.count === 0) {

@@ -6,6 +6,8 @@ export interface Actor {
   roleSlug: string | null;
   permissions: string[];
   isActive: boolean;
+  /** Có trên actor đã xác thực; optional để các policy thuần không phụ thuộc session. */
+  sessionVersion?: number;
 }
 
 /**
@@ -20,6 +22,7 @@ export const ANONYMOUS_ACTOR: Actor = {
   roleSlug: null,
   permissions: [],
   isActive: false,
+  sessionVersion: undefined,
 };
 
 export function isAuthenticated(actor: Actor): boolean {

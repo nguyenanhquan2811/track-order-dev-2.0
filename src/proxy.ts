@@ -1,23 +1,9 @@
 import { auth } from "@/infrastructure/auth";
 import { NextResponse } from "next/server";
-import isRateLimited, { CleanupRateLimitStore } from "@/lib/rateLimit";
-
-
-/**
- * In-memory rate limiting store.
- * WARNING: Chỉ hoạt động cho single-instance deployment.
- * Với multi-instance (load balancer), cần dùng Redis hoặc external store.
- */
-
-const PUBLIC_RATE_LIMIT = 30; // 30 requests / 60s cho public routes
-const AUTH_RATE_LIMIT = 7; //  requests / 60s cho auth routes (login, register)
-
-
-// Public routes cần rate limit để chống scraping
-const publicRateLimitedPaths = ["/api/public/", "/track/"];
-
-// Auth pages cần rate limit riêng (brute-force protection)
-const authPaths = ["/api/auth/"];
+import { logger } from "@/infrastructure/logger";
+import { createContentSecurityPolicy } from "@/infrastructure/contentSecurityPolicy";
+import { isTrustedRequestHost } from "@/infrastructure/appOrigin";
+import { classifyApiRoute } from "@/infrastructure/apiRouteAccess";
 
 // Protected routes (yêu cầu đăng nhập)
 const protectedPrefixes = [
@@ -31,206 +17,110 @@ const protectedPrefixes = [
   "/settings",
 ];
 
-
-// helper function to cleanup expired entries (throttled)
-let requestsSinceCleanup = 0;
-const CLEANUP_INTERVAL = 100;
-
-function maybeCleanup() {
-  requestsSinceCleanup++;
-  if (requestsSinceCleanup < CLEANUP_INTERVAL) return;
-  requestsSinceCleanup = 0;
-  CleanupRateLimitStore();
-}
-
-/**
- * Tạo response 429 Too Many Requests với Retry-After chính xác
- */
-function rateLimitResponse(limit: number, retryAfterMs: number): NextResponse {
-  const retryAfterSec = Math.ceil(retryAfterMs / 1000) || 1;
-  const html = `
-  <!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8">
-  <title>Lỗi 429 - Quá nhiều yêu cầu</title>
-  <style>
-    body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: var(--color-bg);
-      color: var(--color-text);
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: 100vh;
-      margin: 0;
-      text-align: center;
-    }
-    .container {
-      background: var(--color-surface);
-      padding: 40px;
-      border-radius: 10px;
-      box-shadow: 0 5px 15px rgba(0,0,0,0.1);
-      max-width: 500px;
-    }
-    h1 {
-      color: #e67e22;
-      font-size: 72px;
-      margin-bottom: 10px;
-    }
-    p {
-      font-size: 18px;
-      margin-bottom: 20px;
-    }
-    .retry-timer {
-      font-weight: bold;
-      color: #d35400;
-      font-size: 20px;
-    }
-    a {
-      color: #3498db;
-      text-decoration: none;
-      font-weight: bold;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <h1>429</h1>
-    <p>Quá nhiều yêu cầu</p>
-    <p>Chúng tôi đã nhận quá nhiều yêu cầu từ địa chỉ IP của bạn trong thời gian ngắn.</p>
-    <p class="retry-timer">Vui lòng thử lại sau: <span id="retryTime">30</span> giây</p>
-    <p>
-      <a href="/">Quay về trang chủ</a>
-    </p>
-  </div>
-
-  <script>
-    (function () {
-      const timerEl = document.getElementById('retryTime');
-      let seconds = parseInt(timerEl.textContent, 10);
-      
-      const interval = setInterval(() => {
-        seconds--;
-        timerEl.textContent = seconds;
-        if (seconds <= 0) {
-          clearInterval(interval);
-          window.location.reload();
-        }
-      }, 1000);
-    })();
-  </script>
-</body>
-</html>
-  `;
-  return new NextResponse(html, {
-    status: 429,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Retry-After": String(retryAfterSec) },
-  });
-}
-
 // Next.js Proxy (file convention renamed from middleware → proxy)
 export const proxy = auth(async (request) => {
   const { pathname } = request.nextUrl;
-  // console.log("pathname", pathname);
-  // console.log("request", request.nextUrl);
-  // Lấy client IP
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown";
-
-  // Cleanup expired entries (throttled)
-  maybeCleanup();
-
-  // 1. Rate limit cho public routes (tracking, public API)
-  const isPublicRoute = publicRateLimitedPaths.some(
-    (prefix) => pathname === prefix || pathname.startsWith(prefix)
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const contentSecurityPolicy = createContentSecurityPolicy(
+    nonce,
+    process.env.NODE_ENV === "production",
   );
+  const forwardedRequestHeaders = new Headers(request.headers);
+  forwardedRequestHeaders.set("x-nonce", nonce);
+  forwardedRequestHeaders.set("Content-Security-Policy", contentSecurityPolicy);
 
-  if (isPublicRoute) {
-    const result = isRateLimited(ip, "public", PUBLIC_RATE_LIMIT);
-    if (result.limited) {
-      return rateLimitResponse(PUBLIC_RATE_LIMIT, result.retryAfterMs);
+  const secureResponse = <T extends NextResponse>(response: T): T => {
+    response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+    return response;
+  };
+  const nextResponse = () => secureResponse(NextResponse.next({
+    request: { headers: forwardedRequestHeaders },
+  }));
+
+  try {
+    if (!isTrustedRequestHost(request.headers)) {
+      return secureResponse(NextResponse.json(
+        { error: "Tên miền yêu cầu không hợp lệ." },
+        { status: 421 },
+      ));
     }
-    // Public routes không cần auth → cho đi tiếp
-    return NextResponse.next();
+  } catch (error) {
+    logger.error("Canonical application origin is invalid", {
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
+    return secureResponse(NextResponse.json(
+      { error: "Cấu hình ứng dụng chưa hợp lệ." },
+      { status: 503 },
+    ));
   }
+  const apiAccess = classifyApiRoute(pathname);
+  const isProtectedApi = apiAccess === "protected";
 
-  // 2. Rate limit cho auth pages (chống brute-force)
-  const isAuthRoute = authPaths.some(
-    (prefix) => pathname === prefix || pathname.startsWith(prefix)
-  );
-
-  // proxy.ts — bỏ qua rate-limit ở proxy nếu là Server Action request
-  const isServerAction = request.headers.get("next-action") !== null;
-  if (!isServerAction) {
-    if (isAuthRoute) {
-      const result = isRateLimited(ip, "auth", AUTH_RATE_LIMIT);
-      if (result.limited) {
-        return rateLimitResponse(AUTH_RATE_LIMIT, result.retryAfterMs);
-      }
-    }
-  }
-
-  // 4. Protected routes: chưa login -> redirect về /login
-  const isProtected = protectedPrefixes.some((prefix) => {
+  const isProtectedPage = protectedPrefixes.some((prefix) => {
     // kiểm tra xem pathname có bắt đầu bằng prefix không, hoặc bằng chính prefix đó
     return pathname === prefix || pathname.startsWith(`${prefix}/`);
   });
 
-  // nếu route được bảo vệ và user chưa đăng nhập thì redirect sang trang login         
-  if (isProtected && !request.auth) {
+  if (isProtectedApi && !request.auth) {
+    const response = NextResponse.json(
+      { error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
+      {
+        status: 401,
+        headers: { "Cache-Control": "private, no-store, max-age=0" },
+      },
+    );
+    response.cookies.delete("authjs.session-token");
+    response.cookies.delete("__Secure-authjs.session-token");
+    return secureResponse(response);
+  }
+
+  // Trang được bảo vệ: chưa đăng nhập thì chuyển về login.
+  if (isProtectedPage && !request.auth) {
     // tạo login url và set callbackUrl bằng pathname để sau khi login xong thì redirect user về đúng pathname
     const loginUrl = new URL("/login", request.nextUrl.origin);
 
     // set callbackUrl bằng pathname
     loginUrl.searchParams.set("callbackUrl", pathname);
     // redirect sang trang login
-    return NextResponse.redirect(loginUrl);
+    return secureResponse(NextResponse.redirect(loginUrl));
   }
 
 
-  // check active user
-  // Không check với /api/auth/ vì đây là internal Next.js auth endpoints
-  // Nếu check → redirect /api/auth/session → browser mất session → loop vô tận
-  if (request.auth && !isAuthRoute) {
+  // Chỉ kiểm tra active với page/API cần user session. Auth, public và internal
+  // API có cơ chế riêng nên không được redirect hoặc ép user session tại đây.
+  if (request.auth && (isProtectedApi || isProtectedPage)) {
     const isActive = request.auth.user.active;
 
     if (!isActive) {
       // log để tìm request nào đang trigger loop
-      console.log("[INACTIVE REDIRECT] pathname:", pathname, "| method:", request.method, "| referer:", request.headers.get("referer"));
+      logger.warn("Inactive account redirected", { pathname, method: request.method });
 
       // Phải signOut để xóa session, tránh vòng lặp
-      const loginUrl = new URL("/login?error=account_deactivated", request.nextUrl.origin);
-      const response = NextResponse.redirect(loginUrl);
+      const response = isProtectedApi
+        ? NextResponse.json(
+          { error: "Tài khoản đã bị vô hiệu hóa." },
+          {
+            status: 403,
+            headers: { "Cache-Control": "private, no-store, max-age=0" },
+          },
+        )
+        : NextResponse.redirect(new URL("/login?error=account_deactivated", request.nextUrl.origin));
 
       // Xóa session cookie
       response.cookies.delete("authjs.session-token");
       response.cookies.delete("__Secure-authjs.session-token");
-      return response;
+      return secureResponse(response);
     }
   }
 
   // cho phép request đi tiếp
-  return NextResponse.next();
+  return nextResponse();
 });
 
 // Matcher config: chỉ chạy proxy trên các route cần thiết
 export const config = {
   matcher: [
-    "/",
-    // "/login", // đã có trong login server action
-    // "/register",
-    "/orders/:path*",
-    "/generateLinkTracking/:path*",
-    "/notifications/:path*",
-    "/users/:path*",
-    "/roles/:path*",
-    "/settings/:path*",
-    "/audit/:path*",
-    "/track/:path*",
-    "/api/public/:path*",
-    "/api/auth/:path*",
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:css|gif|ico|jpeg|jpg|js|png|svg|txt|webmanifest|webp)$).*)",
+    "/api/:path*",
   ],
 };

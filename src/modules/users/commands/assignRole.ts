@@ -17,16 +17,16 @@ export async function assignRoleAction(input: unknown) {
 
   // Cannot change own role
   if (data.userId === actor.id) {
-    return { success: false, error: 'Không thể thay đổi role của chính mình' };
+    return { success: false, error: 'Không thể thay đổi vai trò của chính mình.' };
   }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
       if (data.roleId !== null) {
         const role = await tx.role.findUnique({ where: { id: data.roleId } });
-        if (!role) return { success: false as const, error: "Role không tồn tại" };
+        if (!role) return { success: false as const, error: "Vai trò không tồn tại." };
         if (role.slug === "admin" && actor.roleSlug !== "admin") {
-          return { success: false as const, error: "Chỉ admin mới có thể gán role admin" };
+          return { success: false as const, error: "Chỉ quản trị viên được gán vai trò quản trị." };
         }
       }
 
@@ -44,20 +44,23 @@ export async function assignRoleAction(input: unknown) {
           where: { isActive: true, role: { slug: "admin" }, id: { not: data.userId } },
         });
         if (otherActiveAdmins === 0) {
-          return { success: false as const, error: "Không thể gỡ role admin cuối cùng" };
+          return { success: false as const, error: "Không thể gỡ vai trò của quản trị viên cuối cùng." };
         }
       }
 
       await tx.user.update({
         where: { id: data.userId },
-        data: { roleId: data.roleId, sessionRefreshRequestedAt: new Date() },
+        data: {
+          roleId: data.roleId,
+          sessionVersion: { increment: 1 },
+        },
       });
       return { success: true as const };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (!result.success) return result;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
-      return { success: false as const, error: "Dữ liệu admin vừa thay đổi. Vui lòng thử lại." };
+      return { success: false as const, error: "Dữ liệu quản trị vừa thay đổi. Vui lòng thử lại." };
     }
     throw error;
   }

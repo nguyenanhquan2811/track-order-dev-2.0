@@ -39,7 +39,6 @@ export default function LoginPage({
         const widgetId = window.turnstile.render(containerRef.current, {
           sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
           callback: (token: string) => {
-            console.log("✓ Captcha token:", token);
             setToken(token); // Lưu token vào state
           },
         });
@@ -87,8 +86,6 @@ export default function LoginPage({
     widgetIdRef.current = turnstile.render(containerRef.current, {
       sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
       callback: (token: string) => {
-        // Xử lý token tại đây
-        console.log("✓ Captcha token:", token);
         setToken(token); // Lưu token vào state
       },
     });

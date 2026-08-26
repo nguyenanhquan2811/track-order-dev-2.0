@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { REALTIME_TOKEN_TTL_SECONDS } from './realtimeTokenPolicy';
 
 /**
  * Tính HMAC-SHA256 của userId dùng CHANNEL_SECRET để tạo channel token bảo mật.
@@ -57,12 +58,13 @@ export interface RealtimeCredentials {
 export function createRealtimeCredentials(
   userId: number,
   permissions: string[],
+  sessionVersion: number,
 ): RealtimeCredentials | null {
   const jwtSecret = process.env.SUPABASE_JWT_SECRET;
   if (!jwtSecret) return null;
 
   const now = Math.floor(Date.now() / 1000);
-  const expiresAt = now + 60 * 60;
+  const expiresAt = now + REALTIME_TOKEN_TTL_SECONDS;
   const channelToken = computeChannelToken(userId);
   const hasOrderView = permissions.includes('order:view');
   const globalChannelToken = hasOrderView
@@ -79,6 +81,7 @@ export function createRealtimeCredentials(
     channel_token: channelToken,
     global_channel_token: globalChannelToken,
     permissions,
+    session_version: sessionVersion,
   };
 
   const encodedHeader = Buffer.from(JSON.stringify(header)).toString('base64url');

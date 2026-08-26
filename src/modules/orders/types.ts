@@ -61,6 +61,8 @@ export interface Shipper {
 export interface UpdateOrderEvent {
     orderId: number;
     orderCode: string;
+    /** Monotonic revision dùng để bỏ qua realtime event cũ/đến sai thứ tự. */
+    version: number;
     // inf người tạo ra thay đổi
     creator: {
         id: number;

@@ -1,8 +1,11 @@
 "use server";
 
 import { headers } from "next/headers";
-import isRateLimited from "@/lib/rateLimit";
 import { registerInactiveUser } from "@/modules/users/registration";
+import { consumeDistributedRateLimit } from "@/infrastructure/distributedRateLimit";
+import { getClientIpFromHeaders } from "@/infrastructure/getClientIp";
+import { retryAfterSeconds } from "@/infrastructure/httpRateLimit";
+import { logger } from "@/infrastructure/logger";
 
 // verify turnstile
 async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
@@ -26,12 +29,28 @@ export type FormState =
 
 // register action
 export async function registerAction(prevStage: FormState, formData: FormData) {
+    const smsTokenFace = formData.get("SMS")?.toString().trim();
+    const renderedAtEntry = formData.get("rendered_at");
+    const renderedAt = Number(renderedAtEntry);
+    if (renderedAtEntry === null || !Number.isFinite(renderedAt) || Date.now() - renderedAt < 4000 || smsTokenFace) {
+        return { success: "Bạn đã đăng ký thành công. Vui lòng kiểm tra SMS để kích hoạt tài khoản." };
+    }
+
     // get turnstile token
     const token = formData.get("cf-turnstile-response") as string;
 
     // get ip address
     const headersList = await headers();
-    const ip = headersList.get("x-forwarded-for")?.split(",")[0]?.trim() || headersList.get("x-real-ip") || "unknown";
+    const ip = getClientIpFromHeaders(headersList);
+    const precheck = await consumeDistributedRateLimit({
+        identifier: ip,
+        route: "auth:register:precheck",
+        limit: 20,
+        windowSecs: 60,
+    });
+    if (!precheck.allowed) {
+        return { error: `Vui lòng chờ ${retryAfterSeconds(precheck.resetAt)} giây trước khi thử lại.` };
+    }
 
     // verify turnstile
     const isHuman = await verifyTurnstile(token, ip);
@@ -40,9 +59,14 @@ export async function registerAction(prevStage: FormState, formData: FormData) {
     }
 
     // check rate limit
-    const { limited, retryAfterMs } = isRateLimited(ip, "register", 7);
-    if (limited) {
-        return { error: `Vui lòng chờ ${Math.ceil(retryAfterMs / 1000)} giây trước khi thử lại.` };
+    const attemptLimit = await consumeDistributedRateLimit({
+        identifier: ip,
+        route: "auth:register:attempt",
+        limit: 7,
+        windowSecs: 60,
+    });
+    if (!attemptLimit.allowed) {
+        return { error: `Vui lòng chờ ${retryAfterSeconds(attemptLimit.resetAt)} giây trước khi thử lại.` };
     }
 
     // register
@@ -50,17 +74,7 @@ export async function registerAction(prevStage: FormState, formData: FormData) {
         const name = formData.get("name")?.toString();
         const phone = formData.get("phone")?.toString().trim();
         const password = formData.get("password")?.toString();
-        const sms_token_face = formData.get("SMS")?.toString().trim();
         const confirmPassword = formData.get("confirmPassword")?.toString();
-        const renderedAt = Number(formData.get("rendered_at"));
-
-        // check bot
-        if (Date.now() - renderedAt < 4000) {
-            return { success: "Bạn đã đăng ký thành công. Vui lòng kiểm tra SMS để kích hoạt tài khoản." }; // pretend success để bot nghĩ là thành công
-        }
-        if (sms_token_face) {
-            return { success: "Bạn đã đăng ký thành công. Vui lòng kiểm tra SMS để kích hoạt tài khoản." }; // pretend success để bot nghĩ là thành công
-        }
 
 
         if (!name || !phone || !password || !confirmPassword) {
@@ -68,7 +82,9 @@ export async function registerAction(prevStage: FormState, formData: FormData) {
         }
         return registerInactiveUser({ name, phone, password, confirmPassword });
     } catch (error) {
-        console.error("Register error:", error);
-        return { error: "Đã xảy ra lỗi. Vui lòng thử lại sau." };
+        logger.error("Không thể đăng ký người dùng", {
+            errorType: error instanceof Error ? error.name : "UnknownError",
+        });
+        return { error: "Không thể đăng ký. Vui lòng thử lại." };
     }
 }

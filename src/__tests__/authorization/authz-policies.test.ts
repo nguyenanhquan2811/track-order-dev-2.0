@@ -89,10 +89,13 @@ describe("order command authorization", () => {
 
   it("denies a command before row policy when permission is missing", () => {
     const result = authorizeOrderStatusTransition(sales, ownOrder, "PREPARED");
-    expect(result).toEqual({ allowed: false, reason: "Missing permission: order:update:status" });
+    expect(result).toEqual({
+      allowed: false,
+      reason: "Bạn không có quyền cập nhật trạng thái đơn hàng.",
+    });
   });
 
-  it("requires deletion permission when cancelling an order", () => {
+  it("allows cancelling with status-update permission and no delete permission", () => {
     const coordinator = actor({
       id: 4,
       roleSlug: "coordinator",
@@ -104,9 +107,14 @@ describe("order command authorization", () => {
       ],
     });
 
-    expect(authorizeOrderStatusTransition(coordinator, ownOrder, "CANCELLED")).toEqual({
+    expect(authorizeOrderStatusTransition(coordinator, ownOrder, "CANCELLED"))
+      .toEqual({ allowed: true });
+  });
+
+  it("returns a friendly cancellation error without exposing permission codes", () => {
+    expect(authorizeOrderStatusTransition(sales, ownOrder, "CANCELLED")).toEqual({
       allowed: false,
-      reason: "Missing permission: order:delete",
+      reason: "Bạn không có quyền hủy đơn hàng này.",
     });
   });
 
@@ -117,7 +125,7 @@ describe("order command authorization", () => {
   it("denies a driver access to another driver's order", () => {
     expect(authorizeOrderCommand(driver, PERMISSIONS.ORDER.UPDATE_DELIVERY, otherDriverOrder)).toEqual({
       allowed: false,
-      reason: "Order not in actor scope",
+      reason: "Bạn không có quyền truy cập đơn hàng này.",
     });
   });
 
@@ -128,6 +136,6 @@ describe("order command authorization", () => {
 
   it("enforces the dedicated basic-update permission", () => {
     expect(authorizeOrderCommand(sales, PERMISSIONS.ORDER.UPDATE_BASIC, ownOrder).reason)
-      .toBe(`Missing permission: ${PERMISSIONS.ORDER.UPDATE_BASIC}`);
+      .toBe("Bạn không có quyền thực hiện thao tác này.");
   });
 });

@@ -21,7 +21,7 @@ export default function NotFound({
     href = "/orders",
     backText = "Quay lại danh sách",
     showHomeButton = true,
-    homeHref = "/orders",
+    homeHref = "/",
     homeText = "Về trang chủ",
     errorCode = "404",
     hintText = "Gợi ý: Kiểm tra lại mã đơn hàng trên thanh địa chỉ hoặc liên hệ Quản trị viên để được cấp quyền.",
@@ -43,7 +43,7 @@ export default function NotFound({
         <main className={styles.container}>
             <section className={styles.card} aria-labelledby="not-found-title">
                 <div className={styles.ambientGlow} aria-hidden="true" />
-                
+
                 <div className={styles.iconWrapper}>
                     <div className={styles.iconBadge} aria-hidden="true">
                         {renderIcon()}
@@ -71,13 +71,13 @@ export default function NotFound({
                 )}
 
                 <div className={styles.actions}>
-                    <Link href={href} className={styles.primaryButton}>
+                    <Link href={href} className={styles.primaryButton} prefetch={false}>
                         <ArrowLeft size={16} aria-hidden="true" />
                         <span>{backText}</span>
                     </Link>
 
                     {showHomeButton && (
-                        <Link href={homeHref} className={styles.secondaryButton}>
+                        <Link href={homeHref} className={styles.secondaryButton} prefetch={false}>
                             <Home size={16} aria-hidden="true" />
                             <span>{homeText}</span>
                         </Link>

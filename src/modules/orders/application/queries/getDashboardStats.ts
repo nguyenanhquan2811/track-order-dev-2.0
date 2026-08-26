@@ -57,13 +57,13 @@ export async function getDashboardStats(
         COUNT(*) FILTER (WHERE "orderStatus" NOT IN ('CANCELLED', 'DELIVERED')) AS "allPendingOrders",
         COUNT(*) FILTER (WHERE "paymentStatus" IN ('NOT_CONFIRMED', 'PAY_LATER', 'DEBT', 'AWAIT_APPROVAL')) AS "allUnpaidOrders"
       FROM "orders"
-      WHERE "deletedAt" IS NULL
+      WHERE TRUE
       ${scope}
     `),
     prisma.order.findMany({
       where: {
         AND: [
-          { deletedAt: null, createdAt: { gte: startInclusive, lt: endExclusive } },
+          { createdAt: { gte: startInclusive, lt: endExclusive } },
           buildOrderVisibilityWhere(actor),
         ],
       },

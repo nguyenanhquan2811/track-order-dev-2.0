@@ -4,7 +4,7 @@ import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/cl
 import type { Actor } from "@/modules/authz";
 import { canActorAccessOrder, hasPermission } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
-import { orderErrors } from "../../domain/types";
+import { orderErrors } from "@/modules/orders/domain/types";
 
 interface PhotoOrderContext {
   createdById: number;

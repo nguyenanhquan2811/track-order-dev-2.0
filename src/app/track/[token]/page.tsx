@@ -6,7 +6,8 @@ import { getPublicOrderByToken, TrackingLookupError } from "@/modules/tracking/q
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { headers } from "next/headers";
 import { consumeDistributedRateLimit } from "@/infrastructure/distributedRateLimit";
-import Image from "next/image";
+import { getClientIpFromHeaders } from "@/infrastructure/getClientIp";
+import { ViewImageMulti } from "@/shared/components/order/OrderPhotos";
 
 function errorView(message: string) {
   return (
@@ -25,9 +26,7 @@ function errorView(message: string) {
 export default async function PublicTrackingPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const requestHeaders = await headers();
-  const clientIp = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? requestHeaders.get("x-real-ip")
-    ?? "unknown";
+  const clientIp = getClientIpFromHeaders(requestHeaders);
   const rateLimit = await consumeDistributedRateLimit({
     identifier: clientIp,
     route: "public:tracking:page",
@@ -39,7 +38,7 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
     order = await getPublicOrderByToken(token);
   } catch (error) {
     if (error instanceof TrackingLookupError) return errorView(error.message);
-    return errorView("Có lỗi xảy ra khi tải thông tin. Vui lòng thử lại sau.");
+    return errorView("Không thể tải thông tin đơn hàng. Vui lòng thử lại.");
   }
 
   const statusLabel = STATUS_LABELS[order.orderStatus] ?? order.orderStatus;
@@ -103,20 +102,10 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
             HÌNH ẢNH MINH CHỨNG ({order.photos.length})
           </div>
           {order.photos.length > 0 ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-              {order.photos.map((photo) => (
-                <a key={photo.id} href={photo.filePath} target="_blank" rel="noreferrer">
-                  <Image
-                    src={photo.filePath}
-                    alt={`Ảnh minh chứng ${photo.id}`}
-                    width={120}
-                    height={120}
-                    unoptimized
-                    style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 8 }}
-                  />
-                </a>
-              ))}
-            </div>
+            <ViewImageMulti
+              filePaths={order.photos.map((photo) => photo.filePath)}
+              photoIds={order.photos.map((photo) => photo.id)}
+            />
           ) : (
             <div className={styles.noPhotos}>Chưa có hình ảnh minh chứng cho đơn hàng này.</div>
           )}

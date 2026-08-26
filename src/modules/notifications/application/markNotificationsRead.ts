@@ -8,7 +8,7 @@ const MarkNotificationsReadSchema = z.object({
   notificationId: z.number().int().positive().optional(),
   markAll: z.literal(true).optional(),
 }).refine((data) => Boolean(data.notificationId) !== Boolean(data.markAll), {
-  message: "Provide exactly one of notificationId or markAll",
+  message: "Yêu cầu đánh dấu thông báo không hợp lệ.",
 });
 
 export async function markNotificationsRead(actor: Actor, input: unknown) {

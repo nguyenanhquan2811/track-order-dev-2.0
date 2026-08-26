@@ -28,7 +28,7 @@ const primaryNavItems: NavItem[] = [
     { href: "/", label: "Dashboard", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders", label: "Tất Cả Đơn hàng", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật", permission: PERMISSIONS.ORDER.UPDATE_INFOR },
-    { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.VIEW },
+    { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.UPDATE_STATUS },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
     { href: "/audit", label: "Lịch sử", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
 ];
@@ -260,7 +260,7 @@ export function Navbar({ session }: { session: Session | null }) {
                 <header className={styles.dashboardHeader}>
                     <div>
                         <p className={styles.dashboardHeaderEyebrow}>Xin chào</p>
-                        <p className={styles.dashboardHeaderName}>{session?.user?.name ?? "User"}</p>
+                        <p className={styles.dashboardHeaderName}>{session?.user?.name ?? "Người dùng"}</p>
                         <p className={styles.dashboardHeaderMeta}>
                             {session?.user?.roleSlug ?? "unknown"} · {session?.user?.phone ?? ""}
                         </p>
@@ -286,7 +286,7 @@ export function Navbar({ session }: { session: Session | null }) {
                             }
                             setIsOpen(!isOpen);
                         }}
-                        aria-label="Toggle notifications"
+                        aria-label="Bật hoặc tắt thông báo"
                     >
                         <Bell size={24} color="var(--color-text)" />
                         {unreadCount > 0 && (

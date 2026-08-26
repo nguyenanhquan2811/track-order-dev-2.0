@@ -22,7 +22,7 @@ export async function requireActor(): Promise<Actor> {
   const actor = await getCurrentActor();
   if (!isAuthenticated(actor)) {
     throw new AuthorizationError(
-      'Authentication required',
+      'Bạn không có quyền truy cập trang này.',
       actor.id === 0 ? 'UNAUTHENTICATED' : 'INACTIVE',
       actor,
     );
@@ -37,7 +37,7 @@ export async function requirePermissionV2(permission: string): Promise<Actor> {
   const actor = await requireActor();
   if (!hasPermission(actor, permission)) {
     throw new AuthorizationError(
-      `Missing permission: ${permission}`,
+      `Bạn không có quyền thực hiện hành động này.`,
       'UNAUTHORIZED',
       actor,
     );

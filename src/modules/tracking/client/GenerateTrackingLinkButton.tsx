@@ -44,15 +44,15 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
                 })
-                .catch(err => {
+                .catch(() => {
                     // Xảy ra khi API văng lỗi, iOS timeout, hoặc người dùng từ chối quyền
-                    setError(err.message || "Không thể copy tự động, vui lòng thử lại.");
+                    setError("Không thể sao chép link. Vui lòng thử lại.");
                     setTimeout(() => setError(null), 3000);
                 });
 
         } catch {
             // Fallback: Bắt lỗi nếu trình duyệt quá cũ không hỗ trợ object ClipboardItem
-            setError("Trình duyệt của bạn không hỗ trợ copy tự động.");
+            setError("Trình duyệt chưa hỗ trợ sao chép tự động.");
             setTimeout(() => setError(null), 3000);
             setLoading(false);
         }

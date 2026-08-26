@@ -20,15 +20,17 @@ export default function NotificationPage() {
     const [filterType, setFilterType] = useState<string>("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [isMarkingAll, setIsMarkingAll] = useState(false);
+    const [errorMessage, setErrorMessage] = useState("");
 
     // ==== Mark all as read ====
     const handleMarkAllRead = async () => {
         if (unreadCount === 0 || isMarkingAll) return;
+        setErrorMessage("");
         setIsMarkingAll(true);
         try {
             await markAllRead();
-        } catch (error) {
-            console.error('Error marking all as read:', error);
+        } catch {
+            setErrorMessage("Không thể đánh dấu thông báo. Vui lòng thử lại.");
         } finally {
             setIsMarkingAll(false);
         }
@@ -39,8 +41,8 @@ export default function NotificationPage() {
         if (!item.isRead) {
             try {
                 await markRead(item.notificationId);
-            } catch (error) {
-                console.error('Error marking notification as read:', error);
+            } catch {
+                setErrorMessage("Không thể đánh dấu thông báo. Vui lòng thử lại.");
             }
         }
     };
@@ -48,10 +50,11 @@ export default function NotificationPage() {
     // ==== Load more notifications ====
     const handleLoadMore = async () => {
         if (!nextCursor || isLoadingMore) return;
+        setErrorMessage("");
         try {
             await loadMore();
-        } catch (error) {
-            console.error('Error loading more notifications:', error);
+        } catch {
+            setErrorMessage("Không thể tải thêm thông báo. Vui lòng thử lại.");
         }
     };
 
@@ -127,6 +130,8 @@ export default function NotificationPage() {
                     )}
                 </div>
             </div>
+
+            {errorMessage && <p className={styles.errorMessage} role="alert">{errorMessage}</p>}
 
             {/* Filter Section */}
             <div className={styles.filterCard}>

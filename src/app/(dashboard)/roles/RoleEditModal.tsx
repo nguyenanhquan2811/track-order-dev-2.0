@@ -55,7 +55,7 @@ export function EditRoleButton({
                 setSuccess(true);
                 setTimeout(() => { setOpen(false); setSuccess(false); }, 1200);
             } else {
-                setError(res.error ?? "Lỗi không xác định.");
+                setError(res.error ?? "Không thể cập nhật vai trò. Vui lòng thử lại.");
             }
         });
     }
@@ -163,19 +163,19 @@ export function EditRoleButton({
 export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
-    const [error, setError] = useState("");
+    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [hasUsersError, setHasUsersError] = useState(false);
 
     function handleDelete() {
-        setError("");
+        setFeedback(null);
         setHasUsersError(false);
         startTransition(async () => {
             const res = await deleteRoleAction({ roleId: role.id });
             if (res.success) {
                 setOpen(false);
             } else {
-                setError(res.error ?? "Lỗi không xác định.");
-                if (res.hasUsers) {
+                setFeedback({ type: "error", text: res.error ?? "Không thể xóa vai trò." });
+                if ("hasUsers" in res && res.hasUsers) {
                     setHasUsersError(true);
                 }
             }
@@ -183,21 +183,21 @@ export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
     }
 
     function handleUnassignAll() {
-        setError("");
+        setFeedback(null);
         startTransition(async () => {
             const res = await unassignAllUsersFromRoleAction({ roleId: role.id });
             if (res.success) {
                 setHasUsersError(false);
-                setError(`Đã gỡ role khỏi ${res.unassignedCount} người dùng. Bạn có thể xóa role ngay bây giờ.`);
+                setFeedback({ type: "success", text: `Đã gỡ vai trò khỏi ${res.unassignedCount} người dùng.` });
             } else {
-                setError(res.error ?? "Lỗi khi gỡ role.");
+                setFeedback({ type: "error", text: res.error ?? "Không thể gỡ vai trò." });
             }
         });
     }
 
     return (
         <>
-            <button className={styles.btnDelete} onClick={() => { setOpen(true); setError(""); setHasUsersError(false); }}>
+            <button className={styles.btnDelete} onClick={() => { setOpen(true); setFeedback(null); setHasUsersError(false); }}>
                 🗑 Xóa
             </button>
 
@@ -210,12 +210,16 @@ export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
                         </p>
 
                         <div className={styles.warnBox}>
-                            ⚠️ Hành động này sẽ xóa vĩnh viễn vai trò. Những người dùng đang có vai trò này sẽ không thể xóa cho đến khi được gỡ bỏ.
+                            ⚠️ Vai trò sẽ bị xóa vĩnh viễn. Hãy kiểm tra kỹ trước khi tiếp tục.
                         </div>
 
-                        {error && (
-                            <div className={hasUsersError ? styles.errorMsg : styles.successMsg} style={{ marginBottom: "1rem" }}>
-                                {error}
+                        {feedback && (
+                            <div
+                                className={feedback.type === "error" ? styles.errorMsg : styles.successMsg}
+                                role={feedback.type === "error" ? "alert" : "status"}
+                                style={{ marginBottom: "1rem" }}
+                            >
+                                {feedback.text}
                             </div>
                         )}
 

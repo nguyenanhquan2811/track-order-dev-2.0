@@ -8,6 +8,7 @@ declare module "next-auth" {
     roleSlug: RoleSlug;
     permissions: string[];
     active: boolean;
+    sessionVersion: number;
   }
 
   interface Session {
@@ -35,12 +36,11 @@ declare module "next-auth/jwt" {
     roleSlug: RoleSlug;
     permissions: string[];
     active: boolean;
-    lastActiveCheck: number;
     channelToken?: string;
     globalChannelToken?: string;
     realtimeAccessToken?: string;
     realtimeAccessTokenExpiresAt?: number;
-    lastSessionRefresh: number;   // Timestamp lần cuối refresh session (so sánh với DB)
+    sessionVersion: number;
   }
 }
 

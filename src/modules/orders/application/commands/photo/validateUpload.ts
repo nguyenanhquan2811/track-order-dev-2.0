@@ -9,14 +9,15 @@ const ALLOWED_MIME_TYPES = [
   'image/heic',
 ] as const;
 
-// 10 MB max size
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+// 5 MB max size
+export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
+// Schema xác thực metadata của upload
 export const UploadMetaSchema = z.object({
   fileName: z.string().min(1).max(255),
   mimeType: z.enum(ALLOWED_MIME_TYPES),
   sizeBytes: z.number().int().positive().max(MAX_FILE_SIZE_BYTES, {
-    message: `File size must not exceed ${MAX_FILE_SIZE_BYTES / 1024 / 1024} MB`,
+    message: `Ảnh không được vượt quá ${MAX_FILE_SIZE_BYTES / 1024 / 1024} MB.`,
   }),
   orderId: z.number().int().positive(),
   photoType: z.enum(['BEFORE_DELIVERY', 'AFTER_DELIVERY', 'RECEIPT', 'CONFIRM_RECEIPT_PAYMENT']),

@@ -15,8 +15,8 @@ function formatTimestamp(value: string | null): string {
 }
 
 export const metadata = {
-    title: "Quản lý notification | Thuận Phúc Track Order",
-    description: "Thiết lập permission được phép nhận từng notification event.",
+    title: "Quản lý thông báo | Thuận Phúc Track Order",
+    description: "Thiết lập quyền được nhận từng loại thông báo.",
 };
 
 /** Trang quản trị policy notification, yêu cầu role:update ở cả page và server action. */
@@ -43,9 +43,9 @@ export default async function ManageNotificationSettingsPage() {
             <section className={styles.workerPanel}>
                 <div className={styles.workerPanelHeader}>
                     <div>
-                        <h2 className={styles.pushCardTitle}>Web Push worker</h2>
+                        <h2 className={styles.pushCardTitle}>Dịch vụ gửi thông báo</h2>
                         <p className={styles.eventDescription}>
-                            Cron gần nhất thành công: {formatTimestamp(pushHealth.worker?.lastCronSuccessAt ?? null)}
+                            Lần xử lý gần nhất: {formatTimestamp(pushHealth.worker?.lastCronSuccessAt ?? null)}
                         </p>
                     </div>
                     <span className={pushHealth.healthy ? styles.healthOk : styles.healthError}>
@@ -54,20 +54,20 @@ export default async function ManageNotificationSettingsPage() {
                 </div>
                 {!pushHealth.healthy && (
                     <p className={styles.workerAlert}>
-                        {pushHealth.reasons.includes("CRON_STALE") && "Cron không thành công quá 3 phút. "}
-                        {pushHealth.reasons.includes("QUEUE_STALE") && "Queue có delivery chờ quá 5 phút."}
+                        {pushHealth.reasons.includes("CRON_STALE") && "Dịch vụ chưa xử lý trong 3 phút. "}
+                        {pushHealth.reasons.includes("QUEUE_STALE") && "Có thông báo chờ gửi quá 5 phút."}
                     </p>
                 )}
                 <div className={styles.workerMetrics}>
-                    <div><strong>{pushHealth.queue.pending}</strong><span>Pending</span></div>
-                    <div><strong>{pushHealth.queue.retry}</strong><span>Retry</span></div>
-                    <div><strong>{pushHealth.queue.processing}</strong><span>Processing</span></div>
-                    <div><strong>{pushHealth.queue.dead}</strong><span>Dead</span></div>
-                    <div><strong>{pushHealth.queue.cancelled}</strong><span>Cancelled</span></div>
+                    <div><strong>{pushHealth.queue.pending}</strong><span>Đang chờ</span></div>
+                    <div><strong>{pushHealth.queue.retry}</strong><span>Chờ thử lại</span></div>
+                    <div><strong>{pushHealth.queue.processing}</strong><span>Đang gửi</span></div>
+                    <div><strong>{pushHealth.queue.dead}</strong><span>Không gửi được</span></div>
+                    <div><strong>{pushHealth.queue.cancelled}</strong><span>Đã hủy</span></div>
                 </div>
                 <p className={styles.workerMeta}>
-                    Delivery cũ nhất đang chờ: {formatTimestamp(pushHealth.queue.oldestPendingAt)}
-                    {pushHealth.worker?.lastError ? ` · Lỗi gần nhất: ${pushHealth.worker.lastError}` : ""}
+                    Thông báo chờ lâu nhất: {formatTimestamp(pushHealth.queue.oldestPendingAt)}
+                    {pushHealth.worker?.lastError ? " · Có lỗi gửi thông báo gần đây." : ""}
                 </p>
             </section>
 

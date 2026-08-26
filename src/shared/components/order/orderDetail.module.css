@@ -190,20 +190,27 @@
     opacity: 0.8;
 }
 
-.errorText {
+.errorText,
+.successText {
     position: fixed;
     top: 80px;
     transform: translateX(-50%);
     left: 50%;
 
     color: var(--color-bg);
-    background-color: var(--color-danger);
-
     padding: 10px;
     border-radius: 5px;
     font-size: 0.875rem;
     font-weight: 800;
     z-index: 100;
+}
+
+.errorText {
+    background-color: var(--color-danger);
+}
+
+.successText {
+    background-color: var(--color-success);
 }
 
 .backLink {

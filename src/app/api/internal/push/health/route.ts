@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPushHealthSnapshot } from "@/modules/notifications/push/health";
 import { isAuthorizedPushWorkerRequest } from "@/modules/notifications/push/internalAuth";
+import { distributedRateLimitResponse } from "@/infrastructure/httpRateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,8 +9,15 @@ export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
   if (!isAuthorizedPushWorkerRequest(request.headers.get("authorization"))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Yêu cầu không được phép." }, { status: 401 });
   }
+  const rateLimitResponse = await distributedRateLimitResponse({
+    identifier: "authorized-worker",
+    route: "internal:push:health",
+    limit: 60,
+    windowSecs: 60,
+  });
+  if (rateLimitResponse) return rateLimitResponse;
 
   try {
     const health = await getPushHealthSnapshot();
@@ -18,6 +26,6 @@ export async function GET(request: NextRequest) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch {
-    return NextResponse.json({ error: "Push health check failed" }, { status: 500 });
+    return NextResponse.json({ error: "Không thể kiểm tra trạng thái thông báo." }, { status: 500 });
   }
 }

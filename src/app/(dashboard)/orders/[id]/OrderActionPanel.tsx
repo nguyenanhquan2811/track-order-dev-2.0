@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-    assignDriverCommand,
     transitionOrderStatusCommand,
-    updateDeliveryInfoCommand,
+    updateDeliveryFromPanelCommand,
     updatePaymentCommand,
 } from "@/modules/orders/actions";
 import { OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
@@ -16,6 +15,9 @@ import { hasPermission } from "@/permissions/guards";
 import PhotoUploadSection, { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import Loading from "@/shared/components/Loading";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
+import {
+    OrderRealtimeConflictDialog,
+} from "@/shared/components/order/OrderRealtimeConflictDialog";
 // 
 interface Shipper {
     id: number;
@@ -42,6 +44,43 @@ interface ActionPanelProps {
     permissions: string[];
 }
 
+interface DeliverySnapshot {
+    deliveryAddress: string | null;
+    vehicleInfo: string | null;
+    deliveryPersonId: number | null;
+    dispatchNote: string | null;
+}
+
+interface DeliveryDirtyFields {
+    deliveryAddress: boolean;
+    vehicleInfo: boolean;
+    deliveryPersonId: boolean;
+    dispatchNote: boolean;
+}
+
+type PendingConflict =
+    | { scope: "delivery"; snapshot: DeliverySnapshot }
+    | { scope: "payment"; snapshot: PaymentStatus }
+    | { scope: "status"; snapshot: OrderStatus };
+
+const CLEAN_DELIVERY_FIELDS: DeliveryDirtyFields = {
+    deliveryAddress: false,
+    vehicleInfo: false,
+    deliveryPersonId: false,
+    dispatchNote: false,
+};
+
+function normalizeText(value: string | null | undefined): string | null {
+    return value?.trim() || null;
+}
+
+function deliverySnapshotEquals(left: DeliverySnapshot, right: DeliverySnapshot): boolean {
+    return left.deliveryAddress === right.deliveryAddress &&
+        left.vehicleInfo === right.vehicleInfo &&
+        left.deliveryPersonId === right.deliveryPersonId &&
+        left.dispatchNote === right.dispatchNote;
+}
+
 // 
 export default function OrderActionPanel({
     orderId,
@@ -61,20 +100,31 @@ export default function OrderActionPanel({
     permissions,
 }: ActionPanelProps) {
     const router = useRouter();
+    const refresh = useCallback(() => router.refresh(), [router]);
     const [note, setNote] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [message, setMessage] = useState<string | null>(null);
+    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [currentVersion, setCurrentVersion] = useState(version);
-    const { markDirty, markClean } = useDirtyGuard(() => router.refresh());
+    const { markDirty, markClean } = useDirtyGuard(refresh);
 
     // Trạng thái cho form điều phối
-    const hasCoordinatorPermission = (hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) && hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS));
+    const hasCoordinatorPermission = hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) &&
+        hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
+    const canAssignDriver = hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY);
 
     // State
     const [deliveryAddress, setDeliveryAddress] = useState(initialAddress || "");
     const [vehicleInfo, setVehicleInfo] = useState(initialVehicle || "");
     const [deliveryPersonId, setDeliveryPersonId] = useState<string>(initialShipperId ? String(initialShipperId) : "");
     const [dispatchNote, setDispatchNote] = useState(initialDispatchNote || "");
+    const initialDeliverySnapshot: DeliverySnapshot = {
+        deliveryAddress: normalizeText(initialAddress),
+        vehicleInfo: normalizeText(initialVehicle),
+        deliveryPersonId: initialShipperId ?? null,
+        dispatchNote: normalizeText(initialDispatchNote),
+    };
+    const [deliveryAcknowledged, setDeliveryAcknowledged] = useState(initialDeliverySnapshot);
+    const [deliveryDirtyFields, setDeliveryDirtyFields] = useState<DeliveryDirtyFields>(CLEAN_DELIVERY_FIELDS);
 
 
     // Trạng thái cho cập nhật payment (chỉ Sales hoặc Admin có quyền cập nhật payment)
@@ -83,91 +133,262 @@ export default function OrderActionPanel({
     const hasApprovePaymentPermission = hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE);
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(currentPaymentStatus);
     const [approvalNote, setApprovalNote] = useState("");
+    const [paymentAcknowledged, setPaymentAcknowledged] = useState(currentPaymentStatus);
+    const [statusAcknowledged, setStatusAcknowledged] = useState(currentStatus);
+    const [pendingConflicts, setPendingConflicts] = useState<PendingConflict[]>([]);
+    const lastServerSnapshotRef = useRef({
+        delivery: initialDeliverySnapshot,
+        payment: currentPaymentStatus,
+        status: currentStatus,
+    });
+
+    const deliveryIsDirty = Object.values(deliveryDirtyFields).some(Boolean);
+    const paymentIsDirty = paymentStatus !== paymentAcknowledged || approvalNote.trim().length > 0;
+    const statusIsDirty = note.trim().length > 0;
+    const anyDirty = deliveryIsDirty || paymentIsDirty || statusIsDirty;
+
+    useEffect(() => {
+        if (anyDirty) markDirty();
+        else markClean();
+    }, [anyDirty, markClean, markDirty]);
+
+    useEffect(() => {
+        const nextDelivery: DeliverySnapshot = {
+            deliveryAddress: normalizeText(initialAddress),
+            vehicleInfo: normalizeText(initialVehicle),
+            deliveryPersonId: initialShipperId ?? null,
+            dispatchNote: normalizeText(initialDispatchNote),
+        };
+        const timer = window.setTimeout(() => {
+            setCurrentVersion((current) => Math.max(current, version));
+            const previous = lastServerSnapshotRef.current;
+            const incoming: PendingConflict[] = [];
+
+            if (!deliverySnapshotEquals(previous.delivery, nextDelivery)) {
+                if (deliveryIsDirty) {
+                    incoming.push({ scope: "delivery", snapshot: nextDelivery });
+                } else {
+                    setDeliveryAddress(nextDelivery.deliveryAddress ?? "");
+                    setVehicleInfo(nextDelivery.vehicleInfo ?? "");
+                    setDeliveryPersonId(nextDelivery.deliveryPersonId === null ? "" : String(nextDelivery.deliveryPersonId));
+                    setDispatchNote(nextDelivery.dispatchNote ?? "");
+                    setDeliveryAcknowledged(nextDelivery);
+                }
+            }
+            if (previous.payment !== currentPaymentStatus) {
+                if (paymentIsDirty) incoming.push({ scope: "payment", snapshot: currentPaymentStatus });
+                else {
+                    setPaymentStatus(currentPaymentStatus);
+                    setPaymentAcknowledged(currentPaymentStatus);
+                    setApprovalNote("");
+                }
+            }
+            if (previous.status !== currentStatus) {
+                if (statusIsDirty) incoming.push({ scope: "status", snapshot: currentStatus });
+                else setStatusAcknowledged(currentStatus);
+            }
+
+            if (incoming.length > 0) {
+                setPendingConflicts((current) => {
+                    const scopes = new Set(incoming.map((item) => item.scope));
+                    return [...current.filter((item) => !scopes.has(item.scope)), ...incoming];
+                });
+            }
+            lastServerSnapshotRef.current = {
+                delivery: nextDelivery,
+                payment: currentPaymentStatus,
+                status: currentStatus,
+            };
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [
+        currentPaymentStatus,
+        currentStatus,
+        deliveryIsDirty,
+        initialAddress,
+        initialDispatchNote,
+        initialShipperId,
+        initialVehicle,
+        paymentIsDirty,
+        statusIsDirty,
+        version,
+    ]);
 
 
     useEffect(() => {
-        if (!message) return;
-        const timer = window.setTimeout(() => setMessage(null), 5000);
+        if (!feedback) return;
+        const timer = window.setTimeout(() => setFeedback(null), 5000);
         return () => window.clearTimeout(timer);
-    }, [message]);
+    }, [feedback]);
 
 
-    // gửi update trạng thái đơn hàng về server
-    async function handleTransition(toStatus: OrderStatus, overridePayment?: PaymentStatus, overrideNote?: string) {
-        // Reset error state
-        setMessage(null);
-        // set trạng thái loading để tránh double submit
-        setIsSubmitting(true);
+    function removeActiveConflict() {
+        setPendingConflicts((current) => current.slice(1));
+    }
 
-        const finalNote = overrideNote !== undefined ? overrideNote : note;
-        const finalPaymentStatus = overridePayment !== undefined ? overridePayment : paymentStatus;
-
-        try {
-            let nextVersion = currentVersion;
-
-            if (hasCoordinatorPermission) {
-                const nextAddress = deliveryAddress.trim() || null;
-                const nextVehicle = vehicleInfo.trim() || null;
-                const nextDispatchNote = dispatchNote.trim() || null;
-                if (
-                    nextAddress !== (initialAddress || null) ||
-                    nextVehicle !== (initialVehicle || null) ||
-                    nextDispatchNote !== (initialDispatchNote || null)
-                ) {
-                    const result = await updateDeliveryInfoCommand({
-                        orderId,
-                        version: nextVersion,
-                        deliveryAddress: nextAddress,
-                        vehicleInfo: nextVehicle,
-                        dispatchNote: nextDispatchNote,
-                        note: finalNote.trim() || undefined,
-                    });
-                    nextVersion = result.version;
-                }
-
-                const nextDriverId = deliveryPersonId ? Number(deliveryPersonId) : null;
-                if (nextDriverId !== (initialShipperId ?? null)) {
-                    const result = await assignDriverCommand({
-                        orderId,
-                        version: nextVersion,
-                        driverIdOrNull: nextDriverId,
-                        note: finalNote.trim() || undefined,
-                    });
-                    nextVersion = result.version;
-                }
-            }
-
-            if ((hasUpdatePaymentPermission || hasApprovePaymentPermission) && finalPaymentStatus !== currentPaymentStatus) {
-                const result = await updatePaymentCommand({
-                    orderId,
-                    version: nextVersion,
-                    toPayment: finalPaymentStatus,
-                    note: finalNote.trim() || undefined,
-                });
-                nextVersion = result.version;
-            }
-
-            if (toStatus !== currentStatus) {
-                const result = await transitionOrderStatusCommand({
-                    orderId,
-                    version: nextVersion,
-                    toStatus,
-                    note: finalNote.trim() || undefined,
-                });
-                nextVersion = result.version;
-            }
-
-            setCurrentVersion(nextVersion);
-
-            // Thành công: Xóa ghi chú cũ
+    function acceptRemoteChange() {
+        const conflict = pendingConflicts[0];
+        if (!conflict) return;
+        if (conflict.scope === "delivery") {
+            setDeliveryAddress(conflict.snapshot.deliveryAddress ?? "");
+            setVehicleInfo(conflict.snapshot.vehicleInfo ?? "");
+            setDeliveryPersonId(conflict.snapshot.deliveryPersonId === null ? "" : String(conflict.snapshot.deliveryPersonId));
+            setDispatchNote(conflict.snapshot.dispatchNote ?? "");
+            setDeliveryAcknowledged(conflict.snapshot);
+            setDeliveryDirtyFields(CLEAN_DELIVERY_FIELDS);
+            setPendingConflicts((current) => current.filter((item) => item.scope !== "delivery"));
+        } else if (conflict.scope === "payment") {
+            setPaymentStatus(conflict.snapshot);
+            setPaymentAcknowledged(conflict.snapshot);
+            setApprovalNote("");
+        } else {
+            setStatusAcknowledged(conflict.snapshot);
             setNote("");
-            setMessage("Thành công!");
-            markClean();
-            router.refresh();
+        }
+        removeActiveConflict();
+    }
+
+    function continueEditing() {
+        const conflict = pendingConflicts[0];
+        if (!conflict) return;
+        if (conflict.scope === "delivery") {
+            const nextDraft = {
+                deliveryAddress: deliveryDirtyFields.deliveryAddress
+                    ? normalizeText(deliveryAddress)
+                    : conflict.snapshot.deliveryAddress,
+                vehicleInfo: deliveryDirtyFields.vehicleInfo
+                    ? normalizeText(vehicleInfo)
+                    : conflict.snapshot.vehicleInfo,
+                deliveryPersonId: deliveryDirtyFields.deliveryPersonId
+                    ? (deliveryPersonId ? Number(deliveryPersonId) : null)
+                    : conflict.snapshot.deliveryPersonId,
+                dispatchNote: deliveryDirtyFields.dispatchNote
+                    ? normalizeText(dispatchNote)
+                    : conflict.snapshot.dispatchNote,
+            };
+            setDeliveryAddress(nextDraft.deliveryAddress ?? "");
+            setVehicleInfo(nextDraft.vehicleInfo ?? "");
+            setDeliveryPersonId(nextDraft.deliveryPersonId === null ? "" : String(nextDraft.deliveryPersonId));
+            setDispatchNote(nextDraft.dispatchNote ?? "");
+            setDeliveryAcknowledged(conflict.snapshot);
+            setDeliveryDirtyFields({
+                deliveryAddress: nextDraft.deliveryAddress !== conflict.snapshot.deliveryAddress,
+                vehicleInfo: nextDraft.vehicleInfo !== conflict.snapshot.vehicleInfo,
+                deliveryPersonId: nextDraft.deliveryPersonId !== conflict.snapshot.deliveryPersonId,
+                dispatchNote: nextDraft.dispatchNote !== conflict.snapshot.dispatchNote,
+            });
+        } else if (conflict.scope === "payment") {
+            setPaymentAcknowledged(conflict.snapshot);
+        } else {
+            setStatusAcknowledged(conflict.snapshot);
+        }
+        removeActiveConflict();
+    }
+
+    async function handleSaveDelivery() {
+        if (!deliveryIsDirty) {
+            setFeedback({ type: "success", text: "Không có thông tin vận chuyển cần lưu." });
+            return;
+        }
+        setFeedback(null);
+        setIsSubmitting(true);
+        try {
+            const changes = {
+                ...(deliveryDirtyFields.deliveryAddress ? { deliveryAddress: normalizeText(deliveryAddress) } : {}),
+                ...(deliveryDirtyFields.vehicleInfo ? { vehicleInfo: normalizeText(vehicleInfo) } : {}),
+                ...(deliveryDirtyFields.deliveryPersonId
+                    ? { deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null }
+                    : {}),
+                ...(deliveryDirtyFields.dispatchNote ? { dispatchNote: normalizeText(dispatchNote) } : {}),
+            };
+            const expected = {
+                ...(deliveryDirtyFields.deliveryAddress ? { deliveryAddress: deliveryAcknowledged.deliveryAddress } : {}),
+                ...(deliveryDirtyFields.vehicleInfo ? { vehicleInfo: deliveryAcknowledged.vehicleInfo } : {}),
+                ...(deliveryDirtyFields.deliveryPersonId ? { deliveryPersonId: deliveryAcknowledged.deliveryPersonId } : {}),
+                ...(deliveryDirtyFields.dispatchNote ? { dispatchNote: deliveryAcknowledged.dispatchNote } : {}),
+            };
+            const result = await updateDeliveryFromPanelCommand({
+                orderId,
+                version: currentVersion,
+                expected,
+                ...changes,
+            });
+            setCurrentVersion(result.version);
+            setDeliveryAcknowledged({
+                deliveryAddress: normalizeText(deliveryAddress),
+                vehicleInfo: normalizeText(vehicleInfo),
+                deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,
+                dispatchNote: normalizeText(dispatchNote),
+            });
+            setDeliveryDirtyFields(CLEAN_DELIVERY_FIELDS);
+            setFeedback({ type: "success", text: "Cập nhật thông tin vận chuyển thành công." });
+            refresh();
         } catch (err) {
-            // hiển thị lỗi
             console.error(err);
-            setMessage(err instanceof Error ? err.message : "Lỗi kết nối máy chủ. Vui lòng thử lại sau!");
+            setFeedback({
+                type: "error",
+                text: err instanceof Error ? err.message : "Không thể cập nhật thông tin vận chuyển.",
+            });
+            refresh();
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    async function handleSavePayment(toPayment = paymentStatus, paymentNote = approvalNote) {
+        setFeedback(null);
+        setIsSubmitting(true);
+        setPaymentStatus(toPayment);
+        try {
+            const result = await updatePaymentCommand({
+                orderId,
+                version: currentVersion,
+                expectedPaymentStatus: paymentAcknowledged,
+                toPayment,
+                note: paymentNote.trim() || undefined,
+            });
+            setCurrentVersion(result.version);
+            setPaymentAcknowledged(toPayment);
+            setApprovalNote("");
+            setPendingConflicts((current) => current.filter((item) => item.scope !== "payment"));
+            setFeedback({ type: "success", text: "Cập nhật thanh toán thành công." });
+            refresh();
+        } catch (err) {
+            console.error(err);
+            setFeedback({
+                type: "error",
+                text: err instanceof Error ? err.message : "Không thể cập nhật thanh toán.",
+            });
+            refresh();
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    async function handleTransition(toStatus: OrderStatus) {
+        setFeedback(null);
+        setIsSubmitting(true);
+        try {
+            const result = await transitionOrderStatusCommand({
+                orderId,
+                version: currentVersion,
+                expectedOrderStatus: statusAcknowledged,
+                toStatus,
+                note: note.trim() || undefined,
+            });
+            setCurrentVersion(result.version);
+            setStatusAcknowledged(toStatus);
+            setNote("");
+            setPendingConflicts((current) => current.filter((item) => item.scope !== "status"));
+            setFeedback({ type: "success", text: "Cập nhật trạng thái đơn hàng thành công." });
+            refresh();
+        } catch (err) {
+            console.error(err);
+            setFeedback({
+                type: "error",
+                text: err instanceof Error ? err.message : "Không thể cập nhật trạng thái đơn hàng.",
+            });
+            refresh();
         } finally {
             setIsSubmitting(false);
         }
@@ -187,6 +408,13 @@ export default function OrderActionPanel({
 
     return (
         <div>
+            {pendingConflicts[0] && (
+                <OrderRealtimeConflictDialog
+                    scope={pendingConflicts[0].scope}
+                    onAcceptRemote={acceptRemoteChange}
+                    onContinueEditing={continueEditing}
+                />
+            )}
             {/* display Loading khi submitting */}
             {isSubmitting &&
                 <Loading />
@@ -195,7 +423,14 @@ export default function OrderActionPanel({
             <div className={styles.actionForm}>
 
                 {/* auto hide when no error or after 5s */}
-                {message && <div className={styles.errorText}>⚠ {message}</div>}
+                {feedback && (
+                    <div
+                        className={feedback.type === "success" ? styles.successText : styles.errorText}
+                        role={feedback.type === "error" ? "alert" : "status"}
+                    >
+                        {feedback.type === "success" ? "✓" : "⚠"} {feedback.text}
+                    </div>
+                )}
 
                 {/* Form điền thông tin vận chuyển với quyền UPDATE_INFOR + UPDATE_STATUS*/}
                 {hasCoordinatorPermission &&
@@ -216,7 +451,14 @@ export default function OrderActionPanel({
                                             <input
                                                 type="text"
                                                 value={deliveryAddress}
-                                                onChange={(e) => { setDeliveryAddress(e.target.value); markDirty(); }}
+                                                onChange={(e) => {
+                                                    const value = e.target.value;
+                                                    setDeliveryAddress(value);
+                                                    setDeliveryDirtyFields((current) => ({
+                                                        ...current,
+                                                        deliveryAddress: normalizeText(value) !== deliveryAcknowledged.deliveryAddress,
+                                                    }));
+                                                }}
                                                 placeholder="Nhập địa chỉ nhận hàng chi tiết"
                                                 className={styles.input}
                                                 style={{ padding: "0.4rem 0.5rem" }}
@@ -231,10 +473,17 @@ export default function OrderActionPanel({
                                                 <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Chọn Shipper *</label>
                                                 <select
                                                     value={deliveryPersonId}
-                                                    onChange={(e) => { setDeliveryPersonId(e.target.value); markDirty(); }}
+                                                    onChange={(e) => {
+                                                        const value = e.target.value;
+                                                        setDeliveryPersonId(value);
+                                                        setDeliveryDirtyFields((current) => ({
+                                                            ...current,
+                                                            deliveryPersonId: (value ? Number(value) : null) !== deliveryAcknowledged.deliveryPersonId,
+                                                        }));
+                                                    }}
                                                     className={styles.select}
                                                     style={{ padding: "0.4rem 0.5rem" }}
-                                                    disabled={isSubmitting}
+                                                    disabled={isSubmitting || !canAssignDriver}
                                                 >
                                                     <option value={""} key={""} style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
                                                     {shippers.map((s) => (
@@ -252,7 +501,14 @@ export default function OrderActionPanel({
                                             <input
                                                 type="text"
                                                 value={vehicleInfo}
-                                                onChange={(e) => { setVehicleInfo(e.target.value); markDirty(); }}
+                                                onChange={(e) => {
+                                                    const value = e.target.value;
+                                                    setVehicleInfo(value);
+                                                    setDeliveryDirtyFields((current) => ({
+                                                        ...current,
+                                                        vehicleInfo: normalizeText(value) !== deliveryAcknowledged.vehicleInfo,
+                                                    }));
+                                                }}
                                                 placeholder="Biển số xe / Loại xe"
                                                 className={styles.input}
                                                 style={{ padding: "0.4rem 0.5rem" }}
@@ -266,7 +522,14 @@ export default function OrderActionPanel({
                                             <input
                                                 type="text"
                                                 value={dispatchNote}
-                                                onChange={(e) => { setDispatchNote(e.target.value); markDirty(); }}
+                                                onChange={(e) => {
+                                                    const value = e.target.value;
+                                                    setDispatchNote(value);
+                                                    setDeliveryDirtyFields((current) => ({
+                                                        ...current,
+                                                        dispatchNote: normalizeText(value) !== deliveryAcknowledged.dispatchNote,
+                                                    }));
+                                                }}
                                                 placeholder="Ghi chú thêm cho shipper..."
                                                 className={styles.input}
                                                 style={{ padding: "0.4rem 0.5rem" }}
@@ -278,10 +541,10 @@ export default function OrderActionPanel({
                             {/* Nếu Điều phối muốn lưu thông tin vận chuyển mà KHÔNG đổi trạng thái ngay, kèm loading button */}
                             <button
                                 type="button"
-                                onClick={() => handleTransition(currentStatus)}
+                                onClick={handleSaveDelivery}
                                 className={styles.actionBtn}
                                 style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
-                                disabled={isSubmitting}
+                                disabled={isSubmitting || !deliveryIsDirty || pendingConflicts.some((item) => item.scope === "delivery")}
                             >
                                 Lưu thông tin vận chuyển
                             </button>
@@ -296,11 +559,11 @@ export default function OrderActionPanel({
                             <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
 
                             {/* === Sales/Admin: dropdown cập nhật payment === */}
-                            {hasUpdatePaymentPermission && currentPaymentStatus !== PaymentStatus.PAID && createById === actorId ? (
+                            {hasUpdatePaymentPermission && (paymentIsDirty || currentPaymentStatus !== PaymentStatus.PAID) && createById === actorId ? (
                                 <>
                                     <select
                                         value={paymentStatus}
-                                        onChange={(e) => { setPaymentStatus(e.target.value as PaymentStatus); markDirty(); }}
+                                        onChange={(e) => setPaymentStatus(e.target.value as PaymentStatus)}
                                         className={styles.select}
                                         disabled={isSubmitting}
                                     >
@@ -329,10 +592,10 @@ export default function OrderActionPanel({
                                     {/* Nút lưu trạng thái thanh toán */}
                                     <button
                                         type="button"
-                                        onClick={() => handleTransition(currentStatus)}
+                                        onClick={() => handleSavePayment()}
                                         className={styles.actionBtn}
                                         style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
-                                        disabled={isSubmitting}
+                                        disabled={isSubmitting || paymentStatus === paymentAcknowledged || pendingConflicts.some((item) => item.scope === "payment")}
                                     >
                                         Lưu trạng thái thanh toán
                                     </button>
@@ -413,7 +676,7 @@ export default function OrderActionPanel({
                                         <label style={{ fontSize: "0.8rem", fontWeight: "600" }}>Ghi chú duyệt:</label>
                                         <textarea
                                             value={approvalNote}
-                                            onChange={(e) => { setApprovalNote(e.target.value); markDirty(); }}
+                                            onChange={(e) => setApprovalNote(e.target.value)}
                                             placeholder="Nhập ghi chú duyệt hoặc lý do từ chối..."
                                             className={styles.textarea}
                                             style={{ minHeight: "60px", fontSize: "0.85rem" }}
@@ -427,8 +690,7 @@ export default function OrderActionPanel({
                                             type="button"
                                             onClick={() => {
                                                 setPaymentStatus(PaymentStatus.PAID);
-                                                setNote(approvalNote);
-                                                handleTransition(currentStatus, PaymentStatus.PAID, approvalNote);
+                                                void handleSavePayment(PaymentStatus.PAID, approvalNote);
                                             }}
                                             className={styles.actionBtn}
                                             style={{
@@ -436,7 +698,7 @@ export default function OrderActionPanel({
                                                 color: "#fff",
                                                 width: "fit-content",
                                             }}
-                                            disabled={isSubmitting}
+                                            disabled={isSubmitting || pendingConflicts.some((item) => item.scope === "payment")}
                                         >
                                             ✅ Duyệt thanh toán
                                         </button>
@@ -445,8 +707,7 @@ export default function OrderActionPanel({
                                             onClick={() => {
                                                 const newNote = approvalNote || "Kế toán từ chối duyệt thanh toán";
                                                 setPaymentStatus(PaymentStatus.NOT_CONFIRMED);
-                                                setNote(newNote);
-                                                handleTransition(currentStatus, PaymentStatus.NOT_CONFIRMED, newNote);
+                                                void handleSavePayment(PaymentStatus.NOT_CONFIRMED, newNote);
                                             }}
                                             className={styles.actionBtn}
                                             style={{
@@ -454,7 +715,7 @@ export default function OrderActionPanel({
                                                 color: "#fff",
                                                 width: "fit-content",
                                             }}
-                                            disabled={isSubmitting}
+                                            disabled={isSubmitting || pendingConflicts.some((item) => item.scope === "payment")}
                                         >
                                             ❌ Từ chối
                                         </button>
@@ -476,7 +737,7 @@ export default function OrderActionPanel({
                             </label>
                             <textarea
                                 value={note}
-                                onChange={(e) => { setNote(e.target.value); markDirty(); }}
+                                onChange={(e) => setNote(e.target.value)}
                                 placeholder="Ghi chú thêm..."
                                 className={styles.textarea}
                                 style={{ minHeight: "100px", fontSize: "0.85rem" }}
@@ -487,6 +748,12 @@ export default function OrderActionPanel({
                         {/* Các nút bấm kích hoạt trạng thái tiếp theo */}
                         <div className={styles.field}>
                             <label className={styles.label}>Hành động chuyển trạng thái:</label>
+
+                            {deliveryIsDirty && (
+                                <p style={{ color: "var(--color-warning-text, #9a6700)", fontSize: "0.85rem", margin: 0 }}>
+                                    Hãy lưu thông tin vận chuyển trước khi chuyển trạng thái.
+                                </p>
+                            )}
 
                             <div className={styles.buttonGroup}>
                                 {/* Hiển thị các nút bấm chuyển trạng thái tiếp theo, loading button */}
@@ -501,7 +768,7 @@ export default function OrderActionPanel({
                                             color: STATUS_TEXT_COLORS[status],
                                             border: `1px solid ${STATUS_TEXT_COLORS[status]}`
                                         }}
-                                        disabled={isSubmitting}
+                                        disabled={isSubmitting || deliveryIsDirty || pendingConflicts.some((item) => item.scope === "status")}
                                     >
                                         {isSubmitting ? "Loading..." : STATUS_LABELS[status]}
                                     </button>

@@ -8,18 +8,19 @@ import {
     updateNotificationRulesSchema,
     updateOwnNotificationPreferencesSchema,
 } from "./schema";
+import { logger } from "@/infrastructure/logger";
 
 /**
  * Cập nhật policy quản trị: mỗi event giữ một rule, danh sách permission được thay theo logic OR.
  */
-export async function updateNotificationRulesAction(input: unknown) {
+async function updateNotificationRules(input: unknown) {
     // 1. Chỉ actor có role:update được thay đổi điều kiện nhận notification của toàn hệ thống.
     const actor = await requirePermissionV2(PERMISSIONS.ROLE.UPDATE);
 
     // 2. Validate payload trước khi có bất kỳ database write nào.
     const parsed = updateNotificationRulesSchema.safeParse(input);
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
+        return { success: false, error: "Cài đặt thông báo chưa hợp lệ." };
     }
 
     const ruleIds = parsed.data.rules.map((rule) => rule.id);
@@ -29,7 +30,7 @@ export async function updateNotificationRulesAction(input: unknown) {
     ));
 
     if (uniqueRuleIds.size !== ruleIds.length) {
-        return { success: false, error: "Không được gửi trùng notification rule." };
+        return { success: false, error: "Dữ liệu cài đặt bị trùng. Vui lòng tải lại trang." };
     }
 
     const hasDuplicatePermissionInRule = parsed.data.rules.some((rule) =>
@@ -37,7 +38,7 @@ export async function updateNotificationRulesAction(input: unknown) {
     );
 
     if (hasDuplicatePermissionInRule) {
-        return { success: false, error: "Không được chọn trùng permission trong cùng một event." };
+        return { success: false, error: "Một quyền đang được chọn nhiều lần." };
     }
 
     try {
@@ -57,7 +58,7 @@ export async function updateNotificationRulesAction(input: unknown) {
         ]);
 
         if (currentRules.length !== ruleIds.length || permissionCount !== permissionIds.length) {
-            return { success: false, error: "Notification rule hoặc permission không hợp lệ." };
+            return { success: false, error: "Cài đặt thông báo không còn hợp lệ. Vui lòng tải lại trang." };
         }
 
         // 4. So sánh payload với policy hiện tại để chỉ giữ lại các thay đổi thực sự.
@@ -154,7 +155,9 @@ export async function updateNotificationRulesAction(input: unknown) {
         revalidatePath("/settings/notifications");
         return { success: true };
     } catch (error) {
-        console.error("updateNotificationRulesAction error:", error);
+        logger.error("Không thể cập nhật quy tắc thông báo", {
+            errorType: error instanceof Error ? error.name : "UnknownError",
+        });
         return { success: false, error: "Không thể cập nhật cài đặt thông báo. Vui lòng thử lại." };
     }
 }
@@ -162,20 +165,20 @@ export async function updateNotificationRulesAction(input: unknown) {
 /**
  * Cập nhật preference của chính actor. Permission hệ thống luôn được kiểm tra lại ở backend.
  */
-export async function updateOwnNotificationPreferencesAction(input: unknown) {
+async function updateOwnNotificationPreferences(input: unknown) {
     // 1. Mọi user active có thể điều chỉnh preference của chính mình.
     const actor = await requireActor();
 
     // 2. Validate event code và trạng thái bật/tắt.
     const parsed = updateOwnNotificationPreferencesSchema.safeParse(input);
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0].message };
+        return { success: false, error: "Lựa chọn thông báo chưa hợp lệ." };
     }
 
     const eventCodes = parsed.data.preferences.map((preference) => preference.eventCode);
     const uniqueEventCodes = new Set(eventCodes);
     if (uniqueEventCodes.size !== eventCodes.length) {
-        return { success: false, error: "Không được gửi trùng event preference." };
+        return { success: false, error: "Lựa chọn thông báo bị trùng. Vui lòng tải lại trang." };
     }
 
     // 3. Chỉ giữ các event mà role hiện tại đạt ít nhất một permission của rule đang bật.
@@ -220,7 +223,25 @@ export async function updateOwnNotificationPreferencesAction(input: unknown) {
         revalidatePath("/settings/notifications");
         return { success: true };
     } catch (error) {
-        console.error("updateOwnNotificationPreferencesAction error:", error);
+        logger.error("Không thể cập nhật lựa chọn thông báo", {
+            errorType: error instanceof Error ? error.name : "UnknownError",
+        });
         return { success: false, error: "Không thể lưu lựa chọn thông báo. Vui lòng thử lại." };
     }
+}
+
+async function runNotificationSettingsAction<T>(action: () => Promise<T>): Promise<T | { success: false; error: string }> {
+    try {
+        return await action();
+    } catch {
+        return { success: false, error: "Không thể lưu cài đặt thông báo. Vui lòng thử lại." };
+    }
+}
+
+export async function updateNotificationRulesAction(input: unknown) {
+    return runNotificationSettingsAction(() => updateNotificationRules(input));
+}
+
+export async function updateOwnNotificationPreferencesAction(input: unknown) {
+    return runNotificationSettingsAction(() => updateOwnNotificationPreferences(input));
 }

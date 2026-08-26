@@ -258,7 +258,7 @@ flowchart LR
 - Mỗi thao tác create, edit profile, assign role, reset password, toggle active và delete dùng command riêng.
 - Actor và permission được đọc lại từ DB.
 - Không cho tự vô hiệu hóa/xóa chính mình hoặc làm mất admin cuối cùng; kiểm tra last-admin chạy trong transaction `Serializable` để tránh race giữa hai quản trị viên.
-- Thay role/active/password cập nhật `sessionRefreshRequestedAt` trong cùng DB update để session cũ bị refresh.
+- Thay role/quyền/active/password/số điện thoại tăng `sessionVersion` trong cùng DB update để thu hồi session cũ.
 - Người không phải admin không thể tạo admin account.
 
 ## 5. Thay đổi database

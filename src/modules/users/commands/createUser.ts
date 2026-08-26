@@ -7,11 +7,12 @@ import { prisma } from "@/infrastructure/db";
 import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import { Prisma } from "@prisma/client";
+import { passwordSchema } from "../passwordSchema";
 
 const CreateUserSchema = z.object({
   name: z.string().trim().min(1).max(100),
   phone: z.string().trim().regex(/^0[35789][0-9]{8}$/, "Số điện thoại không đúng định dạng."),
-  password: z.string().min(6).max(100),
+  password: passwordSchema,
   roleId: z.number().int().positive().nullable().optional(),
 });
 
@@ -23,9 +24,9 @@ export async function createUserCommand(input: unknown) {
 
   if (data.roleId) {
     const role = await prisma.role.findUnique({ where: { id: data.roleId }, select: { id: true, slug: true } });
-    if (!role) return { success: false as const, error: "Role không tồn tại." };
+    if (!role) return { success: false as const, error: "Vai trò không tồn tại." };
     if (role.slug === "admin" && actor.roleSlug !== "admin") {
-      return { success: false as const, error: "Chỉ admin mới có thể tạo tài khoản admin." };
+      return { success: false as const, error: "Chỉ quản trị viên được tạo tài khoản quản trị." };
     }
   }
 

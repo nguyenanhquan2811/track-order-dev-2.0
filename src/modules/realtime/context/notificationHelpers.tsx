@@ -143,12 +143,12 @@ export function getInformationNotification(
             }
             return templateNotification(
                 "Đổi trạng thái vận chuyển",
-                `-> ${STATUS_LABELS[item.toStatus as OrderStatus] || item.toStatus}`
+                `Chuyển sang ${STATUS_LABELS[item.toStatus as OrderStatus] || "trạng thái mới"}`
             );
         case TypeNotification.UPDATE_PAYMENT_STATUS:
             return templateNotification(
                 "Đổi trạng thái thanh toán",
-                `-> ${PAYMENT_LABELS[item.toPayment as PaymentStatus] || item.toPayment}`
+                `Chuyển sang ${PAYMENT_LABELS[item.toPayment as PaymentStatus] || "trạng thái mới"}`
             );
         case TypeNotification.UPDATE_DELIVERY_INFO:
             return templateNotification(
@@ -174,7 +174,7 @@ export function getInformationNotification(
                 } else {
                     return templateNotification(
                         "Đổi người giao hàng",
-                        `${item.oldDeliveryPersonName} => ${item.newDeliveryPersonName}`
+                        `Từ ${item.oldDeliveryPersonName} sang ${item.newDeliveryPersonName}`
                     );
                 }
             } // nếu new bằng old => thì không làm gì vì không có gì thay đổi

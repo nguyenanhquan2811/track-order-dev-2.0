@@ -190,6 +190,16 @@
   font-size: 0.875rem;
 }
 
+.successMsg {
+  margin-top: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.625rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+  font-size: 0.875rem;
+}
+
 /* ── Responsive: Mobile ── */
 @media (max-width: 600px) {
   .hero,

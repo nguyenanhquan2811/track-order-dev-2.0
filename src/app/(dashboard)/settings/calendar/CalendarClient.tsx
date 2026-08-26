@@ -95,7 +95,7 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
         if (res.success) {
             setScheduleMsg({ type: "success", text: "Cập nhật lịch làm việc thành công!" });
         } else {
-            setScheduleMsg({ type: "error", text: res.error || "Có lỗi xảy ra khi cập nhật." });
+            setScheduleMsg({ type: "error", text: res.error || "Không thể cập nhật lịch." });
         }
     };
 
@@ -125,23 +125,30 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
             setNewHolidayDate("");
             setIsRecurring(false);
         } else {
-            setHolidayMsg({ type: "error", text: res.error || "Có lỗi xảy ra khi thêm ngày nghỉ." });
+            setHolidayMsg({ type: "error", text: res.error || "Không thể thêm ngày nghỉ." });
         }
     };
 
     // Xóa ngày nghỉ
     const handleDeleteHoliday = async (id: number) => {
         if (!confirm("Bạn có chắc chắn muốn xóa ngày nghỉ này không?")) return;
-        
+
+        setHolidayMsg(null);
         setDeletingId(id);
         const formData = new FormData();
         formData.append("id", String(id));
 
-        const res = await deleteHolidayAction(formData);
-        setDeletingId(null);
-
-        if (!res.success) {
-            alert(res.error || "Lỗi khi xóa ngày nghỉ.");
+        try {
+            const res = await deleteHolidayAction(formData);
+            if (res.success) {
+                setHolidayMsg({ type: "success", text: "Đã xóa ngày nghỉ." });
+            } else {
+                setHolidayMsg({ type: "error", text: res.error || "Không thể xóa ngày nghỉ." });
+            }
+        } catch {
+            setHolidayMsg({ type: "error", text: "Không thể xóa ngày nghỉ. Vui lòng thử lại." });
+        } finally {
+            setDeletingId(null);
         }
     };
 

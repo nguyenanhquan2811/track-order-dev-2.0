@@ -36,7 +36,7 @@ export async function withCommandTimer<T>(
         requestId: context?.requestId,
         actorId: context?.actorId,
         duration,
-        error: error instanceof Error ? error.message : String(error),
+        errorType: error instanceof Error ? error.name : "UnknownError",
       });
 
       throw error;

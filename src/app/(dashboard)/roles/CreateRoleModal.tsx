@@ -55,7 +55,7 @@ export function CreateRoleButton({
                 setSelectedPerms(new Set());
                 setTimeout(() => { setOpen(false); setSuccess(false); }, 1200);
             } else {
-                setError(res.error ?? "Lỗi không xác định.");
+                setError(res.error ?? "Không thể tạo vai trò. Vui lòng thử lại.");
             }
         });
     }

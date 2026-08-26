@@ -1,12 +1,15 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ authorize: vi.fn(), drain: vi.fn() }));
+const mocks = vi.hoisted(() => ({ authorize: vi.fn(), drain: vi.fn(), rateLimit: vi.fn() }));
 vi.mock("@/modules/notifications/push/internalAuth", () => ({
   isAuthorizedPushWorkerRequest: mocks.authorize,
 }));
 vi.mock("@/modules/notifications/push/drainPushOutbox", () => ({
   drainPushOutbox: mocks.drain,
+}));
+vi.mock("@/infrastructure/httpRateLimit", () => ({
+  distributedRateLimitResponse: mocks.rateLimit,
 }));
 
 import { POST } from "./route";
@@ -14,6 +17,7 @@ import { POST } from "./route";
 describe("internal push drain route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.rateLimit.mockResolvedValue(null);
     mocks.drain.mockResolvedValue({ claimed: 0, sent: 0, durationMs: 1 });
   });
 
@@ -40,5 +44,17 @@ describe("internal push drain route", () => {
       concurrency: 8,
       timeBudgetMs: 45_000,
     });
+  });
+
+  it("không chạy worker khi distributed limiter từ chối", async () => {
+    mocks.authorize.mockReturnValue(true);
+    mocks.rateLimit.mockResolvedValue(new Response(null, { status: 429 }));
+    const response = await POST(new NextRequest("https://app.test/api/internal/push/drain", {
+      method: "POST",
+      headers: { authorization: "Bearer secret" },
+    }));
+
+    expect(response.status).toBe(429);
+    expect(mocks.drain).not.toHaveBeenCalled();
   });
 });

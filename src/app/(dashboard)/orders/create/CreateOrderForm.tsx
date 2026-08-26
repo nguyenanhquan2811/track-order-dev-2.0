@@ -85,7 +85,7 @@ export default function CreateOrderForm() {
                 streamRef.current = stream;
                 setShowWebcam(true);
             } catch {
-                setError("Không thể mở camera trên thiết bị này. Vui lòng cấp quyền truy cập máy ảnh cho trình duyệt.");
+                setError("Không mở được camera. Hãy cấp quyền máy ảnh cho trình duyệt.");
             }
         }
     };
@@ -186,19 +186,18 @@ export default function CreateOrderForm() {
         });
 
         setIsSubmitting(true);
-        // nén ảnh
-        const compressedFiles = await Promise.all(
-            fileArray.map(async (file) => {
-                // Only compress images to reduce upload size (especially HEIC/HEIF)
-                return compressImage(file, 1280, 0.4);
-            })
-        );
-
-        // Update danh sách ảnh
-        if (compressedFiles.length > 0) {
-            setFiles(prev => [...prev, ...compressedFiles]);
+        try {
+            const compressedFiles = await Promise.all(
+                fileArray.map((file) => compressImage(file, 1280, 0.4))
+            );
+            if (compressedFiles.length > 0) {
+                setFiles(prev => [...prev, ...compressedFiles]);
+            }
+        } catch {
+            setError("Không thể xử lý ảnh đã chọn. Vui lòng chọn ảnh khác.");
+        } finally {
+            setIsSubmitting(false);
         }
-        setIsSubmitting(false);
     };
 
     // Xử lý khi kéo thả ảnh
@@ -300,9 +299,8 @@ export default function CreateOrderForm() {
                         submitPaymentForApproval: true,
                         version: result.version,
                     });
-                } catch (uploadError) {
-                    const message = uploadError instanceof Error ? uploadError.message : String(uploadError);
-                    setError(`Đơn ${result.orderCode} đã được lưu ở trạng thái chưa xác nhận, nhưng tải chứng từ thất bại: ${message}. Bạn có thể bấm Tạo đơn lại để thử tiếp.`);
+                } catch {
+                    setError(`Đơn ${result.orderCode} đã lưu. Vui lòng mở đơn và tải lại chứng từ.`);
                     return;
                 }
             }
@@ -310,11 +308,10 @@ export default function CreateOrderForm() {
             mutationIdRef.current = null;
             // Chuyển sang trang danh sách đơn
             router.push(`/orders`);
-            router.refresh();
         } catch (err: unknown) {
             // Hiển thị lỗi
             console.error("Lỗi submit form:", err);
-            setError(err instanceof Error ? err.message : "Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
+            setError(err instanceof Error ? err.message : "Không thể tạo đơn. Vui lòng thử lại.");
         } finally {
             // Dừng loading
             setIsSubmitting(false);
@@ -600,7 +597,7 @@ export default function CreateOrderForm() {
 
             {/* Actions */}
             <div className={styles.actions}>
-                <Link href="/orders" className={styles.cancelBtn}>
+                <Link href="/orders" className={styles.cancelBtn} prefetch={false}>
                     Hủy bỏ
                 </Link>
                 <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>

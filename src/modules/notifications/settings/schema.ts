@@ -10,9 +10,9 @@ export const updateNotificationRulesSchema = z.object({
     rules: z.array(z.object({
         id: z.coerce.number().int().positive(),
         permissionIds: z.array(z.coerce.number().int().positive())
-            .min(1, "Mỗi event cần chọn ít nhất một quyền."),
+            .min(1, "Mỗi sự kiện cần chọn ít nhất một quyền."),
         enabled: z.boolean(),
-    })).min(1, "Cần ít nhất một notification rule."),
+    })).min(1, "Cần ít nhất một quy tắc thông báo."),
 });
 
 /**

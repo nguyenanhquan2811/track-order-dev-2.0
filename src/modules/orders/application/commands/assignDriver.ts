@@ -11,11 +11,13 @@ import { prepareOrderNotifications } from "@/modules/notifications/persistence/p
 import { orderErrors } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
+import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 
 const AssignDriverSchema = z.object({
   orderId: z.number().int().positive(),
   driverIdOrNull: z.number().int().positive().nullable(),
   version: z.number().int().nonnegative(),
+  expectedDeliveryPersonId: z.number().int().positive().nullable().optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 });
 
@@ -24,7 +26,7 @@ export async function assignDriverCommand(input: unknown) {
   const actor = await requireActor();
 
   const committed = await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { id: data.orderId, deletedAt: null } });
+    const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) throw orderErrors.notFound();
     const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
     if (!authorization.allowed) throw orderErrors.forbidden();
@@ -62,8 +64,16 @@ export async function assignDriverCommand(input: unknown) {
       if (!driver) throw orderErrors.driverUnavailable();
     }
 
+    const effectiveVersion = resolveOrderMutationVersion({
+      currentVersion: order.version,
+      requestedVersion: data.version,
+      semanticSnapshotMatches:
+        data.expectedDeliveryPersonId !== undefined &&
+        order.deliveryPersonId === data.expectedDeliveryPersonId,
+    });
+
     const update = await tx.order.updateMany({
-      where: { id: order.id, version: data.version, deletedAt: null },
+      where: { id: order.id, version: effectiveVersion },
       data: { deliveryPersonId: data.driverIdOrNull, version: { increment: 1 } },
     });
     if (update.count === 0) {

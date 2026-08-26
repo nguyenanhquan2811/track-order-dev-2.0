@@ -4,11 +4,12 @@ import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
+import { passwordSchema } from "./passwordSchema";
 
 const PublicRegistrationSchema = z.object({
   name: z.string().trim().min(1, "Vui lòng nhập họ và tên.").max(100),
   phone: z.string().trim().regex(/^0[35789][0-9]{8}$/, "Số điện thoại không đúng định dạng."),
-  password: z.string().min(6, "Mật khẩu phải có ít nhất 6 ký tự.").max(100),
+  password: passwordSchema,
   confirmPassword: z.string(),
 }).refine((data) => data.password === data.confirmPassword, {
   path: ["confirmPassword"],

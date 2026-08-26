@@ -58,7 +58,7 @@ export function PersonalNotificationSettingsClient({ initialSettings }: Personal
     }
 
     if (initialSettings.events.length === 0) {
-        return <div className={styles.emptyState}>Role hiện tại chưa được phép nhận loại notification nào.</div>;
+        return <div className={styles.emptyState}>Vai trò hiện tại chưa được nhận loại thông báo nào.</div>;
     }
 
     return (

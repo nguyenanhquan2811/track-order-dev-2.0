@@ -8,7 +8,7 @@ import { logger } from "@/infrastructure/logger";
 import { canActorAccessOrder, hasPermission, requireActor } from "@/modules/authz";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { PERMISSIONS } from "@/permissions/registry";
-import { orderErrors } from "../../domain/types";
+import { orderErrors } from "@/modules/orders/domain/types";
 
 const DeletePhotoSchema = z.object({ photoId: z.number().int().positive() });
 
@@ -25,7 +25,7 @@ export async function deletePhotoCommand(input: unknown) {
 
   const result = await prisma.$transaction(async (tx) => {
     const photo = await tx.deliveryPhoto.findUnique({ where: { id: photoId }, include: { order: true } });
-    if (!photo || photo.order.deletedAt) throw orderErrors.photoNotFound();
+    if (!photo) throw orderErrors.photoNotFound();
     if (!canActorAccessOrder(actor, photo.order)) throw orderErrors.forbidden();
     if (photo.uploadedById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.DELETE)) {
       throw orderErrors.forbidden();

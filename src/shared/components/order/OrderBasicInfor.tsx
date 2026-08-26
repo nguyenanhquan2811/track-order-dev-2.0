@@ -51,12 +51,13 @@ export default async function OrderBasicInfor({
                         Tạo ngày: {formatDateTime(createdAt)} bởi {createdBy.name}
                     </p>
                 </div>
-                {(hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_BASIC) ||
-                    hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC)) && (
-                        // nút edit thông tin cơ bản    
-                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
+
+                    {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_BASIC) &&
+                        (
+                            // nút edit thông tin cơ bản
                             <OrderBasicInforEdit
-                                key={`${orderId}:${version}`}
+                                key={orderId}
                                 orderId={orderId}
                                 version={version}
                                 orderCode={orderCode}
@@ -66,10 +67,17 @@ export default async function OrderBasicInfor({
                                 salesNote={salesNote || null}
                                 permissions={permissions}
                             />
-                            {/* lấy link tra cứu đơn hàng công khai cho khách hàng */}
+                        )
+                    }
+
+                    {hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) &&
+                        (
+                            // lấy link tra cứu đơn hàng công khai cho khách hàng
                             <GenerateTrackingLinkButton orderCode={orderCode} />
-                        </div>
-                    )}
+                        )
+                    }
+                </div>
+
             </div>
 
             {/* Thông tin cơ bản */}

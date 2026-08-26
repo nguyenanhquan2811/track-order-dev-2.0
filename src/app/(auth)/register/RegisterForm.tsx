@@ -5,6 +5,7 @@ import Link from "next/link";
 import styles from "./register.module.css";
 import { registerAction, type FormState } from "@/app/(auth)/register/actions";
 import Script from "next/script";
+import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
 
 export default function RegisterForm() {
     const [state, formAction, isPending] = useActionState(registerAction, {} as FormState);
@@ -31,9 +32,7 @@ export default function RegisterForm() {
 
                 widgetIdRef.current = window.turnstile.render(containerRef.current, {
                     sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
-                    callback: (token: string) => {
-                        console.log("✓ Captcha token:", token);
-                    },
+                    callback: () => undefined,
                 });
             }
         }, 50); // 50ms để React kịp dựng thẻ div ra DOM rồi mới vẽ
@@ -69,10 +68,7 @@ export default function RegisterForm() {
         // Render widget mới và lưu ID
         widgetIdRef.current = turnstile.render(containerRef.current, {
             sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
-            callback: (token: string) => {
-                // Xử lý token tại đây
-                console.log("✓ Captcha token:", token);
-            },
+            callback: () => undefined,
         });
 
     }, [state.error]); // Chỉ chạy lại khi giá trị 'state.error' THAY ĐỔI
@@ -132,9 +128,10 @@ export default function RegisterForm() {
                         <input
                             type="password"
                             name="password"
-                            placeholder="Nhập mật khẩu (tối thiểu 6 ký tự)"
+                            placeholder={`Nhập mật khẩu (tối thiểu ${PASSWORD_MIN_LENGTH} ký tự)`}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
+                            minLength={PASSWORD_MIN_LENGTH}
                             required
                         />
                     </label>
@@ -147,6 +144,7 @@ export default function RegisterForm() {
                             placeholder="Nhập lại mật khẩu"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
+                            minLength={PASSWORD_MIN_LENGTH}
                             required
                         />
                     </label>

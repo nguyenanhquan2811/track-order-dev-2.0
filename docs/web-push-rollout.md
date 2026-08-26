@@ -37,7 +37,7 @@ curl -i \
 
 Mở [supabase-web-push-cron.sql](./supabase-web-push-cron.sql), thay placeholder trong SQL Editor rồi chạy một lần.
 
-- `drain-web-push-every-minute`: drain tối đa 50 delivery, concurrency 8.
+- `drain-web-push-every-5-minutes`: fallback drain tối đa 50 delivery, concurrency 8; push mới vẫn được drain ngay sau mutation.
 - `cleanup-web-push-daily`: xóa terminal delivery và inactive subscription đủ điều kiện sau 30 ngày.
 - URL và bearer secret chỉ nằm trong Vault.
 

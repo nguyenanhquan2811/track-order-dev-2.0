@@ -12,13 +12,14 @@ export interface CommittedOrderMutation {
   orderId: number;
   orderCode: string;
   createdById: number;
-  logId: number;
+  logId: number | undefined;
   typeNotification: TypeNotification;
   recipients: PreparedNotificationRecipient[];
   pushDeliveryIds: number[];
   version: number;
 }
 
+// publish order mutation sau khi transaction db thành công
 export function publishCommittedOrderMutation(
   actor: Actor,
   mutation: CommittedOrderMutation,
@@ -28,6 +29,7 @@ export function publishCommittedOrderMutation(
       broadcastOrderUpdate({
         orderId: mutation.orderId,
         orderCode: mutation.orderCode,
+        version: mutation.version,
         creator: { id: actor.id, name: actor.name },
         createById: mutation.createdById,
         typeNotification: mutation.typeNotification,
@@ -39,9 +41,9 @@ export function publishCommittedOrderMutation(
       tasks.push(drainPushOutbox({
         source: "immediate",
         pushDeliveryIds: mutation.pushDeliveryIds,
-        maxDeliveries: 8,
-        concurrency: 4,
-        timeBudgetMs: 4_000,
+        maxDeliveries: 24,
+        concurrency: 8,
+        timeBudgetMs: 8_000,
       }));
     }
 

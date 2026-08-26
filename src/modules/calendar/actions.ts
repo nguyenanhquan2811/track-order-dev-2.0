@@ -5,11 +5,12 @@ import { prisma } from "@/infrastructure/db";
 import { PERMISSIONS } from "@/permissions/registry";
 import { revalidatePath } from "next/cache";
 import { scheduleSettingsSchema, addHolidaySchema, deleteHolidaySchema } from "./schema";
+import { logger } from "@/infrastructure/logger";
 
 /**
  * Cập nhật cấu hình lịch làm việc hành chính
  */
-export async function updateScheduleSettingsAction(formData: FormData) {
+async function updateScheduleSettings(formData: FormData) {
     await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     const parsed = scheduleSettingsSchema.safeParse({
@@ -46,15 +47,15 @@ export async function updateScheduleSettingsAction(formData: FormData) {
         revalidatePath("/settings/calendar");
         return { success: true };
     } catch (err) {
-        console.error("updateScheduleSettingsAction error:", err);
-        return { success: false, error: "Lỗi hệ thống khi cập nhật cấu hình." };
+        logger.error("Không thể cập nhật lịch làm việc", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        return { success: false, error: "Không thể cập nhật lịch. Vui lòng thử lại." };
     }
 }
 
 /**
  * Thêm ngày nghỉ lễ mới
  */
-export async function addHolidayAction(formData: FormData) {
+async function addHoliday(formData: FormData) {
     await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     const parsed = addHolidaySchema.safeParse({
@@ -92,15 +93,15 @@ export async function addHolidayAction(formData: FormData) {
         revalidatePath("/settings/calendar");
         return { success: true };
     } catch (err) {
-        console.error("addHolidayAction error:", err);
-        return { success: false, error: "Lỗi hệ thống khi thêm ngày nghỉ." };
+        logger.error("Không thể thêm ngày nghỉ", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        return { success: false, error: "Không thể thêm ngày nghỉ. Vui lòng thử lại." };
     }
 }
 
 /**
  * Xóa ngày nghỉ lễ
  */
-export async function deleteHolidayAction(formData: FormData) {
+async function deleteHoliday(formData: FormData) {
     await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
 
     const parsed = deleteHolidaySchema.safeParse({
@@ -121,7 +122,27 @@ export async function deleteHolidayAction(formData: FormData) {
         revalidatePath("/settings/calendar");
         return { success: true };
     } catch (err) {
-        console.error("deleteHolidayAction error:", err);
-        return { success: false, error: "Lỗi hệ thống khi xóa ngày nghỉ." };
+        logger.error("Không thể xóa ngày nghỉ", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        return { success: false, error: "Không thể xóa ngày nghỉ. Vui lòng thử lại." };
     }
+}
+
+async function runCalendarAction<T>(action: () => Promise<T>): Promise<T | { success: false; error: string }> {
+    try {
+        return await action();
+    } catch {
+        return { success: false, error: "Không thể hoàn tất thao tác. Vui lòng thử lại." };
+    }
+}
+
+export async function updateScheduleSettingsAction(formData: FormData) {
+    return runCalendarAction(() => updateScheduleSettings(formData));
+}
+
+export async function addHolidayAction(formData: FormData) {
+    return runCalendarAction(() => addHoliday(formData));
+}
+
+export async function deleteHolidayAction(formData: FormData) {
+    return runCalendarAction(() => deleteHoliday(formData));
 }

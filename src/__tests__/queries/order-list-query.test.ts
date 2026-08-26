@@ -29,7 +29,6 @@ describe("order list WHERE composition", () => {
     const result = buildOrderListWhere(actor(), { search: "BH123" });
     expect(filters(result)).toEqual([
       { createdById: 2 },
-      { deletedAt: null },
       {
         OR: [
           { orderCode: { contains: "BH123", mode: "insensitive" } },
@@ -85,6 +84,28 @@ describe("order list WHERE composition", () => {
   it("validates and clamps page input at the schema boundary", () => {
     expect(buildOrderListWhere(actor(), { take: "25" as unknown as number }).input.take).toBe(25);
     expect(() => buildOrderListWhere(actor(), { take: 101 })).toThrow();
+  });
+
+  it("treats empty query-string filters as omitted", () => {
+    const result = buildOrderListWhere(actor(), {
+      search: "",
+      ownByMe: "",
+      taskStatus: "",
+      status: "",
+      paymentStatus: "",
+      orderType: "",
+      orderDelivery: "",
+      startDate: "",
+      endDate: "",
+      sla: "",
+      cursor: "",
+      take: "",
+    });
+
+    expect(result.input).toEqual({ take: 50 });
+    expect(filters(result)).toEqual([
+      { createdById: 2 },
+    ]);
   });
 });
 

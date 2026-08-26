@@ -16,9 +16,15 @@ select vault.create_secret(
   'push_cleanup_url'
 );
 
+-- Idempotent: remove lịch cũ/mới trước khi tạo lại để tránh chạy trùng job.
+select cron.unschedule(jobid)
+from cron.job
+where jobname in ('drain-web-push-every-minute', 'drain-web-push-every-5-minutes');
+
+-- Immediate drain đã chạy ngay sau mutation; cron này chỉ là fallback cho retry/outbox sót.
 select cron.schedule(
-  'drain-web-push-every-minute',
-  '* * * * *',
+  'drain-web-push-every-5-minutes',
+  '*/5 * * * *',
   $cron$
   select net.http_post(
     url := (
@@ -44,7 +50,7 @@ select cron.schedule(
 
 select cron.schedule(
   'cleanup-web-push-daily',
-  '15 2 * * *',
+  '0 0 * * *',
   $cron$
   select net.http_post(
     url := (

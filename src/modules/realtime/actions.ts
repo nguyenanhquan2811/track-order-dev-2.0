@@ -58,8 +58,15 @@ export async function broadcastOrderUpdate(
     ));
   }
 
-  // 3. Chờ toàn bộ lượt gửi nhưng không để một channel lỗi làm dừng các channel khác
-  await Promise.allSettled(sends);
+  // 3. Chờ toàn bộ lượt gửi; inbox đã persist nên lỗi realtime không làm mất notification.
+  const results = await Promise.allSettled(sends);
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures.map((failure) => failure.reason),
+      `Realtime broadcast failed for ${failures.length}/${results.length} channels`,
+    );
+  }
 }
 
 /**
@@ -69,51 +76,26 @@ async function sendToChannel(
   channelName: string,
   item: NotificationItem | UpdateOrderEvent,
 ): Promise<void> {
-  return new Promise<void>((resolve) => {
-    let resolved = false;
+  let lastError: unknown;
 
-    // 1. Tạo callback kết thúc có guard để tránh vòng lặp CLOSED/removeChannel
-    const done = (reason?: string) => {
-      if (resolved) return;
-      resolved = true;
-
-      if (reason) {
-        console.warn(`[realtime] Channel "${channelName}" done: ${reason}`);
-      }
-
-      void supabaseAdmin.removeChannel(channel);
-      resolve();
-    };
-
-    // 2. Khởi tạo private channel bằng service-role client phía server
+  // REST broadcast trả ACK 202 rõ ràng và không cần mở WebSocket cho mỗi recipient.
+  // Retry một lần nằm trong cùng Function Invocation.
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
     const channel = supabaseAdmin.channel(channelName, {
       config: { private: true },
     });
+    try {
+      const result = await channel.httpSend("order_update", item, { timeout: 5_000 });
+      if (result.success) return;
+      lastError = new Error(`Realtime HTTP broadcast rejected on attempt ${attempt}`);
+    } catch (error) {
+      lastError = error;
+    } finally {
+      await supabaseAdmin.removeChannel(channel).catch(() => undefined);
+    }
+  }
 
-    // 3. Chỉ gửi payload sau khi subscribe thành công
-    channel.subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        channel.send({
-          type: "broadcast",
-          event: "order_update",
-          payload: item,
-        })
-          .then(() => done())
-          .catch((error) => {
-            console.error(`[realtime] send error on "${channelName}":`, error);
-            done("send-error");
-          });
-        return;
-      }
-
-      // 4. Kết thúc an toàn khi channel lỗi, timeout hoặc bị đóng
-      if (
-        status === "CHANNEL_ERROR" ||
-        status === "TIMED_OUT" ||
-        status === "CLOSED"
-      ) {
-        done(status);
-      }
-    });
-  });
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(`Realtime broadcast failed for channel "${channelName}"`);
 }

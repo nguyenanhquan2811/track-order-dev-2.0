@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
 
-interface DistributedRateLimitInput {
+export interface DistributedRateLimitInput {
   identifier: string;
   route: string;
   limit: number;
@@ -42,4 +42,11 @@ export async function consumeDistributedRateLimit(input: DistributedRateLimitInp
     remaining: Math.max(0, input.limit - count),
     resetAt: row?.resetAt ?? newResetAt,
   };
+}
+
+export async function pruneExpiredRateLimitBuckets(now = new Date()): Promise<number> {
+  const result = await prisma.rateLimitBucket.deleteMany({
+    where: { resetAt: { lt: now } },
+  });
+  return result.count;
 }

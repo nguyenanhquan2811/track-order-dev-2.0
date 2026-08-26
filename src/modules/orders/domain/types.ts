@@ -12,7 +12,6 @@ export interface OrderAggregate {
   createdById: number;
   deliveryPersonId: number | null;
   deliveredAt: Date | null;
-  deletedAt: Date | null;
 }
 
 /** Error that is safe to show directly in the order-management UI. */
@@ -26,12 +25,14 @@ export class OrderOperationError extends Error {
 /** Single factory for every business error emitted by the orders module. */
 export const orderErrors = {
   notFound: () => new OrderOperationError("Không tìm thấy đơn hàng hoặc đơn hàng đã bị xoá."),
-  forbidden: () => new OrderOperationError("Bạn không có quyền thực hiện thao tác này trên đơn hàng."),
+  forbidden: (message?: string) => new OrderOperationError(
+    message ?? "Bạn không có quyền thực hiện thao tác này trên đơn hàng.",
+  ),
   versionConflict: () => new OrderOperationError(
-    "Đơn hàng vừa được cập nhật bởi người khác. Vui lòng tải lại trang trước khi thao tác tiếp.",
+    "Đơn vừa được cập nhật. Vui lòng tải lại trang.",
     "VERSION_CONFLICT",
   ),
-  invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `Chưa thể chuyển trạng thái đơn hàng: ${reason}.` : "Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
+  invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `${reason}.` : "Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
   invalidPaymentTransition: () => new OrderOperationError("Trạng thái thanh toán được chọn không hợp lệ với đơn hàng hiện tại."),
   paymentApprovalRequired: () => new OrderOperationError("Chỉ có thể xác nhận đã thanh toán khi đơn đang chờ duyệt thanh toán."),
   paymentProofRequired: () => new OrderOperationError("Cần có ảnh chứng từ thanh toán trước khi xác nhận đã thanh toán."),

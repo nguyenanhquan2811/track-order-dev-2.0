@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import styles from "./RefreshButton.module.css";
 import { RefreshCw } from "lucide-react";
 import Loading from "./Loading";
+import { useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
 
 // Khoảng thời gian tối thiểu giữa các lần auto-refresh khi quay lại tab (ms)
 const MIN_VISIBILITY_INTERVAL = 5 * 60 * 1000; // 5 phút
@@ -25,6 +26,7 @@ export function RefreshButton({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const pathname = usePathname();
+  const dirtyForms = useDirtyFormsContext();
   const isDirtyRef = useRef(false);
   const lastRefreshRef = useRef<number | null>(null);
 
@@ -38,6 +40,8 @@ export function RefreshButton({
     isDirtyRef.current = false;
     lastRefreshRef.current = Date.now();
   }, [pathname]);
+
+  const coordinatedDirty = dirtyForms?.isAnyDirty;
 
   // Đánh dấu dirty khi người dùng nhập liệu vào form
   useEffect(() => {
@@ -75,7 +79,7 @@ export function RefreshButton({
         const elapsed = lastRefreshRef.current === null ? 0 : now - lastRefreshRef.current;
 
         // Chỉ refresh nếu đã đủ thời gian tối thiểu và không có dữ liệu đang nhập dở
-        if (!isDirtyRef.current && elapsed > MIN_VISIBILITY_INTERVAL) {
+        if (!(coordinatedDirty ?? isDirtyRef.current) && elapsed > MIN_VISIBILITY_INTERVAL) {
           lastRefreshRef.current = now;
           executeRefresh();
         }
@@ -88,11 +92,11 @@ export function RefreshButton({
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [enableAutoRefreshOnVisible, executeRefresh]);
+  }, [coordinatedDirty, enableAutoRefreshOnVisible, executeRefresh]);
 
   // xử lý khi click refresh button
   const handleRefresh = () => {
-    if (isDirtyRef.current) {
+    if (coordinatedDirty ?? isDirtyRef.current) {
       setShowConfirm(true);
       return;
     }

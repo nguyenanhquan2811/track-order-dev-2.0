@@ -4,7 +4,6 @@
 */
 
 import { useState, useEffect, useRef, DragEvent, ClipboardEvent, ChangeEvent } from "react";
-import { useRouter } from "next/navigation";
 import NextImage from "next/image";
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/shared/components/order/orderDetail.module.css"
@@ -30,10 +29,9 @@ export default function PhotoUploadSection({
     existingPhotos?: OrderPhotoView[];
     disabled?: boolean;
 }) {
-    const router = useRouter();
     const [isUploading, setIsUploading] = useState(false);
     const [isOver, setIsOver] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
     // Camera states cho máy tính
     const [showWebcam, setShowWebcam] = useState(false);
@@ -48,10 +46,10 @@ export default function PhotoUploadSection({
     const isMobile = useIsMobile();
 
     useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(null), 5000);
+        if (!feedback) return;
+        const timer = setTimeout(() => setFeedback(null), 5000);
         return () => clearTimeout(timer);
-    }, [error]);
+    }, [feedback]);
 
     // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
     const uploadFiles = async (files: FileList | File[]) => {
@@ -67,7 +65,7 @@ export default function PhotoUploadSection({
             return ["jpg", "jpeg", "png", "webp", "heic"].includes(ext || "");
         });
         if (fileArray.length === 0) {
-            setError("Hệ thống chỉ nhận file ảnh thôi bạn ơi!");
+            setFeedback({ type: "error", text: "Vui lòng chọn đúng tệp ảnh." });
             return;
         }
 
@@ -84,11 +82,10 @@ export default function PhotoUploadSection({
                 files: compressedFiles,
             });
             if (result?.success) {
-                setError("Đã tải ảnh lên thành công!🎉");
-                router.refresh();
+                setFeedback({ type: "success", text: "Tải ảnh thành công." });
             }
-        } catch (error: unknown) {
-            setError("Lỗi tải ảnh: \n" + (error instanceof Error ? error.message : "Không rõ nguyên nhân"));
+        } catch {
+            setFeedback({ type: "error", text: "Không thể tải ảnh. Vui lòng thử lại." });
         } finally {
             setIsUploading(false);
         }
@@ -156,7 +153,7 @@ export default function PhotoUploadSection({
                 streamRef.current = stream;
                 setShowWebcam(true);
             } catch {
-                setError("Không thể mở camera trên thiết bị này. Vui lòng cấp quyền truy cập máy ảnh cho trình duyệt.");
+                setFeedback({ type: "error", text: "Không mở được camera. Hãy cấp quyền máy ảnh cho trình duyệt." });
             }
         }
     };
@@ -257,9 +254,8 @@ export default function PhotoUploadSection({
             onPaste={handlePaste}
         >
 
-            {/* show error */}
-            {error &&
-                <div style={{
+            {feedback &&
+                <div role={feedback.type === "error" ? "alert" : "status"} style={{
                     position: "fixed",
                     top: "10vh",
                     left: "50%",
@@ -270,13 +266,13 @@ export default function PhotoUploadSection({
                     fontWeight: 800,
                     lineHeight: "1.5",
 
-                    color: "var(--color-text)",
-                    backgroundColor: "var(--color-success)",
+                    color: "var(--color-surface)",
+                    backgroundColor: feedback.type === "success" ? "var(--color-success)" : "var(--color-danger)",
                     borderRadius: "var(--radius-lg)",
                     textAlign: "center",
                     boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)"
                 }}>
-                    {error}
+                    {feedback.type === "success" ? "✓" : "⚠"} {feedback.text}
                 </div>}
             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
@@ -284,7 +280,7 @@ export default function PhotoUploadSection({
             <ViewImageMulti
                 filePaths={existingPhotos.map((photo) => photo.filePath)}
                 photoIds={photoIds}
-                deletePermission={true} // vì nếu gọi được hàm này thì đã check permision rồi
+                deletePermission={true} // cho phép xóa ảnh vì user tự chụp có quyền xóa
             />
 
             {/* Form upload */}
@@ -310,7 +306,7 @@ export default function PhotoUploadSection({
                             ? "#6b7280"
                             : isOver
                                 ? "var(--color-success)" // Màu xanh lá khi đang giữ ảnh đè lên vùng chọn
-                                : "var(--color-primary, #0070f3)",
+                                : "var(--color-primary)",
 
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
@@ -349,7 +345,7 @@ export default function PhotoUploadSection({
                         marginLeft: "10px",
                         backgroundColor: disabled
                             ? "#6b7280"
-                            : "var(--color-primary, #0070f3)",
+                            : "var(--color-primary)",
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
                         pointerEvents: disabled ? "none" : "auto",
@@ -549,7 +545,6 @@ type ViewImageMultiProps = {
 
 // xem nhiều ảnh 
 export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }: ViewImageMultiProps) {
-    const router = useRouter();
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
     const [isOpen, setIsOpen] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -573,6 +568,8 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                 setCurrentIndex((index) => Math.max(0, index - 1));
             } else if (e.key === "ArrowRight") {
                 setCurrentIndex((index) => Math.min(filePaths.length - 1, index + 1));
+            } else if (e.key === "Escape") {
+                setIsOpen(false);
             }
         };
 
@@ -607,7 +604,6 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
             } else if (currentIndex === filePaths.length - 1) {
                 setCurrentIndex(currentIndex - 1);
             }
-            router.refresh();
         } catch (error) {
             console.error("Lỗi khi xóa ảnh:", error);
             setIsDeletingId(null);
@@ -643,7 +639,6 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                             }}
                         />
 
-                        {/* Nút xoá */}
                         {deletePermission && (
                             <button
                                 type="button"
@@ -660,7 +655,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                                     height: "20px",
                                     cursor: "pointer",
                                     fontSize: "12px",
-                                    display: (deletePermission ? "flex" : "none"),
+                                    display: "flex",
                                     alignItems: "center",
                                     justifyContent: "center"
                                 }}
@@ -688,33 +683,35 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                     }}
                 >
                     {/* Khu vực nút xóa */}
-                    <button
-                        type="button"
-                        className={styles.uploadBtn}
-                        disabled={isDeletingId === photoIds[currentIndex]}
-                        onClick={() => handleDelete(currentIndex)}
-                        style={{
-                            backgroundColor: "rgba(255, 50, 50, 0.6)",
-                            color: "white",
-                            border: "none",
-                            padding: "20px 10px",
-                            borderRadius: "0.25rem",
-                            cursor: isDeletingId === photoIds[currentIndex] ? "not-allowed" : "pointer",
-                            fontSize: "1rem",
-                            fontWeight: 800,
-                            display: (deletePermission ? "flex" : "none"),
-                            alignItems: "center",
-                            gap: "8px",
-                            opacity: isDeletingId === photoIds[currentIndex] ? 0.7 : 1,
-                            zIndex: 10002,
-                            position: "absolute",
-                            top: "1%",
-                            left: "5%",
-                        }}
-                    >
-                        <Trash2 size={18} />
-                        {isDeletingId === photoIds[currentIndex] ? "Đang xóa..." : "Xóa ảnh này"}
-                    </button>
+                    {deletePermission && (
+                        <button
+                            type="button"
+                            className={styles.uploadBtn}
+                            disabled={isDeletingId === photoIds[currentIndex]}
+                            onClick={() => handleDelete(currentIndex)}
+                            style={{
+                                backgroundColor: "rgba(255, 50, 50, 0.6)",
+                                color: "white",
+                                border: "none",
+                                padding: "20px 10px",
+                                borderRadius: "0.25rem",
+                                cursor: isDeletingId === photoIds[currentIndex] ? "not-allowed" : "pointer",
+                                fontSize: "1rem",
+                                fontWeight: 800,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                opacity: isDeletingId === photoIds[currentIndex] ? 0.7 : 1,
+                                zIndex: 10002,
+                                position: "absolute",
+                                top: "1%",
+                                left: "5%",
+                            }}
+                        >
+                            <Trash2 size={18} />
+                            {isDeletingId === photoIds[currentIndex] ? "Đang xóa..." : "Xóa ảnh này"}
+                        </button>
+                    )}
                     {/* Nút Đóng (Close) */}
                     <button
                         onClick={() => setIsOpen(false)}
