@@ -55,7 +55,7 @@ openssl rand -base64 32  # AUTH_SECRET
 openssl rand -hex 32     # CHANNEL_SECRET
 ```
 
-Ở production, nên khai báo thêm `APP_URL=https://ten-mien-cua-ban` làm canonical origin. Nếu không có `APP_URL`, ứng dụng lần lượt dùng `AUTH_URL` hoặc `NEXTAUTH_URL`; production bắt buộc HTTPS.
+Ở production, có thể khai báo `APP_URL=https://ten-mien-cua-ban` để ghi đè canonical origin. Nếu không có `APP_URL`, ứng dụng lần lượt dùng `AUTH_URL`, `NEXTAUTH_URL`, rồi URL hệ thống do Vercel cung cấp (`VERCEL_PROJECT_PRODUCTION_URL` cho production hoặc `VERCEL_URL` cho preview). Production bắt buộc HTTPS.
 
 Hai biến đang có trong `.env.example` nhưng code hiện tại không đọc là `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` và `TRACKING_ENCRYPTION_KEY`. Tracking hiện dùng opaque token ngẫu nhiên và chỉ lưu SHA-256 hash trong database.
 

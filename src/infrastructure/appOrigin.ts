@@ -3,7 +3,21 @@ import "server-only";
 type HeadersReader = Pick<Headers, "get">;
 
 export function getConfiguredApplicationOrigin(): string | null {
-  const configured = process.env.APP_URL ?? process.env.AUTH_URL ?? process.env.NEXTAUTH_URL;
+  const explicitOrigin = [
+    process.env.APP_URL,
+    process.env.AUTH_URL,
+    process.env.NEXTAUTH_URL,
+  ].find((value): value is string => Boolean(value?.trim()))?.trim();
+
+  const vercelHostname = (
+    process.env.VERCEL_ENV === "production"
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : process.env.VERCEL_URL
+  )?.trim();
+
+  const configured = explicitOrigin
+    ?? (vercelHostname ? `https://${vercelHostname}` : undefined);
+
   if (!configured) {
     if (process.env.NODE_ENV === "production") {
       throw new Error("A canonical application origin is required in production.");

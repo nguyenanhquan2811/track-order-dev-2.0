@@ -25,7 +25,8 @@ const nextConfig: NextConfig = {
   },
 
   // deploy standalone, tự động tách các file cần thiết để chạy mà không cần toàn bộ mã nguồn ban đầu.
-  output: 'standalone',
+  // nếu là vercel thì không cần standalone
+  output: process.env.VERCEL ? undefined : "standalone",
 
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
