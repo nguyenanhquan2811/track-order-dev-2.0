@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => {
     orderStatusLog: {
       create: vi.fn(),
     },
+    paymentAllocation: { count: vi.fn() },
+    paymentEvidenceSubmission: { count: vi.fn() },
+    paymentReviewCase: { count: vi.fn() },
+    paymentAuditEvent: { count: vi.fn() },
+    paymentEvidenceUploadTicket: { deleteMany: vi.fn() },
+    paymentProviderRequest: { findMany: vi.fn(), deleteMany: vi.fn() },
+    paymentIntent: { deleteMany: vi.fn() },
   };
   return {
     sequence,
@@ -83,6 +90,14 @@ describe("hard delete order command", () => {
     mocks.authorize.mockReturnValue({ allowed: true });
     mocks.tx.order.findUnique.mockResolvedValue(order);
     mocks.tx.orderStatusLog.create.mockResolvedValue({ id: 50 });
+    mocks.tx.paymentAllocation.count.mockResolvedValue(0);
+    mocks.tx.paymentEvidenceSubmission.count.mockResolvedValue(0);
+    mocks.tx.paymentReviewCase.count.mockResolvedValue(0);
+    mocks.tx.paymentAuditEvent.count.mockResolvedValue(0);
+    mocks.tx.paymentEvidenceUploadTicket.deleteMany.mockResolvedValue({ count: 0 });
+    mocks.tx.paymentProviderRequest.findMany.mockResolvedValue([]);
+    mocks.tx.paymentProviderRequest.deleteMany.mockResolvedValue({ count: 0 });
+    mocks.tx.paymentIntent.deleteMany.mockResolvedValue({ count: 1 });
     mocks.prepare.mockImplementation(async () => {
       mocks.sequence.push("snapshot");
       return { recipients: [], pushDeliveryIds: [90] };
@@ -136,5 +151,39 @@ describe("hard delete order command", () => {
     expect(mocks.storageRemove).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();
     expect(mocks.sequence).toEqual(["snapshot"]);
+  });
+
+  it("refuses hard delete once financial activity exists", async () => {
+    mocks.tx.paymentAllocation.count.mockResolvedValue(1);
+
+    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).rejects.toThrow(
+      "Đơn đã có hoạt động tài chính",
+    );
+
+    expect(mocks.tx.paymentIntent.deleteMany).not.toHaveBeenCalled();
+    expect(mocks.tx.order.deleteMany).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("waits for the remote payOS request to be cancelled before hard delete", async () => {
+    mocks.tx.paymentProviderRequest.findMany.mockResolvedValue([{ id: BigInt(1), status: "CANCEL_PENDING" }]);
+
+    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).rejects.toThrow(
+      "payOS chưa được hủy hoàn toàn",
+    );
+
+    expect(mocks.tx.paymentProviderRequest.deleteMany).not.toHaveBeenCalled();
+    expect(mocks.tx.paymentIntent.deleteMany).not.toHaveBeenCalled();
+    expect(mocks.tx.order.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("removes a cancelled provider request before deleting its payment intent", async () => {
+    mocks.tx.paymentProviderRequest.findMany.mockResolvedValue([{ id: BigInt(1), status: "CANCELLED" }]);
+
+    await deleteOrderCommand({ orderId: 10, version: 3 });
+
+    expect(mocks.tx.paymentProviderRequest.deleteMany).toHaveBeenCalledBefore(
+      mocks.tx.paymentIntent.deleteMany,
+    );
   });
 });

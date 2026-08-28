@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
+import { vndAmountStringSchema } from "@/modules/payments/domain/amount";
 
 /**
  * Zod Schema để validate dữ liệu khi tạo đơn hàng mới
@@ -10,7 +11,7 @@ export const createOrderSchema = z.object({
         .min(5, "Mã đơn hàng phải từ 5 ký tự trở lên")
         .max(7, "Mã đơn hàng tối đa 7 ký tự")
         .trim()
-        .regex(/^[A-Z0-9-]+$/, "Mã đơn hàng chỉ chứa chữ in hoa, số và ký tự gạch ngang/gạch dưới"),
+        .regex(/^BH[0-9]{3,5}$/, "Mã đơn hàng phải có định dạng BH và 3–5 chữ số"),
     customerName: z
         .string()
         .min(2, "Tên khách hàng phải từ 2 ký tự trở lên")
@@ -26,6 +27,15 @@ export const createOrderSchema = z.object({
     paymentStatus: z.nativeEnum(PaymentStatus, {
         message: "Trạng thái thanh toán không hợp lệ",
     }),
+    totalAmount: vndAmountStringSchema.nullable().optional(),
+}).superRefine((value, context) => {
+    if (value.paymentStatus !== PaymentStatus.CASH && !value.totalAmount) {
+        context.addIssue({
+            code: "custom",
+            path: ["totalAmount"],
+            message: "Số tiền cần thanh toán là bắt buộc với đơn không dùng tiền mặt",
+        });
+    }
 });
 
 /**
@@ -50,6 +60,7 @@ export const updateOrderBasicInfoSchema = z.object({
     paymentStatus: z.nativeEnum(PaymentStatus, {
         message: "Trạng thái thanh toán không hợp lệ",
     }).optional(),
+    totalAmount: vndAmountStringSchema.nullable().optional(),
 });
 
 /**

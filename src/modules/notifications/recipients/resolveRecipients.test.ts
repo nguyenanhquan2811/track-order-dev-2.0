@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "@/permissions/registry";
 import { NOTIFICATION_EVENT_CODES } from "../catalog";
 import type { NotificationEventDraft } from "../types";
-import { resolveNotificationRecipientIds } from "./resolveRecipients";
+import { resolveNotificationRecipients } from "./resolveRecipients";
 
 const event: NotificationEventDraft = {
     eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,
@@ -28,10 +28,18 @@ const rule = {
     ],
 };
 
-function createTransaction(users: { id: number }[], mutedUserIds: number[] = []) {
+function createTransaction(users: { id: number; permissions?: string[] }[], mutedUserIds: number[] = []) {
     return {
         tx: {
-            user: { findMany: vi.fn().mockResolvedValue(users) },
+            user: {
+                findMany: vi.fn().mockResolvedValue(users.map((user) => ({
+                    id: user.id,
+                    role: {
+                        rolePermissions: (user.permissions ?? [PERMISSIONS.ORDER.VIEW_DETAIL])
+                            .map((code) => ({ permission: { code } })),
+                    },
+                }))),
+            },
             userNotificationPreference: {
                 findMany: vi.fn().mockResolvedValue(mutedUserIds.map((userId) => ({ userId }))),
             },
@@ -39,11 +47,11 @@ function createTransaction(users: { id: number }[], mutedUserIds: number[] = [])
     };
 }
 
-describe("resolveNotificationRecipientIds", () => {
+describe("resolveNotificationRecipients", () => {
     it("requires the event permission and either entire visibility or an order relationship", async () => {
         const { tx } = createTransaction([{ id: 1 }, { id: 2 }, { id: 3 }]);
 
-        await resolveNotificationRecipientIds(tx, event, rule);
+        await resolveNotificationRecipients(tx, event, rule);
 
         expect(tx.user.findMany).toHaveBeenCalledWith({
             where: {
@@ -81,14 +89,25 @@ describe("resolveNotificationRecipientIds", () => {
                     },
                 ],
             },
-            select: { id: true },
+            select: {
+                id: true,
+                role: {
+                    select: {
+                        rolePermissions: {
+                            select: {
+                                permission: { select: { code: true } },
+                            },
+                        },
+                    },
+                },
+            },
         });
     });
 
     it("deduplicates a user who both created and delivers the order", async () => {
         const { tx } = createTransaction([{ id: 2 }]);
 
-        await resolveNotificationRecipientIds(
+        await resolveNotificationRecipients(
             tx,
             { ...event, currentDeliveryPersonId: event.orderCreatorId },
             rule,
@@ -108,6 +127,21 @@ describe("resolveNotificationRecipientIds", () => {
     it("still removes muted recipients and the actor after visibility filtering", async () => {
         const { tx } = createTransaction([{ id: 2 }, { id: 3 }, { id: 9 }], [3]);
 
-        await expect(resolveNotificationRecipientIds(tx, event, rule)).resolves.toEqual([2]);
+        await expect(resolveNotificationRecipients(tx, event, rule)).resolves.toEqual([{
+            userId: 2,
+            viewerPermissions: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        }]);
+    });
+
+    it("trả về toàn bộ quyền của từng recipient để formatter chọn đúng nghiệp vụ", async () => {
+        const { tx } = createTransaction([{
+            id: 2,
+            permissions: [PERMISSIONS.ORDER.CREATE, PERMISSIONS.ORDER.UPDATE_DELIVERY],
+        }]);
+
+        await expect(resolveNotificationRecipients(tx, event, rule)).resolves.toEqual([{
+            userId: 2,
+            viewerPermissions: [PERMISSIONS.ORDER.CREATE, PERMISSIONS.ORDER.UPDATE_DELIVERY],
+        }]);
     });
 });

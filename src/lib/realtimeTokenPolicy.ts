@@ -5,4 +5,9 @@
  * session bị thu hồi hoặc role/permission thay đổi.
  */
 export const REALTIME_TOKEN_TTL_SECONDS = 30 * 60;
-export const REALTIME_TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+/**
+ * time để refresh realtime token trước khi nó hết hạn
+ * time này nhỏ hơn 
+ */
+export const REALTIME_TOKEN_REFRESH_MARGIN_MS = 25 * 60 * 1000;

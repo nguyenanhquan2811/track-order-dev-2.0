@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { OrderDelivery, OrderType, PaymentStatus } from "@prisma/client";
+import { createOrderSchema } from "./schema";
+
+const base = {
+  orderCode: "BH12345",
+  customerName: "Khách hàng",
+  orderType: OrderType.NORMAL4,
+  orderDelivery: OrderDelivery.DELIVERY,
+  paymentStatus: PaymentStatus.NOT_CONFIRMED,
+  salesNote: null,
+};
+
+describe("order amount contract", () => {
+  it("requires a decimal-string amount for every non-cash order", () => {
+    expect(createOrderSchema.safeParse(base).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...base, totalAmount: "50000000" }).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...base, totalAmount: 50_000_000 }).success).toBe(false);
+  });
+
+  it("allows CASH to omit amount or retain a positive amount", () => {
+    expect(createOrderSchema.safeParse({ ...base, paymentStatus: PaymentStatus.CASH, totalAmount: null }).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...base, paymentStatus: PaymentStatus.CASH, totalAmount: "100000" }).success).toBe(true);
+  });
+
+  it("locks payment codes to BH plus 3–5 digits", () => {
+    expect(createOrderSchema.safeParse({ ...base, orderCode: "BH123", totalAmount: "1" }).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...base, orderCode: "BH12", totalAmount: "1" }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...base, orderCode: "BH123456", totalAmount: "1" }).success).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 import { OrderStatus, PaymentStatus, TypeNotification } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { NOTIFICATION_EVENT_CATALOG, NOTIFICATION_EVENT_CODES } from "../catalog";
+import { PERMISSIONS } from "@/permissions/registry";
 import type { PreparedNotificationRecipient } from "../types";
 import {
     buildWebPushPayload,
@@ -21,10 +22,17 @@ function recipient(
         eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED,
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
         createdAt: new Date("2026-08-20T00:00:00.000Z"),
+        viewerPermissions: [PERMISSIONS.ORDER.CREATE],
         snapshot: {
             orderId: 40,
             orderCode: "BH00040",
-            actorName: "Tên actor tuyệt đối không được lộ",
+            actorName: "Điều phối A",
+            customerName: "Khách hàng A",
+            deliveryAddress: "123 Đường A",
+            currentDeliveryPersonName: "Tài xế hiện tại",
+            fromStatus: OrderStatus.PREPARED,
+            fromPayment: PaymentStatus.NOT_CONFIRMED,
+            changeNote: null,
             toStatus: OrderStatus.DELIVERED,
             toPayment: PaymentStatus.PAID,
             oldDeliveryPersonName: "Tài xế cũ bí mật",
@@ -50,15 +58,21 @@ describe("web push payload formatter", () => {
             expect(getWebPushPayloadByteLength(payload)).toBeLessThanOrEqual(WEB_PUSH_MAX_BYTES);
             expect(payload.url.startsWith("/")).toBe(true);
             expect(payload.tag).toBe("order-40");
+            expect(payload.body.trim().length, item.code).toBeGreaterThan(0);
+            expect(payload.body, item.code).toContain("\n");
         }
     });
 
-    it("không đưa actor hoặc tên tài xế vào lock-screen payload", () => {
+    it("lock screen hiển thị tên khách, actor và thay đổi vận hành hữu ích", () => {
         const serialized = JSON.stringify(buildWebPushPayload(recipient()));
 
-        expect(serialized).not.toContain("Tên actor tuyệt đối không được lộ");
+        expect(serialized).toContain("Khách hàng A");
+        expect(serialized).toContain("Điều phối A");
+        expect(serialized).toContain("Đã soạn");
+        expect(serialized).toContain("Đã giao");
         expect(serialized).not.toContain("Tài xế cũ bí mật");
         expect(serialized).not.toContain("Tài xế mới bí mật");
+        expect(serialized).not.toContain("123 Đường A");
     });
 
     it("chọn đúng trạng thái theo loại event khi snapshot có cả status và payment", () => {
@@ -68,10 +82,10 @@ describe("web push payload formatter", () => {
             typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
         }));
 
-        expect(statusPayload.body).toContain("Đã giao");
-        expect(statusPayload.body).not.toContain("Đã thanh toán");
-        expect(paymentPayload.body).toContain("Đã thanh toán");
-        expect(paymentPayload.body).not.toContain("Đã giao");
+        expect(statusPayload.body).toContain("Trạng thái: Đã giao");
+        expect(statusPayload.body).toContain("chuyển từ Đã soạn");
+        expect(paymentPayload.body).toContain("Thanh toán: Đã thanh toán");
+        expect(paymentPayload.body).toContain("chuyển từ Chưa thanh toán");
     });
 
     it("truncate Unicode mà không tạo nửa surrogate pair", () => {

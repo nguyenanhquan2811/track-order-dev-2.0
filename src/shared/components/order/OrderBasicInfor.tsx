@@ -21,6 +21,7 @@ type orderProps = {
     orderDelivery: OrderDelivery;
     paymentStatus: PaymentStatus;
     salesNote: string | null;
+    totalAmount: string | null;
     // Permissions array from session – used to conditionally show edit buttons
     permissions: string[];
 };
@@ -37,6 +38,7 @@ export default async function OrderBasicInfor({
     orderDelivery,
     paymentStatus,
     salesNote,
+    totalAmount,
     permissions,
 }: orderProps) {
     return (
@@ -65,6 +67,8 @@ export default async function OrderBasicInfor({
                                 orderType={orderType}
                                 orderDelivery={orderDelivery}
                                 salesNote={salesNote || null}
+                                totalAmount={totalAmount}
+                                paymentStatus={paymentStatus}
                                 permissions={permissions}
                             />
                         )
@@ -115,6 +119,15 @@ export default async function OrderBasicInfor({
                     <span className={styles.label}>Trạng thái thanh toán</span>
                     <span className={styles.value}>
                         {PAYMENT_LABELS[paymentStatus]}
+                    </span>
+                </div>
+
+                <div className={styles.infoGroup}>
+                    <span className={styles.label}>Số tiền cần thanh toán</span>
+                    <span className={styles.value}>
+                        {totalAmount === null
+                            ? "Chưa có (đơn legacy/tiền mặt)"
+                            : `${new Intl.NumberFormat("vi-VN").format(Number(totalAmount))} ₫`}
                     </span>
                 </div>
 

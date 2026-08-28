@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const result = await getNotificationPage(actor.id, {
       limit: params.has("limit") ? Number(params.get("limit")) : undefined,
       cursor: params.has("cursor") ? Number(params.get("cursor")) : undefined,
-    });
+    }, actor.permissions);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const status = error instanceof AuthorizationError ? 401 : 400;

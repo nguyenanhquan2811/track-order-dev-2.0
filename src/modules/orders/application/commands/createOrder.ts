@@ -12,6 +12,9 @@ import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { OrderOperationError, orderErrors } from "../../domain/types";
+import { parseVndAmount } from "@/modules/payments/domain/amount";
+import { createPaymentIntent, PaymentConfigurationError } from "@/modules/payments/application/intentLifecycle";
+import { logger } from "@/infrastructure/logger";
 
 const CreateOrderCommandSchema = createOrderSchema.extend({
   mutationId: z.string().uuid(),
@@ -39,7 +42,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
   const orderCode = normalizeOrderCode(parsed.orderCode);
 
   // Validate order code
-  if (!/^BH\d+$/.test(orderCode)) {
+  if (!/^BH\d{3,5}$/.test(orderCode)) {
     throw orderErrors.invalidOrderCode();
   }
   // Validate payment status
@@ -62,6 +65,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
   const slaDeadline = await calculateSlaDeadline(createdAt, parsed.orderType);
   const needsPaymentProof = parsed.paymentStatus === PaymentStatus.AWAIT_APPROVAL;
   const initialPaymentStatus = needsPaymentProof ? PaymentStatus.NOT_CONFIRMED : parsed.paymentStatus;
+  const totalAmount = parsed.totalAmount ? parseVndAmount(parsed.totalAmount) : null;
 
   try {
     const committed = await prisma.$transaction(async (tx) => {
@@ -74,11 +78,22 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
           salesNote: parsed.salesNote,
           orderStatus: OrderStatus.CREATED,
           paymentStatus: initialPaymentStatus,
+          totalAmount,
           slaDeadline,
           createdById: actor.id,
           createdAt,
         },
       });
+      if (initialPaymentStatus !== PaymentStatus.CASH) {
+        if (totalAmount === null) throw orderErrors.paymentAmountRequired();
+        await createPaymentIntent(tx, {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          amount: totalAmount,
+          actor: { id: actor.id, name: actor.name },
+          now: createdAt,
+        }, { allowUnavailableForOrderCreation: true });
+      }
       const log = await tx.orderStatusLog.create({
         data: {
           orderId: order.id,
@@ -151,6 +166,14 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
       throw orderErrors.duplicateOrderCode(orderCode);
     }
     if (error instanceof OrderOperationError) throw error;
+    if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
+    logger.error("Unexpected create-order transaction failure", {
+      command: "order.create",
+      actorId: actor.id,
+      orderCode,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+      errorCode: error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,
+    });
     throw orderErrors.createFailed();
   }
 }

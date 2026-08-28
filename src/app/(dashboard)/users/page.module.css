@@ -396,6 +396,7 @@
   z-index: 1000;
   padding: 1rem;
   backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   animation: fadeIn 0.15s ease;
 }
 

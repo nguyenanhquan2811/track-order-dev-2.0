@@ -43,6 +43,11 @@ const PERMISSIONS = [
   { code: "payment:view:detail", description: "Xem chi tiết thanh toán", group: "payment" },
   { code: "payment:update", description: "Cập nhật thanh toán", group: "payment" },
   { code: "payment:approve", description: "Duyệt xác nhận thanh toán", group: "payment" },
+  { code: "payment:transaction:view", description: "Xem giao dịch thanh toán chuẩn hóa", group: "payment" },
+  { code: "payment:transaction:raw:view", description: "Xem raw payload giao dịch thanh toán", group: "payment" },
+  { code: "payment:reconcile", description: "Thực hiện đối soát thanh toán", group: "payment" },
+  { code: "payment:settings:view", description: "Xem cấu hình thanh toán", group: "payment" },
+  { code: "payment:settings:update", description: "Cập nhật cấu hình thanh toán", group: "payment" },
 
   //User
   { code: "user:view:list", description: "Xem danh sách user", group: "user" },
@@ -129,6 +134,9 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "payment:view",
     "payment:view:detail",
     "payment:approve",
+    "payment:transaction:view",
+    "payment:transaction:raw:view",
+    "payment:reconcile",
     "order_status_history:view",
   ],
 };
@@ -321,6 +329,27 @@ async function main() {
       where: { key: setting.key },
       update: {},
       create: setting,
+    });
+  }
+
+  console.log("Seeding payment settings (flags off)...");
+  await prisma.paymentSettings.upsert({
+    where: { id: 1 },
+    update: {},
+    create: {
+      id: 1,
+      allowOrderCreationWithoutPaymentAccount: false,
+      autoApprovalEnabled: false,
+      autoApprovalMaxAmount: BigInt(50_000_000),
+      evidenceEnabled: false,
+      evidenceDelayMinutes: 15,
+    },
+  });
+  for (const id of ["inbox", "reconciliation", "retention"]) {
+    await prisma.paymentWorkerState.upsert({
+      where: { id },
+      update: {},
+      create: { id },
     });
   }
 

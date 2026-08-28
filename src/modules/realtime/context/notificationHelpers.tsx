@@ -19,8 +19,7 @@ import {
     Info,
     AlertTriangle,
 } from "lucide-react";
-import { NotificationItem, TypeNotification, OrderStatus, PaymentStatus } from "@/modules/orders/types";
-import { PAYMENT_LABELS, STATUS_LABELS } from "@/modules/orders/transitions";
+import { NotificationItem, TypeNotification, OrderStatus } from "@/modules/orders/types";
 
 // ==== Icon renderer per notification type ====
 export const getTypeIcon = (item: NotificationItem, styles: Record<string, string>) => {
@@ -62,131 +61,67 @@ export function getInformationNotification(
         })
         : "";
 
-    const templateNotification = (header: string, description: string) => {
-        // FIX UX: Toast xóa đơn điều hướng đến /orders thay vì /orders/{id} đã không tồn tại
-        const isDeleteOrder = item.typeNotification === TypeNotification.DELETE_ORDER;
-        const href = isDeleteOrder
-            ? "/orders"
-            : (item.orderId ? `/orders/${item.orderId}?returnTo=/notifications` : "/orders");
+    // Nội dung đã được server dựng từ viewerPermissions; mọi bề mặt chỉ render cùng một nguồn.
+    const { title, label, description } = item.presentation;
+    const isDeleteOrder = item.typeNotification === TypeNotification.DELETE_ORDER;
+    const href = isDeleteOrder
+        ? "/orders"
+        : (item.orderId ? `/orders/${item.orderId}?returnTo=/notifications` : "/orders");
 
-        return (
-            <Link
-                href={href}
-                style={{ textDecoration: "none", color: "inherit", display: "block" }}
-                prefetch={false}
-            >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    {styles ? getTypeIcon(item, styles) : null}
+    return (
+        <Link
+            href={href}
+            style={{ textDecoration: "none", color: "inherit", display: "block" }}
+            prefetch={false}
+        >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                {styles ? getTypeIcon(item, styles) : null}
 
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                        <span
-                            style={{
-                                color: "var(--color-text)",
-                                fontSize: "15px",
-                                fontWeight: "600",
-                                display: "block",
-                                lineHeight: "1.4",
-                            }}
-                        >
-                            {item.orderCode && (
-                                <strong style={{ color: "var(--color-primary)", marginRight: "6px" }}>
-                                    {item.orderCode}
-                                </strong>
-                            )}
-                            <br />
-                            {header}
-                        </span>
-                        {description && (
-                            <span
-                                style={{
-                                    fontSize: "13.5px",
-                                    color: "var(--color-muted)",
-                                    display: "block",
-                                    marginTop: "2px",
-                                }}
-                            >
-                                {description}
-                            </span>
-                        )}
-                        <span
-                            style={{
-                                fontSize: "12px",
-                                fontStyle: "italic",
-                                color: "var(--color-muted)",
-                                display: "block",
-                                marginTop: "4px",
-                            }}
-                        >
-                            {dateTimeNotification}
-                        </span>
-                    </div>
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                    <strong
+                        style={{
+                            color: "var(--color-primary)",
+                            fontSize: "15px",
+                            display: "block",
+                            lineHeight: "1.4",
+                        }}
+                    >
+                        {title}
+                    </strong>
+                    <span
+                        style={{
+                            color: "var(--color-text)",
+                            fontSize: "13.5px",
+                            fontWeight: "600",
+                            display: "block",
+                            marginTop: "2px",
+                        }}
+                    >
+                        {label}
+                    </span>
+                    <span
+                        style={{
+                            fontSize: "13px",
+                            color: "var(--color-muted)",
+                            display: "block",
+                            marginTop: "2px",
+                        }}
+                    >
+                        {description}
+                    </span>
+                    <span
+                        style={{
+                            fontSize: "12px",
+                            fontStyle: "italic",
+                            color: "var(--color-muted)",
+                            display: "block",
+                            marginTop: "4px",
+                        }}
+                    >
+                        {dateTimeNotification}
+                    </span>
                 </div>
-            </Link>
-        );
-    };
-
-    switch (item.typeNotification) {
-        case TypeNotification.CREATE_ORDER:
-            return templateNotification(
-                `Tạo bởi ${item.creatorName || "Hệ thống"}`,
-                "Xem chi tiết đơn hàng ngay"
-            );
-        case TypeNotification.UPDATE_ORDER_STATUS:
-            if (item.toStatus === OrderStatus.NO_STOCK) {
-                return templateNotification("Đơn bị thiếu hàng!", "Xem chi tiết đơn hàng để xử lý");
-            }
-            if (item.toStatus === OrderStatus.CANCELLED) {
-                return templateNotification(
-                    `Đơn hàng đã bị hủy bởi ${item.creatorName || "người dùng"}`,
-                    ""
-                );
-            }
-            return templateNotification(
-                "Đổi trạng thái vận chuyển",
-                `Chuyển sang ${STATUS_LABELS[item.toStatus as OrderStatus] || "trạng thái mới"}`
-            );
-        case TypeNotification.UPDATE_PAYMENT_STATUS:
-            return templateNotification(
-                "Đổi trạng thái thanh toán",
-                `Chuyển sang ${PAYMENT_LABELS[item.toPayment as PaymentStatus] || "trạng thái mới"}`
-            );
-        case TypeNotification.UPDATE_DELIVERY_INFO:
-            return templateNotification(
-                "Đổi thông tin giao hàng",
-                "Xem chi tiết thông tin địa chỉ & giao hàng"
-            );
-        case TypeNotification.UPDATE_DELIVERY_PERSON:
-            if (item.oldDeliveryPersonName === undefined && item.newDeliveryPersonName !== undefined) {
-                return templateNotification(`${item.newDeliveryPersonName} nhận giao hàng`, "");
-            } else if (item.oldDeliveryPersonName !== undefined && item.newDeliveryPersonName === undefined) {
-                if (item.creatorName === item.oldDeliveryPersonName) {
-                    return templateNotification(`${item.oldDeliveryPersonName} huỷ giao hàng`, "");
-                } else {
-                    return templateNotification(
-                        "Huỷ gán giao hàng",
-                        `${item.creatorName} đã huỷ gán đơn hàng cho ${item.oldDeliveryPersonName}`);
-                }
-            } else if (item.newDeliveryPersonName !== item.oldDeliveryPersonName) {
-                if (item.creatorName === item.newDeliveryPersonName) {
-                    return templateNotification(
-                        `${item.newDeliveryPersonName} nhận giao hàng`, ""
-                    );
-                } else {
-                    return templateNotification(
-                        "Đổi người giao hàng",
-                        `Từ ${item.oldDeliveryPersonName} sang ${item.newDeliveryPersonName}`
-                    );
-                }
-            } // nếu new bằng old => thì không làm gì vì không có gì thay đổi
-            break;
-        case TypeNotification.UPDATE_ORDER_BASIC_INFO:
-            return templateNotification("Đổi thông tin cơ bản", "Xem chi tiết đơn hàng ngay");
-        case TypeNotification.DELETE_ORDER:
-            return templateNotification(
-                `Đơn hàng đã bị xóa bởi ${item.creatorName || "người dùng"}`,
-                ""
-            );
-        default:
-            return templateNotification("Cập nhật mới", "Xem chi tiết đơn hàng");
-    }
+            </div>
+        </Link>
+    );
 }

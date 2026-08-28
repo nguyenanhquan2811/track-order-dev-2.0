@@ -25,6 +25,7 @@ export const NOTIFICATION_EVENT_CODES = {
     ORDER_PAYMENT_NOT_CONFIRMED: "order.payment.not_confirmed",
     ORDER_PAYMENT_DEBT: "order.payment.debt",
     ORDER_PAYMENT_AWAIT_APPROVAL: "order.payment.await_approval",
+    PAYMENT_ACTIVITY: "payment.activity",
     ORDER_DELETED: "order.deleted",
 } as const;
 
@@ -34,35 +35,191 @@ export interface NotificationCatalogItem {
     code: NotificationEventCode;
     group: "order" | "delivery" | "payment";
     label: string;
+    /** Giải thích điều kiện phát event trên màn hình cấu hình. */
     description: string;
+    /** Nội dung an toàn khi notification cũ không có đủ snapshot để dựng câu động. */
+    fallbackDescription: string;
     typeNotification: TypeNotification;
 }
 
 /**
- * Catalog phục vụ đồng thời cho backend validation và trang settings.
- * Thêm event mới phải khai báo tại đây để hệ thống có tên và mô tả thống nhất.
+ * Registry tĩnh cho validation, grouping, settings và fallback presentation.
+ * Nội dung notification có dữ liệu thực tế được dựng riêng trong presentation.ts.
  */
 export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
-    { code: NOTIFICATION_EVENT_CODES.ORDER_CREATED, group: "order", label: "Tạo đơn hàng", description: "Khi một đơn hàng mới được tạo.", typeNotification: TypeNotification.CREATE_ORDER },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED, group: "order", label: "Cập nhật thông tin cơ bản", description: "Khi mã đơn, khách hàng, loại đơn hoặc ghi chú thay đổi.", typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED, group: "order", label: "Trạng thái: Đã tạo", description: "Khi đơn được chuyển về trạng thái đã tạo.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, group: "order", label: "Trạng thái: Thiếu hàng", description: "Khi đơn được chuyển sang thiếu hàng.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING, group: "order", label: "Trạng thái: Đang soạn", description: "Khi đơn bắt đầu được soạn.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED, group: "order", label: "Trạng thái: Đã soạn", description: "Khi đơn đã soạn xong.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING, group: "delivery", label: "Trạng thái: Đang giao", description: "Khi tài xế bắt đầu giao đơn.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED, group: "delivery", label: "Trạng thái: Đã giao", description: "Khi đơn đã giao thành công.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CANCELLED, group: "order", label: "Trạng thái: Đã hủy", description: "Khi đơn bị hủy.", typeNotification: TypeNotification.UPDATE_ORDER_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED, group: "delivery", label: "Cập nhật thông tin giao hàng", description: "Khi địa chỉ, xe hoặc ghi chú điều phối thay đổi.", typeNotification: TypeNotification.UPDATE_DELIVERY_INFO },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED, group: "delivery", label: "Gán người giao hàng", description: "Khi đơn được gán cho một tài xế.", typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED, group: "delivery", label: "Hủy gán người giao hàng", description: "Khi tài xế được gỡ khỏi đơn.", typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED, group: "delivery", label: "Đổi người giao hàng", description: "Khi đơn được chuyển từ tài xế cũ sang tài xế mới.", typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH, group: "payment", label: "Thanh toán: Tiền mặt", description: "Khi thanh toán chuyển sang tiền mặt.", typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID, group: "payment", label: "Thanh toán: Đã thanh toán", description: "Khi thanh toán được xác nhận thành công.", typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER, group: "payment", label: "Thanh toán: Trả sau", description: "Khi thanh toán chuyển sang trả sau.", typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED, group: "payment", label: "Thanh toán: Chưa xác nhận", description: "Khi thanh toán chuyển sang chưa xác nhận.", typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT, group: "payment", label: "Thanh toán: Công nợ", description: "Khi thanh toán chuyển sang công nợ.", typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL, group: "payment", label: "Thanh toán: Chờ duyệt", description: "Khi có thanh toán đang chờ kế toán duyệt.", typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS },
-    { code: NOTIFICATION_EVENT_CODES.ORDER_DELETED, group: "order", label: "Xóa đơn hàng", description: "Khi một đơn hàng bị xóa.", typeNotification: TypeNotification.DELETE_ORDER },
+    // group order
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+        group: "order",
+        label: "Tạo đơn hàng",
+        description: "Gửi khi một đơn hàng mới được tạo.",
+        fallbackDescription: "Đơn hàng mới đã được tạo.",
+        typeNotification: TypeNotification.CREATE_ORDER
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED,
+        group: "order",
+        label: "Cập nhật thông tin cơ bản",
+        description: "Gửi khi tên khách, loại đơn, hình thức giao, giá trị đơn hoặc ghi chú bán hàng thay đổi.",
+        fallbackDescription: "Thông tin cơ bản của đơn hàng đã thay đổi.",
+        typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
+        group: "order",
+        label: "Trạng thái: Đã tạo",
+        description: "Gửi khi đơn được chuyển về trạng thái Đã tạo.",
+        fallbackDescription: "Đơn hàng đã chuyển sang trạng thái Đã tạo.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK,
+        group: "order",
+        label: "Trạng thái: Thiếu hàng",
+        description: "Gửi khi đơn được chuyển sang trạng thái Thiếu hàng.",
+        fallbackDescription: "Đơn hàng đang thiếu hàng và cần được xử lý.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING,
+        group: "order",
+        label: "Trạng thái: Đang soạn",
+        description: "Gửi khi nhân viên bắt đầu soạn hàng cho đơn.",
+        fallbackDescription: "Đơn hàng đã bắt đầu được soạn.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED,
+        group: "order",
+        label: "Trạng thái: Đã soạn",
+        description: "Gửi khi đơn đã soạn xong và sẵn sàng cho bước tiếp theo.",
+        fallbackDescription: "Đơn hàng đã được soạn xong.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_DELETED,
+        group: "order",
+        label: "Xóa đơn hàng",
+        description: "Gửi khi một đơn hàng bị xóa khỏi hệ thống.",
+        fallbackDescription: "Đơn hàng đã bị xóa.",
+        typeNotification: TypeNotification.DELETE_ORDER
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CANCELLED,
+        group: "order",
+        label: "Trạng thái: Đã hủy",
+        description: "Gửi khi đơn được chuyển sang trạng thái Đã hủy.",
+        fallbackDescription: "Đơn hàng đã bị hủy.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+
+    // group delivery
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING,
+        group: "delivery",
+        label: "Trạng thái: Đang giao",
+        description: "Gửi khi đơn bắt đầu được giao cho khách hàng.",
+        fallbackDescription: "Đơn hàng đang được giao.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED,
+        group: "delivery",
+        label: "Trạng thái: Đã giao",
+        description: "Gửi khi đơn được xác nhận giao thành công.",
+        fallbackDescription: "Đơn hàng đã được giao thành công.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,
+        group: "delivery",
+        label: "Cập nhật thông tin giao hàng",
+        description: "Gửi khi địa chỉ giao, phương tiện hoặc ghi chú điều phối thay đổi.",
+        fallbackDescription: "Thông tin giao hàng của đơn đã thay đổi.",
+        typeNotification: TypeNotification.UPDATE_DELIVERY_INFO
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED,
+        group: "delivery",
+        label: "Gán người giao hàng",
+        description: "Gửi khi đơn được gán cho một người giao hàng.",
+        fallbackDescription: "Đơn hàng đã được gán người giao.",
+        typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED,
+        group: "delivery",
+        label: "Hủy gán người giao hàng",
+        description: "Gửi khi người giao hiện tại được gỡ khỏi đơn.",
+        fallbackDescription: "Người giao đã được gỡ khỏi đơn hàng.",
+        typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED,
+        group: "delivery",
+        label: "Đổi người giao hàng",
+        description: "Gửi khi đơn được chuyển từ người giao cũ sang người giao mới.",
+        fallbackDescription: "Người giao của đơn hàng đã thay đổi.",
+        typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON
+    },
+
+    // group payment
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH,
+        group: "payment",
+        label: "Thanh toán: Tiền mặt",
+        description: "Gửi khi phương thức thanh toán của đơn chuyển sang Tiền mặt.",
+        fallbackDescription: "Đơn hàng đã chuyển sang thanh toán bằng tiền mặt.",
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID,
+        group: "payment",
+        label: "Thanh toán: Đã thanh toán",
+        description: "Gửi khi thanh toán của đơn được xác nhận thành công.",
+        fallbackDescription: "Thanh toán của đơn hàng đã được xác nhận.",
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER,
+        group: "payment",
+        label: "Thanh toán: Trả sau",
+        description: "Gửi khi trạng thái thanh toán của đơn chuyển sang Trả sau.",
+        fallbackDescription: "Đơn hàng đã chuyển sang hình thức trả sau.",
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED,
+        group: "payment",
+        label: "Thanh toán: Chưa xác nhận",
+        description: "Gửi khi thanh toán của đơn chuyển sang Chưa xác nhận.",
+        fallbackDescription: "Thanh toán của đơn hàng chưa được xác nhận.",
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT,
+        group: "payment",
+        label: "Thanh toán: Công nợ",
+        description: "Gửi khi trạng thái thanh toán của đơn chuyển sang Công nợ.",
+        fallbackDescription: "Đơn hàng đã được ghi nhận công nợ.",
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL,
+        group: "payment",
+        label: "Thanh toán: Chờ duyệt",
+        description: "Gửi khi một khoản thanh toán cần kế toán kiểm tra và phê duyệt.",
+        fallbackDescription: "Thanh toán đang chờ kế toán phê duyệt.",
+        typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.PAYMENT_ACTIVITY,
+        group: "payment",
+        label: "Hoạt động thanh toán",
+        description: "Gửi khi có giao dịch, chứng từ hoặc thao tác thanh toán cần theo dõi/đối soát.",
+        fallbackDescription: "Có hoạt động thanh toán cần được theo dõi.",
+        typeNotification: TypeNotification.PAYMENT_ACTIVITY
+    },
 ];
 
 /**
@@ -120,5 +277,6 @@ export const DEFAULT_NOTIFICATION_RULES: DefaultNotificationRule[] = [
     { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
     { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
     { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
+    { eventCode: NOTIFICATION_EVENT_CODES.PAYMENT_ACTIVITY, permissionCodes: [PERMISSIONS.PAYMENT.TRANSACTION_VIEW, PERMISSIONS.PAYMENT.VIEW], enabled: true },
     { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELETED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
 ];

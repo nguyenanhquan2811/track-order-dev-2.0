@@ -13,6 +13,12 @@ import { isValidPaymentTransition } from "../../domain/paymentStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
 import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
+import {
+  closeActivePaymentIntent,
+  createPaymentIntent,
+  PaymentConfigurationError,
+} from "@/modules/payments/application/intentLifecycle";
+import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
 
 const UpdatePaymentSchema = z.object({
   orderId: z.number().int().positive(),
@@ -53,6 +59,16 @@ export async function updatePaymentCommand(input: unknown) {
     if (!isValidPaymentTransition(order.paymentStatus, data.toPayment)) {
       throw orderErrors.invalidPaymentTransition();
     }
+    if (
+      data.toPayment === PaymentStatus.AWAIT_APPROVAL ||
+      data.toPayment === PaymentStatus.PAID
+    ) {
+      const paymentIntent = await tx.paymentIntent.findFirst({
+        where: { orderId: order.id },
+        select: { id: true },
+      });
+      if (paymentIntent) throw orderErrors.paymentWorkflowRequired();
+    }
     if (data.toPayment === PaymentStatus.PAID && order.paymentStatus !== PaymentStatus.AWAIT_APPROVAL) {
       throw orderErrors.paymentApprovalRequired();
     }
@@ -62,6 +78,63 @@ export async function updatePaymentCommand(input: unknown) {
         select: { id: true },
       });
       if (!proof) throw orderErrors.paymentProofRequired();
+    }
+
+    const publicPaymentSignals: PublicPaymentSignal[] = [];
+    if (order.paymentStatus === PaymentStatus.CASH && data.toPayment !== PaymentStatus.CASH) {
+      if (order.totalAmount === null) throw orderErrors.paymentAmountRequired();
+      const previousIntent = await tx.paymentIntent.findFirst({
+        where: { orderId: order.id },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { publicId: true },
+      });
+      try {
+        const newIntent = await createPaymentIntent(tx, {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          amount: order.totalAmount,
+          actor: { id: actor.id, name: actor.name },
+          eventType: "INTENT_REACTIVATED",
+        });
+        for (const publicPaymentId of new Set([
+          previousIntent?.publicId,
+          newIntent.publicId,
+        ].filter((value): value is string => Boolean(value)))) {
+          publicPaymentSignals.push({
+            publicPaymentId,
+            publicStatus: "NOT_CONFIRMED",
+            updatedAt: new Date().toISOString(),
+            evidenceSubmitted: false,
+          });
+        }
+      } catch (error) {
+        if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
+        throw error;
+      }
+    }
+
+    if (data.toPayment === PaymentStatus.CASH) {
+      const closedIntent = await closeActivePaymentIntent(tx, {
+        orderId: order.id,
+        status: "CANCELLED",
+        actor: { id: actor.id, name: actor.name },
+        eventType: "INTENT_CANCELLED_CASH",
+      });
+      if (closedIntent) {
+        publicPaymentSignals.push({
+          publicPaymentId: closedIntent.publicId,
+          publicStatus: "CASH",
+          updatedAt: new Date().toISOString(),
+          evidenceSubmitted: false,
+        });
+      }
+    } else if (data.toPayment === PaymentStatus.PAID) {
+      await closeActivePaymentIntent(tx, {
+        orderId: order.id,
+        status: "PAID",
+        actor: { id: actor.id, name: actor.name },
+        eventType: "INTENT_PAID_MANUAL_LEGACY",
+      });
     }
 
     const update = await tx.order.updateMany({
@@ -110,6 +183,7 @@ export async function updatePaymentCommand(input: unknown) {
         recipients: notificationBatch.recipients,
         pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: order.version + 1,
+        publicPaymentSignals,
       },
     };
   });
@@ -118,6 +192,7 @@ export async function updatePaymentCommand(input: unknown) {
     return { success: true as const, unchanged: true as const, version: committed.version };
   }
   publishCommittedOrderMutation(actor, committed.mutation);
+  committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
   revalidatePath("/orders");
   revalidatePath(`/orders/${data.orderId}`);
   return { success: true as const, version: committed.version };

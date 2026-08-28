@@ -39,6 +39,7 @@ function createOrderFixture(overrides: Partial<Order> = {}): Order {
         deliveryPersonId: null,
         version: 0,
         deliveredAt: null,
+        totalAmount: null,
         ...overrides,
     };
 }
@@ -108,6 +109,14 @@ test("mọi event trong catalog đều có ít nhất một rule cấu hình m�
     // 2. Xác nhận từng catalog event đều có policy permission mặc định.
     for (const event of NOTIFICATION_EVENT_CATALOG) {
         expect(configuredEventCodes.has(event.code)).toBe(true);
+    }
+});
+
+test("catalog tách mô tả cấu hình khỏi fallback dùng cho notification", () => {
+    for (const event of NOTIFICATION_EVENT_CATALOG) {
+        expect(event.description).toMatch(/^Gửi khi /);
+        expect(event.fallbackDescription.trim().length).toBeGreaterThan(0);
+        expect(event.fallbackDescription).not.toBe(event.description);
     }
 });
 

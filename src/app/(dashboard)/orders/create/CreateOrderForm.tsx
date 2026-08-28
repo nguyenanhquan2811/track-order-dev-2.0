@@ -45,13 +45,20 @@ function LocalImagePreview({ file, index }: { file: File; index: number }) {
     );
 }
 
-export default function CreateOrderForm() {
+export default function CreateOrderForm({
+    hasDefaultBankAccount,
+    allowOrderCreationWithoutPaymentAccount,
+}: {
+    hasDefaultBankAccount: boolean;
+    allowOrderCreationWithoutPaymentAccount: boolean;
+}) {
     const router = useRouter();
     const [orderCode, setOrderCode] = useState("");
     const [customerName, setCustomerName] = useState("");
     const [orderType, setOrderType] = useState<OrderType>("NORMAL4");
     const [orderDelivery, setOrderDelivery] = useState<OrderDelivery>("DELIVERY");
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("NOT_CONFIRMED");
+    const [totalAmount, setTotalAmount] = useState("");
     const [salesNote, setSalesNote] = useState("");
     const [files, setFiles] = useState<File[]>([]);
     const mutationIdRef = useRef<string | null>(null);
@@ -263,12 +270,22 @@ export default function CreateOrderForm() {
             orderType,
             orderDelivery,
             paymentStatus,
+            totalAmount: totalAmount || null,
             salesNote: salesNote.trim() || undefined,
         };
 
         const validated = createOrderSchema.safeParse(formDataForZod);
         if (!validated.success) {
             setError(validated.error.issues[0].message);
+            return;
+        }
+
+        if (
+            paymentStatus !== PaymentStatus.CASH &&
+            !hasDefaultBankAccount &&
+            !allowOrderCreationWithoutPaymentAccount
+        ) {
+            setError("Chưa có tài khoản ngân hàng mặc định đang hoạt động. Vui lòng liên hệ quản trị viên.");
             return;
         }
 
@@ -420,6 +437,42 @@ export default function CreateOrderForm() {
                     <option value="CASH">{PAYMENT_LABELS[PaymentStatus.CASH]}</option>
                     <option value={PaymentStatus.AWAIT_APPROVAL}>{PAYMENT_LABELS[PaymentStatus.AWAIT_APPROVAL]}</option>
                 </select>
+            </div>
+
+            <div className={styles.field}>
+                <label className={styles.label} htmlFor="totalAmount">
+                    Số tiền cần thanh toán (VND)
+                    {paymentStatus !== PaymentStatus.CASH && <span style={{ color: "var(--color-danger)" }}> *</span>}
+                </label>
+                <input
+                    id="totalAmount"
+                    value={totalAmount}
+                    onChange={(event) => setTotalAmount(event.target.value.replace(/\D/g, "").slice(0, 13))}
+                    inputMode="numeric"
+                    placeholder="Ví dụ: 50000000"
+                    className={styles.input}
+                    required={paymentStatus !== PaymentStatus.CASH}
+                    disabled={isSubmitting}
+                />
+                <span style={{ fontSize: "0.75rem", color: "var(--color-muted)" }}>
+                    {totalAmount
+                        ? `${new Intl.NumberFormat("vi-VN").format(Number(totalAmount))} ₫`
+                        : paymentStatus === PaymentStatus.CASH
+                            ? "Có thể để trống hoặc giữ số tiền để dùng nếu chuyển sang thanh toán chuyển khoản."
+                            : "Bắt buộc với mọi trạng thái không phải tiền mặt."}
+                </span>
+                {paymentStatus !== PaymentStatus.CASH && !hasDefaultBankAccount && (
+                    <span style={{
+                        fontSize: "0.8rem",
+                        color: allowOrderCreationWithoutPaymentAccount
+                            ? "var(--color-muted)"
+                            : "var(--color-danger)",
+                    }}>
+                        {allowOrderCreationWithoutPaymentAccount
+                            ? "Chưa có tài khoản ngân hàng mặc định; đơn vẫn được tạo nhưng chưa có mã QR hoặc yêu cầu thanh toán tự động."
+                            : "Chưa có tài khoản ngân hàng mặc định; chưa thể tạo đơn chuyển khoản."}
+                    </span>
+                )}
             </div>
 
             {/* Upload ảnh khi chọn  */}

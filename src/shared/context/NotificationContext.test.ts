@@ -16,6 +16,11 @@ function notification(id: number, isRead = false): NotificationItem {
     toPayment: null,
     oldDeliveryPersonName: undefined,
     newDeliveryPersonName: undefined,
+    presentation: {
+      title: `ORDER-${id}`,
+      label: "Cập nhật đơn hàng",
+      description: "Đơn hàng có cập nhật mới.",
+    },
   };
 }
 

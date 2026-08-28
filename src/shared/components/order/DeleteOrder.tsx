@@ -49,7 +49,7 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
                     display: "flex",
                     justifyContent: "center",
                     gap: "0.3rem",
-                    padding: "1rem calc(30% - 50px)",
+                    padding: "1rem 1rem",
                     background: "#fff1f2",
                     color: "#be123c",
                     border: "1px solid #fecdd3",

@@ -88,6 +88,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const realtimeTokenExpiresAt = typeof token.realtimeAccessTokenExpiresAt === 'number'
         ? token.realtimeAccessTokenExpiresAt
         : 0;
+
+      // check realtimeAccessToken có tồn tại và có lớn hơn thời gian hiện tại cộng với thời gian margin
+      // để refresh real-time token khi gần hết hạn 
       if (
         !token.realtimeAccessToken ||
         realtimeTokenExpiresAt < Date.now() + REALTIME_TOKEN_REFRESH_MARGIN_MS

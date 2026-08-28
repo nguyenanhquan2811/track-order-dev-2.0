@@ -30,8 +30,10 @@ const UpdateDeliveryFromPanelSchema = DeliveryPatchSchema.extend({
   value.vehicleInfo !== undefined ||
   value.dispatchNote !== undefined ||
   value.deliveryPersonId !== undefined,
-{ message: "Không có thông tin giao hàng cần cập nhật" });
+  { message: "Không có thông tin giao hàng cần cập nhật" });
 
+
+//update thông tin giao hàng
 export async function updateDeliveryFromPanelCommand(input: unknown) {
   const data = UpdateDeliveryFromPanelSchema.parse(input);
   const actor = await requireActor();
@@ -40,6 +42,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) throw orderErrors.notFound();
 
+    // kiểm tra quyền update thông tin
     const hasInfoInput =
       data.deliveryAddress !== undefined ||
       data.vehicleInfo !== undefined ||
@@ -54,17 +57,23 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       if (!authorization.allowed) throw orderErrors.forbidden(authorization.reason);
 
       const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE);
+
+      // nếu không có quyền giao hàng thì không cho phép đổi người giao hàng thành chính mình hoặc hủy giao hàng
       if (!canAssignAny) {
         if (data.deliveryPersonId !== null && data.deliveryPersonId !== actor.id) {
           throw orderErrors.forbidden();
         }
         if (data.deliveryPersonId === null && order.deliveryPersonId !== actor.id) {
-          throw orderErrors.forbidden();
+          throw orderErrors.forbidden("Bạn không có quyền giao hàng");
         }
       }
+
+      // không cho phép đổi người giao hàng khi đơn đang giao
       if (data.deliveryPersonId !== order.deliveryPersonId && order.orderStatus === OrderStatus.DELIVERING) {
         throw orderErrors.driverChangeLocked();
       }
+
+      // kiểm tra người giao hàng có tồn tại và có quyền giao hàng không
       if (data.deliveryPersonId !== null && data.deliveryPersonId !== order.deliveryPersonId) {
         const driver = await tx.user.findFirst({
           where: {
@@ -82,6 +91,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       }
     }
 
+    // kiểm tra thay đổi thông tin
     const infoChanged =
       (data.deliveryAddress !== undefined && data.deliveryAddress !== order.deliveryAddress) ||
       (data.vehicleInfo !== undefined && data.vehicleInfo !== order.vehicleInfo) ||
@@ -92,6 +102,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       return { version: order.version, mutation: null };
     }
 
+    // kiểm tra xung đột dữ liệu
     const semanticSnapshotMatches =
       (data.deliveryAddress === undefined ||
         (hasOwn(data.expected, "deliveryAddress") && data.expected?.deliveryAddress === order.deliveryAddress)) &&
@@ -101,12 +112,14 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
         (hasOwn(data.expected, "dispatchNote") && data.expected?.dispatchNote === order.dispatchNote)) &&
       (data.deliveryPersonId === undefined ||
         (hasOwn(data.expected, "deliveryPersonId") && data.expected?.deliveryPersonId === order.deliveryPersonId));
+    // resolve phiên bản để tránh conflict
     const effectiveVersion = resolveOrderMutationVersion({
       currentVersion: order.version,
       requestedVersion: data.version,
       semanticSnapshotMatches,
     });
 
+    // update thông tin đơn hàng
     const update = await tx.order.updateMany({
       where: { id: order.id, version: effectiveVersion },
       data: {
@@ -122,6 +135,8 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
     const nextDeliveryPersonId = data.deliveryPersonId === undefined
       ? order.deliveryPersonId
       : data.deliveryPersonId;
+
+    // tạo log
     const log = await tx.orderStatusLog.create({
       data: {
         orderId: order.id,
@@ -145,6 +160,8 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       },
       select: { id: true },
     });
+
+    // tạo event để gửi cho frontend
     const eventDrafts = deriveOrderNotificationEvents({
       order,
       input: {
@@ -165,6 +182,8 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       actor: { id: actor.id, name: actor.name },
       logId: log.id,
     });
+
+    // chuẩn bị và tạo batch notification để gửi thông báo popup
     const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
     return {
       version: order.version + 1,
@@ -183,9 +202,12 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
     };
   });
 
+  // nếu không có mutation thì trả về unchanged
   if (!committed.mutation) {
     return { success: true as const, unchanged: true as const, version: committed.version };
   }
+
+  // publish mutation và invalid cache
   publishCommittedOrderMutation(actor, committed.mutation);
   revalidatePath("/orders");
   revalidatePath(`/orders/${data.orderId}`);

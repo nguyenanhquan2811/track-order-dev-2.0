@@ -10,6 +10,7 @@ import { getAllowedTransitions } from "@/modules/orders/transitions";
 import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import { hasPermission } from "@/permissions/guards";
+import { getPaymentOperations } from "@/modules/payments/queries";
 
 import Link from "next/link";
 import OrderActionPanel from "./OrderActionPanel";
@@ -60,6 +61,11 @@ export default async function OrderDetailPage({
 
     // 5. Lấy danh sách Shipper phục vụ khâu điều phối gán người giao
     const shippers = await getAssignableDrivers();
+    const canViewPaymentOperations = hasPermission(permissions, PERMISSIONS.PAYMENT.VIEW)
+        || hasPermission(permissions, PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
+    const paymentOperations = canViewPaymentOperations
+        ? await getPaymentOperations(orderId)
+        : null;
 
     // 6. Xử lý dữ liệu photos để render ra UI - Hỗ trợ nhiều ảnh cùng 1 photoType
     const photosByType: Record<PhotoType, typeof order.photos> = {
@@ -117,6 +123,7 @@ export default async function OrderDetailPage({
                                 orderDelivery={order.orderDelivery}
                                 paymentStatus={order.paymentStatus}
                                 salesNote={order.salesNote || null}
+                                totalAmount={order.totalAmount?.toString() ?? null}
                                 permissions={permissions}
                             />
                         </div>
@@ -127,12 +134,14 @@ export default async function OrderDetailPage({
                             hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) ||
                             hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) ||
                             hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE) ||
-                            hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE)
+                            hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE) ||
+                            canViewPaymentOperations
                         ) && (
                                 <div className={styles.card}>
                                     <OrderActionPanel
                                         key={order.id}
                                         orderId={order.id}
+                                        orderCode={order.orderCode}
                                         version={order.version}
                                         createById={order.createdById}
                                         currentStatus={order.orderStatus}
@@ -146,6 +155,7 @@ export default async function OrderDetailPage({
                                         photos={order.photos}
                                         actorId={actor.id}
                                         permissions={permissions}
+                                        paymentOperations={paymentOperations}
                                     />
                                 </div>
                             )}

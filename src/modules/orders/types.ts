@@ -95,6 +95,11 @@ export interface NotificationItem {
     toPayment: PaymentStatus | null;
     oldDeliveryPersonName: string | undefined;
     newDeliveryPersonName: string | undefined;
+    presentation: {
+        title: string;
+        label: string;
+        description: string;
+    };
 }
 
 // --------------------------   

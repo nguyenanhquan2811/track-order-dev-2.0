@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import styles from "./page.module.css";
 import { updateRolePermissionsAction, unassignAllUsersFromRoleAction, deleteRoleAction } from "@/modules/roles/actions";
 import type { PermissionsByGroup, PermissionItem, RoleWithDetails } from "@/modules/roles/types";
+import { Portal } from "@/shared/components/Portal";
 
 // ─── Edit Permissions Modal ───────────────────────────────────────────────────
 
@@ -72,86 +73,88 @@ export function EditRoleButton({
             </button>
 
             {open && (
-                <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
-                    <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-                        <h2 className={styles.modalTitle}>Chỉnh sửa Vai trò</h2>
-                        <p className={styles.modalSubtitle}>Đang chỉnh sửa: <strong>{role.name}</strong></p>
+                <Portal>
+                    <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
+                        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+                            <h2 className={styles.modalTitle}>Chỉnh sửa Vai trò</h2>
+                            <p className={styles.modalSubtitle}>Đang chỉnh sửa: <strong>{role.name}</strong></p>
 
-                        <form onSubmit={handleSubmit}>
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel} htmlFor="edit-name">Tên vai trò *</label>
-                                <input
-                                    id="edit-name"
-                                    name="name"
-                                    type="text"
-                                    className={styles.formInput}
-                                    defaultValue={role.name}
-                                    required
-                                />
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel} htmlFor="edit-desc">Mô tả</label>
-                                <textarea
-                                    id="edit-desc"
-                                    name="description"
-                                    className={styles.formTextarea}
-                                    defaultValue={role.description || ""}
-                                />
-                            </div>
-
-                            <div className={styles.formGroup} style={{ marginTop: "1rem" }}>
-                                <label className={styles.formLabel}>Quyền hạn (Permissions) ({selectedPerms.size})</label>
-
-                                <div className={styles.permCheckSection}>
-                                    {Object.entries(groupedPermissions).map(([group, perms]) => {
-                                        const isAllSelected = perms.every(p => selectedPerms.has(p.id));
-
-                                        return (
-                                            <div key={group} className={styles.permCheckGroup}>
-                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                                    <div className={styles.permCheckGroupLabel}>{group}</div>
-                                                    <div className={styles.permCheckActions}>
-                                                        <button
-                                                            type="button"
-                                                            className={styles.btnSmall}
-                                                            onClick={() => handleSelectGroup(perms, !isAllSelected)}
-                                                        >
-                                                            {isAllSelected ? "Bỏ chọn nhóm" : "Chọn nhóm"}
-                                                        </button>
-                                                    </div>
-                                                </div>
-
-                                                {perms.map(p => (
-                                                    <label key={p.id} className={styles.permCheckItem}>
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={selectedPerms.has(p.id)}
-                                                            onChange={() => handleTogglePerm(p.id)}
-                                                        />
-                                                        <span className={styles.permCheckItemLabel}>
-                                                            {p.description || p.code}
-                                                        </span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        );
-                                    })}
+                            <form onSubmit={handleSubmit}>
+                                <div className={styles.formGroup}>
+                                    <label className={styles.formLabel} htmlFor="edit-name">Tên vai trò *</label>
+                                    <input
+                                        id="edit-name"
+                                        name="name"
+                                        type="text"
+                                        className={styles.formInput}
+                                        defaultValue={role.name}
+                                        required
+                                    />
                                 </div>
-                            </div>
 
-                            {error && <p className={styles.errorMsg}>{error}</p>}
-                            {success && <p className={styles.successMsg}>✓ Cập nhật vai trò thành công!</p>}
+                                <div className={styles.formGroup}>
+                                    <label className={styles.formLabel} htmlFor="edit-desc">Mô tả</label>
+                                    <textarea
+                                        id="edit-desc"
+                                        name="description"
+                                        className={styles.formTextarea}
+                                        defaultValue={role.description || ""}
+                                    />
+                                </div>
 
-                            <div className={styles.modalActions}>
-                                <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
-                                <button type="submit" className={styles.btnPrimary} disabled={pending}>
-                                    {pending ? "Đang lưu..." : "Cập nhật"}
-                                </button>
-                            </div>
-                        </form>
+                                <div className={styles.formGroup} style={{ marginTop: "1rem" }}>
+                                    <label className={styles.formLabel}>Quyền hạn (Permissions) ({selectedPerms.size})</label>
+
+                                    <div className={styles.permCheckSection}>
+                                        {Object.entries(groupedPermissions).map(([group, perms]) => {
+                                            const isAllSelected = perms.every(p => selectedPerms.has(p.id));
+
+                                            return (
+                                                <div key={group} className={styles.permCheckGroup}>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                                        <div className={styles.permCheckGroupLabel}>{group}</div>
+                                                        <div className={styles.permCheckActions}>
+                                                            <button
+                                                                type="button"
+                                                                className={styles.btnSmall}
+                                                                onClick={() => handleSelectGroup(perms, !isAllSelected)}
+                                                            >
+                                                                {isAllSelected ? "Bỏ chọn nhóm" : "Chọn nhóm"}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    {perms.map(p => (
+                                                        <label key={p.id} className={styles.permCheckItem}>
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selectedPerms.has(p.id)}
+                                                                onChange={() => handleTogglePerm(p.id)}
+                                                            />
+                                                            <span className={styles.permCheckItemLabel}>
+                                                                {p.description || p.code}
+                                                            </span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {error && <p className={styles.errorMsg}>{error}</p>}
+                                {success && <p className={styles.successMsg}>✓ Cập nhật vai trò thành công!</p>}
+
+                                <div className={styles.modalActions}>
+                                    <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
+                                    <button type="submit" className={styles.btnPrimary} disabled={pending}>
+                                        {pending ? "Đang lưu..." : "Cập nhật"}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
-                </div>
+                </Portal>
             )}
         </>
     );
@@ -202,57 +205,59 @@ export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
             </button>
 
             {open && (
-                <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
-                    <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-                        <h2 className={styles.modalTitle}>Xác nhận Xóa Vai trò</h2>
-                        <p className={styles.modalSubtitle}>
-                            Vai trò: <strong>{role.name}</strong> ({role.slug})
-                        </p>
+                <Portal>
+                    <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
+                        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+                            <h2 className={styles.modalTitle}>Xác nhận Xóa Vai trò</h2>
+                            <p className={styles.modalSubtitle}>
+                                Vai trò: <strong>{role.name}</strong> ({role.slug})
+                            </p>
 
-                        <div className={styles.warnBox}>
-                            ⚠️ Vai trò sẽ bị xóa vĩnh viễn. Hãy kiểm tra kỹ trước khi tiếp tục.
-                        </div>
-
-                        {feedback && (
-                            <div
-                                className={feedback.type === "error" ? styles.errorMsg : styles.successMsg}
-                                role={feedback.type === "error" ? "alert" : "status"}
-                                style={{ marginBottom: "1rem" }}
-                            >
-                                {feedback.text}
+                            <div className={styles.warnBox}>
+                                ⚠️ Vai trò sẽ bị xóa vĩnh viễn. Hãy kiểm tra kỹ trước khi tiếp tục.
                             </div>
-                        )}
 
-                        {hasUsersError && (
-                            <div style={{ marginBottom: "1rem" }}>
-                                <p style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
-                                    Bạn có muốn hệ thống tự động gỡ vai trò này khỏi tất cả người dùng không?
-                                </p>
+                            {feedback && (
+                                <div
+                                    className={feedback.type === "error" ? styles.errorMsg : styles.successMsg}
+                                    role={feedback.type === "error" ? "alert" : "status"}
+                                    style={{ marginBottom: "1rem" }}
+                                >
+                                    {feedback.text}
+                                </div>
+                            )}
+
+                            {hasUsersError && (
+                                <div style={{ marginBottom: "1rem" }}>
+                                    <p style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
+                                        Bạn có muốn hệ thống tự động gỡ vai trò này khỏi tất cả người dùng không?
+                                    </p>
+                                    <button
+                                        type="button"
+                                        className={styles.btnUnassign}
+                                        onClick={handleUnassignAll}
+                                        disabled={pending}
+                                        style={{ marginTop: "0.5rem" }}
+                                    >
+                                        {pending ? "Đang gỡ..." : "Gỡ vai trò khỏi tất cả người dùng"}
+                                    </button>
+                                </div>
+                            )}
+
+                            <div className={styles.modalActions}>
+                                <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
                                 <button
                                     type="button"
-                                    className={styles.btnUnassign}
-                                    onClick={handleUnassignAll}
-                                    disabled={pending}
-                                    style={{ marginTop: "0.5rem" }}
+                                    className={styles.btnDangerModal}
+                                    onClick={handleDelete}
+                                    disabled={pending || hasUsersError}
                                 >
-                                    {pending ? "Đang gỡ..." : "Gỡ vai trò khỏi tất cả người dùng"}
+                                    {pending ? "Đang xử lý..." : "Xóa Vai trò"}
                                 </button>
                             </div>
-                        )}
-
-                        <div className={styles.modalActions}>
-                            <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
-                            <button
-                                type="button"
-                                className={styles.btnDangerModal}
-                                onClick={handleDelete}
-                                disabled={pending || hasUsersError}
-                            >
-                                {pending ? "Đang xử lý..." : "Xóa Vai trò"}
-                            </button>
                         </div>
                     </div>
-                </div>
+                </Portal>
             )}
         </>
     );

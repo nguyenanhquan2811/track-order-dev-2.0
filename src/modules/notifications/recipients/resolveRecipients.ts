@@ -9,17 +9,22 @@ interface NotificationRuleForResolution {
     }[];
 }
 
+export interface ResolvedNotificationRecipient {
+    userId: number;
+    viewerPermissions: string[];
+}
+
 /**
  * Resolve người nhận từ một policy event duy nhất.
  * User active có ít nhất một permission trong policy sẽ nhận khi họ được xem order:
  * có quyền xem toàn bộ, hoặc là người tạo/người giao hiện tại của order.
  * Preference cá nhân và cấu hình loại actor được áp dụng sau cùng.
  */
-export async function resolveNotificationRecipientIds(
+export async function resolveNotificationRecipients(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
     rule: NotificationRuleForResolution | null,
-): Promise<number[]> {
+): Promise<ResolvedNotificationRecipient[]> {
     if (!rule) return [];
 
     // 1. Lấy tập permission OR của event; rule không có permission thì không có người nhận.
@@ -61,6 +66,15 @@ export async function resolveNotificationRecipientIds(
         },
         select: {
             id: true,
+            role: {
+                select: {
+                    rolePermissions: {
+                        select: {
+                            permission: { select: { code: true } },
+                        },
+                    },
+                },
+            },
         },
     });
 
@@ -78,6 +92,12 @@ export async function resolveNotificationRecipientIds(
     // 5. Loại user đã tắt event và actor để không gửi lại notification do chính họ tạo.
     return users
         .filter((user) => !mutedUserIds.has(user.id))
-        .filter((user) => !rule.excludeActor || user.id !== event.actor.id)
-        .map((user) => user.id);
+        .filter((user) => !rule.excludeActor || event.actor.id === null || user.id !== event.actor.id)
+        .map((user) => ({
+            userId: user.id,
+            // Presentation phải dựa trên toàn bộ quyền hiện tại của chính người nhận;
+            // permission của event rule chỉ quyết định user có được nhận event hay không.
+            viewerPermissions: (user.role?.rolePermissions ?? [])
+                .map(({ permission }) => permission.code),
+        }));
 }

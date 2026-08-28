@@ -27,23 +27,17 @@ const PAYMENT_TRANSITIONS: Record<string, string[]> = {
   ],
 
   AWAIT_APPROVAL: [
+    'PAID',
     'NOT_CONFIRMED',
-    'PAY_LATER',
-    'DEBT',
-    'CASH',
-    'PAID'
   ],
 
   CASH: [
     'NOT_CONFIRMED',
     'PAY_LATER',
     'DEBT',
-    'AWAIT_APPROVAL'
   ],
 
-  PAID: [
-    'NOT_CONFIRMED'
-  ],
+  PAID: [],
 };
 
 export function getAllowedPaymentTransitions(

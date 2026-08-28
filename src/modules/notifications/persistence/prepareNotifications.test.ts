@@ -30,7 +30,36 @@ function createTransaction(subscriptions: { id: number; userId: number }[]) {
             }),
         },
         user: {
-            findMany: vi.fn().mockResolvedValue([{ id: 2 }]),
+            findMany: vi.fn().mockResolvedValue([{
+                id: 2,
+                role: {
+                    rolePermissions: [
+                        { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
+                        { permission: { code: PERMISSIONS.ORDER.VIEW_DETAIL } },
+                    ],
+                },
+            }]),
+        },
+        order: {
+            findUnique: vi.fn().mockResolvedValue({
+                orderCode: "BH00010",
+                customerName: "Khách hàng A",
+                deliveryAddress: "123 Đường A",
+                deliveryPerson: null,
+            }),
+        },
+        orderStatusLog: {
+            findUnique: vi.fn().mockResolvedValue({
+                fromStatus: OrderStatus.PREPARED,
+                fromPayment: PaymentStatus.NOT_CONFIRMED,
+                note: "Điều phối cập nhật địa chỉ giao hàng",
+                oldDeliveryAddress: null,
+                newDeliveryAddress: "123 Đường A",
+                oldVehicleInfo: null,
+                newVehicleInfo: null,
+                oldDispatchNote: null,
+                newDispatchNote: null,
+            }),
         },
         userNotificationPreference: {
             findMany: vi.fn().mockResolvedValue([]),
@@ -65,6 +94,7 @@ describe("prepareOrderNotifications push outbox", () => {
         );
 
         expect(result.recipients).toHaveLength(1);
+        expect(result.recipients[0]?.viewerPermissions).toContain(PERMISSIONS.ORDER.UPDATE_DELIVERY);
         expect(result.pushDeliveryIds).toEqual([500, 501]);
         expect(tx.pushDelivery.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
             skipDuplicates: true,
@@ -73,6 +103,18 @@ describe("prepareOrderNotifications push outbox", () => {
                 expect.objectContaining({ notificationId: 100, subscriptionId: 202, tag: "order-10" }),
             ]),
         }));
+        expect(tx.pushDelivery.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.arrayContaining([
+                expect.objectContaining({
+                    payload: expect.objectContaining({
+                        title: "BH00010",
+                        body: expect.stringContaining("123 Đường A"),
+                    }),
+                }),
+            ]),
+        }));
+        const firstPayload = tx.pushDelivery.createManyAndReturn.mock.calls[0]?.[0]?.data[0]?.payload;
+        expect(firstPayload.body).toContain("123 Đường A\nCập nhật bởi Điều phối.");
     });
 
     it("vẫn tạo inbox/realtime aggregate khi user chưa đăng ký push", async () => {

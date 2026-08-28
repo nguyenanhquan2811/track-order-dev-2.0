@@ -9,6 +9,7 @@ import { TRACKING_EXPIRY_DAYS } from "../constants";
 import { createOpaqueTrackingToken } from "../server/token";
 import { expiryAfterDelivery } from "../domain/expiry";
 import { getConfiguredApplicationOrigin } from "@/infrastructure/appOrigin";
+import { TRACKING_SCOPES } from "../domain/scopes";
 
 export type GenerateTrackingLinkResult = {
   success: boolean;
@@ -57,7 +58,13 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
         orderId: order.id,
         createdById: actor.id,
         expiresAt,
-        scopes: ["order:status", "order:delivery", "order:photos"],
+        scopes: [
+          TRACKING_SCOPES.ORDER_STATUS,
+          TRACKING_SCOPES.ORDER_DELIVERY,
+          TRACKING_SCOPES.ORDER_PHOTOS,
+          TRACKING_SCOPES.PAYMENT_VIEW,
+          TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE,
+        ],
       },
     });
     return {

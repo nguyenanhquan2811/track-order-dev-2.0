@@ -36,7 +36,7 @@ const OrderListSchema = z.object({
   cursor: optionalQueryFilter(z.string().max(200)),
   take: z.preprocess(
     emptyStringToUndefined,
-    z.coerce.number().int().min(1).max(200).default(50),
+    z.coerce.number().int().min(1).max(100).default(50),
   ),
 }).superRefine((value, context) => {
   if (value.startDate && value.endDate && value.startDate > value.endDate) {

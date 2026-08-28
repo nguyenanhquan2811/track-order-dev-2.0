@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { resolveNotificationRecipientIds } from "../recipients/resolveRecipients";
+import { resolveNotificationRecipients } from "../recipients/resolveRecipients";
 import type {
     NotificationEventDraft,
     NotificationEventSnapshot,
@@ -54,14 +54,54 @@ async function buildNotificationSnapshot(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
 ): Promise<NotificationEventSnapshot> {
-    // 1. Lấy tên các tài xế có liên quan đến event
-    const deliveryPersonNames = await loadDeliveryPersonNames(tx, event);
+    // 1. Chụp dữ liệu nghiệp vụ ngay trong transaction để notification xóa đơn vẫn tự đủ.
+    const [deliveryPersonNames, order, log] = await Promise.all([
+        loadDeliveryPersonNames(tx, event),
+        tx.order.findUnique({
+            where: { id: event.orderId },
+            select: {
+                orderCode: true,
+                customerName: true,
+                deliveryAddress: true,
+                deliveryPerson: { select: { name: true } },
+            },
+        }),
+        event.logId
+            ? tx.orderStatusLog.findUnique({
+                where: { id: event.logId },
+                select: {
+                    fromStatus: true,
+                    fromPayment: true,
+                    note: true,
+                    oldDeliveryAddress: true,
+                    newDeliveryAddress: true,
+                    oldVehicleInfo: true,
+                    newVehicleInfo: true,
+                    oldDispatchNote: true,
+                    newDispatchNote: true,
+                },
+            })
+            : Promise.resolve(null),
+    ]);
 
-    // 2. Trả về snapshot chỉ chứa dữ liệu cần cho notification presentation
+    // 2. Raw snapshot chỉ nằm phía server; client chỉ nhận presentation đã lọc theo viewerPermissions.
     return {
         orderId: event.orderId,
-        orderCode: event.orderCode,
+        orderCode: order?.orderCode ?? event.orderCode,
         actorName: event.actor.name,
+        customerName: order?.customerName ?? null,
+        deliveryAddress: order?.deliveryAddress ?? null,
+        currentDeliveryPersonName: order?.deliveryPerson?.name ?? deliveryPersonNames.newName,
+        actorType: event.actor.type ?? "USER",
+        fromStatus: log?.fromStatus ?? null,
+        fromPayment: log?.fromPayment ?? null,
+        changeNote: log?.note ?? null,
+        oldDeliveryAddress: log?.oldDeliveryAddress ?? null,
+        newDeliveryAddress: log?.newDeliveryAddress ?? null,
+        oldVehicleInfo: log?.oldVehicleInfo ?? null,
+        newVehicleInfo: log?.newVehicleInfo ?? null,
+        oldDispatchNote: log?.oldDispatchNote ?? null,
+        newDispatchNote: log?.newDispatchNote ?? null,
         toStatus: event.toStatus,
         toPayment: event.toPayment,
         oldDeliveryPersonName: deliveryPersonNames.oldName,
@@ -92,8 +132,8 @@ async function prepareSingleNotificationEvent(
     });
 
     // 2. Resolve người nhận từ policy đang bật, permission role và preference cá nhân.
-    const recipientIds = rule?.enabled
-        ? await resolveNotificationRecipientIds(tx, eventDraft, rule)
+    const resolvedRecipients = rule?.enabled
+        ? await resolveNotificationRecipients(tx, eventDraft, rule)
         : [];
 
     // 3. Tạo snapshot trước khi order hoặc user relation có thể thay đổi
@@ -116,13 +156,17 @@ async function prepareSingleNotificationEvent(
     });
 
     // 5. Dừng khi không có user thỏa rule
-    if (recipientIds.length === 0) {
+    if (resolvedRecipients.length === 0) {
         return EMPTY_NOTIFICATION_BATCH;
     }
 
+    const viewerPermissionsByUserId = new Map(
+        resolvedRecipients.map(({ userId, viewerPermissions }) => [userId, viewerPermissions]),
+    );
+
     // 6. Lưu inbox delivery theo eventId; logId cũ để null nhằm hỗ trợ nhiều event trên một log
     const userNotifications = await tx.userNotification.createManyAndReturn({
-        data: recipientIds.map((userId) => ({
+        data: resolvedRecipients.map(({ userId }) => ({
             userId,
             eventId: notificationEvent.id,
             logId: null,
@@ -146,6 +190,7 @@ async function prepareSingleNotificationEvent(
         typeNotification: eventDraft.typeNotification,
         createdAt: notificationEvent.createdAt,
         snapshot,
+        viewerPermissions: viewerPermissionsByUserId.get(notification.userId) ?? [],
     }));
 
     // 8. Chỉ tạo outbox cho subscription đang active tại thời điểm transaction.
@@ -161,6 +206,8 @@ async function prepareSingleNotificationEvent(
         },
         select: { id: true, userId: true },
     });
+
+    // tạo map user -> subscription
     const subscriptionsByUserId = new Map<number, { id: number }[]>();
     for (const subscription of subscriptions) {
         const current = subscriptionsByUserId.get(subscription.userId) ?? [];
@@ -168,6 +215,7 @@ async function prepareSingleNotificationEvent(
         subscriptionsByUserId.set(subscription.userId, current);
     }
 
+    // 9. Tạo pushDeliveryRows để chuẩn bị gửi push
     const deliveryRows = recipients.flatMap((recipient) => {
         const payload = buildWebPushPayload(recipient);
         return (subscriptionsByUserId.get(recipient.userId) ?? []).map((subscription) => ({
@@ -178,16 +226,19 @@ async function prepareSingleNotificationEvent(
         }));
     });
 
+    // nếu không có push delivery thì trả về
     if (deliveryRows.length === 0) {
         return { recipients, pushDeliveryIds: [] };
     }
 
+    // 10. Tạo pushDeliveries từ deliveryRows và trả về pushDeliveryIds
     const pushDeliveries = await tx.pushDelivery.createManyAndReturn({
         data: deliveryRows,
         skipDuplicates: true,
         select: { id: true },
     });
 
+    // trả về recipients và pushDeliveryIds
     return {
         recipients,
         pushDeliveryIds: pushDeliveries.map((delivery) => delivery.id),
@@ -212,6 +263,7 @@ export async function prepareOrderNotifications(
         pushDeliveryIds.push(...eventBatch.pushDeliveryIds);
     }
 
+    // return push delivery ids để xử lý ở webhook của webpush
     return {
         recipients: preparedRecipients,
         pushDeliveryIds: Array.from(new Set(pushDeliveryIds)),

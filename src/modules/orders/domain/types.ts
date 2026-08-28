@@ -24,19 +24,28 @@ export class OrderOperationError extends Error {
 
 /** Single factory for every business error emitted by the orders module. */
 export const orderErrors = {
-  notFound: () => new OrderOperationError("Không tìm thấy đơn hàng hoặc đơn hàng đã bị xoá."),
+  // common errors
+  notFound: () => new OrderOperationError("⚠ Không tìm thấy đơn hàng hoặc đơn hàng đã bị xoá."),
+
+  // forbidden errors
   forbidden: (message?: string) => new OrderOperationError(
-    message ?? "Bạn không có quyền thực hiện thao tác này trên đơn hàng.",
+    message ?? "⚠ Bạn không có quyền thực hiện thao tác này trên đơn hàng.",
   ),
+
+  // update delivery errors
+  // version conflict
   versionConflict: () => new OrderOperationError(
     "Đơn vừa được cập nhật. Vui lòng tải lại trang.",
     "VERSION_CONFLICT",
   ),
-  invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `${reason}.` : "Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
-  invalidPaymentTransition: () => new OrderOperationError("Trạng thái thanh toán được chọn không hợp lệ với đơn hàng hiện tại."),
+
+
+  invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `⚠ ${reason}.` : "⚠ Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
+  invalidPaymentTransition: () => new OrderOperationError("⚠ Trạng thái thanh toán được chọn không hợp lệ với đơn hàng hiện tại."),
   paymentApprovalRequired: () => new OrderOperationError("Chỉ có thể xác nhận đã thanh toán khi đơn đang chờ duyệt thanh toán."),
+  paymentWorkflowRequired: () => new OrderOperationError("Vui lòng sử dụng quy trình kiểm tra thanh toán mới cho đơn hàng này."),
   paymentProofRequired: () => new OrderOperationError("Cần có ảnh chứng từ thanh toán trước khi xác nhận đã thanh toán."),
-  driverUnavailable: () => new OrderOperationError("Nhân viên giao hàng được chọn không tồn tại hoặc đã ngừng hoạt động."),
+  driverUnavailable: () => new OrderOperationError("⚠ Nhân viên giao hàng được chọn không tồn tại hoặc đã ngừng hoạt động."),
   driverChangeLocked: () => new OrderOperationError("Không thể đổi người giao khi đơn đang giao."),
   invalidUpload: () => new OrderOperationError("Tệp tải lên không hợp lệ. Vui lòng chọn lại ảnh và thử lại."),
   uploadNotFound: () => new OrderOperationError("Không tìm thấy ảnh vừa tải lên. Vui lòng tải lại ảnh."),
@@ -52,5 +61,10 @@ export const orderErrors = {
   invalidOrderCode: () => new OrderOperationError("Mã đơn hàng chỉ được gồm tiền tố BH và các chữ số."),
   duplicateOrderCode: (orderCode: string) => new OrderOperationError(`Mã đơn hàng “${orderCode}” đã tồn tại.`),
   paidOrderCreation: () => new OrderOperationError("Đơn mới cần được gửi duyệt trước khi xác nhận đã thanh toán."),
+  paymentAmountRequired: () => new OrderOperationError("Vui lòng nhập số tiền cần thanh toán hợp lệ trước khi dùng thanh toán chuyển khoản."),
+  paymentAmountLocked: () => new OrderOperationError("Không thể sửa số tiền khi thanh toán đang chờ duyệt hoặc đã được xác nhận."),
+  defaultBankAccountRequired: () => new OrderOperationError("Chưa cấu hình tài khoản ngân hàng mặc định đang hoạt động. Vui lòng liên hệ quản trị viên."),
+  financialActivityPreventsDelete: () => new OrderOperationError("Đơn đã có hoạt động tài chính nên không thể xóa. Hãy chuyển đơn sang trạng thái đã hủy."),
+  providerCancellationPreventsDelete: () => new OrderOperationError("Yêu cầu thanh toán payOS chưa được hủy hoàn toàn. Hãy hủy đơn và chờ hệ thống đóng mã QR trước khi xóa."),
   createFailed: () => new OrderOperationError("Không thể tạo đơn hàng lúc này. Vui lòng thử lại sau."),
 };

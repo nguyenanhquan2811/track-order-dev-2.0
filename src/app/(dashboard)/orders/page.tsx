@@ -50,7 +50,7 @@ export default async function OrdersPage({
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
   const { orders, hasMore, nextCursor } = await getOrderList(actor, {
     ...params,
-    take: 200,
+    take: 100,
   });
 
   const hasViewEntir = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);

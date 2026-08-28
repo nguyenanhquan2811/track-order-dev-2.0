@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { updateBasicInfoCommand } from "@/modules/orders/actions";
-import { OrderDelivery, OrderType } from "@prisma/client";
+import { OrderDelivery, OrderType, PaymentStatus } from "@prisma/client";
 import { ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
@@ -19,6 +19,8 @@ type orderProps = {
     orderType: string;
     orderDelivery: string;
     salesNote: string | null;
+    totalAmount: string | null;
+    paymentStatus: PaymentStatus;
     permissions: string[];
 };
 
@@ -27,6 +29,7 @@ interface BasicSnapshot {
     orderType: OrderType;
     orderDelivery: OrderDelivery;
     salesNote: string | null;
+    totalAmount: string | null;
 }
 
 interface BasicDirtyFields {
@@ -34,6 +37,7 @@ interface BasicDirtyFields {
     orderType: boolean;
     orderDelivery: boolean;
     salesNote: boolean;
+    totalAmount: boolean;
 }
 
 const CLEAN_BASIC_FIELDS: BasicDirtyFields = {
@@ -41,6 +45,7 @@ const CLEAN_BASIC_FIELDS: BasicDirtyFields = {
     orderType: false,
     orderDelivery: false,
     salesNote: false,
+    totalAmount: false,
 };
 
 function normalizeNote(value: string | null | undefined): string | null {
@@ -51,7 +56,8 @@ function basicSnapshotEquals(left: BasicSnapshot, right: BasicSnapshot): boolean
     return left.customerName === right.customerName &&
         left.orderType === right.orderType &&
         left.orderDelivery === right.orderDelivery &&
-        left.salesNote === right.salesNote;
+        left.salesNote === right.salesNote &&
+        left.totalAmount === right.totalAmount;
 }
 
 export default function OrderBasicInforEdit({
@@ -62,6 +68,8 @@ export default function OrderBasicInforEdit({
     orderType,
     orderDelivery,
     salesNote,
+    totalAmount,
+    paymentStatus,
     permissions,
 }: orderProps) {
     const [isEditing, setIsEditing] = useState(false);
@@ -78,11 +86,13 @@ export default function OrderBasicInforEdit({
     const [localOrderType, setLocalOrderType] = useState<OrderType>(orderType as OrderType);
     const [localOrderDelivery, setLocalOrderDelivery] = useState<OrderDelivery>(orderDelivery as OrderDelivery);
     const [localSalesNote, setLocalSalesNote] = useState(salesNote || "");
+    const [localTotalAmount, setLocalTotalAmount] = useState(totalAmount ?? "");
     const initialSnapshot: BasicSnapshot = {
         customerName,
         orderType: orderType as OrderType,
         orderDelivery: orderDelivery as OrderDelivery,
         salesNote: normalizeNote(salesNote),
+        totalAmount,
     };
     const [acknowledged, setAcknowledged] = useState(initialSnapshot);
     const [dirtyFields, setDirtyFields] = useState<BasicDirtyFields>(CLEAN_BASIC_FIELDS);
@@ -101,6 +111,7 @@ export default function OrderBasicInforEdit({
             orderType: orderType as OrderType,
             orderDelivery: orderDelivery as OrderDelivery,
             salesNote: normalizeNote(salesNote),
+            totalAmount,
         };
         const timer = window.setTimeout(() => {
             setCurrentVersion((current) => Math.max(current, version));
@@ -112,13 +123,14 @@ export default function OrderBasicInforEdit({
                     setLocalOrderType(latest.orderType);
                     setLocalOrderDelivery(latest.orderDelivery);
                     setLocalSalesNote(latest.salesNote ?? "");
+                    setLocalTotalAmount(latest.totalAmount ?? "");
                     setAcknowledged(latest);
                 }
                 lastServerSnapshotRef.current = latest;
             }
         }, 0);
         return () => window.clearTimeout(timer);
-    }, [customerName, isDirty, orderDelivery, orderType, salesNote, version]);
+    }, [customerName, isDirty, orderDelivery, orderType, salesNote, totalAmount, version]);
 
     function acceptRemoteChange() {
         if (!pendingRemote) return;
@@ -126,6 +138,7 @@ export default function OrderBasicInforEdit({
         setLocalOrderType(pendingRemote.orderType);
         setLocalOrderDelivery(pendingRemote.orderDelivery);
         setLocalSalesNote(pendingRemote.salesNote ?? "");
+        setLocalTotalAmount(pendingRemote.totalAmount ?? "");
         setAcknowledged(pendingRemote);
         setDirtyFields(CLEAN_BASIC_FIELDS);
         setPendingRemote(null);
@@ -138,17 +151,20 @@ export default function OrderBasicInforEdit({
             orderType: dirtyFields.orderType ? localOrderType : pendingRemote.orderType,
             orderDelivery: dirtyFields.orderDelivery ? localOrderDelivery : pendingRemote.orderDelivery,
             salesNote: dirtyFields.salesNote ? normalizeNote(localSalesNote) : pendingRemote.salesNote,
+            totalAmount: dirtyFields.totalAmount ? (localTotalAmount || null) : pendingRemote.totalAmount,
         };
         setLocalCustomerName(nextDraft.customerName);
         setLocalOrderType(nextDraft.orderType);
         setLocalOrderDelivery(nextDraft.orderDelivery);
         setLocalSalesNote(nextDraft.salesNote ?? "");
+        setLocalTotalAmount(nextDraft.totalAmount ?? "");
         setAcknowledged(pendingRemote);
         setDirtyFields({
             customerName: nextDraft.customerName !== pendingRemote.customerName,
             orderType: nextDraft.orderType !== pendingRemote.orderType,
             orderDelivery: nextDraft.orderDelivery !== pendingRemote.orderDelivery,
             salesNote: nextDraft.salesNote !== pendingRemote.salesNote,
+            totalAmount: nextDraft.totalAmount !== pendingRemote.totalAmount,
         });
         setPendingRemote(null);
     }
@@ -158,6 +174,7 @@ export default function OrderBasicInforEdit({
         setLocalOrderType(acknowledged.orderType);
         setLocalOrderDelivery(acknowledged.orderDelivery);
         setLocalSalesNote(acknowledged.salesNote ?? "");
+        setLocalTotalAmount(acknowledged.totalAmount ?? "");
         setDirtyFields(CLEAN_BASIC_FIELDS);
         setPendingRemote(null);
         setIsEditing(false);
@@ -177,12 +194,14 @@ export default function OrderBasicInforEdit({
             ...(dirtyFields.orderType ? { orderType: localOrderType } : {}),
             ...(dirtyFields.orderDelivery ? { orderDelivery: localOrderDelivery } : {}),
             ...(dirtyFields.salesNote ? { salesNote: normalizeNote(localSalesNote) } : {}),
+            ...(dirtyFields.totalAmount ? { totalAmount: localTotalAmount || null } : {}),
         };
         const expected = {
             ...(dirtyFields.customerName ? { customerName: acknowledged.customerName } : {}),
             ...(dirtyFields.orderType ? { orderType: acknowledged.orderType } : {}),
             ...(dirtyFields.orderDelivery ? { orderDelivery: acknowledged.orderDelivery } : {}),
             ...(dirtyFields.salesNote ? { salesNote: acknowledged.salesNote } : {}),
+            ...(dirtyFields.totalAmount ? { totalAmount: acknowledged.totalAmount } : {}),
         };
 
         try {
@@ -194,6 +213,7 @@ export default function OrderBasicInforEdit({
                     orderType: localOrderType,
                     orderDelivery: localOrderDelivery,
                     salesNote: normalizeNote(localSalesNote),
+                    totalAmount: localTotalAmount || null,
                 });
                 setDirtyFields(CLEAN_BASIC_FIELDS);
                 setPendingRemote(null);
@@ -301,6 +321,28 @@ export default function OrderBasicInforEdit({
                             placeholder="Ghi chú của Sales"
                             rows={3}
                         />
+                    </div>
+
+                    <div style={editableField}>
+                        <label>Số tiền cần thanh toán (VND)</label> <br />
+                        <input
+                            value={localTotalAmount}
+                            inputMode="numeric"
+                            onChange={(event) => {
+                                const value = event.target.value.replace(/\D/g, "").slice(0, 13);
+                                setLocalTotalAmount(value);
+                                setDirtyFields((current) => ({
+                                    ...current,
+                                    totalAmount: (value || null) !== acknowledged.totalAmount,
+                                }));
+                            }}
+                            required={paymentStatus !== PaymentStatus.CASH}
+                            disabled={paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL}
+                        />
+                        {localTotalAmount && <small>{new Intl.NumberFormat("vi-VN").format(Number(localTotalAmount))} ₫</small>}
+                        {(paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
+                            <small>Không thể sửa số tiền khi thanh toán đang chờ duyệt hoặc đã xác nhận.</small>
+                        )}
                     </div>
 
                     {/* Nút lưu và hủy */}

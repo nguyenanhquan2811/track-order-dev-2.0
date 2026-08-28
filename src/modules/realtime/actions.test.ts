@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TypeNotification } from "@prisma/client";
+import { OrderStatus, PaymentStatus, TypeNotification } from "@prisma/client";
+import { PERMISSIONS } from "@/permissions/registry";
+import { NOTIFICATION_EVENT_CODES } from "@/modules/notifications/catalog";
 
 const mocks = vi.hoisted(() => ({
   httpSend: vi.fn(),
@@ -43,6 +45,47 @@ describe("broadcastOrderUpdate", () => {
 
     expect(mocks.httpSend).toHaveBeenCalledOnce();
     expect(mocks.httpSend).toHaveBeenCalledWith("order_update", payload, { timeout: 5_000 });
+  });
+
+  it("phát presentation đã dựng theo viewerPermissions của recipient", async () => {
+    mocks.httpSend.mockResolvedValue({ success: true });
+
+    await broadcastOrderUpdate(payload, [{
+      notificationId: 10,
+      userId: 20,
+      eventId: 30,
+      eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED,
+      typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+      createdAt: new Date("2026-08-20T00:00:00.000Z"),
+      viewerPermissions: [PERMISSIONS.ORDER.UPDATE_INFOR],
+      snapshot: {
+        orderId: 1,
+        orderCode: "ORDER-1",
+        actorName: "Actor",
+        customerName: "Khách hàng A",
+        deliveryAddress: "123 Đường A",
+        currentDeliveryPersonName: "Tài xế B",
+        fromStatus: OrderStatus.PREPARED,
+        fromPayment: PaymentStatus.NOT_CONFIRMED,
+        changeNote: null,
+        toStatus: OrderStatus.DELIVERED,
+        toPayment: PaymentStatus.PAID,
+        oldDeliveryPersonName: null,
+        newDeliveryPersonName: "Tài xế B",
+      },
+    }]);
+
+    expect(mocks.httpSend).toHaveBeenCalledWith(
+      "order_update",
+      expect.objectContaining({
+        presentation: {
+          title: "ORDER-1: Tài xế B",
+          label: "Trạng thái: Đã giao",
+          description: "Actor chuyển từ Đã soạn.",
+        },
+      }),
+      { timeout: 5_000 },
+    );
   });
 
   it("retries once inside the same invocation", async () => {

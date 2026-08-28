@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { Calendar } from "lucide-react";
 
 interface DashboardDateFilterProps {
   defaultStartDate: string;
@@ -32,41 +33,81 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate }
   };
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-      <div>
-        <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Từ ngày:</label>
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: "0.5rem",
+        backgroundColor: "var(--color-bg)",
+        padding: "0.4rem 0.65rem",
+        borderRadius: "var(--radius-md)",
+        border: "1px solid var(--color-border)",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+        <Calendar size={16} color="var(--color-primary)" style={{ flexShrink: 0 }} />
+        <label
+          style={{
+            fontSize: "0.825rem",
+            fontWeight: "600",
+            color: "var(--color-muted)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          Từ:
+        </label>
         <input
           type="date"
           name="startDate"
           defaultValue={defaultStartDate}
           onChange={handleStartChange}
           style={{
-            padding: "0.5rem",
-            borderRadius: "0.5rem",
+            padding: "0.35rem 0.5rem",
+            borderRadius: "var(--radius-sm)",
             border: "1px solid var(--color-border)",
-            background: "var(--color-bg)",
+            backgroundColor: "var(--color-surface)",
             color: "var(--color-text)",
-            fontSize: "0.9rem",
-            cursor: "pointer"
+            fontSize: "0.85rem",
+            cursor: "pointer",
+            outline: "none",
+            WebkitAppearance: "none",
+            minHeight: "32px",
+            lineHeight: "1.2",
+            fontFamily: "inherit",
           }}
         />
       </div>
 
-      <div>
-        <label style={{ fontSize: "0.9rem", fontWeight: "600", color: "var(--color-muted)" }}>Đến ngày:</label>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+        <label
+          style={{
+            fontSize: "0.825rem",
+            fontWeight: "600",
+            color: "var(--color-muted)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          Đến:
+        </label>
         <input
           type="date"
           name="endDate"
           defaultValue={defaultEndDate}
           onChange={handleEndChange}
           style={{
-            padding: "0.5rem",
-            borderRadius: "0.5rem",
+            padding: "0.35rem 0.5rem",
+            borderRadius: "var(--radius-sm)",
             border: "1px solid var(--color-border)",
-            background: "var(--color-bg)",
+            backgroundColor: "var(--color-surface)",
             color: "var(--color-text)",
-            fontSize: "0.9rem",
-            cursor: "pointer"
+            fontSize: "0.85rem",
+            cursor: "pointer",
+            outline: "none",
+            WebkitAppearance: "none",
+            minHeight: "32px",
+            lineHeight: "1.2",
+            fontFamily: "inherit",
           }}
         />
       </div>

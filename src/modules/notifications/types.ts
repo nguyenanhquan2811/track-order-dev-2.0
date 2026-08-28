@@ -2,8 +2,9 @@ import { OrderStatus, PaymentStatus, TypeNotification } from "@prisma/client";
 import type { NotificationEventCode } from "./catalog";
 
 export interface NotificationActor {
-    id: number;
+    id: number | null;
     name: string;
+    type?: "USER" | "SYSTEM" | "CUSTOMER";
 }
 
 export interface OrderNotificationContext {
@@ -28,6 +29,21 @@ export interface NotificationEventSnapshot {
     orderId: number;
     orderCode: string;
     actorName: string;
+    /** Các trường optional giúp đọc an toàn notification cũ trước khi snapshot được mở rộng. */
+    customerName?: string | null;
+    deliveryAddress?: string | null;
+    currentDeliveryPersonName?: string | null;
+    actorType?: "USER" | "SYSTEM" | "CUSTOMER";
+    /** Dữ liệu before/after lấy từ audit log để description nói rõ thay đổi thực tế. */
+    fromStatus?: OrderStatus | null;
+    fromPayment?: PaymentStatus | null;
+    changeNote?: string | null;
+    oldDeliveryAddress?: string | null;
+    newDeliveryAddress?: string | null;
+    oldVehicleInfo?: string | null;
+    newVehicleInfo?: string | null;
+    oldDispatchNote?: string | null;
+    newDispatchNote?: string | null;
     toStatus: OrderStatus | null;
     toPayment: PaymentStatus | null;
     oldDeliveryPersonName: string | null;
@@ -42,6 +58,14 @@ export interface PreparedNotificationRecipient {
     typeNotification: TypeNotification;
     createdAt: Date;
     snapshot: NotificationEventSnapshot;
+    /** Quyền của chính recipient, không phải quyền của actor tạo event. */
+    viewerPermissions: string[];
+}
+
+export interface NotificationPresentation {
+    title: string;
+    label: string;
+    description: string;
 }
 
 export interface PreparedNotificationBatch {

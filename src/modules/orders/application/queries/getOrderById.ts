@@ -18,7 +18,7 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
       createdBy: { select: { id: true, name: true, phone_number: true } },
       deliveryPerson: { select: { id: true, name: true, phone_number: true } },
       statusLogs: {
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         include: {
           changedBy: {
             select: {

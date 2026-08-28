@@ -1,0 +1,400 @@
+.container {
+    display: grid;
+    gap: 1.25rem;
+    padding: 1.25rem;
+    max-width: 1100px;
+    margin: 0 auto;
+}
+
+.title {
+    margin: 0;
+    font-size: 1.6rem;
+}
+
+.description {
+    color: var(--color-muted);
+    line-height: 1.5;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.card {
+    display: grid;
+    align-content: start;
+    gap: 0.85rem;
+    padding: 1rem;
+    border: 1px solid var(--color-border, #d8dee8);
+    border-radius: 12px;
+    background: var(--color-surface, #fff);
+}
+
+.card h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.05rem;
+}
+
+/* Chỉ áp dụng cho label thông thường, không làm vỡ switch label trên Safari */
+.card > label {
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+/* Loại trừ checkbox để tránh Safari gán padding/border làm hỏng toggle switch */
+.card input:not([type="checkbox"]) {
+    min-width: 0;
+    padding: 0.65rem 0.7rem;
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-radius: 8px;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.card button {
+    justify-self: start;
+    border: 0;
+    border-radius: 8px;
+    padding: 0.65rem 0.85rem;
+    color: #fff;
+    background: var(--color-primary);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.card button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.checkbox {
+    display: flex !important;
+    align-items: center;
+    gap: 0.5rem !important;
+}
+
+.checkbox input {
+    width: 1rem;
+    height: 1rem;
+}
+
+.divider {
+    border: 0;
+    border-top: 1px solid var(--color-border, #e2e8f0);
+    margin: 0.25rem 0;
+    width: 100%;
+}
+
+/* Switch UI - Hỗ trợ đầy đủ WebKit/Safari */
+.switchRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    min-width: 0;
+}
+
+.switchContent {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.switchLabel {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--color-text, #111827);
+    cursor: pointer;
+    line-height: 1.4;
+}
+
+.hint {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.iosSwitchContainer {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+}
+
+.iosSwitch {
+    position: relative;
+    display: block;
+    width: 48px;
+    height: 28px;
+    flex-shrink: 0;
+}
+
+/* Xóa bỏ hoàn toàn giao diện native của Safari trên input checkbox */
+.iosSwitch input {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 48px !important;
+    height: 28px !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    outline: none !important;
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    cursor: pointer;
+    z-index: 2;
+}
+
+/* Thêm top/left/right/bottom dự phòng cho Safari thay vì chỉ dùng inset: 0 */
+.slider {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    inset: 0;
+    border-radius: 100px;
+    background-color: var(--color-border, #e2e8f0);
+    cursor: pointer;
+    -webkit-transition: background-color 0.25s ease;
+    transition: background-color 0.25s ease;
+    pointer-events: none;
+}
+
+/* Thêm -webkit-transform và translate3d để Safari render mượt trên GPU */
+.slider::before {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background-color: var(--color-surface, #fff);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    content: "";
+    -webkit-transition: -webkit-transform 0.25s ease;
+    transition: transform 0.25s ease;
+    -webkit-transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+}
+
+.iosSwitch input:checked + .slider {
+    background-color: var(--color-primary);
+}
+
+.iosSwitch input:checked + .slider::before {
+    -webkit-transform: translate3d(20px, 0, 0);
+    transform: translate3d(20px, 0, 0);
+}
+
+.iosSwitch input:focus-visible + .slider {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+/* Deployment Status Card */
+.deploymentHeader {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+}
+
+.deploymentTitle {
+    margin: 0 !important;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.providerGroup {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.providerBadge {
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    background: #e0f2fe;
+    color: var(--color-primary, #0369a1);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.statusGroup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.statusGroupTitle {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-muted, #64748b);
+}
+
+.statusGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+}
+
+.statusItem {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    background: var(--color-bg, #f8fafc);
+    border: 1px solid var(--color-border, #e2e8f0);
+    gap: 0.5rem;
+    min-height: 2.3rem;
+    min-width: 0;
+}
+
+.statusItemLabel {
+    font-size: 0.8rem;
+    color: var(--color-text, #1e293b);
+    font-weight: 500;
+    min-width: 0;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.statusBadgeActive,
+.statusBadgeInactive,
+.statusBadgeWarning {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.statusBadgeActive {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.statusBadgeInactive {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.statusBadgeWarning {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.statusDotSuccess,
+.statusDotMuted,
+.statusDotWarning {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.statusDotSuccess {
+    background-color: #22c55e;
+}
+
+.statusDotMuted {
+    background-color: #94a3b8;
+}
+
+.statusDotWarning {
+    background-color: #f59e0b;
+}
+
+/* Accounts List */
+.accounts {
+    grid-column: 1 / -1;
+}
+
+.account {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem;
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 9px;
+}
+
+.account small {
+    color: var(--color-muted);
+}
+
+.badge {
+    padding: 0.3rem 0.55rem;
+    border-radius: 999px;
+    color: #166534;
+    background: #dcfce7;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+/* Feedback Messages */
+.success,
+.error {
+    grid-column: 1 / -1;
+    padding: 0.75rem;
+    border-radius: 8px;
+}
+
+.success {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.error {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+/* Responsive */
+@media (max-width: 760px) {
+    .grid {
+        grid-template-columns: 1fr;
+    }
+
+    .accounts {
+        grid-column: auto;
+    }
+
+    .account {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .statusGrid {
+        grid-template-columns: 1fr;
+    }
+}

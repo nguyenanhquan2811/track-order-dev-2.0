@@ -256,6 +256,7 @@ export const TYPENOTIFICATION_LABELS: Record<TypeNotification, string> = {
     [TypeNotification.UPDATE_DELIVERY_INFO]: "Cập nhật thông tin giao hàng",
     [TypeNotification.UPDATE_PAYMENT_STATUS]: "Cập nhật trạng thái thanh toán",
     [TypeNotification.DELETE_ORDER]: "Xóa đơn",
+    [TypeNotification.PAYMENT_ACTIVITY]: "Hoạt động thanh toán",
 }
 
 

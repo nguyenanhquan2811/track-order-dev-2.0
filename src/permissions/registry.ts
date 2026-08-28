@@ -21,6 +21,11 @@ export const PERMISSIONS = {
         VIEW_DETAIL: "payment:view:detail",
         UPDATE: "payment:update",
         APPROVE: "payment:approve",
+        TRANSACTION_VIEW: "payment:transaction:view",
+        TRANSACTION_RAW_VIEW: "payment:transaction:raw:view",
+        RECONCILE: "payment:reconcile",
+        SETTINGS_VIEW: "payment:settings:view",
+        SETTINGS_UPDATE: "payment:settings:update",
     },
     USER: {
         VIEW_LIST: "user:view:list",

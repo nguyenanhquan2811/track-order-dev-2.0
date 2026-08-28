@@ -52,6 +52,9 @@ next-env.d.ts
 !docs/refactor-plan.md
 !docs/refactor-architecture-and-flows.md
 !docs/web-push-rollout.md
+!docs/auto-confirm-payment.md
+!docs/adr/*.md
+!docs/payments/*.md
 
 # note module
 node_modules

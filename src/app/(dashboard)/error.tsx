@@ -11,7 +11,7 @@ interface ErrorProps {
 export default function DashboardError({ error, reset }: ErrorProps) {
     useEffect(() => {
         // Log lỗi ra console để debug
-        console.error("Dashboard Error caught by Boundary:", error);
+        console.error("Lỗi trang quản trị đã được bộ xử lý lỗi ghi nhận:", error);
     }, [error]);
 
     const isForbidden = error.message === "FORBIDDEN";

@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import styles from "./page.module.css";
 import { createRoleAction } from "@/modules/roles/actions";
 import type { PermissionsByGroup, PermissionItem } from "@/modules/roles/types";
+import { Portal } from "@/shared/components/Portal";
 
 export function CreateRoleButton({
     groupedPermissions,
@@ -83,103 +84,105 @@ export function CreateRoleButton({
             </button>
 
             {open && (
-                <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
-                    <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-                        <h2 className={styles.modalTitle}>Tạo Vai trò (Role) mới</h2>
-                        <p className={styles.modalSubtitle}>Định nghĩa một vai trò và phân quyền hệ thống tương ứng.</p>
+                <Portal>
+                    <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
+                        <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+                            <h2 className={styles.modalTitle}>Tạo Vai trò (Role) mới</h2>
+                            <p className={styles.modalSubtitle}>Định nghĩa một vai trò và phân quyền hệ thống tương ứng.</p>
 
-                        <form ref={formRef} onSubmit={handleSubmit}>
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel} htmlFor="role-name">Tên vai trò *</label>
-                                <input
-                                    id="role-name"
-                                    name="name"
-                                    type="text"
-                                    className={styles.formInput}
-                                    required
-                                    onChange={handleNameChange}
-                                    placeholder="VD: Quản lý chi nhánh"
-                                    autoFocus
-                                />
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel} htmlFor="role-slug">Mã (Slug) *</label>
-                                <input
-                                    id="role-slug"
-                                    name="slug"
-                                    type="text"
-                                    className={styles.formInput}
-                                    required
-                                    pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                                    title="Chữ thường, số và dấu gạch ngang"
-                                    placeholder="VD: quan-ly-chi-nhanh"
-                                />
-                                <span className={styles.formHint}>Chỉ dùng chữ thường không dấu, số, dấu gạch ngang (-).</span>
-                            </div>
-
-                            <div className={styles.formGroup}>
-                                <label className={styles.formLabel} htmlFor="role-desc">Mô tả</label>
-                                <textarea
-                                    id="role-desc"
-                                    name="description"
-                                    className={styles.formTextarea}
-                                    placeholder="Quyền hạn của vai trò này..."
-                                />
-                            </div>
-
-                            <div className={styles.formGroup} style={{ marginTop: "1rem" }}>
-                                <label className={styles.formLabel}>Quyền hạn (Permissions) ({selectedPerms.size})</label>
-                                
-                                <div className={styles.permCheckSection}>
-                                    {Object.entries(groupedPermissions).map(([group, perms]) => {
-                                        const isAllSelected = perms.every(p => selectedPerms.has(p.id));
-                                        
-                                        return (
-                                            <div key={group} className={styles.permCheckGroup}>
-                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                                    <div className={styles.permCheckGroupLabel}>{group}</div>
-                                                    <div className={styles.permCheckActions}>
-                                                        <button 
-                                                            type="button" 
-                                                            className={styles.btnSmall}
-                                                            onClick={() => handleSelectGroup(perms, !isAllSelected)}
-                                                        >
-                                                            {isAllSelected ? "Bỏ chọn nhóm" : "Chọn nhóm"}
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                                
-                                                {perms.map(p => (
-                                                    <label key={p.id} className={styles.permCheckItem}>
-                                                        <input 
-                                                            type="checkbox" 
-                                                            checked={selectedPerms.has(p.id)}
-                                                            onChange={() => handleTogglePerm(p.id)}
-                                                        />
-                                                        <span className={styles.permCheckItemLabel}>
-                                                            {p.description || p.code}
-                                                        </span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        );
-                                    })}
+                            <form ref={formRef} onSubmit={handleSubmit}>
+                                <div className={styles.formGroup}>
+                                    <label className={styles.formLabel} htmlFor="role-name">Tên vai trò *</label>
+                                    <input
+                                        id="role-name"
+                                        name="name"
+                                        type="text"
+                                        className={styles.formInput}
+                                        required
+                                        onChange={handleNameChange}
+                                        placeholder="VD: Quản lý chi nhánh"
+                                        autoFocus
+                                    />
                                 </div>
-                            </div>
 
-                            {error && <p className={styles.errorMsg}>{error}</p>}
-                            {success && <p className={styles.successMsg}>✓ Tạo vai trò thành công!</p>}
+                                <div className={styles.formGroup}>
+                                    <label className={styles.formLabel} htmlFor="role-slug">Mã (Slug) *</label>
+                                    <input
+                                        id="role-slug"
+                                        name="slug"
+                                        type="text"
+                                        className={styles.formInput}
+                                        required
+                                        pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                        title="Chữ thường, số và dấu gạch ngang"
+                                        placeholder="VD: quan-ly-chi-nhanh"
+                                    />
+                                    <span className={styles.formHint}>Chỉ dùng chữ thường không dấu, số, dấu gạch ngang (-).</span>
+                                </div>
 
-                            <div className={styles.modalActions}>
-                                <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
-                                <button type="submit" className={styles.btnPrimary} disabled={pending}>
-                                    {pending ? "Đang tạo..." : "Tạo vai trò"}
-                                </button>
-                            </div>
-                        </form>
+                                <div className={styles.formGroup}>
+                                    <label className={styles.formLabel} htmlFor="role-desc">Mô tả</label>
+                                    <textarea
+                                        id="role-desc"
+                                        name="description"
+                                        className={styles.formTextarea}
+                                        placeholder="Quyền hạn của vai trò này..."
+                                    />
+                                </div>
+
+                                <div className={styles.formGroup} style={{ marginTop: "1rem" }}>
+                                    <label className={styles.formLabel}>Quyền hạn (Permissions) ({selectedPerms.size})</label>
+                                    
+                                    <div className={styles.permCheckSection}>
+                                        {Object.entries(groupedPermissions).map(([group, perms]) => {
+                                            const isAllSelected = perms.every(p => selectedPerms.has(p.id));
+                                            
+                                            return (
+                                                <div key={group} className={styles.permCheckGroup}>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                                        <div className={styles.permCheckGroupLabel}>{group}</div>
+                                                        <div className={styles.permCheckActions}>
+                                                            <button 
+                                                                type="button" 
+                                                                className={styles.btnSmall}
+                                                                onClick={() => handleSelectGroup(perms, !isAllSelected)}
+                                                            >
+                                                                {isAllSelected ? "Bỏ chọn nhóm" : "Chọn nhóm"}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    {perms.map(p => (
+                                                        <label key={p.id} className={styles.permCheckItem}>
+                                                            <input 
+                                                                type="checkbox" 
+                                                                checked={selectedPerms.has(p.id)}
+                                                                onChange={() => handleTogglePerm(p.id)}
+                                                            />
+                                                            <span className={styles.permCheckItemLabel}>
+                                                                {p.description || p.code}
+                                                            </span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {error && <p className={styles.errorMsg}>{error}</p>}
+                                {success && <p className={styles.successMsg}>✓ Tạo vai trò thành công!</p>}
+
+                                <div className={styles.modalActions}>
+                                    <button type="button" className={styles.btnSecondary} onClick={() => setOpen(false)}>Hủy</button>
+                                    <button type="submit" className={styles.btnPrimary} disabled={pending}>
+                                        {pending ? "Đang tạo..." : "Tạo vai trò"}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
-                </div>
+                </Portal>
             )}
         </>
     );

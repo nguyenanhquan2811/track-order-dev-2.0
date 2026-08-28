@@ -74,7 +74,7 @@ interface OrderRowProps {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const PAGE_LIMIT = 200;
+const PAGE_LIMIT = 100;
 
 // ─── Memoized Row Component ───────────────────────────────────────────────────
 
@@ -352,13 +352,15 @@ export default function OrdersTable({
     filters,
   });
 
-  stateRef.current = {
-    hasMore,
-    nextCursor,
-    isLoadingMore,
-    loadError,
-    filters,
-  };
+  useEffect(() => {
+    stateRef.current = {
+      hasMore,
+      nextCursor,
+      isLoadingMore,
+      loadError,
+      filters,
+    };
+  }, [filters, hasMore, isLoadingMore, loadError, nextCursor]);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
 

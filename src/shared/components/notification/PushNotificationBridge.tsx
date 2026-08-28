@@ -9,6 +9,7 @@ interface PushBridgeMessage {
   notificationId?: unknown;
 }
 
+// thông báo push khi ở app
 export function PushNotificationBridge() {
   const { markRead } = useNotifications();
 

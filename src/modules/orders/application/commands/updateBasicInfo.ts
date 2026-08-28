@@ -1,6 +1,6 @@
 import "server-only";
 
-import { OrderDelivery, OrderType, TypeNotification } from "@prisma/client";
+import { OrderDelivery, OrderStatus, OrderType, PaymentStatus, TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
@@ -13,12 +13,17 @@ import { orderErrors } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
+import { parseVndAmount, vndAmountStringSchema } from "@/modules/payments/domain/amount";
+import { PaymentConfigurationError, rotatePaymentIntent } from "@/modules/payments/application/intentLifecycle";
+import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
+import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "../../transitions";
 
 const BasicInfoFieldsSchema = z.object({
   customerName: z.string().trim().min(2).max(255).optional(),
   orderType: z.nativeEnum(OrderType).optional(),
   orderDelivery: z.nativeEnum(OrderDelivery).optional(),
   salesNote: z.string().trim().max(1000).nullable().optional(),
+  totalAmount: z.union([vndAmountStringSchema, z.null()]).optional(),
 });
 
 const UpdateBasicInfoSchema = BasicInfoFieldsSchema.extend({
@@ -29,7 +34,8 @@ const UpdateBasicInfoSchema = BasicInfoFieldsSchema.extend({
   value.customerName !== undefined ||
   value.orderType !== undefined ||
   value.orderDelivery !== undefined ||
-  value.salesNote !== undefined,
+  value.salesNote !== undefined ||
+  value.totalAmount !== undefined,
 { message: "Không có thông tin cơ bản cần cập nhật" });
 
 // 
@@ -43,11 +49,19 @@ export async function updateBasicInfoCommand(input: unknown) {
     const freshAuthorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_BASIC, order);
     if (!freshAuthorization.allowed) throw orderErrors.forbidden();
 
+    const requestedTotalAmount = data.totalAmount === undefined
+      ? undefined
+      : data.totalAmount === null
+        ? null
+        : parseVndAmount(data.totalAmount);
+    const amountChanged = requestedTotalAmount !== undefined && requestedTotalAmount !== order.totalAmount;
+
     const changed =
       (data.customerName !== undefined && data.customerName !== order.customerName) ||
       (data.orderType !== undefined && data.orderType !== order.orderType) ||
       (data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery) ||
-      (data.salesNote !== undefined && data.salesNote !== order.salesNote);
+      (data.salesNote !== undefined && data.salesNote !== order.salesNote) ||
+      amountChanged;
     if (!changed) return { version: order.version, mutation: null };
 
     const semanticSnapshotMatches =
@@ -58,7 +72,10 @@ export async function updateBasicInfoCommand(input: unknown) {
       (data.orderDelivery === undefined ||
         (hasOwn(data.expected, "orderDelivery") && data.expected?.orderDelivery === order.orderDelivery)) &&
       (data.salesNote === undefined ||
-        (hasOwn(data.expected, "salesNote") && data.expected?.salesNote === order.salesNote));
+        (hasOwn(data.expected, "salesNote") && data.expected?.salesNote === order.salesNote)) &&
+      (data.totalAmount === undefined ||
+        (hasOwn(data.expected, "totalAmount") &&
+          data.expected?.totalAmount === (order.totalAmount?.toString() ?? null)));
     const effectiveVersion = resolveOrderMutationVersion({
       currentVersion: order.version,
       requestedVersion: data.version,
@@ -68,6 +85,63 @@ export async function updateBasicInfoCommand(input: unknown) {
       ? await calculateSlaDeadline(order.createdAt, data.orderType)
       : order.slaDeadline;
 
+    const publicPaymentSignals: PublicPaymentSignal[] = [];
+    if (amountChanged) {
+      if (
+        order.orderStatus === OrderStatus.CANCELLED ||
+        order.paymentStatus === PaymentStatus.AWAIT_APPROVAL ||
+        order.paymentStatus === PaymentStatus.PAID
+      ) {
+        throw orderErrors.paymentAmountLocked();
+      }
+      if (order.paymentStatus !== PaymentStatus.CASH && requestedTotalAmount === null) {
+        throw orderErrors.paymentAmountRequired();
+      }
+      if (order.paymentStatus !== PaymentStatus.CASH && requestedTotalAmount !== null && requestedTotalAmount !== undefined) {
+        const previousIntent = await tx.paymentIntent.findFirst({
+          where: { orderId: order.id, status: "ACTIVE" },
+          select: { publicId: true },
+        });
+        try {
+          const replacementIntent = await rotatePaymentIntent(tx, {
+            orderId: order.id,
+            orderCode: order.orderCode,
+            amount: requestedTotalAmount,
+            actor: { id: actor.id, name: actor.name },
+          });
+          for (const publicPaymentId of new Set([
+            previousIntent?.publicId,
+            replacementIntent.publicId,
+          ].filter((value): value is string => Boolean(value)))) {
+            publicPaymentSignals.push({
+              publicPaymentId,
+              publicStatus: "NOT_CONFIRMED",
+              updatedAt: new Date().toISOString(),
+              evidenceSubmitted: false,
+            });
+          }
+        } catch (error) {
+          if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
+          throw error;
+        }
+      }
+      await tx.paymentAuditEvent.create({
+        data: {
+          eventType: "ORDER_AMOUNT_CHANGED",
+          orderId: order.id,
+          actorType: "USER",
+          actorId: actor.id,
+          actorDisplay: actor.name,
+          decisionSource: "SYSTEM",
+          metadata: {
+            previousAmount: order.totalAmount?.toString() ?? null,
+            nextAmount: requestedTotalAmount?.toString() ?? null,
+            currency: "VND",
+          },
+        },
+      });
+    }
+
     const update = await tx.order.updateMany({
       where: { id: order.id, version: effectiveVersion },
       data: {
@@ -75,12 +149,53 @@ export async function updateBasicInfoCommand(input: unknown) {
         ...(data.orderType !== undefined ? { orderType: data.orderType } : {}),
         ...(data.orderDelivery !== undefined ? { orderDelivery: data.orderDelivery } : {}),
         ...(data.salesNote !== undefined ? { salesNote: data.salesNote } : {}),
+        ...(requestedTotalAmount !== undefined ? { totalAmount: requestedTotalAmount } : {}),
         slaDeadline,
         version: { increment: 1 },
       },
     });
     if (update.count === 0) {
       throw orderErrors.versionConflict();
+    }
+
+    // Audit note đồng thời là nguồn description cho notification: ghi rõ trường nào đổi
+    // để người vận hành không phải mở từng đơn chỉ để tìm điểm khác biệt.
+    const compactAuditValue = (value: string, maxCodePoints = 30) => {
+      const codePoints = Array.from(value.trim());
+      return codePoints.length <= maxCodePoints
+        ? codePoints.join("")
+        : `${codePoints.slice(0, maxCodePoints - 1).join("")}…`;
+    };
+    const changedDetails: string[] = [];
+    if (data.customerName !== undefined && data.customerName !== order.customerName) {
+      changedDetails.push(
+        `khách “${compactAuditValue(order.customerName)}” → “${compactAuditValue(data.customerName)}”`,
+      );
+    }
+    if (data.orderType !== undefined && data.orderType !== order.orderType) {
+      changedDetails.push(
+        `loại đơn ${ORDER_TYPE_DETAIL_LABELS[order.orderType]} → ${ORDER_TYPE_DETAIL_LABELS[data.orderType]}`,
+      );
+    }
+    if (data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery) {
+      changedDetails.push(
+        `hình thức ${ORDER_DELIVERY_LABELS[order.orderDelivery]} → ${ORDER_DELIVERY_LABELS[data.orderDelivery]}`,
+      );
+    }
+    if (amountChanged) {
+      const previousAmount = order.totalAmount === null
+        ? "chưa đặt"
+        : `${order.totalAmount.toLocaleString("vi-VN")}đ`;
+      const nextAmount = requestedTotalAmount === null
+        ? "đã xóa"
+        : `${requestedTotalAmount?.toLocaleString("vi-VN")}đ`;
+      changedDetails.push(`giá trị đơn ${previousAmount} → ${nextAmount}`);
+    }
+    if (data.salesNote !== undefined && data.salesNote !== order.salesNote) {
+      const noteSummary = data.salesNote?.trim()
+        ? `“${compactAuditValue(data.salesNote, 45)}”`
+        : "đã xóa";
+      changedDetails.push(`ghi chú bán hàng → ${noteSummary}`);
     }
 
     const log = await tx.orderStatusLog.create({
@@ -90,7 +205,9 @@ export async function updateBasicInfoCommand(input: unknown) {
         toStatus: order.orderStatus,
         fromPayment: order.paymentStatus,
         toPayment: order.paymentStatus,
-        note: "Cập nhật thông tin cơ bản đơn hàng",
+        note: changedDetails.length
+          ? `Thay đổi ${changedDetails.join("; ")}`
+          : "Cập nhật thông tin cơ bản đơn hàng",
         changedById: actor.id,
         typeNotification: TypeNotification.UPDATE_ORDER_BASIC_INFO,
       },
@@ -118,6 +235,7 @@ export async function updateBasicInfoCommand(input: unknown) {
         recipients: notificationBatch.recipients,
         pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: order.version + 1,
+        publicPaymentSignals,
       },
     };
   });
@@ -126,6 +244,7 @@ export async function updateBasicInfoCommand(input: unknown) {
     return { success: true as const, unchanged: true as const, version: committed.version };
   }
   publishCommittedOrderMutation(actor, committed.mutation);
+  committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
   revalidatePath("/orders");
   revalidatePath(`/orders/${data.orderId}`);
   return { success: true as const, version: committed.version };

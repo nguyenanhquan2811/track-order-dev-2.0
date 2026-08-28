@@ -2,6 +2,7 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { computeChannelToken, computeGlobalChannelToken } from "@/lib/crypto";
 import type { NotificationItem, UpdateOrderEvent } from "@/modules/orders/types";
 import type { PreparedNotificationRecipient } from "@/modules/notifications/types";
+import { buildNotificationPresentation } from "@/modules/notifications/presentation";
 
 /**
  * Chuyển personal delivery đã persist thành payload chung của Navbar, Toast và inbox.
@@ -30,6 +31,12 @@ function formatPreparedNotification(
     toPayment: snapshot.toPayment,
     oldDeliveryPersonName: snapshot.oldDeliveryPersonName ?? undefined,
     newDeliveryPersonName: snapshot.newDeliveryPersonName ?? undefined,
+    // Các trường presentation mới chỉ chứa nội dung đã lọc theo quyền của recipient.
+    presentation: buildNotificationPresentation(
+      recipient.eventCode,
+      snapshot,
+      recipient.viewerPermissions,
+    ),
   };
 }
 
@@ -37,6 +44,7 @@ function formatPreparedNotification(
  * Điều phối phát realtime sau khi order transaction đã commit thành công.
  * Recipient phải được resolve và persist trước khi truyền vào function này.
  */
+
 export async function broadcastOrderUpdate(
   refreshPayload: UpdateOrderEvent,
   recipients: PreparedNotificationRecipient[],

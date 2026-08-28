@@ -13,6 +13,7 @@ import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
 import { TrashIcon } from "lucide-react";
 import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
+import { Portal } from "@/shared/components/Portal";
 
 // Edit detail info user
 export function EditUserDetails({
@@ -43,9 +44,6 @@ export function EditUserDetails({
         setError("");
         setSuccess(false);
         const formData = new FormData(e.currentTarget);
-
-
-
 
         startTransition(async () => {
             try {
@@ -106,7 +104,8 @@ export function EditUserDetails({
             </button>
 
             {open && (
-                <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
+                <Portal>
+                    <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
                     <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: "flex", flexDirection: "row", justifyContent: "space-between", }}>
                             <div style={{ display: "flex", flexDirection: "column" }}>
@@ -227,7 +226,8 @@ export function EditUserDetails({
                         </form>
                     </div>
                 </div>
-            )}
+            </Portal>
+        )}
         </>
     );
 }
@@ -273,7 +273,8 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
             </button>
 
             {open && (
-                <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
+                <Portal>
+                    <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
                     <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
                         <h2 className={styles.modalTitle}>Tạo người dùng mới</h2>
                         <p className={styles.modalSubtitle}>
@@ -360,7 +361,8 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
                         </form>
                     </div>
                 </div>
-            )}
+            </Portal>
+        )}
         </>
     );
 }

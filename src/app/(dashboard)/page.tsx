@@ -1,7 +1,19 @@
 import styles from "./page.module.css";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import Link from "next/link";
-import { Package, Truck, CheckCircle, Clock, AlertTriangle, CreditCard, ShoppingBag } from "lucide-react";
+import {
+  Package,
+  Truck,
+  CheckCircle,
+  Clock,
+  AlertTriangle,
+  CreditCard,
+  ShoppingBag,
+  ArrowRight,
+  AlertCircle,
+  Inbox,
+  Layers,
+} from "lucide-react";
 import { getDashboardStats } from "@/modules/orders/queries";
 import { requirePermissionV2 } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
@@ -51,342 +63,439 @@ export default async function DashboardHomePage({
   const displayDate = (value: string) => value.split("-").reverse().join("/");
   const startDate = displayDate(startDateStr);
   const endDate = displayDate(endDateStr);
+  const isSingleDay = startDateStr === endDateStr;
 
   return (
-    <section className={styles.page} >
+    <section className={styles.page}>
       <DashboardRealtimeRefresh />
-      <div className={styles.hero} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
-        <div>
-          <h2 className={styles.title} style={{ margin: 0, fontSize: "1.75rem" }}>Tổng quan hệ thống</h2>
-          <p className={styles.description} style={{ margin: "0.5rem 0 0 0" }}>
+
+      {/* 1. HERO HEADER */}
+      <div className={styles.hero}>
+        <div className={styles.heroInfo}>
+          <h1 className={styles.title}>
+            <Layers size={26} className={styles.titleIcon} />
+            Tổng quan hệ thống
+          </h1>
+          <p className={styles.description}>
             Xin chào <strong>{actor.name}</strong>, dưới đây là tình hình hoạt động của các đơn hàng trong hệ thống.
           </p>
         </div>
         <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} />
       </div>
 
-      {/* Thống kê nhanh */}
-      <div className={styles.cards} >
-        <Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`} style={{ textDecoration: "none" }} prefetch={false}>
-          <article className={styles.card}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <Package size={20} color="var(--color-primary)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Tổng đơn hàng</h3>
+      {/* 2. CẢNH BÁO TỒN ĐỌNG TOÀN HỆ THỐNG (TOÀN THỜI GIAN) */}
+      <div className={styles.sectionHeader}>
+        <h2 className={styles.sectionTitle}>
+          <AlertTriangle size={18} color="var(--color-danger)" />
+          Cảnh báo tồn đọng toàn hệ thống
+        </h2>
+        <span className={styles.sectionBadge}>Tích luỹ toàn thời gian</span>
+      </div>
+
+      <div className={styles.backlogGrid}>
+        {/* Đơn tồn đọng cần xử lý */}
+        <Link
+          href="/orders?taskStatus=action_needed"
+          className={`${styles.backlogCard} ${allPendingOrders > 0 ? styles.backlogCardDanger : ""}`}
+          prefetch={false}
+        >
+          <div className={styles.backlogInfo}>
+            <div className={styles.backlogIconWrapper}>
+              <AlertTriangle size={22} style={{ flexShrink: 0 }} />
             </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{totalOrders}</p>
-          </article>
+            <div className={styles.backlogTitleGroup}>
+              <h3 className={styles.backlogTitle}>Tất cả đơn tồn đọng cần xử lý</h3>
+              <p className={styles.backlogSubtitle}>Đơn chưa hoàn thành hoặc chưa hủy trên toàn hệ thống</p>
+            </div>
+          </div>
+          <p className={styles.backlogValue}>{allPendingOrders}</p>
         </Link>
 
-        {/* đơn đang chờ xử lý */}
-        <Link href={`/orders?startDate=${startDateStr}&taskStatus=action_needed`} style={{ textDecoration: "none" }} prefetch={false}>
-          <article className={styles.card}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <Clock size={20} color="var(--color-purple)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang chờ xử lý</h3>
+        {/* Đơn chưa thanh toán thành công */}
+        <Link
+          href="/orders?taskStatus=unpaid"
+          className={`${styles.backlogCard} ${allUnpaidOrders > 0 ? styles.backlogCardDanger : ""}`}
+          prefetch={false}
+        >
+          <div className={styles.backlogInfo}>
+            <div className={styles.backlogIconWrapper}>
+              <CreditCard size={22} style={{ flexShrink: 0 }} />
             </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{pendingOrders}</p>
-          </article>
-        </Link >
-
-        {/* đơn đang vận chuyển */}
-        < Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERING`} style={{ textDecoration: "none" }} prefetch={false}>
-          <article className={styles.card}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <Truck size={20} color="var(--color-warning)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đang vận chuyển</h3>
+            <div className={styles.backlogTitleGroup}>
+              <h3 className={styles.backlogTitle}>Tất cả đơn chưa thu tiền</h3>
+              <p className={styles.backlogSubtitle}>Bao gồm chưa xác nhận, công nợ, trả sau và chờ duyệt</p>
             </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveringOrders}</p>
-          </article>
-        </Link >
+          </div>
+          <p className={styles.backlogValue}>{allUnpaidOrders}</p>
+        </Link>
+      </div>
 
-        {/* đơn đã hoàn thành */}
-        < Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERED`} style={{ textDecoration: "none" }} prefetch={false}>
-          <article className={styles.card}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <CheckCircle size={20} color="var(--color-success)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Đã hoàn thành</h3>
+      {/* 3. THỐNG KÊ VÒNG ĐỜI THEO KỲ LỌC */}
+      <div className={styles.sectionHeader}>
+        <h2 className={styles.sectionTitle}>
+          <Package size={18} color="var(--color-primary)" />
+          Vòng đời đơn hàng
+        </h2>
+        <span className={styles.sectionBadge}>
+          {isSingleDay ? `Hôm nay (${startDate})` : `${startDate} – ${endDate}`}
+        </span>
+      </div>
+
+      <div className={styles.kpiGrid}>
+        {/* 1. Tổng đơn hàng */}
+        <Link
+          href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`}
+          className={styles.kpiCard}
+          prefetch={false}
+        >
+          <div className={styles.kpiTop}>
+            <h3 className={styles.kpiLabel}>Tổng đơn hàng</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{ backgroundColor: "rgba(3, 105, 161, 0.1)", color: "var(--color-primary)" }}
+            >
+              <Package size={20} style={{ flexShrink: 0 }} />
             </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-text)", margin: 0 }}>{deliveredOrders}</p>
-          </article>
-        </Link >
-      </div >
+          </div>
+          <p className={styles.kpiValue}>{totalOrders}</p>
+          <div className={styles.kpiFooter}>
+            <span>Tổng số đơn trong kỳ</span>
+            <ArrowRight size={14} style={{ flexShrink: 0 }} />
+          </div>
+        </Link>
 
-      {/* Thống kê chi tiết */}
-      < div className={styles.cards} style={{ marginTop: "0.25rem" }}>
-
-        {/* đơn trễ hạn SLA */}
-        < Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&sla=late`} style={{ textDecoration: "none" }} prefetch={false}>
-          <article className={styles.card} style={{ borderColor: slaViolatedOrders > 0 ? "var(--color-danger)" : "var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <AlertTriangle size={20} color="var(--color-danger)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Trễ hạn SLA</h3>
+        {/* 2. Đang chờ xử lý */}
+        <Link
+          href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=action_needed`}
+          className={styles.kpiCard}
+          prefetch={false}
+        >
+          <div className={styles.kpiTop}>
+            <h3 className={styles.kpiLabel}>Đang chờ xử lý</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{ backgroundColor: "rgba(139, 92, 246, 0.12)", color: "var(--color-purple)" }}
+            >
+              <Clock size={20} style={{ flexShrink: 0 }} />
             </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: slaViolatedOrders > 0 ? "var(--color-danger)" : "var(--color-text)", margin: 0 }}>{slaViolatedOrders}</p>
-          </article>
-        </Link >
+          </div>
+          <p className={styles.kpiValue}>{pendingOrders}</p>
+          <div className={styles.kpiFooter}>
+            <span>Mới tạo & đang chuẩn bị</span>
+            <ArrowRight size={14} style={{ flexShrink: 0 }} />
+          </div>
+        </Link>
 
-        {/* đơn chưa có hàng */}
-        < Link href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=NO_STOCK`} style={{ textDecoration: "none" }} prefetch={false}>
-          <article className={styles.card} style={{ borderColor: notHaveStockOrders > 0 ? "var(--color-danger)" : "var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <AlertTriangle size={20} color="var(--color-danger)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Chưa có hàng</h3>
+        {/* 3. Đang vận chuyển */}
+        <Link
+          href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERING`}
+          className={styles.kpiCard}
+          prefetch={false}
+        >
+          <div className={styles.kpiTop}>
+            <h3 className={styles.kpiLabel}>Đang vận chuyển</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{ backgroundColor: "rgba(180, 101, 5, 0.12)", color: "var(--color-warning)" }}
+            >
+              <Truck size={20} style={{ flexShrink: 0 }} />
             </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: notHaveStockOrders > 0 ? "var(--color-danger)" : "var(--color-text)", margin: 0 }}>{notHaveStockOrders}</p>
-          </article>
-        </Link >
+          </div>
+          <p className={styles.kpiValue}>{deliveringOrders}</p>
+          <div className={styles.kpiFooter}>
+            <span>Đang trên đường giao</span>
+            <ArrowRight size={14} style={{ flexShrink: 0 }} />
+          </div>
+        </Link>
 
-        {/* thống kê thanh toán, tình trạng thanh toán */}
-        <article style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          padding: "1.25rem",
-          border: "1px solid var(--color-border)",
-          borderRadius: "0.875rem",
-          background: "var(--color-surface)",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <CreditCard size={20} color="var(--color-info)" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Thanh toán</h3>
+        {/* 4. Đã hoàn thành */}
+        <Link
+          href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=DELIVERED`}
+          className={styles.kpiCard}
+          prefetch={false}
+        >
+          <div className={styles.kpiTop}>
+            <h3 className={styles.kpiLabel}>Đã hoàn thành</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{ backgroundColor: "rgba(112, 222, 186, 0.3)", color: "var(--color-paid-text)" }}
+            >
+              <CheckCircle size={20} style={{ flexShrink: 0 }} />
+            </div>
+          </div>
+          <p className={styles.kpiValue}>{deliveredOrders}</p>
+          <div className={styles.kpiFooter}>
+            <span>Giao hàng thành công</span>
+            <ArrowRight size={14} style={{ flexShrink: 0 }} />
+          </div>
+        </Link>
+      </div>
+
+      {/* 4. VẬN HÀNH & PHÂN LOẠI CHI TIẾT THEO KỲ LỌC */}
+      <div className={styles.sectionHeader}>
+        <h2 className={styles.sectionTitle}>
+          <ShoppingBag size={18} color="var(--color-rose)" />
+          Vận hành & Phân loại chi tiết
+        </h2>
+        <span className={styles.sectionBadge}>Theo kỳ lọc</span>
+      </div>
+
+      <div className={styles.operationsGrid}>
+        {/* 5. Đơn trễ hạn SLA */}
+        <Link
+          href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&sla=late`}
+          className={`${styles.riskCard} ${slaViolatedOrders > 0 ? styles.riskCardDanger : ""}`}
+          prefetch={false}
+        >
+          <div className={styles.kpiTop}>
+            <h3 className={styles.kpiLabel}>Trễ hạn SLA</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{
+                backgroundColor: slaViolatedOrders > 0 ? "rgba(185, 28, 28, 0.12)" : "var(--color-bg)",
+                color: slaViolatedOrders > 0 ? "var(--color-danger)" : "var(--color-muted)",
+              }}
+            >
+              <AlertTriangle size={20} style={{ flexShrink: 0 }} />
+            </div>
+          </div>
+          <p className={`${styles.kpiValue} ${slaViolatedOrders > 0 ? styles.riskValueDanger : ""}`}>
+            {slaViolatedOrders}
+          </p>
+          <div className={styles.kpiFooter}>
+            <span>{slaViolatedOrders > 0 ? "Vượt quá thời hạn cam kết" : "Tiến độ đạt cam kết"}</span>
+            {slaViolatedOrders > 0 ? (
+              <span className={styles.riskBadge}>Cần xử lý</span>
+            ) : (
+              <span className={styles.safeBadge}>Bình thường</span>
+            )}
+          </div>
+        </Link>
+
+        {/* 6. Đơn chưa có hàng */}
+        <Link
+          href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&status=NO_STOCK`}
+          className={`${styles.riskCard} ${notHaveStockOrders > 0 ? styles.riskCardDanger : ""}`}
+          prefetch={false}
+        >
+          <div className={styles.kpiTop}>
+            <h3 className={styles.kpiLabel}>Chưa có hàng</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{
+                backgroundColor: notHaveStockOrders > 0 ? "rgba(185, 28, 28, 0.12)" : "var(--color-bg)",
+                color: notHaveStockOrders > 0 ? "var(--color-danger)" : "var(--color-muted)",
+              }}
+            >
+              <AlertCircle size={20} style={{ flexShrink: 0 }} />
+            </div>
+          </div>
+          <p className={`${styles.kpiValue} ${notHaveStockOrders > 0 ? styles.riskValueDanger : ""}`}>
+            {notHaveStockOrders}
+          </p>
+          <div className={styles.kpiFooter}>
+            <span>{notHaveStockOrders > 0 ? "Đơn thiếu hàng xuất" : "Đủ tồn kho"}</span>
+            {notHaveStockOrders > 0 ? (
+              <span className={styles.riskBadge}>Thiếu hàng</span>
+            ) : (
+              <span className={styles.safeBadge}>Đủ hàng</span>
+            )}
+          </div>
+        </Link>
+
+        {/* 7. Thống kê thanh toán */}
+        <article className={styles.breakdownCard}>
+          <div className={styles.breakdownHeader}>
+            <h3 className={styles.breakdownTitle}>Thanh toán</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{ backgroundColor: "rgba(3, 105, 161, 0.1)", color: "var(--color-primary)" }}
+            >
+              <CreditCard size={18} style={{ flexShrink: 0 }} />
+            </div>
           </div>
 
-          {/* link đến trang đơn hàng với filter đã chọn */}
-          <div style={{ display: "flex", flexDirection: "row", gap: "0.25rem", justifyContent: "space-between" }}>
-            {/* chưa thu */}
+          <div className={styles.breakdownList}>
+            {/* Chưa thu */}
             <Link
               href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=unpaid`}
-              style={{ textDecoration: "none" }}
+              className={styles.breakdownItem}
+              style={{
+                backgroundColor: "var(--color-unpaid-bg)",
+                color: "var(--color-unpaid-text)",
+              }}
               prefetch={false}
             >
-              <div className={styles.paymentStatus}
-                style={{
-                  backgroundColor: "var(--color-unpaid-bg)",
-                  color: "var(--color-unpaid-text)"
-                }}>
-                <span>Chưa thu:</span>
-                <strong>{unpaidOrders} đơn</strong>
-              </div>
+              <span>Chưa thu:</span>
+              <strong className={styles.breakdownValue}>{unpaidOrders} đơn</strong>
             </Link>
 
-            {/* chờ duyệt thanh toán */}
+            {/* Chờ duyệt */}
             <Link
               href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&paymentStatus=AWAIT_APPROVAL`}
-              style={{ textDecoration: "none" }}
+              className={styles.breakdownItem}
+              style={{
+                backgroundColor: "var(--color-await-bg)",
+                color: "var(--color-await-text)",
+              }}
               prefetch={false}
             >
-              <div className={styles.paymentStatus}
-                style={{
-                  backgroundColor: "var(--color-await-bg)",
-                  color: "var(--color-await-text)"
-                }}>
-                <span>Chờ duyệt:</span>
-                <strong>{awaitApprovalPaymentOrders} đơn</strong>
-              </div>
+              <span>Chờ duyệt:</span>
+              <strong className={styles.breakdownValue}>{awaitApprovalPaymentOrders} đơn</strong>
             </Link>
-            {/* đã thu */}
+
+            {/* Đã thu */}
             <Link
               href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&taskStatus=paid`}
-              style={{ textDecoration: "none" }}
+              className={styles.breakdownItem}
+              style={{
+                backgroundColor: "var(--color-paid-bg)",
+                color: "var(--color-paid-text)",
+              }}
               prefetch={false}
             >
-              <div className={styles.paymentStatus}
-                style={{
-                  backgroundColor: "var(--color-paid-bg)",
-                  color: "var(--color-paid-text)"
-                }}>
-                <span>Đã thu:</span>
-                <strong>{paidOrders} đơn</strong>
-              </div>
+              <span>Đã thu:</span>
+              <strong className={styles.breakdownValue}>{paidOrders} đơn</strong>
             </Link>
           </div>
-        </article >
+        </article>
 
-        {/* thống kê hình thức nhận hàng, tình trạng giao hàng. */}
-        <article style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          padding: "1.25rem",
-          border: "1px solid var(--color-border)",
-          borderRadius: "0.875rem",
-          background: "var(--color-surface)",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-            <ShoppingBag size={20} color="var(--color-rose)" />
-            <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Hình thức nhận</h3>
+        {/* 8. Thống kê hình thức nhận hàng */}
+        <article className={styles.breakdownCard}>
+          <div className={styles.breakdownHeader}>
+            <h3 className={styles.breakdownTitle}>Hình thức nhận</h3>
+            <div
+              className={styles.kpiIconWrapper}
+              style={{ backgroundColor: "rgba(244, 63, 94, 0.1)", color: "var(--color-rose)" }}
+            >
+              <ShoppingBag size={18} style={{ flexShrink: 0 }} />
+            </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "row", gap: "0.25rem", justifyContent: "space-between" }}>
-            {/* hình thức giao hàng */}
+          <div className={styles.breakdownList}>
+            {/* Giao hàng */}
             <Link
               href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&orderDelivery=DELIVERY`}
-              style={{ textDecoration: "none" }}
+              className={styles.breakdownItem}
+              style={{
+                backgroundColor: "var(--color-status-delivering-bg)",
+                color: "var(--color-status-delivering-text)",
+              }}
               prefetch={false}
             >
-              <div className={styles.paymentStatus}
-                style={{
-                  backgroundColor: "var(--color-status-delivering-bg)",
-                  color: "var(--color-status-delivering-text)"
-                }}>
-                <span>Giao hàng:</span>
-                <strong>{deliveryOrdersCount} đơn</strong>
-              </div>
+              <span>Giao tận nơi:</span>
+              <strong className={styles.breakdownValue}>{deliveryOrdersCount} đơn</strong>
             </Link>
 
-            {/* hình thức tự lấy */}
+            {/* Khách tự lấy */}
             <Link
               href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}&orderDelivery=SELF_PICKUP`}
-              style={{ textDecoration: "none" }}
+              className={styles.breakdownItem}
+              style={{
+                backgroundColor: "var(--color-status-preparing-bg)",
+                color: "var(--color-status-preparing-text)",
+              }}
               prefetch={false}
             >
-              <div className={styles.paymentStatus}
-                style={{
-                  backgroundColor: "var(--color-status-preparing-bg)",
-                  color: "var(--color-status-preparing-text)"
-                }}>
-                <span>Khách tự lấy:</span>
-                <strong>{selfPickupOrdersCount} đơn</strong>
-              </div>
+              <span>Khách tự lấy:</span>
+              <strong className={styles.breakdownValue}>{selfPickupOrdersCount} đơn</strong>
             </Link>
           </div>
-        </article >
-      </div >
+        </article>
+      </div>
 
-      {/* header thong ke tong */}
-      < h3 style={{ fontSize: "1.25rem", fontWeight: "700", color: "var(--color-text)" }
-      }> Thống kê tổng tất cả đơn</h3 >
+      {/* 5. DANH SÁCH ĐƠN HÀNG GẦN ĐÂY TRONG KỲ */}
+      <div className={styles.recentOrdersSection}>
+        <div className={styles.recentHeader}>
+          <div className={styles.recentTitleGroup}>
+            <h3 className={styles.recentTitle}>
+              {isSingleDay
+                ? `Đơn hàng hôm nay (${startDate})`
+                : `Đơn hàng từ ${startDate} đến ${endDate}`}
+            </h3>
+            <span className={styles.recentCountBadge}>
+              {recentOrders.length} đơn
+            </span>
+          </div>
 
-      {/* thống kê tất cả đơn tồn đọng chưa kịp xử lý trong hệ thống, k filter theo ngày. */}
-      < div className={styles.cards} style={{ marginTop: "0.25rem" }}>
-        <Link
-          href={`/orders?taskStatus=action_needed`}
-          style={{
-            fontSize: "0.875rem",
-            color: "var(--color-primary)",
-            fontWeight: "600",
-            textDecoration: "none"
-          }}
-          prefetch={false}
-        >
-          <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <AlertTriangle size={20} color="var(--color-danger)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Tất cả đơn tồn đọng trong hệ thống</h3>
-            </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-danger)", margin: 0 }}>{allPendingOrders}</p>
-          </article>
-        </Link>
-
-        {/* tất cả đơn chưa thanh toán thành công, bao gồm chờ duyệt. */}
-        <Link
-          href={`/orders?taskStatus=unpaid`}
-          style={{
-            fontSize: "0.875rem",
-            color: "var(--color-primary)",
-            fontWeight: "600",
-            textDecoration: "none"
-          }}
-          prefetch={false}
-        >
-          <article className={styles.card} style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <AlertTriangle size={20} color="var(--color-danger)" />
-              <h3 style={{ margin: 0, fontSize: "1rem", color: "var(--color-muted)" }}>Tất cả đơn chưa thanh toán thành công</h3>
-            </div>
-            <p style={{ fontSize: "2rem", fontWeight: "700", color: "var(--color-danger)", margin: 0 }}>{allUnpaidOrders}</p>
-          </article>
-        </Link>
-      </div >
-
-
-      {/* Đơn hàng gần đây */}
-      < div className={styles.recentOrdersSection} style={{ marginTop: "1rem", background: "var(--color-surface)", border: "1px solid var(--color-border)", padding: "1.5rem", borderRadius: "1rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
-          <h3 style={{ fontSize: "1.25rem", margin: 0 }}>
-            {startDateStr !== endDateStr ? `Đơn hàng trong khoảng thời gian ${startDate} đến ${endDate}`
-              : `Đơn hàng hôm nay ${startDate}`}
-            &nbsp;({recentOrders.length})
-          </h3>
           <Link
             href={`/orders?startDate=${startDateStr}&endDate=${endDateStr}`}
-            style={{
-              fontSize: "0.875rem",
-              color: "var(--color-primary)",
-              fontWeight: "600",
-              textDecoration: "none"
-            }}
+            className={styles.viewAllLink}
             prefetch={false}
           >
-            Xem tất cả &rarr;
+            Xem tất cả trong kỳ &rarr;
           </Link>
         </div>
 
-        {
-          recentOrders.length === 0 ? (
-            <p style={{ color: "var(--color-muted)", fontSize: "0.9rem" }}>Chưa có đơn hàng nào trong hệ thống.</p>
-          ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Mã đơn</th>
-                    <th>Khách hàng</th>
-                    <th>Trạng thái</th>
-                    <th>Người giao</th>
-                    <th>Ngày tạo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* hiển thị 30 đơn hàng đầu tiên */}
-                  {recentOrders.map(order => (
-                    <tr key={order.id}>
-                      {/* order code */}
-                      <td>
-                        <Link
-                          href={`/orders/${order.id}`}
-                          style={{ fontWeight: "600", color: "var(--color-text)", textDecoration: "none" }}
-                          prefetch={false}
-                        >
-                          {order.orderCode}
-                        </Link>
-                      </td>
+        {recentOrders.length === 0 ? (
+          <div className={styles.emptyState}>
+            <Inbox size={40} color="var(--color-muted)" style={{ opacity: 0.6, flexShrink: 0 }} />
+            <p style={{ margin: 0, fontWeight: 500 }}>Chưa có đơn hàng nào trong khoảng thời gian này.</p>
+          </div>
+        ) : (
+          <div className={styles.tableWrapper}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Mã đơn</th>
+                  <th>Khách hàng</th>
+                  <th>Trạng thái</th>
+                  <th>Người giao</th>
+                  <th>Ngày tạo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentOrders.map((order) => (
+                  <tr key={order.id} className={styles.tableRow}>
+                    {/* Mã đơn */}
+                    <td>
+                      <Link
+                        href={`/orders/${order.id}`}
+                        className={styles.orderCodeLink}
+                        prefetch={false}
+                      >
+                        {order.orderCode}
+                      </Link>
+                    </td>
 
-                      {/* customer name */}
-                      <td>{order.customerName}</td>
+                    {/* Khách hàng */}
+                    <td>
+                      <span className={styles.customerName}>{order.customerName}</span>
+                    </td>
 
-                      {/* status */}
-                      <td>
-                        <span style={{
-                          fontSize: "0.75rem",
-                          fontWeight: "600",
-                          padding: "0.2rem 0.5rem",
-                          borderRadius: "999px",
-                          background: `${STATUS_COLORS[order.orderStatus]}`,
-                          color: STATUS_TEXT_COLORS[order.orderStatus]
-                        }}>
-                          {STATUS_LABELS[order.orderStatus]}
-                        </span>
-                      </td>
+                    {/* Trạng thái */}
+                    <td>
+                      <span
+                        className={styles.statusBadge}
+                        style={{
+                          backgroundColor: STATUS_COLORS[order.orderStatus],
+                          color: STATUS_TEXT_COLORS[order.orderStatus],
+                        }}
+                      >
+                        {STATUS_LABELS[order.orderStatus]}
+                      </span>
+                    </td>
 
-                      {/* delivery person name */}
-                      <td style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
+                    {/* Người giao */}
+                    <td>
+                      <span className={styles.deliveryPerson}>
                         {order.deliveryPerson?.name || "—"}
-                      </td>
+                      </span>
+                    </td>
 
-                      {/* created at */}
-                      <td style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
+                    {/* Ngày tạo */}
+                    <td>
+                      <span className={styles.dateCell}>
                         {formatDateTime(order.createdAt)}
-                      </td>
-                    </tr>
-                  ))}
-
-                </tbody>
-              </table>
-            </div>
-          )
-        }
-      </div >
-    </section >
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

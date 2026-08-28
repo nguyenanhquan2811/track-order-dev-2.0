@@ -1,23 +1,16 @@
 import "server-only";
 
-import { OrderStatus, PhotoType } from "@prisma/client";
+import { PhotoType } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
 import { signPhotoPaths } from "@/modules/orders/server/photoUrls";
-import { TRACKING_EXPIRY_DAYS } from "../constants";
+import { TRACKING_SCOPES } from "../domain/scopes";
 import { hashTrackingToken } from "../server/token";
-import { effectiveTrackingExpiry } from "../domain/expiry";
+import { resolvePublicTrackingGrant, TrackingLookupError } from "./resolvePublicTrackingGrant";
 
-export class TrackingLookupError extends Error {
-  constructor(public readonly status: 400 | 404 | 410, message: string) {
-    super(message);
-    this.name = "TrackingLookupError";
-  }
-}
+export { TrackingLookupError } from "./resolvePublicTrackingGrant";
 
 export async function getPublicOrderByToken(rawToken: string) {
-  if (!/^[A-Za-z0-9_-]{40,64}$/.test(rawToken)) {
-    throw new TrackingLookupError(400, "Link không hợp lệ hoặc đã bị thay đổi.");
-  }
+  const grant = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.ORDER_STATUS);
   const token = await prisma.trackingToken.findUnique({
     where: { tokenHash: hashTrackingToken(rawToken) },
     include: {
@@ -36,29 +29,17 @@ export async function getPublicOrderByToken(rawToken: string) {
   if (!token || token.revokedAt) {
     throw new TrackingLookupError(404, "Không tìm thấy đơn hàng hoặc link đã bị thu hồi.");
   }
-
-  const deliveryTime = token.order.deliveredAt ??
-    (token.order.orderStatus === OrderStatus.DELIVERED ? token.order.updatedAt : null);
-  const effectiveExpiry = effectiveTrackingExpiry(token.expiresAt, deliveryTime);
-  if (effectiveExpiry && effectiveExpiry <= new Date()) {
-    throw new TrackingLookupError(410, `Link đã hết hạn sau ${TRACKING_EXPIRY_DAYS} ngày kể từ khi giao hàng.`);
-  }
-
-  const scopes = Array.isArray(token.scopes)
-    ? token.scopes.filter((scope): scope is string => typeof scope === "string")
+  const photos = grant.scopes.includes(TRACKING_SCOPES.ORDER_PHOTOS)
+    ? await signPhotoPaths(token.order.photos)
     : [];
-  if (!scopes.includes("order:status")) {
-    throw new TrackingLookupError(404, "Link không có quyền xem trạng thái đơn hàng.");
-  }
-  const photos = scopes.includes("order:photos") ? await signPhotoPaths(token.order.photos) : [];
   return {
     orderCode: token.order.orderCode,
     orderStatus: token.order.orderStatus,
     customerName: token.order.customerName,
-    deliveryPerson: scopes.includes("order:delivery") ? token.order.deliveryPerson : null,
-    deliveryAddress: scopes.includes("order:delivery") ? token.order.deliveryAddress : null,
+    deliveryPerson: grant.scopes.includes(TRACKING_SCOPES.ORDER_DELIVERY) ? token.order.deliveryPerson : null,
+    deliveryAddress: grant.scopes.includes(TRACKING_SCOPES.ORDER_DELIVERY) ? token.order.deliveryAddress : null,
     deadline: token.order.slaDeadline,
     photos,
-    expiresAt: effectiveExpiry,
+    expiresAt: grant.expiresAt,
   };
 }

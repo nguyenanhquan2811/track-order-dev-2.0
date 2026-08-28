@@ -51,6 +51,45 @@ export async function deleteOrderCommand(input: unknown) {
       throw orderErrors.forbidden();
     }
 
+    const [allocationCount, evidenceCount, reviewCount, decisionCount, providerRequests] = await Promise.all([
+      tx.paymentAllocation.count({ where: { paymentIntent: { orderId: order.id } } }),
+      tx.paymentEvidenceSubmission.count({ where: { paymentIntent: { orderId: order.id } } }),
+      tx.paymentReviewCase.count({
+        where: { OR: [{ orderId: order.id }, { paymentIntent: { orderId: order.id } }] },
+      }),
+      tx.paymentAuditEvent.count({
+        where: {
+          orderId: order.id,
+          eventType: {
+            in: [
+              "PAYMENT_AUTO_CONFIRMED",
+              "PAYMENT_MANUALLY_APPROVED",
+              "PAYMENT_REJECTED",
+              "PAYMENT_RECONCILED",
+              "PAYMENT_DISPUTED",
+              "PAYMENT_EVIDENCE_SUBMITTED",
+            ],
+          },
+        },
+      }),
+      tx.paymentProviderRequest.findMany({
+        where: { paymentIntent: { orderId: order.id } },
+        select: { id: true, status: true },
+      }),
+    ]);
+    if (allocationCount + evidenceCount + reviewCount + decisionCount > 0) {
+      throw orderErrors.financialActivityPreventsDelete();
+    }
+    if (providerRequests.some((request) => request.status !== "CANCELLED")) {
+      throw orderErrors.providerCancellationPreventsDelete();
+    }
+
+    // Draft payment artifacts may be removed before the Order. Immutable lifecycle
+    // audit rows remain with nullable references and their metadata snapshots.
+    await tx.paymentEvidenceUploadTicket.deleteMany({ where: { paymentIntent: { orderId: order.id } } });
+    await tx.paymentProviderRequest.deleteMany({ where: { paymentIntent: { orderId: order.id } } });
+    await tx.paymentIntent.deleteMany({ where: { orderId: order.id } });
+
     // Persist snapshot/outbox while order data is still available. Nothing is
     // delivered externally until this transaction has deleted the order and committed.
     const log = await tx.orderStatusLog.create({

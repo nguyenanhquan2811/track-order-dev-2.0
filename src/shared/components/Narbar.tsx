@@ -30,12 +30,14 @@ const primaryNavItems: NavItem[] = [
     { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật", permission: PERMISSIONS.ORDER.UPDATE_INFOR },
     { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.UPDATE_STATUS },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
+    { href: "/payments/review", label: "Đối soát thanh toán", permission: PERMISSIONS.PAYMENT.TRANSACTION_VIEW },
     { href: "/audit", label: "Lịch sử", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
 ];
 
 // 2. Menu Cài đặt (Hiển thị submenu nếu > 1 quyền, hoặc hiển thị trực tiếp nếu chỉ có 1 quyền)
 const settingsNavItems: NavItem[] = [
     { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
+    { href: "/settings/payments", label: "Cấu hình thanh toán", permission: PERMISSIONS.PAYMENT.SETTINGS_VIEW },
     { href: "/settings/notifications", label: "Cài đặt thông báo", permission: PERMISSIONS.ORDER.VIEW },
     { href: "/settings/notifications/manage", label: "Quản lý thông báo", permission: PERMISSIONS.ROLE.UPDATE },
     { href: "/users", label: "Người dùng", permission: PERMISSIONS.USER.VIEW_LIST },

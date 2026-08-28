@@ -2,7 +2,6 @@ import "server-only";
 
 import { after } from "next/server";
 import type { TypeNotification } from "@prisma/client";
-import type { Actor } from "@/modules/authz";
 import type { PreparedNotificationRecipient } from "@/modules/notifications/types";
 import { drainPushOutbox } from "@/modules/notifications/push/drainPushOutbox";
 import { broadcastOrderUpdate } from "@/modules/realtime/actions";
@@ -19,9 +18,14 @@ export interface CommittedOrderMutation {
   version: number;
 }
 
+interface PublicationActor {
+  id: number;
+  name: string;
+}
+
 // publish order mutation sau khi transaction db thành công
 export function publishCommittedOrderMutation(
-  actor: Actor,
+  actor: PublicationActor,
   mutation: CommittedOrderMutation,
 ): void {
   after(async () => {

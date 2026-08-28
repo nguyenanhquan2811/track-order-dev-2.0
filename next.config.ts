@@ -13,6 +13,16 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
 
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "img.vietqr.io",
+        pathname: "/image/**",
+      },
+    ],
+  },
+
   experimental: {
     serverActions: {
       bodySizeLimit: '4mb', // giới hạn của vercel free tier

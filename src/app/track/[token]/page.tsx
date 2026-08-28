@@ -8,6 +8,8 @@ import { headers } from "next/headers";
 import { consumeDistributedRateLimit } from "@/infrastructure/distributedRateLimit";
 import { getClientIpFromHeaders } from "@/infrastructure/getClientIp";
 import { ViewImageMulti } from "@/shared/components/order/OrderPhotos";
+import { getPublicPaymentSnapshot } from "@/modules/payments/public";
+import { PublicPaymentCard } from "@/modules/payments/client/PublicPaymentCard";
 
 function errorView(message: string) {
   return (
@@ -39,6 +41,14 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
   } catch (error) {
     if (error instanceof TrackingLookupError) return errorView(error.message);
     return errorView("Không thể tải thông tin đơn hàng. Vui lòng thử lại.");
+  }
+  let payment: Awaited<ReturnType<typeof getPublicPaymentSnapshot>> | null = null;
+  let paymentLoadFailed = false;
+  try {
+    payment = await getPublicPaymentSnapshot(token);
+  } catch (error) {
+    // Link cũ không có scope thanh toán là trường hợp tương thích hợp lệ.
+    if (!(error instanceof TrackingLookupError)) paymentLoadFailed = true;
   }
 
   const statusLabel = STATUS_LABELS[order.orderStatus] ?? order.orderStatus;
@@ -112,8 +122,17 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
         </div>
       </div>
 
+      {payment?.available && (
+        <PublicPaymentCard trackingToken={token} initialSnapshot={payment} />
+      )}
+      {paymentLoadFailed && (
+        <div className={styles.card} role="alert" style={{ maxWidth: "720px", marginTop: "1rem" }}>
+          Chưa thể tải thông tin thanh toán. Vui lòng tải lại trang sau ít phút.
+        </div>
+      )}
+
       <div style={{ marginTop: "2rem", textAlign: "center", color: "var(--color-muted)", fontSize: "0.8rem", maxWidth: "420px" }}>
-        Link sử dụng token ngẫu nhiên có thể thu hồi. Vui lòng chỉ chia sẻ cho người cần tra cứu.
+        Liên kết sẽ tự động hết hạn sau {TRACKING_EXPIRY_DAYS} ngày kể từ khi giao hàng thành công.
       </div>
     </div>
   );
