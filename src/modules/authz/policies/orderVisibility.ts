@@ -15,7 +15,10 @@ export function buildOrderVisibilityWhere(
   view?: 'list' | 'detail'
 ): Record<string, unknown> {
   // Users with VIEW_ENTIRE see everything
-  if (hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE)) {
+  if (
+    hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE) ||
+    hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
+  ) {
     return {};
   }
 

@@ -64,7 +64,7 @@ export default async function OrdersPage({
 
   // Check permissions hiển thị các thông tin liên quan
   const viewSearch = true;
-  const viewOrderDelivery = hasViewEntir || hasCreate || hasUpdateInfor;
+  const viewOrderDelivery = hasViewEntir || hasCreate;
   const viewOrderStatus = hasViewEntir || hasCreate || hasUpdateStatus;
   const viewPaymentStatus = hasViewEntir || hasViewPayment;
   const viewOrderType = true;
