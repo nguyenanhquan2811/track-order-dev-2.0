@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { deleteOrderCommand } from "@/modules/orders/actions";
 
@@ -37,6 +37,12 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
         });
     }
 
+    useEffect(() => {
+        if (!error) return;
+        const timer = setTimeout(() => setError(""), 5000);
+        return () => clearTimeout(timer);
+    }, [error]);
+
     return (
         <div style={{
             display: "inline-block",
@@ -71,7 +77,7 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
             >
                 {pending ? "Đang xóa..." : "Xóa Đơn Hàng"}
             </button>
-            {error && setTimeout(() => setError(""), 5000) && <p style={{ color: "var(--color-danger)", fontSize: "0.7rem", marginTop: "0.25rem" }}>{error}</p>}
+            {error && <p style={{ color: "var(--color-danger)", fontSize: "0.7rem", marginTop: "0.25rem" }}>{error}</p>}
         </div>
     );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import {
   approvePaymentManuallyAction,
   reconcileBankTransactionAction,
@@ -131,6 +131,12 @@ export function PaymentOperations({
   const selectedTotal = useMemo(() => intent?.transactions
     .filter((transaction) => selected.includes(transaction.id))
     .reduce((sum, transaction) => sum + BigInt(transaction.amount), BigInt(0)) ?? BigInt(0), [intent, selected]);
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
 
   if (!intent) {
     return <div className={styles.empty}>Đơn hàng cũ chưa có yêu cầu thanh toán chuyển khoản mới.</div>;
