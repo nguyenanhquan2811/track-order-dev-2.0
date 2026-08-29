@@ -75,6 +75,7 @@ export function authorizeOrderStatusTransition(
   if (order.orderStatus === "CANCELLED" && toStatus === "CREATED") {
     return (
       (hasPermission(actor, PERMISSIONS.ORDER.CREATE) && actor.id === order.createdById) ||
+      hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR) ||
       hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)
     )
       ? { allowed: true }
