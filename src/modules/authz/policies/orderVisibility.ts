@@ -61,7 +61,10 @@ export function canActorAccessOrder(
   actor: Actor,
   order: { createdById: number; deliveryPersonId: number | null },
 ): boolean {
-  if (hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE)) {
+  if (
+    hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE) ||
+    hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
+  ) {
     return true;
   }
   if (actor.roleSlug === 'sales') return order.createdById === actor.id;
