@@ -72,7 +72,7 @@ Tất cả internal route dùng Bearer `CRON_SECRET` hoặc `PAYMENT_WORKER_SECR
 5. Chạy concurrent DB tests: hai worker provision, duplicate webhook, webhook tới trước create response và hai quyết định payment đồng thời.
 
 ### Xử lý P3009 của migration `190000`
-
+s 
 Không dùng `migrate resolve` trước khi kiểm tra trạng thái thật của database. Đối chiếu `_prisma_migrations` và bốn enum value mà migration `190000` thêm:
 
 - Nếu cả bốn enum value đã tồn tại và migration không còn side effect nào khác cần chạy, đánh dấu `20260828190000_payos_payment_requests` là `--applied`, rồi chạy deploy để migration `190100` tạo table/index/default/FK.

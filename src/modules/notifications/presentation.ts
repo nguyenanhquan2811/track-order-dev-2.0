@@ -65,6 +65,14 @@ function withoutLeadingIcon(value: string): string {
     return value.replace(/^[^\p{L}\p{N}]+/u, "");
 }
 
+/**
+ * Describe actor and previous value.
+ * @param actorName - Name of the actor.
+ * @param from - Previous value.
+ * @param to - New value.
+ * @param fallbackAction - Fallback action.
+ * @returns String describing the actor and previous value.
+ */
 function describeActorAndPreviousValue(
     actorName: string,
     from: string | null,
@@ -75,6 +83,9 @@ function describeActorAndPreviousValue(
     return `${actorName} ${fallbackAction}`;
 }
 
+/**
+ * Build presentation label for notification.
+ */
 function buildPresentationLabel(
     eventCode: string | null | undefined,
     snapshot: NotificationEventSnapshot,
