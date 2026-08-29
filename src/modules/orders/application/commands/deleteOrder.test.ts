@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
     orderStatusLog: {
       create: vi.fn(),
     },
+    notificationEvent: { updateMany: vi.fn() },
     paymentAllocation: { count: vi.fn() },
     paymentEvidenceSubmission: { count: vi.fn() },
     paymentReviewCase: { count: vi.fn() },
@@ -75,6 +76,7 @@ const order = {
   deliveryPersonId: null,
   orderStatus: OrderStatus.CREATED,
   paymentStatus: PaymentStatus.NOT_CONFIRMED,
+  totalAmount: BigInt(1_500_000),
   version: 3,
   photos: [
     { filePath: "orders/10/photo-a.jpg" },
@@ -90,6 +92,10 @@ describe("hard delete order command", () => {
     mocks.authorize.mockReturnValue({ allowed: true });
     mocks.tx.order.findUnique.mockResolvedValue(order);
     mocks.tx.orderStatusLog.create.mockResolvedValue({ id: 50 });
+    mocks.tx.notificationEvent.updateMany.mockImplementation(async () => {
+      mocks.sequence.push("detach-notification-log");
+      return { count: 1 };
+    });
     mocks.tx.paymentAllocation.count.mockResolvedValue(0);
     mocks.tx.paymentEvidenceSubmission.count.mockResolvedValue(0);
     mocks.tx.paymentReviewCase.count.mockResolvedValue(0);
@@ -126,7 +132,18 @@ describe("hard delete order command", () => {
       orderCode: "BH00010",
     });
 
-    expect(mocks.sequence).toEqual(["snapshot", "delete", "commit", "storage", "publish"]);
+    expect(mocks.sequence).toEqual([
+      "snapshot",
+      "detach-notification-log",
+      "delete",
+      "commit",
+      "storage",
+      "publish",
+    ]);
+    expect(mocks.tx.notificationEvent.updateMany).toHaveBeenCalledWith({
+      where: { orderId: 10 },
+      data: { logId: null },
+    });
     expect(mocks.tx.order.deleteMany).toHaveBeenCalledWith({ where: { id: 10, version: 3 } });
     expect(mocks.storageRemove).toHaveBeenCalledWith([
       "orders/10/photo-a.jpg",
@@ -150,7 +167,7 @@ describe("hard delete order command", () => {
 
     expect(mocks.storageRemove).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();
-    expect(mocks.sequence).toEqual(["snapshot"]);
+    expect(mocks.sequence).toEqual(["snapshot", "detach-notification-log"]);
   });
 
   it("refuses hard delete once financial activity exists", async () => {
@@ -163,6 +180,16 @@ describe("hard delete order command", () => {
     expect(mocks.tx.paymentIntent.deleteMany).not.toHaveBeenCalled();
     expect(mocks.tx.order.deleteMany).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();
+  });
+
+  it("allows deletion when totalAmount is present without financial activity", async () => {
+    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).resolves.toEqual({
+      success: true,
+      orderCode: "BH00010",
+    });
+
+    expect(order.totalAmount).toBe(BigInt(1_500_000));
+    expect(mocks.tx.order.deleteMany).toHaveBeenCalledWith({ where: { id: 10, version: 3 } });
   });
 
   it("waits for the remote payOS request to be cancelled before hard delete", async () => {

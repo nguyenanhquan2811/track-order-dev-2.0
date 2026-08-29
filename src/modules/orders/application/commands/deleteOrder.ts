@@ -116,6 +116,15 @@ export async function deleteOrderCommand(input: unknown) {
     });
     const notificationBatch = await prepareOrderNotifications(tx, [event]);
 
+    // Notification snapshots are self-contained after an order is deleted. Detach
+    // their log relation explicitly so deleting the Order does not make Postgres
+    // update the same notification_events row through both the Order and
+    // OrderStatusLog cascading paths in one statement.
+    await tx.notificationEvent.updateMany({
+      where: { orderId: order.id },
+      data: { logId: null },
+    });
+
     // deleteMany preserves optimistic concurrency while still physically deleting.
     // OrderStatusLog, DeliveryPhoto and TrackingToken are deleted by FK cascade;
     // NotificationEvent/UserNotification survive through SetNull + snapshot.
