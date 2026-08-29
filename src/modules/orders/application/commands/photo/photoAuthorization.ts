@@ -31,7 +31,7 @@ export function checkPhotoMutationAllowed(
     if (!hasPermission(actor, PERMISSIONS.PAYMENT.UPDATE)) {
       return orderResult.failure(orderErrors.forbidden());
     }
-    if (order.createdById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)) {
+    if (order.createdById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) && !hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)) {
       return orderResult.failure(orderErrors.forbidden());
     }
     if (order.paymentStatus === PaymentStatus.PAID) {

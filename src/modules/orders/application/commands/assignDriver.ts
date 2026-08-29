@@ -35,7 +35,7 @@ export async function assignDriverCommand(input: unknown) {
     const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
     if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
-    const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE);
+    const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR);
     if (!canAssignAny) {
       if (data.driverIdOrNull !== null && data.driverIdOrNull !== actor.id) {
         return orderResult.failure(orderErrors.forbidden());

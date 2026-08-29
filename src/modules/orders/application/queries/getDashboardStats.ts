@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import type { Actor } from "@/modules/authz";
 import { AUTHZ_PERMISSIONS, buildOrderVisibilityWhere, hasPermission } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
+import { PERMISSIONS } from "@/permissions/registry";
 
 interface AggregateRow {
   totalOrders: bigint;
@@ -22,7 +23,7 @@ interface AggregateRow {
 }
 
 function rawVisibility(actor: Actor): Prisma.Sql {
-  if (hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE)) return Prisma.empty;
+  if (hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE) || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)) return Prisma.empty;
   if (actor.roleSlug === "sales") return Prisma.sql`AND "createdById" = ${actor.id}`;
   if (actor.roleSlug === "delivery") {
     return Prisma.sql`AND ("deliveryPersonId" = ${actor.id} OR "deliveryPersonId" IS NULL)`;

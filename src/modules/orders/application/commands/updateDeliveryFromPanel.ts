@@ -60,7 +60,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
       if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden(authorization.reason));
 
-      const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE);
+      const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR);
 
       // nếu không có quyền giao hàng thì không cho phép đổi người giao hàng thành chính mình hoặc hủy giao hàng
       if (!canAssignAny) {

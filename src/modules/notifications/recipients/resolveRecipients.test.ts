@@ -79,7 +79,7 @@ describe("resolveNotificationRecipients", () => {
                                 role: {
                                     rolePermissions: {
                                         some: {
-                                            permission: { code: PERMISSIONS.ORDER.VIEW_ENTIRE },
+                                            permission: { code: { in: [PERMISSIONS.ORDER.VIEW_ENTIRE, PERMISSIONS.ORDER.UPDATE_INFOR] } },
                                         },
                                     },
                                 },

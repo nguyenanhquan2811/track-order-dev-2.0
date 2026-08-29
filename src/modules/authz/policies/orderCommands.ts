@@ -41,7 +41,7 @@ export function authorizeOrderCommand(
       // Can only assign to self or reassign if already assigned to self
       // Unless has VIEW_ENTIRE (admin/coordinator)
       if (
-        !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) ||
+        !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) &&
         !hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
       ) {
         if (order.deliveryPersonId !== null && order.deliveryPersonId !== actor.id) {
