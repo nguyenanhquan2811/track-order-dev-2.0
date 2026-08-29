@@ -40,7 +40,11 @@ vi.mock("@/modules/notifications/events/orderEvents", () => ({ deriveOrderNotifi
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: mocks.prepare }));
 vi.mock("./orderMutationConcurrency", () => ({
   lockOrderForMutation: mocks.lockOrder,
-  resolveOrderMutationVersion: vi.fn(({ currentVersion }: { currentVersion: number }) => currentVersion),
+  resolveOrderMutationVersion: vi.fn(({ currentVersion }: { currentVersion: number }) => ({
+    success: true,
+    message: "Phiên bản đơn hàng hợp lệ.",
+    data: currentVersion,
+  })),
 }));
 vi.mock("./mutationSupport", () => ({ publishCommittedOrderMutation: mocks.publishOrder }));
 vi.mock("@/modules/payments/application/intentLifecycle", () => ({
@@ -89,7 +93,11 @@ describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
       toStatus: OrderStatus.CREATED,
       version: 4,
       expectedOrderStatus: OrderStatus.CANCELLED,
-    })).resolves.toEqual({ success: true, data: { version: 5 } });
+    })).resolves.toEqual({
+      success: true,
+      message: "Cập nhật trạng thái đơn hàng thành công.",
+      data: { version: 5 },
+    });
 
     expect(mocks.createIntent).toHaveBeenCalledWith(
       mocks.tx,
@@ -119,7 +127,11 @@ describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
       toStatus: OrderStatus.CREATED,
       version: 4,
       expectedOrderStatus: OrderStatus.CANCELLED,
-    })).resolves.toEqual({ success: true, data: { version: 5 } });
+    })).resolves.toEqual({
+      success: true,
+      message: "Cập nhật trạng thái đơn hàng thành công.",
+      data: { version: 5 },
+    });
 
     expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({

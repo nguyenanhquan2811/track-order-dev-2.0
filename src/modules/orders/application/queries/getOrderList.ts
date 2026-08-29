@@ -10,9 +10,10 @@ import {
 import { z } from "zod";
 import type { Actor } from "@/modules/authz/domain/actor";
 import { buildOrderVisibilityWhere } from "@/modules/authz/policies/orderVisibility";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { prisma } from "@/infrastructure/db";
 import { isValidVietnamDate, startOfVietnamDate } from "@/shared/utils/timezone";
+import { runOrderOperation } from "../runOrderOperation";
 
 const DateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isValidVietnamDate, "Ngày không hợp lệ");
 
@@ -76,8 +77,10 @@ export function buildOrderListWhere(
   actor: Actor,
   rawInput: unknown,
   now = new Date(),
-): { where: Prisma.OrderWhereInput; input: z.output<typeof OrderListSchema> } {
-  const input = OrderListSchema.parse(rawInput);
+){
+  const parsed = OrderListSchema.safeParse(rawInput);
+  if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+  const input = parsed.data;
   const filters: Prisma.OrderWhereInput[] = [
     buildOrderVisibilityWhere(actor, 'list') as Prisma.OrderWhereInput,
   ];
@@ -147,7 +150,7 @@ export function buildOrderListWhere(
   }
 
   const cursor = decodeOrderCursor(input.cursor);
-  if (input.cursor && !cursor) throw orderErrors.invalidCursor();
+  if (input.cursor && !cursor) return orderResult.failure(orderErrors.invalidCursor());
   if (cursor) {
     const cursorDate = new Date(cursor.createdAt);
     filters.push({
@@ -158,12 +161,18 @@ export function buildOrderListWhere(
     });
   }
 
-  return { where: { AND: filters }, input };
+  return orderResult.success(
+    { where: { AND: filters }, input },
+    "Bộ lọc danh sách đơn hàng hợp lệ.",
+  );
 }
 
 export async function getOrderList(actor: Actor, rawInput: unknown) {
-  const { where, input } = buildOrderListWhere(actor, rawInput);
-  const rows = await prisma.order.findMany({
+  return runOrderOperation("order.list", async () => {
+    const plan = buildOrderListWhere(actor, rawInput);
+    if (!plan.success) return plan;
+    const { where, input } = plan.data;
+    const rows = await prisma.order.findMany({
     where,
     take: input.take + 1,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -173,13 +182,14 @@ export async function getOrderList(actor: Actor, rawInput: unknown) {
     },
   });
 
-  const hasMore = rows.length > input.take;
-  const orders = hasMore ? rows.slice(0, input.take) : rows;
-  const last = orders.at(-1);
+    const hasMore = rows.length > input.take;
+    const orders = hasMore ? rows.slice(0, input.take) : rows;
+    const last = orders.at(-1);
 
-  return {
-    orders,
-    hasMore,
-    nextCursor: hasMore && last ? encodeOrderCursor(last) : null,
-  };
+    return orderResult.success({
+      orders,
+      hasMore,
+      nextCursor: hasMore && last ? encodeOrderCursor(last) : null,
+    }, "Tải danh sách đơn hàng thành công.");
+  }, { inputType: typeof rawInput });
 }

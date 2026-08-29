@@ -8,7 +8,8 @@ import { logger } from "@/infrastructure/logger";
 import { canActorAccessOrder, hasPermission, requireActor } from "@/modules/authz";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { PERMISSIONS } from "@/permissions/registry";
-import { orderErrors } from "@/modules/orders/domain/types";
+import { orderErrors, orderResult } from "@/modules/orders/domain/types";
+import { runOrderOperation } from "../../runOrderOperation";
 
 const DeletePhotoSchema = z.object({ photoId: z.number().int().positive() });
 
@@ -20,18 +21,21 @@ function storagePathFromStoredValue(filePath: string): string | null {
 }
 
 export async function deletePhotoCommand(input: unknown) {
-  const { photoId } = DeletePhotoSchema.parse(input);
-  const actor = await requireActor();
+  return runOrderOperation("order.deletePhoto", async () => {
+    const parsed = DeletePhotoSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+    const { photoId } = parsed.data;
+    const actor = await requireActor();
 
-  const result = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
     const photo = await tx.deliveryPhoto.findUnique({ where: { id: photoId }, include: { order: true } });
-    if (!photo) throw orderErrors.photoNotFound();
-    if (!canActorAccessOrder(actor, photo.order)) throw orderErrors.forbidden();
+    if (!photo) return orderResult.failure(orderErrors.photoNotFound());
+    if (!canActorAccessOrder(actor, photo.order)) return orderResult.failure(orderErrors.forbidden());
     if (photo.uploadedById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.DELETE)) {
-      throw orderErrors.forbidden();
+      return orderResult.failure(orderErrors.forbidden());
     }
     if (photo.order.orderStatus === OrderStatus.DELIVERED && photo.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT) {
-      throw orderErrors.photoLocked();
+      return orderResult.failure(orderErrors.photoLocked());
     }
     if (
       photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT &&
@@ -40,7 +44,7 @@ export async function deletePhotoCommand(input: unknown) {
       const count = await tx.deliveryPhoto.count({
         where: { orderId: photo.orderId, photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT },
       });
-      if (count <= 1) throw orderErrors.paymentEvidenceRequired();
+      if (count <= 1) return orderResult.failure(orderErrors.paymentEvidenceRequired());
     }
 
     await tx.deliveryPhoto.delete({ where: { id: photo.id } });
@@ -55,15 +59,17 @@ export async function deletePhotoCommand(input: unknown) {
         changedById: actor.id,
       },
     });
-    return { orderId: photo.orderId, filePath: photo.filePath };
+    return orderResult.success({ orderId: photo.orderId, filePath: photo.filePath });
   });
+    if (!result.success) return result;
 
-  const storagePath = storagePathFromStoredValue(result.filePath);
+    const storagePath = storagePathFromStoredValue(result.data.filePath);
   if (storagePath) {
     const { error } = await supabaseAdmin.storage.from("photos").remove([storagePath]);
     if (error) logger.error("Storage cleanup failed after photo deletion", { photoId, storagePath, error: error.message });
   }
   revalidatePath("/orders");
-  revalidatePath(`/orders/${result.orderId}`);
-  return { success: true as const };
+    revalidatePath(`/orders/${result.data.orderId}`);
+    return orderResult.success({}, "Xóa ảnh minh chứng thành công.");
+  });
 }

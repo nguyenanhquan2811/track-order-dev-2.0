@@ -9,7 +9,11 @@ interface OrderActionPanelContextValue {
   refresh: () => void;
 }
 
-const OrderActionPanelContext = createContext<OrderActionPanelContextValue | null>(null);
+const OrderActionPanelContext = createContext<OrderActionPanelContextValue>({
+  version: 0,
+  acceptVersion: () => undefined,
+  refresh: () => undefined,
+});
 
 export function OrderActionPanelProvider({
   initialVersion,
@@ -43,8 +47,5 @@ export function OrderActionPanelProvider({
 }
 
 export function useOrderActionPanel() {
-  const context = useContext(OrderActionPanelContext);
-  if (!context) throw new Error("Order actions must be rendered inside OrderActionPanelProvider");
-  return context;
+  return useContext(OrderActionPanelContext);
 }
-

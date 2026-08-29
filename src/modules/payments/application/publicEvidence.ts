@@ -12,6 +12,7 @@ import { resolvePublicTrackingGrant } from "@/modules/tracking/application/resol
 import { TRACKING_SCOPES } from "@/modules/tracking/domain/scopes";
 import { readPaymentEnvironmentFlags, resolvePaymentFeatures } from "../config";
 import { publishCommittedPublicPaymentSignal } from "../publicRealtime";
+import { publicResult } from "@/modules/tracking/domain/publicResult";
 
 const ALLOWED_EVIDENCE_MIME_TYPES = [
   "image/jpeg",
@@ -63,7 +64,9 @@ function extensionForMime(mimeType: typeof ALLOWED_EVIDENCE_MIME_TYPES[number]):
 }
 
 async function requireEvidenceIntent(rawToken: string) {
-  const grant = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE);
+  const grantResult = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE);
+  if (!grantResult.success) return grantResult;
+  const grant = grantResult.data;
   const [intent, settings] = await Promise.all([
     prisma.paymentIntent.findFirst({
       where: { orderId: grant.orderId },
@@ -85,28 +88,28 @@ async function requireEvidenceIntent(rawToken: string) {
     evidenceEnabled: settings?.evidenceEnabled ?? false,
   });
   if (!features.evidence) {
-    throw new PublicPaymentEvidenceError(404, "Gửi ảnh thanh toán hiện chưa được bật.");
+    return publicResult.failure(404, "Gửi ảnh thanh toán hiện chưa được bật.");
   }
   if (!intent || intent.status !== "ACTIVE") {
-    throw new PublicPaymentEvidenceError(409, "Yêu cầu thanh toán này không còn nhận ảnh xác nhận.");
+    return publicResult.failure(409, "Yêu cầu thanh toán này không còn nhận ảnh xác nhận.");
   }
   if (intent.order.orderStatus === "CANCELLED") {
-    throw new PublicPaymentEvidenceError(409, "Đơn hàng đã hủy nên không thể gửi ảnh thanh toán.");
+    return publicResult.failure(409, "Đơn hàng đã hủy nên không thể gửi ảnh thanh toán.");
   }
   if (intent.order.paymentStatus === "PAID") {
-    throw new PublicPaymentEvidenceError(409, "Thanh toán đã được xác nhận; bạn không cần gửi thêm ảnh.");
+    return publicResult.failure(409, "Thanh toán đã được xác nhận; bạn không cần gửi thêm ảnh.");
   }
   if (intent.order.paymentStatus === "CASH") {
-    throw new PublicPaymentEvidenceError(409, "Đơn hàng được ghi nhận thanh toán bằng tiền mặt.");
+    return publicResult.failure(409, "Đơn hàng được ghi nhận thanh toán bằng tiền mặt.");
   }
   if (intent.evidenceSubmissions.length > 0) {
-    throw new PublicPaymentEvidenceError(409, "Ảnh thanh toán đã được gửi trước đó và đang chờ kiểm tra.");
+    return publicResult.failure(409, "Ảnh thanh toán đã được gửi trước đó và đang chờ kiểm tra.");
   }
   if (intent.provider === "PAYOS" && (
     intent.providerRequest?.status !== "READY"
     || !intent.providerRequest.readyAt
   )) {
-    throw new PublicPaymentEvidenceError(409, "Mã QR thanh toán vẫn đang được chuẩn bị.");
+    return publicResult.failure(409, "Mã QR thanh toán vẫn đang được chuẩn bị.");
   }
   const evidenceDelayStartedAt = intent.provider === "PAYOS"
     ? intent.providerRequest!.readyAt!
@@ -115,63 +118,71 @@ async function requireEvidenceIntent(rawToken: string) {
     evidenceDelayStartedAt.getTime() + (settings?.evidenceDelayMinutes ?? 15) * 60_000,
   );
   if (availableAt > new Date()) {
-    throw new PublicPaymentEvidenceError(
+    return publicResult.failure(
       409,
       `Bạn có thể gửi ảnh sau ${availableAt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}. Hệ thống vẫn đang chờ ngân hàng cập nhật.`,
     );
   }
-  return { grant, intent };
+  return publicResult.success({ grant, intent }, "Yêu cầu thanh toán có thể nhận ảnh xác nhận.");
 }
 
 export async function issuePublicEvidenceUploadUrls(rawToken: string, input: unknown) {
-  const data = issueEvidenceSchema.parse(input);
-  const { grant, intent } = await requireEvidenceIntent(rawToken);
-  const bucket = evidenceBucket();
-  const expiresAt = new Date(Date.now() + EVIDENCE_TICKET_TTL_MS);
-  const tickets = data.files.map((file) => {
-    const id = randomUUID();
-    return {
-      id,
-      mimeType: file.mimeType,
-      sizeBytes: file.sizeBytes,
-      path: `payments/${intent.publicId}/evidence/${id}.${extensionForMime(file.mimeType)}`,
-    };
-  });
-
-  await prisma.paymentEvidenceUploadTicket.createMany({
-    data: tickets.map((ticket) => ({
-      id: ticket.id,
-      paymentIntentId: intent.id,
-      trackingTokenId: grant.tokenId,
-      storageBucket: bucket,
-      storageKey: ticket.path,
-      expectedMimeType: ticket.mimeType,
-      expectedSizeBytes: ticket.sizeBytes,
-      expiresAt,
-    })),
-  });
-
+  const parsed = issueEvidenceSchema.safeParse(input);
+  if (!parsed.success) {
+    return publicResult.failure(400, "Thông tin ảnh không hợp lệ. Chỉ chọn tối đa 3 ảnh, mỗi ảnh không quá 5 MB.");
+  }
+  const required = await requireEvidenceIntent(rawToken);
+  if (!required.success) return required;
+  const { grant, intent } = required.data;
   try {
-    return await Promise.all(tickets.map(async (ticket) => {
+    const data = parsed.data;
+    const bucket = evidenceBucket();
+    const expiresAt = new Date(Date.now() + EVIDENCE_TICKET_TTL_MS);
+    const tickets = data.files.map((file) => {
+      const id = randomUUID();
+      return {
+        id,
+        mimeType: file.mimeType,
+        sizeBytes: file.sizeBytes,
+        path: `payments/${intent.publicId}/evidence/${id}.${extensionForMime(file.mimeType)}`,
+      };
+    });
+
+    await prisma.paymentEvidenceUploadTicket.createMany({
+      data: tickets.map((ticket) => ({
+        id: ticket.id,
+        paymentIntentId: intent.id,
+        trackingTokenId: grant.tokenId,
+        storageBucket: bucket,
+        storageKey: ticket.path,
+        expectedMimeType: ticket.mimeType,
+        expectedSizeBytes: ticket.sizeBytes,
+        expiresAt,
+      })),
+    });
+
+    const uploads = [];
+    for (const ticket of tickets) {
       const { data: signed, error } = await supabaseAdmin.storage
         .from(bucket)
         .createSignedUploadUrl(ticket.path);
       if (error || !signed) {
-        throw new PublicPaymentEvidenceError(503, "Dịch vụ tải ảnh đang gián đoạn. Vui lòng thử lại sau.");
+        await prisma.paymentEvidenceUploadTicket.deleteMany({
+          where: { id: { in: tickets.map((item) => item.id) }, consumedAt: null },
+        }).catch(() => undefined);
+        return publicResult.failure(503, "Dịch vụ tải ảnh đang gián đoạn. Vui lòng thử lại sau.");
       }
-      return {
+      uploads.push({
         ticketId: ticket.id,
         bucket,
         path: ticket.path,
         token: signed.token,
         expiresAt: expiresAt.toISOString(),
-      };
-    }));
-  } catch (error) {
-    await prisma.paymentEvidenceUploadTicket.deleteMany({
-      where: { id: { in: tickets.map((ticket) => ticket.id) }, consumedAt: null },
-    }).catch(() => undefined);
-    throw error;
+      });
+    }
+    return publicResult.success(uploads, "Chuẩn bị tải ảnh thanh toán thành công.");
+  } catch {
+    return publicResult.failure(500, "Chưa thể chuẩn bị tải ảnh. Vui lòng thử lại sau.");
   }
 }
 
@@ -190,39 +201,46 @@ async function verifyEvidenceObject(ticket: {
   storageKey: string;
   expectedMimeType: string;
   expectedSizeBytes: number;
-}): Promise<VerifiedEvidenceFile> {
+}) {
   const storage = supabaseAdmin.storage.from(ticket.storageBucket);
   const [{ data: objectInfo, error: infoError }, { data: blob, error: downloadError }] = await Promise.all([
     storage.info(ticket.storageKey),
     storage.download(ticket.storageKey),
   ]);
   if (infoError || !objectInfo || downloadError || !blob) {
-    throw new PublicPaymentEvidenceError(400, "Không tìm thấy một ảnh đã tải lên. Vui lòng chọn ảnh và thử lại.");
+    return publicResult.failure(400, "Không tìm thấy một ảnh đã tải lên. Vui lòng chọn ảnh và thử lại.");
   }
   const bytes = Buffer.from(await blob.arrayBuffer());
   const metadata = (objectInfo.metadata ?? {}) as { size?: number; mimetype?: string };
   const actualSize = Number(metadata.size ?? bytes.byteLength);
   const actualMime = String(metadata.mimetype ?? blob.type ?? "").toLowerCase();
   if (actualSize !== ticket.expectedSizeBytes || bytes.byteLength !== ticket.expectedSizeBytes) {
-    throw new PublicPaymentEvidenceError(400, "Kích thước ảnh không khớp với tệp đã chọn.");
+    return publicResult.failure(400, "Kích thước ảnh không khớp với tệp đã chọn.");
   }
   if (actualMime && actualMime !== ticket.expectedMimeType.toLowerCase()) {
-    throw new PublicPaymentEvidenceError(400, "Định dạng ảnh không khớp với tệp đã chọn.");
+    return publicResult.failure(400, "Định dạng ảnh không khớp với tệp đã chọn.");
   }
-  return {
+  return publicResult.success({
     ticketId: ticket.id,
     storageBucket: ticket.storageBucket,
     storageKey: ticket.storageKey,
     mimeType: ticket.expectedMimeType,
     sizeBytes: ticket.expectedSizeBytes,
     sha256: createHash("sha256").update(bytes).digest("hex"),
-  };
+  }, "Xác minh ảnh thanh toán thành công.");
 }
 
 export async function finalizePublicPaymentEvidence(rawToken: string, input: unknown) {
-  const data = finalizeEvidenceSchema.parse(input);
-  const grant = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE);
-  const existingMutation = await prisma.paymentEvidenceSubmission.findUnique({
+  const parsed = finalizeEvidenceSchema.safeParse(input);
+  if (!parsed.success) {
+    return publicResult.failure(400, "Thông tin gửi xác nhận không hợp lệ. Vui lòng kiểm tra ảnh và ghi chú.");
+  }
+  const grantResult = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE);
+  if (!grantResult.success) return grantResult;
+  const grant = grantResult.data;
+  const data = parsed.data;
+  try {
+    const existingMutation = await prisma.paymentEvidenceSubmission.findUnique({
     where: { mutationId: data.mutationId },
     select: {
       publicId: true,
@@ -235,9 +253,12 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
       existingMutation.paymentIntent.orderId !== grant.orderId
       || existingMutation.trackingTokenId !== grant.tokenId
     ) {
-      throw new PublicPaymentEvidenceError(409, "Mã gửi ảnh đã được sử dụng cho một yêu cầu thanh toán khác.");
+      return publicResult.failure(409, "Mã gửi ảnh đã được sử dụng cho một yêu cầu thanh toán khác.");
     }
-    return { success: true as const, submissionId: existingMutation.publicId, unchanged: true as const };
+    return publicResult.success(
+      { submissionId: existingMutation.publicId, unchanged: true as const },
+      "Ảnh thanh toán đã được ghi nhận trước đó.",
+    );
   }
 
   const tickets = await prisma.paymentEvidenceUploadTicket.findMany({
@@ -245,7 +266,7 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
     orderBy: { createdAt: "asc" },
   });
   if (tickets.length !== data.ticketIds.length) {
-    throw new PublicPaymentEvidenceError(400, "Một hoặc nhiều lượt tải ảnh không hợp lệ.");
+    return publicResult.failure(400, "Một hoặc nhiều lượt tải ảnh không hợp lệ.");
   }
   const first = tickets[0];
   if (tickets.some((ticket) =>
@@ -254,17 +275,22 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
     || ticket.consumedAt !== null
     || ticket.expiresAt <= new Date()
   )) {
-    throw new PublicPaymentEvidenceError(410, "Lượt tải ảnh đã hết hạn hoặc đã được sử dụng. Vui lòng chọn ảnh lại.");
+    return publicResult.failure(410, "Lượt tải ảnh đã hết hạn hoặc đã được sử dụng. Vui lòng chọn ảnh lại.");
   }
   const intent = await prisma.paymentIntent.findUnique({
     where: { id: first.paymentIntentId },
     select: { orderId: true },
   });
   if (!intent || intent.orderId !== grant.orderId) {
-    throw new PublicPaymentEvidenceError(403, "Ảnh không thuộc yêu cầu thanh toán của link này.");
+    return publicResult.failure(403, "Ảnh không thuộc yêu cầu thanh toán của link này.");
   }
 
-  const verifiedFiles = await Promise.all(tickets.map(verifyEvidenceObject));
+  const verifiedFiles: VerifiedEvidenceFile[] = [];
+  for (const ticket of tickets) {
+    const verified = await verifyEvidenceObject(ticket);
+    if (!verified.success) return verified;
+    verifiedFiles.push(verified.data);
+  }
   const now = new Date();
   const committed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "orders" WHERE "id" = ${grant.orderId} FOR UPDATE`;
@@ -284,9 +310,12 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
         retry.paymentIntentId !== first.paymentIntentId
         || retry.trackingTokenId !== grant.tokenId
       ) {
-        throw new PublicPaymentEvidenceError(409, "Mã gửi ảnh đã được sử dụng cho một yêu cầu thanh toán khác.");
+        return publicResult.failure(409, "Mã gửi ảnh đã được sử dụng cho một yêu cầu thanh toán khác.");
       }
-      return { submissionId: retry.publicId, mutation: null };
+      return publicResult.success(
+        { submissionId: retry.publicId, mutation: null },
+        "Ảnh thanh toán đã được ghi nhận trước đó.",
+      );
     }
 
     const [currentOrder, currentIntent, currentTickets, priorSubmission] = await Promise.all([
@@ -296,21 +325,21 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
       tx.paymentEvidenceSubmission.findUnique({ where: { paymentIntentId: first.paymentIntentId } }),
     ]);
     if (!currentOrder || !currentIntent || currentIntent.orderId !== currentOrder.id) {
-      throw new PublicPaymentEvidenceError(404, "Không tìm thấy yêu cầu thanh toán.");
+      return publicResult.failure(404, "Không tìm thấy yêu cầu thanh toán.");
     }
     if (priorSubmission) {
-      throw new PublicPaymentEvidenceError(409, "Ảnh thanh toán đã được gửi trước đó và đang chờ kiểm tra.");
+      return publicResult.failure(409, "Ảnh thanh toán đã được gửi trước đó và đang chờ kiểm tra.");
     }
     if (currentIntent.status !== "ACTIVE" || currentOrder.orderStatus === "CANCELLED") {
-      throw new PublicPaymentEvidenceError(409, "Yêu cầu thanh toán này không còn nhận ảnh xác nhận.");
+      return publicResult.failure(409, "Yêu cầu thanh toán này không còn nhận ảnh xác nhận.");
     }
     if (currentOrder.paymentStatus === "PAID") {
-      throw new PublicPaymentEvidenceError(409, "Thanh toán đã được xác nhận; bạn không cần gửi thêm ảnh.");
+      return publicResult.failure(409, "Thanh toán đã được xác nhận; bạn không cần gửi thêm ảnh.");
     }
     if (currentTickets.length !== data.ticketIds.length || currentTickets.some((ticket) =>
       ticket.consumedAt !== null || ticket.expiresAt <= now || ticket.trackingTokenId !== grant.tokenId
     )) {
-      throw new PublicPaymentEvidenceError(410, "Lượt tải ảnh đã hết hạn hoặc đã được sử dụng.");
+      return publicResult.failure(410, "Lượt tải ảnh đã hết hạn hoặc đã được sử dụng.");
     }
 
     const submission = await tx.paymentEvidenceSubmission.create({
@@ -381,7 +410,7 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
       toStatus: currentOrder.orderStatus,
       toPayment: "AWAIT_APPROVAL",
     }]);
-    return {
+    return publicResult.success({
       submissionId: submission.publicId,
       mutation: {
         orderId: currentOrder.id,
@@ -394,17 +423,25 @@ export async function finalizePublicPaymentEvidence(rawToken: string, input: unk
         version: currentOrder.version + (shouldAwaitApproval ? 1 : 0),
         publicPaymentId: currentIntent.publicId,
       },
-    };
+    }, "Ghi nhận ảnh thanh toán thành công.");
   });
 
-  if (committed.mutation) {
-    publishCommittedOrderMutation({ id: 0, name: "Khách hàng" }, committed.mutation);
+  if (!committed.success) return committed;
+  const committedData = committed.data;
+  if (committedData.mutation) {
+    publishCommittedOrderMutation({ id: 0, name: "Khách hàng" }, committedData.mutation);
     publishCommittedPublicPaymentSignal({
-      publicPaymentId: committed.mutation.publicPaymentId,
+      publicPaymentId: committedData.mutation.publicPaymentId,
       publicStatus: "AWAIT_APPROVAL",
       updatedAt: now.toISOString(),
       evidenceSubmitted: true,
     });
   }
-  return { success: true as const, submissionId: committed.submissionId };
+  return publicResult.success(
+    { submissionId: committedData.submissionId },
+    "Ghi nhận ảnh thanh toán thành công.",
+  );
+  } catch {
+    return publicResult.failure(500, "Chưa thể ghi nhận ảnh thanh toán. Vui lòng thử lại sau.");
+  }
 }

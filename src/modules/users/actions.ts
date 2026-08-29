@@ -8,6 +8,7 @@ import { resetPasswordAction as resetPassword } from "./commands/resetPassword";
 import { toggleActiveAction as toggleActive } from "./commands/toggleActive";
 import { AuthorizationError } from "@/modules/authz";
 import { z, ZodError } from "zod";
+import { withSuccessMessage } from "@/shared/types/actionResult";
 
 const UpdateUserFromEditorSchema = z.object({
   userId: z.number().int().positive(),
@@ -17,9 +18,12 @@ const UpdateUserFromEditorSchema = z.object({
   newPassword: z.string().optional(),
 });
 
-async function runUserAction<T>(action: () => Promise<T>): Promise<T | { success: false; error: string }> {
+async function runUserAction<T extends { success: boolean }>(
+  action: () => Promise<T>,
+  successMessage = "Cập nhật người dùng thành công.",
+) {
   try {
-    return await action();
+    return withSuccessMessage(await action(), successMessage);
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return { success: false, error: "Bạn không có quyền thực hiện thao tác này." };
@@ -36,11 +40,11 @@ export async function assignRoleAction(input: unknown) {
 }
 
 export async function createUserCommand(input: unknown) {
-  return runUserAction(() => createUser(input));
+  return runUserAction(() => createUser(input), "Tạo người dùng thành công.");
 }
 
 export async function deleteUserCommand(input: unknown) {
-  return runUserAction(() => deleteUser(input));
+  return runUserAction(() => deleteUser(input), "Xóa người dùng thành công.");
 }
 
 export async function editProfileAction(input: unknown) {
@@ -48,11 +52,11 @@ export async function editProfileAction(input: unknown) {
 }
 
 export async function resetPasswordAction(input: unknown) {
-  return runUserAction(() => resetPassword(input));
+  return runUserAction(() => resetPassword(input), "Đặt lại mật khẩu thành công.");
 }
 
 export async function toggleActiveAction(input: unknown) {
-  return runUserAction(() => toggleActive(input));
+  return runUserAction(() => toggleActive(input), "Cập nhật trạng thái người dùng thành công.");
 }
 
 /** Gom toàn bộ thao tác của form chỉnh sửa user vào một incoming request. */

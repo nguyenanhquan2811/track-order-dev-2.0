@@ -33,15 +33,27 @@ export function PublicPaymentCard({
   const qrLoadFailed = snapshot.qrUrl !== null && failedQrUrl === snapshot.qrUrl;
 
   const refreshSnapshot = useCallback(async () => {
-    if (document.visibilityState !== "visible") return;
-    const response = await fetch("/api/public/payments/snapshot", {
-      headers: { Authorization: `Bearer ${trackingToken}` },
-      cache: "no-store",
-    });
-    if (!response.ok) throw new Error(await readErrorMessage(response));
-    const next = await response.json() as PublicPaymentSnapshot;
-    setSnapshot(next);
-    setFeedback(null);
+    if (document.visibilityState !== "visible") {
+      return { success: true as const, message: "Trang hiện không hoạt động." };
+    }
+    try {
+      const response = await fetch("/api/public/payments/snapshot", {
+        headers: { Authorization: `Bearer ${trackingToken}` },
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        return { success: false as const, error: await readErrorMessage(response) };
+      }
+      const next = await response.json() as PublicPaymentSnapshot;
+      setSnapshot(next);
+      setFeedback(null);
+      return { success: true as const, message: "Cập nhật trạng thái thanh toán thành công." };
+    } catch {
+      return {
+        success: false as const,
+        error: "Chưa thể cập nhật trạng thái thanh toán. Vui lòng thử lại sau.",
+      };
+    }
   }, [trackingToken]);
 
   useEffect(() => {
@@ -49,14 +61,9 @@ export function PublicPaymentCard({
     let cancelled = false;
 
     async function refreshSafely() {
-      try {
-        await refreshSnapshot();
-      } catch (error) {
-        if (!cancelled) {
-          setFeedback(error instanceof Error
-            ? error.message
-            : "Chưa thể cập nhật trạng thái thanh toán. Vui lòng thử lại sau.");
-        }
+      const result = await refreshSnapshot();
+      if (!cancelled && !result.success) {
+        setFeedback(result.error);
       }
     }
 
@@ -105,11 +112,11 @@ export function PublicPaymentCard({
         channel = supabase
           .channel(`public_payment_${credentials.topicToken}`, { config: { private: true } })
           .on("broadcast", { event: "public_payment_update" }, () => {
-            void refreshSnapshot().catch(() => undefined);
+            void refreshSnapshot();
           })
           .subscribe((status) => {
             if (status === "SUBSCRIBED") {
-              void refreshSnapshot().catch(() => undefined);
+              void refreshSnapshot();
             }
           });
         const delay = Math.max(30_000, credentials.accessTokenExpiresAt - Date.now() - 60_000);

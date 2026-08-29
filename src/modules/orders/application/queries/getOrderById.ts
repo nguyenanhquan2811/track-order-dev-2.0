@@ -4,9 +4,15 @@ import type { Actor } from "@/modules/authz";
 import { buildOrderVisibilityWhere } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
 import { signPhotoPaths } from "../../server/photoUrls";
+import { orderErrors, orderResult } from "../../domain/types";
+import { runOrderOperation } from "../runOrderOperation";
 
 export async function getOrderByIdScoped(actor: Actor, orderId: number) {
-  const order = await prisma.order.findFirst({
+  return runOrderOperation("order.getById", async () => {
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return orderResult.failure(orderErrors.invalidInput());
+    }
+    const order = await prisma.order.findFirst({
     where: {
       AND: [
         { id: orderId },
@@ -35,12 +41,19 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
       photos: { orderBy: { createdAt: "asc" } },
     },
   });
-  if (!order) return null;
-  return { ...order, photos: await signPhotoPaths(order.photos) };
+    if (!order) return orderResult.failure(orderErrors.notFound());
+    const photos = await signPhotoPaths(order.photos);
+    if (!photos.success) return photos;
+    return orderResult.success(
+      { ...order, photos: photos.data },
+      "Tải chi tiết đơn hàng thành công.",
+    );
+  }, { orderId });
 }
 
 export async function getAssignableDrivers() {
-  return prisma.user.findMany({
+  return runOrderOperation("order.getAssignableDrivers", async () => {
+    const drivers = await prisma.user.findMany({
     where: {
       isActive: true,
       role: {
@@ -51,5 +64,7 @@ export async function getAssignableDrivers() {
     },
     select: { id: true, name: true, phone_number: true },
     orderBy: { name: "asc" },
+    });
+    return orderResult.success(drivers, "Tải danh sách người giao hàng thành công.");
   });
 }

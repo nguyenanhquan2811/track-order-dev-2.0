@@ -4,7 +4,11 @@ import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/cl
 import type { Actor } from "@/modules/authz";
 import { canActorAccessOrder, hasPermission } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
-import { orderErrors } from "@/modules/orders/domain/types";
+import {
+  orderErrors,
+  orderResult,
+  type OrderOperationResult,
+} from "@/modules/orders/domain/types";
 
 interface PhotoOrderContext {
   createdById: number;
@@ -14,43 +18,44 @@ interface PhotoOrderContext {
   paymentStatus: PaymentStatus;
 }
 
-export function assertPhotoMutationAllowed(
+export function checkPhotoMutationAllowed(
   actor: Actor,
   order: PhotoOrderContext,
   photoType: PhotoType,
-): void {
+): OrderOperationResult<null> {
   if (!canActorAccessOrder(actor, order)) {
-    throw orderErrors.forbidden();
+    return orderResult.failure(orderErrors.forbidden());
   }
 
   if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
     if (!hasPermission(actor, PERMISSIONS.PAYMENT.UPDATE)) {
-      throw orderErrors.forbidden();
+      return orderResult.failure(orderErrors.forbidden());
     }
     if (order.createdById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)) {
-      throw orderErrors.forbidden();
+      return orderResult.failure(orderErrors.forbidden());
     }
     if (order.paymentStatus === PaymentStatus.PAID) {
-      throw orderErrors.paymentEvidenceLocked();
+      return orderResult.failure(orderErrors.paymentEvidenceLocked());
     }
-    return;
+    return orderResult.success(null, "Được phép thay đổi ảnh thanh toán.");
   }
 
   if (!hasPermission(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
-    throw orderErrors.forbidden();
+    return orderResult.failure(orderErrors.forbidden());
   }
   if (order.deliveryPersonId !== actor.id) {
-    throw orderErrors.forbidden();
+    return orderResult.failure(orderErrors.forbidden());
   }
 
   if (photoType === PhotoType.BEFORE_DELIVERY && order.orderStatus !== OrderStatus.PREPARED) {
-    throw orderErrors.beforeDeliveryPhotoNotAllowed();
+    return orderResult.failure(orderErrors.beforeDeliveryPhotoNotAllowed());
   }
   if (
     (photoType === PhotoType.AFTER_DELIVERY || photoType === PhotoType.RECEIPT) &&
     order.orderStatus !== OrderStatus.DELIVERING &&
     !(order.orderDelivery === OrderDelivery.SELF_PICKUP && order.orderStatus === OrderStatus.PREPARED)
   ) {
-    throw orderErrors.completionPhotoNotAllowed();
+    return orderResult.failure(orderErrors.completionPhotoNotAllowed());
   }
+  return orderResult.success(null, "Được phép thay đổi ảnh giao hàng.");
 }

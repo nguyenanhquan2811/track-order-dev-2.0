@@ -8,10 +8,11 @@ import { requireActor } from "@/modules/authz";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { buildOrderPaymentEvent } from "@/modules/notifications/events/orderLifecycleEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { orderErrors } from "../../../domain/types";
+import { orderErrors, orderResult } from "../../../domain/types";
 import { publishCommittedOrderMutation } from "../mutationSupport";
-import { assertPhotoMutationAllowed } from "./photoAuthorization";
+import { checkPhotoMutationAllowed } from "./photoAuthorization";
 import { UploadMetaSchema } from "./validateUpload";
+import { runOrderOperation } from "../../runOrderOperation";
 
 const FinalizedUploadSchema = UploadMetaSchema.pick({
   mimeType: true,
@@ -34,49 +35,76 @@ interface StorageMetadata {
 }
 
 export async function finalizeUploadsCommand(input: unknown) {
-  const data = FinalizeUploadsSchema.parse(input);
-  const actor = await requireActor();
-  const order = await prisma.order.findUnique({ where: { id: data.orderId } });
-  if (!order) throw orderErrors.notFound();
+  return runOrderOperation("order.finalizeUploads", async () => {
+    const parsed = FinalizeUploadsSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidUpload());
+    const data = parsed.data;
+    const actor = await requireActor();
+    const order = await prisma.order.findUnique({ where: { id: data.orderId } });
+    if (!order) return orderResult.failure(orderErrors.notFound());
 
   for (const upload of data.uploads) {
-    assertPhotoMutationAllowed(actor, order, upload.photoType as PhotoType);
+    const authorization = checkPhotoMutationAllowed(actor, order, upload.photoType as PhotoType);
+    if (!authorization.success) return authorization;
     const expectedPrefix = `orders/${order.id}/${upload.photoType}/${actor.id}-`;
     if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..")) {
-      throw orderErrors.invalidUpload();
+      return orderResult.failure(orderErrors.invalidUpload());
     }
   }
 
-  const verifiedUploads = await Promise.all(data.uploads.map(async (upload) => {
+    const verifiedUploads: Array<(typeof data.uploads)[number]> = [];
+    for (const upload of data.uploads) {
     const { data: objectInfo, error } = await supabaseAdmin.storage.from("photos").info(upload.path);
-    if (error || !objectInfo) throw orderErrors.uploadNotFound();
+      if (error || !objectInfo) return orderResult.failure(orderErrors.uploadNotFound());
 
     const metadata = (objectInfo.metadata ?? {}) as StorageMetadata;
     const actualSize = Number(metadata.size ?? upload.sizeBytes);
     const actualMime = String(metadata.mimetype ?? upload.mimeType).toLowerCase();
-    if (actualSize <= 0 || actualSize > 10 * 1024 * 1024) throw orderErrors.invalidUpload();
-    if (actualSize !== upload.sizeBytes) throw orderErrors.invalidUpload();
-    if (actualMime && actualMime !== upload.mimeType.toLowerCase()) throw orderErrors.invalidUpload();
+      if (actualSize <= 0 || actualSize > 10 * 1024 * 1024) return orderResult.failure(orderErrors.invalidUpload());
+      if (actualSize !== upload.sizeBytes) return orderResult.failure(orderErrors.invalidUpload());
+      if (actualMime && actualMime !== upload.mimeType.toLowerCase()) {
+        return orderResult.failure(orderErrors.invalidUpload());
+      }
 
-    return {
+      verifiedUploads.push({
       ...upload,
       sizeBytes: actualSize,
-      mimeType: actualMime || upload.mimeType,
-    };
-  }));
+      mimeType: upload.mimeType,
+      });
+    }
 
   if (data.submitPaymentForApproval) {
-    if (data.version === undefined) throw orderErrors.versionConflict();
+    if (data.version === undefined) return orderResult.failure(orderErrors.versionConflict());
     if (verifiedUploads.some((upload) => upload.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT)) {
-      throw orderErrors.paymentProofRequired();
+      return orderResult.failure(orderErrors.paymentProofRequired());
     }
   }
 
-  const committed = await prisma.$transaction(async (tx) => {
+    const committedResult = await prisma.$transaction(async (tx) => {
     const current = await tx.order.findUnique({ where: { id: data.orderId } });
-    if (!current) throw orderErrors.notFound();
+    if (!current) return orderResult.failure(orderErrors.notFound());
     for (const upload of verifiedUploads) {
-      assertPhotoMutationAllowed(actor, current, upload.photoType as PhotoType);
+      const authorization = checkPhotoMutationAllowed(actor, current, upload.photoType as PhotoType);
+      if (!authorization.success) return authorization;
+    }
+
+    let nextVersion = current.version;
+    let shouldNotifyPayment = false;
+    if (data.submitPaymentForApproval && current.paymentStatus !== PaymentStatus.AWAIT_APPROVAL) {
+      if (
+        current.paymentStatus !== PaymentStatus.NOT_CONFIRMED &&
+        current.paymentStatus !== PaymentStatus.PAY_LATER &&
+        current.paymentStatus !== PaymentStatus.DEBT
+      ) {
+        return orderResult.failure(orderErrors.invalidPaymentTransition());
+      }
+      const update = await tx.order.updateMany({
+        where: { id: current.id, version: data.version },
+        data: { paymentStatus: PaymentStatus.AWAIT_APPROVAL, version: { increment: 1 } },
+      });
+      if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
+      nextVersion = current.version + 1;
+      shouldNotifyPayment = true;
     }
 
     await tx.deliveryPhoto.createMany({
@@ -103,26 +131,11 @@ export async function finalizeUploadsCommand(input: unknown) {
           changedById: actor.id,
         },
       });
-      return { version: current.version, mutation: null };
+      return orderResult.success({ version: current.version, mutation: null });
     }
 
     if (current.paymentStatus === PaymentStatus.AWAIT_APPROVAL) {
-      return { version: current.version, mutation: null };
-    }
-    if (
-      current.paymentStatus !== PaymentStatus.NOT_CONFIRMED &&
-      current.paymentStatus !== PaymentStatus.PAY_LATER &&
-      current.paymentStatus !== PaymentStatus.DEBT
-    ) {
-      throw orderErrors.invalidPaymentTransition();
-    }
-
-    const update = await tx.order.updateMany({
-      where: { id: current.id, version: data.version },
-      data: { paymentStatus: PaymentStatus.AWAIT_APPROVAL, version: { increment: 1 } },
-    });
-    if (update.count === 0) {
-      throw orderErrors.versionConflict();
+      return orderResult.success({ version: current.version, mutation: null });
     }
 
     const log = await tx.orderStatusLog.create({
@@ -149,8 +162,11 @@ export async function finalizeUploadsCommand(input: unknown) {
       toPayment: PaymentStatus.AWAIT_APPROVAL,
     });
     const notificationBatch = await prepareOrderNotifications(tx, [event]);
-    return {
-      version: current.version + 1,
+    if (!shouldNotifyPayment) {
+      return orderResult.success({ version: nextVersion, mutation: null });
+    }
+    return orderResult.success({
+      version: nextVersion,
       mutation: {
         orderId: current.id,
         orderCode: current.orderCode,
@@ -159,13 +175,21 @@ export async function finalizeUploadsCommand(input: unknown) {
         typeNotification: TypeNotification.UPDATE_PAYMENT_STATUS,
         recipients: notificationBatch.recipients,
         pushDeliveryIds: notificationBatch.pushDeliveryIds,
-        version: current.version + 1,
+        version: nextVersion,
       },
-    };
+    });
   });
 
-  if (committed.mutation) publishCommittedOrderMutation(actor, committed.mutation);
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${data.orderId}`);
-  return { success: true as const, version: committed.version };
+    if (!committedResult.success) return committedResult;
+    const committed = committedResult.data;
+    if (committed.mutation) publishCommittedOrderMutation(actor, committed.mutation);
+    revalidatePath("/orders");
+    revalidatePath(`/orders/${data.orderId}`);
+    return orderResult.success(
+      { version: committed.version },
+      data.submitPaymentForApproval
+        ? "Đã tải ảnh và gửi thanh toán chờ duyệt."
+        : "Tải ảnh minh chứng thành công.",
+    );
+  });
 }

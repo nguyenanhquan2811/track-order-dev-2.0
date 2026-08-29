@@ -9,9 +9,10 @@ import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { PERMISSIONS } from "@/permissions/registry";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 import { publishCommittedOrderMutation } from "./mutationSupport";
+import { runOrderOperation } from "../runOrderOperation";
 
 const DeliveryPatchSchema = z.object({
   deliveryAddress: z.string().trim().max(500).nullable().optional(),
@@ -35,12 +36,15 @@ const UpdateDeliveryFromPanelSchema = DeliveryPatchSchema.extend({
 
 //update thông tin giao hàng
 export async function updateDeliveryFromPanelCommand(input: unknown) {
-  const data = UpdateDeliveryFromPanelSchema.parse(input);
-  const actor = await requireActor();
+  return runOrderOperation("order.updateDeliveryFromPanel", async () => {
+    const parsed = UpdateDeliveryFromPanelSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+    const data = parsed.data;
+    const actor = await requireActor();
 
-  const committed = await prisma.$transaction(async (tx) => {
+    const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
-    if (!order) throw orderErrors.notFound();
+    if (!order) return orderResult.failure(orderErrors.notFound());
 
     // kiểm tra quyền update thông tin
     const hasInfoInput =
@@ -49,28 +53,28 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       data.dispatchNote !== undefined;
     if (hasInfoInput) {
       const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_INFOR, order);
-      if (!authorization.allowed) throw orderErrors.forbidden(authorization.reason);
+      if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden(authorization.reason));
     }
 
     if (data.deliveryPersonId !== undefined) {
       const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
-      if (!authorization.allowed) throw orderErrors.forbidden(authorization.reason);
+      if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden(authorization.reason));
 
       const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE);
 
       // nếu không có quyền giao hàng thì không cho phép đổi người giao hàng thành chính mình hoặc hủy giao hàng
       if (!canAssignAny) {
         if (data.deliveryPersonId !== null && data.deliveryPersonId !== actor.id) {
-          throw orderErrors.forbidden();
+          return orderResult.failure(orderErrors.forbidden());
         }
         if (data.deliveryPersonId === null && order.deliveryPersonId !== actor.id) {
-          throw orderErrors.forbidden("Bạn không có quyền giao hàng");
+          return orderResult.failure(orderErrors.forbidden("Bạn không có quyền giao hàng"));
         }
       }
 
       // không cho phép đổi người giao hàng khi đơn đang giao
       if (data.deliveryPersonId !== order.deliveryPersonId && order.orderStatus === OrderStatus.DELIVERING) {
-        throw orderErrors.driverChangeLocked();
+        return orderResult.failure(orderErrors.driverChangeLocked());
       }
 
       // kiểm tra người giao hàng có tồn tại và có quyền giao hàng không
@@ -87,7 +91,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
           },
           select: { id: true },
         });
-        if (!driver) throw orderErrors.driverUnavailable();
+        if (!driver) return orderResult.failure(orderErrors.driverUnavailable());
       }
     }
 
@@ -99,7 +103,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
     const driverChanged =
       data.deliveryPersonId !== undefined && data.deliveryPersonId !== order.deliveryPersonId;
     if (!infoChanged && !driverChanged) {
-      return { version: order.version, mutation: null };
+      return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
     }
 
     // kiểm tra xung đột dữ liệu
@@ -113,11 +117,13 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       (data.deliveryPersonId === undefined ||
         (hasOwn(data.expected, "deliveryPersonId") && data.expected?.deliveryPersonId === order.deliveryPersonId));
     // resolve phiên bản để tránh conflict
-    const effectiveVersion = resolveOrderMutationVersion({
+    const versionResult = resolveOrderMutationVersion({
       currentVersion: order.version,
       requestedVersion: data.version,
       semanticSnapshotMatches,
     });
+    if (!versionResult.success) return versionResult;
+    const effectiveVersion = versionResult.data;
 
     // update thông tin đơn hàng
     const update = await tx.order.updateMany({
@@ -130,7 +136,7 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
         version: { increment: 1 },
       },
     });
-    if (update.count === 0) throw orderErrors.versionConflict();
+    if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
 
     const nextDeliveryPersonId = data.deliveryPersonId === undefined
       ? order.deliveryPersonId
@@ -185,8 +191,9 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
 
     // chuẩn bị và tạo batch notification để gửi thông báo popup
     const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
-    return {
+    return orderResult.success({
       version: order.version + 1,
+      unchanged: false as const,
       mutation: {
         orderId: order.id,
         orderCode: order.orderCode,
@@ -199,17 +206,20 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
         pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: order.version + 1,
       },
-    };
+    });
   });
 
-  // nếu không có mutation thì trả về unchanged
-  if (!committed.mutation) {
-    return { success: true as const, unchanged: true as const, version: committed.version };
-  }
+    if (!committedResult.success) return committedResult;
+    const committed = committedResult.data;
 
-  // publish mutation và invalid cache
-  publishCommittedOrderMutation(actor, committed.mutation);
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${data.orderId}`);
-  return { success: true as const, version: committed.version };
+    if (committed.mutation) {
+      publishCommittedOrderMutation(actor, committed.mutation);
+      revalidatePath("/orders");
+      revalidatePath(`/orders/${data.orderId}`);
+    }
+    return orderResult.success(
+      { unchanged: committed.unchanged, version: committed.version },
+      committed.unchanged ? "Thông tin giao hàng không thay đổi." : "Cập nhật thông tin giao hàng thành công.",
+    );
+  });
 }

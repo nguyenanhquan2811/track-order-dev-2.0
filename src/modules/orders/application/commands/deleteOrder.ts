@@ -11,8 +11,10 @@ import { buildOrderDeletedEvent } from "@/modules/notifications/events/orderLife
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { PERMISSIONS } from "@/permissions/registry";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
+import { lockOrderForMutation } from "./orderMutationConcurrency";
+import { runOrderOperation } from "../runOrderOperation";
 
 const DeleteOrderSchema = z.object({
   orderId: z.number().int().positive(),
@@ -29,16 +31,16 @@ function storagePathFromStoredValue(filePath: string): string | null {
 }
 
 export async function deleteOrderCommand(input: unknown) {
-  const data = DeleteOrderSchema.parse(input);
-  const actor = await requireActor();
+  return runOrderOperation("order.delete", async () => {
+    const parsed = DeleteOrderSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+    const data = parsed.data;
+    const actor = await requireActor();
 
-  const result = await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({
-      where: { id: data.orderId },
-      include: { photos: { select: { filePath: true } } },
-    });
+    const committedResult = await prisma.$transaction(async (tx) => {
+    const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) {
-      throw orderErrors.notFound();
+      return orderResult.failure(orderErrors.notFound());
     }
 
     const authResult = authorizeOrderCommand(actor, PERMISSIONS.ORDER.DELETE, {
@@ -48,10 +50,13 @@ export async function deleteOrderCommand(input: unknown) {
       paymentStatus: order.paymentStatus,
     });
     if (!authResult.allowed) {
-      throw orderErrors.forbidden();
+      return orderResult.failure(orderErrors.forbidden());
+    }
+    if (order.version !== data.version) {
+      return orderResult.failure(orderErrors.versionConflict());
     }
 
-    const [allocationCount, evidenceCount, reviewCount, decisionCount, providerRequests] = await Promise.all([
+    const [allocationCount, evidenceCount, reviewCount, decisionCount, providerRequests, photos] = await Promise.all([
       tx.paymentAllocation.count({ where: { paymentIntent: { orderId: order.id } } }),
       tx.paymentEvidenceSubmission.count({ where: { paymentIntent: { orderId: order.id } } }),
       tx.paymentReviewCase.count({
@@ -76,12 +81,16 @@ export async function deleteOrderCommand(input: unknown) {
         where: { paymentIntent: { orderId: order.id } },
         select: { id: true, status: true },
       }),
+      tx.deliveryPhoto.findMany({
+        where: { orderId: order.id },
+        select: { filePath: true },
+      }),
     ]);
     if (allocationCount + evidenceCount + reviewCount + decisionCount > 0) {
-      throw orderErrors.financialActivityPreventsDelete();
+      return orderResult.failure(orderErrors.financialActivityPreventsDelete());
     }
     if (providerRequests.some((request) => request.status !== "CANCELLED")) {
-      throw orderErrors.providerCancellationPreventsDelete();
+      return orderResult.failure(orderErrors.providerCancellationPreventsDelete());
     }
 
     // Draft payment artifacts may be removed before the Order. Immutable lifecycle
@@ -131,35 +140,44 @@ export async function deleteOrderCommand(input: unknown) {
     const deleteResult = await tx.order.deleteMany({
       where: { id: data.orderId, version: data.version },
     });
-    if (deleteResult.count === 0) {
-      throw orderErrors.versionConflict();
-    }
+    if (deleteResult.count === 0) return orderResult.failure(orderErrors.versionConflict());
 
-    return {
+    return orderResult.success({
       orderId: order.id,
       orderCode: order.orderCode,
       createdById: order.createdById,
       typeNotification: TypeNotification.DELETE_ORDER,
       recipients: notificationBatch.recipients,
       pushDeliveryIds: notificationBatch.pushDeliveryIds,
-      storagePaths: order.photos
+      storagePaths: photos
         .map(({ filePath }) => storagePathFromStoredValue(filePath))
         .filter((path): path is string => Boolean(path)),
-    };
+    });
   });
+
+    if (!committedResult.success) return committedResult;
+    const result = committedResult.data;
 
   // Database deletion is already committed here. Remove storage objects before
   // publishing the deletion notification; failures are logged without resurrecting DB data.
-  if (result.storagePaths.length > 0) {
-    const { error } = await supabaseAdmin.storage.from("photos").remove(result.storagePaths);
-    if (error) {
+    if (result.storagePaths.length > 0) {
+      try {
+        const { error } = await supabaseAdmin.storage.from("photos").remove(result.storagePaths);
+        if (error) {
+          logger.error("Storage cleanup failed after order deletion", {
+            orderId: result.orderId,
+            storagePaths: result.storagePaths,
+            error: error.message,
+          });
+        }
+      } catch (error) {
       logger.error("Storage cleanup failed after order deletion", {
         orderId: result.orderId,
         storagePaths: result.storagePaths,
-        error: error.message,
+          errorType: error instanceof Error ? error.name : "UnknownError",
       });
     }
-  }
+    }
 
   publishCommittedOrderMutation(actor, {
     ...result,
@@ -174,5 +192,9 @@ export async function deleteOrderCommand(input: unknown) {
 
   revalidatePath("/orders");
   revalidatePath(`/orders/${data.orderId}`);
-  return { success: true, orderCode: result.orderCode };
+    return orderResult.success(
+      { orderCode: result.orderCode },
+      "Xóa đơn hàng thành công.",
+    );
+  }, { inputType: typeof input });
 }

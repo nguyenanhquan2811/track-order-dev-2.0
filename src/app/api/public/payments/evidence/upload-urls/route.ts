@@ -1,8 +1,6 @@
 import { NextRequest } from "next/server";
-import { ZodError } from "zod";
 import { getClientIp } from "@/infrastructure/getClientIp";
-import { issuePublicEvidenceUploadUrls, PublicPaymentEvidenceError } from "@/modules/payments/public";
-import { TrackingLookupError } from "@/modules/tracking/queries";
+import { issuePublicEvidenceUploadUrls } from "@/modules/payments/public";
 import { readPublicTrackingBearer } from "@/modules/tracking/server/publicBearerToken";
 import { consumePublicPaymentRateLimit } from "../../rateLimit";
 import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
@@ -13,7 +11,9 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store, max-age=0" };
   try {
-    const rawToken = readPublicTrackingBearer(request.headers.get("authorization"));
+    const bearer = readPublicTrackingBearer(request.headers.get("authorization"));
+    if (!bearer.success) return apiError(bearer.error.message, { status: bearer.error.status, headers });
+    const rawToken = bearer.data;
     const rateLimit = await consumePublicPaymentRateLimit({
       rawToken,
       clientIp: getClientIp(request),
@@ -29,20 +29,10 @@ export async function POST(request: NextRequest) {
       );
     }
     const input = await request.json().catch(() => null);
-    return apiSuccess(
-      { uploads: await issuePublicEvidenceUploadUrls(rawToken, input) },
-      { headers },
-    );
-  } catch (error) {
-    if (error instanceof TrackingLookupError || error instanceof PublicPaymentEvidenceError) {
-      return apiError(error.message, { status: error.status, headers });
-    }
-    if (error instanceof ZodError) {
-      return apiError(
-        "Thông tin ảnh không hợp lệ. Chỉ chọn tối đa 3 ảnh, mỗi ảnh không quá 5 MB.",
-        { status: 400, headers },
-      );
-    }
+    const result = await issuePublicEvidenceUploadUrls(rawToken, input);
+    if (!result.success) return apiError(result.error.message, { status: result.error.status, headers });
+    return apiSuccess({ message: result.message, uploads: result.data }, { headers });
+  } catch {
     return apiError(
       "Chưa thể chuẩn bị tải ảnh. Vui lòng thử lại sau.",
       { status: 500, headers },

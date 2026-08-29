@@ -9,14 +9,15 @@ import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
 import { buildOrderBasicInfoUpdatedEvent } from "@/modules/notifications/events/orderLifecycleEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 import { parseVndAmount, vndAmountStringSchema } from "@/modules/payments/domain/amount";
-import { PaymentConfigurationError, rotatePaymentIntent } from "@/modules/payments/application/intentLifecycle";
+import { rotatePaymentIntent } from "@/modules/payments/application/intentLifecycle";
 import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "../../transitions";
+import { runOrderOperation } from "../runOrderOperation";
 
 const BasicInfoFieldsSchema = z.object({
   customerName: z.string().trim().min(2).max(255).optional(),
@@ -40,14 +41,17 @@ const UpdateBasicInfoSchema = BasicInfoFieldsSchema.extend({
 
 // 
 export async function updateBasicInfoCommand(input: unknown) {
-  const data = UpdateBasicInfoSchema.parse(input);
-  const actor = await requireActor();
+  return runOrderOperation("order.updateBasicInfo", async () => {
+    const parsed = UpdateBasicInfoSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+    const data = parsed.data;
+    const actor = await requireActor();
 
-  const committed = await prisma.$transaction(async (tx) => {
+    const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
-    if (!order) throw orderErrors.notFound();
+    if (!order) return orderResult.failure(orderErrors.notFound());
     const freshAuthorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_BASIC, order);
-    if (!freshAuthorization.allowed) throw orderErrors.forbidden();
+    if (!freshAuthorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
     const requestedTotalAmount = data.totalAmount === undefined
       ? undefined
@@ -62,7 +66,9 @@ export async function updateBasicInfoCommand(input: unknown) {
       (data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery) ||
       (data.salesNote !== undefined && data.salesNote !== order.salesNote) ||
       amountChanged;
-    if (!changed) return { version: order.version, mutation: null };
+    if (!changed) {
+      return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
+    }
 
     const semanticSnapshotMatches =
       (data.customerName === undefined ||
@@ -76,53 +82,68 @@ export async function updateBasicInfoCommand(input: unknown) {
       (data.totalAmount === undefined ||
         (hasOwn(data.expected, "totalAmount") &&
           data.expected?.totalAmount === (order.totalAmount?.toString() ?? null)));
-    const effectiveVersion = resolveOrderMutationVersion({
+    const versionResult = resolveOrderMutationVersion({
       currentVersion: order.version,
       requestedVersion: data.version,
       semanticSnapshotMatches,
     });
+    if (!versionResult.success) return versionResult;
+    const effectiveVersion = versionResult.data;
     const slaDeadline = data.orderType !== undefined && data.orderType !== order.orderType
       ? await calculateSlaDeadline(order.createdAt, data.orderType)
       : order.slaDeadline;
 
-    const publicPaymentSignals: PublicPaymentSignal[] = [];
     if (amountChanged) {
       if (
         order.orderStatus === OrderStatus.CANCELLED ||
         order.paymentStatus === PaymentStatus.AWAIT_APPROVAL ||
         order.paymentStatus === PaymentStatus.PAID
       ) {
-        throw orderErrors.paymentAmountLocked();
+        return orderResult.failure(orderErrors.paymentAmountLocked());
       }
       if (order.paymentStatus !== PaymentStatus.CASH && requestedTotalAmount === null) {
-        throw orderErrors.paymentAmountRequired();
+        return orderResult.failure(orderErrors.paymentAmountRequired());
       }
+    }
+
+    // Mutation đầu tiên để conflict có thể trả failure mà không commit side effect thanh toán.
+    const update = await tx.order.updateMany({
+      where: { id: order.id, version: effectiveVersion },
+      data: {
+        ...(data.customerName !== undefined ? { customerName: data.customerName } : {}),
+        ...(data.orderType !== undefined ? { orderType: data.orderType } : {}),
+        ...(data.orderDelivery !== undefined ? { orderDelivery: data.orderDelivery } : {}),
+        ...(data.salesNote !== undefined ? { salesNote: data.salesNote } : {}),
+        ...(requestedTotalAmount !== undefined ? { totalAmount: requestedTotalAmount } : {}),
+        slaDeadline,
+        version: { increment: 1 },
+      },
+    });
+    if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
+
+    const publicPaymentSignals: PublicPaymentSignal[] = [];
+    if (amountChanged) {
       if (order.paymentStatus !== PaymentStatus.CASH && requestedTotalAmount !== null && requestedTotalAmount !== undefined) {
         const previousIntent = await tx.paymentIntent.findFirst({
           where: { orderId: order.id, status: "ACTIVE" },
           select: { publicId: true },
         });
-        try {
-          const replacementIntent = await rotatePaymentIntent(tx, {
-            orderId: order.id,
-            orderCode: order.orderCode,
-            amount: requestedTotalAmount,
-            actor: { id: actor.id, name: actor.name },
+        const replacementIntent = await rotatePaymentIntent(tx, {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          amount: requestedTotalAmount,
+          actor: { id: actor.id, name: actor.name },
+        });
+        for (const publicPaymentId of new Set([
+          previousIntent?.publicId,
+          replacementIntent.publicId,
+        ].filter((value): value is string => Boolean(value)))) {
+          publicPaymentSignals.push({
+            publicPaymentId,
+            publicStatus: "NOT_CONFIRMED",
+            updatedAt: new Date().toISOString(),
+            evidenceSubmitted: false,
           });
-          for (const publicPaymentId of new Set([
-            previousIntent?.publicId,
-            replacementIntent.publicId,
-          ].filter((value): value is string => Boolean(value)))) {
-            publicPaymentSignals.push({
-              publicPaymentId,
-              publicStatus: "NOT_CONFIRMED",
-              updatedAt: new Date().toISOString(),
-              evidenceSubmitted: false,
-            });
-          }
-        } catch (error) {
-          if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
-          throw error;
         }
       }
       await tx.paymentAuditEvent.create({
@@ -140,22 +161,6 @@ export async function updateBasicInfoCommand(input: unknown) {
           },
         },
       });
-    }
-
-    const update = await tx.order.updateMany({
-      where: { id: order.id, version: effectiveVersion },
-      data: {
-        ...(data.customerName !== undefined ? { customerName: data.customerName } : {}),
-        ...(data.orderType !== undefined ? { orderType: data.orderType } : {}),
-        ...(data.orderDelivery !== undefined ? { orderDelivery: data.orderDelivery } : {}),
-        ...(data.salesNote !== undefined ? { salesNote: data.salesNote } : {}),
-        ...(requestedTotalAmount !== undefined ? { totalAmount: requestedTotalAmount } : {}),
-        slaDeadline,
-        version: { increment: 1 },
-      },
-    });
-    if (update.count === 0) {
-      throw orderErrors.versionConflict();
     }
 
     // Audit note đồng thời là nguồn description cho notification: ghi rõ trường nào đổi
@@ -224,8 +229,9 @@ export async function updateBasicInfoCommand(input: unknown) {
       toPayment: order.paymentStatus,
     });
     const notificationBatch = await prepareOrderNotifications(tx, [event]);
-    return {
+    return orderResult.success({
       version: order.version + 1,
+      unchanged: false as const,
       mutation: {
         orderId: order.id,
         orderCode: order.orderCode,
@@ -237,15 +243,20 @@ export async function updateBasicInfoCommand(input: unknown) {
         version: order.version + 1,
         publicPaymentSignals,
       },
-    };
+    });
   });
 
-  if (!committed.mutation) {
-    return { success: true as const, unchanged: true as const, version: committed.version };
-  }
-  publishCommittedOrderMutation(actor, committed.mutation);
-  committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${data.orderId}`);
-  return { success: true as const, version: committed.version };
+    if (!committedResult.success) return committedResult;
+    const committed = committedResult.data;
+    if (committed.mutation) {
+      publishCommittedOrderMutation(actor, committed.mutation);
+      committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
+      revalidatePath("/orders");
+      revalidatePath(`/orders/${data.orderId}`);
+    }
+    return orderResult.success(
+      { unchanged: committed.unchanged, version: committed.version },
+      committed.unchanged ? "Thông tin đơn hàng không thay đổi." : "Cập nhật thông tin đơn hàng thành công.",
+    );
+  });
 }

@@ -33,7 +33,9 @@ describe("Web Push client state machine", () => {
     };
     const deactivate = vi.fn(async () => { order.push("deactivate"); });
 
-    await unsubscribeThenDeactivate(subscription, deactivate);
+    await expect(unsubscribeThenDeactivate(subscription, deactivate)).resolves.toMatchObject({
+      success: true,
+    });
 
     expect(order).toEqual(["unsubscribe", "deactivate"]);
     expect(deactivate).toHaveBeenCalledWith(subscription.endpoint);
@@ -46,7 +48,10 @@ describe("Web Push client state machine", () => {
     await expect(unsubscribeThenDeactivate({
       endpoint: "https://push.example.test/private",
       unsubscribe: vi.fn().mockRejectedValue(browserError),
-    }, deactivate)).rejects.toBe(browserError);
+    }, deactivate)).resolves.toEqual({
+      success: false,
+      error: "Không thể tắt đăng ký thông báo trên trình duyệt.",
+    });
 
     expect(deactivate).toHaveBeenCalledTimes(1);
   });

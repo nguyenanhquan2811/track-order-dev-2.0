@@ -7,7 +7,7 @@ describe("resolveOrderMutationVersion", () => {
       currentVersion: 4,
       requestedVersion: 4,
       semanticSnapshotMatches: false,
-    })).toBe(4);
+    })).toEqual({ success: true, message: "Phiên bản đơn hàng hợp lệ.", data: 4 });
   });
 
   it("cho phép rebase khi chỉ nghiệp vụ khác thay đổi", () => {
@@ -15,14 +15,17 @@ describe("resolveOrderMutationVersion", () => {
       currentVersion: 6,
       requestedVersion: 4,
       semanticSnapshotMatches: true,
-    })).toBe(6);
+    })).toEqual({ success: true, message: "Phiên bản đơn hàng hợp lệ.", data: 6 });
   });
 
   it("từ chối khi version và snapshot nghiệp vụ đều đã đổi", () => {
-    expect(() => resolveOrderMutationVersion({
+    expect(resolveOrderMutationVersion({
       currentVersion: 6,
       requestedVersion: 4,
       semanticSnapshotMatches: false,
-    })).toThrow("Đơn vừa được cập nhật");
+    })).toMatchObject({
+      success: false,
+      error: { code: "VERSION_CONFLICT" },
+    });
   });
 });

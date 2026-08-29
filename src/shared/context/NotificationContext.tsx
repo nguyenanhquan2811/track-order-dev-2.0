@@ -74,12 +74,27 @@ function reducer(state: NotificationState, action: Action): NotificationState {
 interface NotificationContextValue {
   state: NotificationState;
   isLoadingMore: boolean;
-  markRead: (id: number) => Promise<void>;
-  markAllRead: () => Promise<void>;
-  loadMore: () => Promise<void>;
+  markRead: (id: number) => Promise<ClientNotificationResult>;
+  markAllRead: () => Promise<ClientNotificationResult>;
+  loadMore: () => Promise<ClientNotificationResult>;
 }
 
-const NotificationContext = createContext<NotificationContextValue | null>(null);
+type ClientNotificationResult =
+  | { success: true; message: string }
+  | { success: false; error: string };
+
+const unavailableResult = async (): Promise<ClientNotificationResult> => ({
+  success: false,
+  error: "Ngữ cảnh thông báo chưa sẵn sàng.",
+});
+
+const NotificationContext = createContext<NotificationContextValue>({
+  state: { items: [], unreadCount: 0, nextCursor: null },
+  isLoadingMore: false,
+  markRead: unavailableResult,
+  markAllRead: unavailableResult,
+  loadMore: unavailableResult,
+});
 
 export function NotificationProvider({
   children,
@@ -166,33 +181,54 @@ export function NotificationProvider({
   }, [initialItems, initialNextCursor, initialUnreadCount]);
 
   const markRead = useCallback(async (id: number) => {
-    const response = await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ notificationId: id }),
-    });
-    if (!response.ok) throw new Error("Không thể đánh dấu thông báo. Vui lòng thử lại.");
-    dispatch({ type: "MARK_READ", id });
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationId: id }),
+      });
+      if (!response.ok) {
+        return { success: false as const, error: "Không thể đánh dấu thông báo. Vui lòng thử lại." };
+      }
+      dispatch({ type: "MARK_READ", id });
+      return { success: true as const, message: "Đã đánh dấu thông báo là đã đọc." };
+    } catch {
+      return { success: false as const, error: "Không thể đánh dấu thông báo. Vui lòng thử lại." };
+    }
   }, []);
 
   const markAllRead = useCallback(async () => {
-    const response = await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ markAll: true }),
-    });
-    if (!response.ok) throw new Error("Không thể đánh dấu thông báo. Vui lòng thử lại.");
-    dispatch({ type: "MARK_ALL_READ" });
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAll: true }),
+      });
+      if (!response.ok) {
+        return { success: false as const, error: "Không thể đánh dấu thông báo. Vui lòng thử lại." };
+      }
+      dispatch({ type: "MARK_ALL_READ" });
+      return { success: true as const, message: "Đã đánh dấu tất cả thông báo là đã đọc." };
+    } catch {
+      return { success: false as const, error: "Không thể đánh dấu thông báo. Vui lòng thử lại." };
+    }
   }, []);
 
   const loadMore = useCallback(async () => {
-    if (!state.nextCursor || isLoadingMore) return;
+    if (!state.nextCursor || isLoadingMore) {
+      return { success: true as const, message: "Không còn thông báo cần tải." };
+    }
     setIsLoadingMore(true);
     try {
       const response = await fetch(`/api/notifications?limit=30&cursor=${state.nextCursor}`);
-      if (!response.ok) throw new Error("Không thể tải thêm thông báo. Vui lòng thử lại.");
+      if (!response.ok) {
+        return { success: false as const, error: "Không thể tải thêm thông báo. Vui lòng thử lại." };
+      }
       const result = await response.json() as { data?: NotificationItem[]; nextCursor?: number | null };
       dispatch({ type: "APPEND", items: result.data ?? [], nextCursor: result.nextCursor ?? null });
+      return { success: true as const, message: "Tải thêm thông báo thành công." };
+    } catch {
+      return { success: false as const, error: "Không thể tải thêm thông báo. Vui lòng thử lại." };
     } finally {
       setIsLoadingMore(false);
     }
@@ -206,7 +242,5 @@ export function NotificationProvider({
 }
 
 export function useNotifications(): NotificationContextValue {
-  const context = useContext(NotificationContext);
-  if (!context) throw new Error("useNotifications must be used within NotificationProvider");
-  return context;
+  return useContext(NotificationContext);
 }

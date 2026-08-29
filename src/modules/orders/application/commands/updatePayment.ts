@@ -8,7 +8,7 @@ import { requireActor } from "@/modules/authz";
 import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { isValidPaymentTransition } from "../../domain/paymentStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
@@ -16,9 +16,9 @@ import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutati
 import {
   closeActivePaymentIntent,
   createPaymentIntent,
-  PaymentConfigurationError,
 } from "@/modules/payments/application/intentLifecycle";
 import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
+import { runOrderOperation } from "../runOrderOperation";
 
 const UpdatePaymentSchema = z.object({
   orderId: z.number().int().positive(),
@@ -29,12 +29,15 @@ const UpdatePaymentSchema = z.object({
 });
 
 export async function updatePaymentCommand(input: unknown) {
-  const data = UpdatePaymentSchema.parse(input);
-  const actor = await requireActor();
+  return runOrderOperation("order.updatePayment", async () => {
+    const parsed = UpdatePaymentSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+    const data = parsed.data;
+    const actor = await requireActor();
 
-  const committed = await prisma.$transaction(async (tx) => {
+    const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
-    if (!order) throw orderErrors.notFound();
+    if (!order) return orderResult.failure(orderErrors.notFound());
 
     const approvalFlow = order.paymentStatus === PaymentStatus.AWAIT_APPROVAL &&
       (data.toPayment === PaymentStatus.PAID || data.toPayment === PaymentStatus.NOT_CONFIRMED);
@@ -43,21 +46,23 @@ export async function updatePaymentCommand(input: unknown) {
       approvalFlow ? PERMISSIONS.PAYMENT.APPROVE : PERMISSIONS.PAYMENT.UPDATE,
       order,
     );
-    if (!authorization.allowed) throw orderErrors.forbidden();
+    if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
     if (order.paymentStatus === data.toPayment) {
-      return { version: order.version, mutation: null };
+      return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
     }
 
-    const effectiveVersion = resolveOrderMutationVersion({
+    const versionResult = resolveOrderMutationVersion({
       currentVersion: order.version,
       requestedVersion: data.version,
       semanticSnapshotMatches:
         data.expectedPaymentStatus !== undefined &&
         order.paymentStatus === data.expectedPaymentStatus,
     });
+    if (!versionResult.success) return versionResult;
+    const effectiveVersion = versionResult.data;
 
     if (!isValidPaymentTransition(order.paymentStatus, data.toPayment)) {
-      throw orderErrors.invalidPaymentTransition();
+      return orderResult.failure(orderErrors.invalidPaymentTransition());
     }
     if (
       data.toPayment === PaymentStatus.AWAIT_APPROVAL ||
@@ -67,49 +72,55 @@ export async function updatePaymentCommand(input: unknown) {
         where: { orderId: order.id },
         select: { id: true },
       });
-      if (paymentIntent) throw orderErrors.paymentWorkflowRequired();
+      if (paymentIntent) return orderResult.failure(orderErrors.paymentWorkflowRequired());
     }
     if (data.toPayment === PaymentStatus.PAID && order.paymentStatus !== PaymentStatus.AWAIT_APPROVAL) {
-      throw orderErrors.paymentApprovalRequired();
+      return orderResult.failure(orderErrors.paymentApprovalRequired());
     }
     if (data.toPayment === PaymentStatus.PAID) {
       const proof = await tx.deliveryPhoto.findFirst({
         where: { orderId: order.id, photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT },
         select: { id: true },
       });
-      if (!proof) throw orderErrors.paymentProofRequired();
+      if (!proof) return orderResult.failure(orderErrors.paymentProofRequired());
     }
+
+    if (order.paymentStatus === PaymentStatus.CASH && data.toPayment !== PaymentStatus.CASH && order.totalAmount === null) {
+      return orderResult.failure(orderErrors.paymentAmountRequired());
+    }
+
+    // Mutation đầu tiên để conflict không commit thay đổi payment intent.
+    const update = await tx.order.updateMany({
+      where: { id: order.id, version: effectiveVersion },
+      data: { paymentStatus: data.toPayment, version: { increment: 1 } },
+    });
+    if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
 
     const publicPaymentSignals: PublicPaymentSignal[] = [];
     if (order.paymentStatus === PaymentStatus.CASH && data.toPayment !== PaymentStatus.CASH) {
-      if (order.totalAmount === null) throw orderErrors.paymentAmountRequired();
+      if (order.totalAmount === null) return orderResult.failure(orderErrors.paymentAmountRequired());
       const previousIntent = await tx.paymentIntent.findFirst({
         where: { orderId: order.id },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: { publicId: true },
       });
-      try {
-        const newIntent = await createPaymentIntent(tx, {
-          orderId: order.id,
-          orderCode: order.orderCode,
-          amount: order.totalAmount,
-          actor: { id: actor.id, name: actor.name },
-          eventType: "INTENT_REACTIVATED",
+      const newIntent = await createPaymentIntent(tx, {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        amount: order.totalAmount,
+        actor: { id: actor.id, name: actor.name },
+        eventType: "INTENT_REACTIVATED",
+      });
+      for (const publicPaymentId of new Set([
+        previousIntent?.publicId,
+        newIntent.publicId,
+      ].filter((value): value is string => Boolean(value)))) {
+        publicPaymentSignals.push({
+          publicPaymentId,
+          publicStatus: "NOT_CONFIRMED",
+          updatedAt: new Date().toISOString(),
+          evidenceSubmitted: false,
         });
-        for (const publicPaymentId of new Set([
-          previousIntent?.publicId,
-          newIntent.publicId,
-        ].filter((value): value is string => Boolean(value)))) {
-          publicPaymentSignals.push({
-            publicPaymentId,
-            publicStatus: "NOT_CONFIRMED",
-            updatedAt: new Date().toISOString(),
-            evidenceSubmitted: false,
-          });
-        }
-      } catch (error) {
-        if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
-        throw error;
       }
     }
 
@@ -135,14 +146,6 @@ export async function updatePaymentCommand(input: unknown) {
         actor: { id: actor.id, name: actor.name },
         eventType: "INTENT_PAID_MANUAL_LEGACY",
       });
-    }
-
-    const update = await tx.order.updateMany({
-      where: { id: order.id, version: effectiveVersion },
-      data: { paymentStatus: data.toPayment, version: { increment: 1 } },
-    });
-    if (update.count === 0) {
-      throw orderErrors.versionConflict();
     }
 
     const log = await tx.orderStatusLog.create({
@@ -172,8 +175,9 @@ export async function updatePaymentCommand(input: unknown) {
     });
     const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
 
-    return {
+    return orderResult.success({
       version: order.version + 1,
+      unchanged: false as const,
       mutation: {
         orderId: order.id,
         orderCode: order.orderCode,
@@ -185,15 +189,20 @@ export async function updatePaymentCommand(input: unknown) {
         version: order.version + 1,
         publicPaymentSignals,
       },
-    };
+    });
   });
 
-  if (!committed.mutation) {
-    return { success: true as const, unchanged: true as const, version: committed.version };
-  }
-  publishCommittedOrderMutation(actor, committed.mutation);
-  committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${data.orderId}`);
-  return { success: true as const, version: committed.version };
+    if (!committedResult.success) return committedResult;
+    const committed = committedResult.data;
+    if (committed.mutation) {
+      publishCommittedOrderMutation(actor, committed.mutation);
+      committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
+      revalidatePath("/orders");
+      revalidatePath(`/orders/${data.orderId}`);
+    }
+    return orderResult.success(
+      { unchanged: committed.unchanged, version: committed.version },
+      committed.unchanged ? "Trạng thái thanh toán không thay đổi." : "Cập nhật thanh toán thành công.",
+    );
+  });
 }

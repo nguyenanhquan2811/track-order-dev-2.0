@@ -116,13 +116,15 @@ export async function transitionOrderStatusCommand(
         return orderResult.failure(orderErrors.forbidden(authorization.reason));
       }
 
-      const effectiveVersion = resolveOrderMutationVersion({
+      const versionResult = resolveOrderMutationVersion({
         currentVersion: order.version,
         requestedVersion: data.version,
         semanticSnapshotMatches:
           data.expectedOrderStatus !== undefined &&
           order.orderStatus === data.expectedOrderStatus,
       });
+      if (!versionResult.success) return versionResult;
+      const effectiveVersion = versionResult.data;
 
       if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
         return orderResult.failure(orderErrors.invalidStatusTransition());
@@ -310,7 +312,10 @@ export async function transitionOrderStatusCommand(
       });
     }
 
-    return orderResult.success({ version: committed.mutation.version });
+    return orderResult.success(
+      { version: committed.mutation.version },
+      "Cập nhật trạng thái đơn hàng thành công.",
+    );
   } catch (error) {
     if (error instanceof AuthorizationError) {
       return orderResult.failure(

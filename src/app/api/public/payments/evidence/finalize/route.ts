@@ -1,8 +1,6 @@
 import { NextRequest } from "next/server";
-import { ZodError } from "zod";
 import { getClientIp } from "@/infrastructure/getClientIp";
-import { finalizePublicPaymentEvidence, PublicPaymentEvidenceError } from "@/modules/payments/public";
-import { TrackingLookupError } from "@/modules/tracking/queries";
+import { finalizePublicPaymentEvidence } from "@/modules/payments/public";
 import { readPublicTrackingBearer } from "@/modules/tracking/server/publicBearerToken";
 import { consumePublicPaymentRateLimit } from "../../rateLimit";
 import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
@@ -14,7 +12,9 @@ export const maxDuration = 60;
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store, max-age=0" };
   try {
-    const rawToken = readPublicTrackingBearer(request.headers.get("authorization"));
+    const bearer = readPublicTrackingBearer(request.headers.get("authorization"));
+    if (!bearer.success) return apiError(bearer.error.message, { status: bearer.error.status, headers });
+    const rawToken = bearer.data;
     const rateLimit = await consumePublicPaymentRateLimit({
       rawToken,
       clientIp: getClientIp(request),
@@ -30,17 +30,10 @@ export async function POST(request: NextRequest) {
       );
     }
     const input = await request.json().catch(() => null);
-    return apiSuccess(await finalizePublicPaymentEvidence(rawToken, input), { headers });
-  } catch (error) {
-    if (error instanceof TrackingLookupError || error instanceof PublicPaymentEvidenceError) {
-      return apiError(error.message, { status: error.status, headers });
-    }
-    if (error instanceof ZodError) {
-      return apiError(
-        "Thông tin gửi xác nhận không hợp lệ. Vui lòng kiểm tra ảnh và ghi chú.",
-        { status: 400, headers },
-      );
-    }
+    const result = await finalizePublicPaymentEvidence(rawToken, input);
+    if (!result.success) return apiError(result.error.message, { status: result.error.status, headers });
+    return apiSuccess({ message: result.message, ...result.data }, { headers });
+  } catch {
     return apiError(
       "Chưa thể ghi nhận ảnh thanh toán. Vui lòng thử lại sau.",
       { status: 500, headers },

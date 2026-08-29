@@ -44,7 +44,7 @@ export async function createUserCommand(input: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return { success: false as const, error: "Số điện thoại đã được sử dụng." };
     }
-    throw error;
+    return { success: false as const, error: "Không thể tạo người dùng. Vui lòng thử lại." };
   }
   revalidatePath("/users");
   return { success: true as const };

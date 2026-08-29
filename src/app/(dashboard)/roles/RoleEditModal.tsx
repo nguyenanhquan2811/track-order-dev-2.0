@@ -189,7 +189,7 @@ export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
         setFeedback(null);
         startTransition(async () => {
             const res = await unassignAllUsersFromRoleAction({ roleId: role.id });
-            if (res.success) {
+            if (res.success && "unassignedCount" in res) {
                 setHasUsersError(false);
                 setFeedback({ type: "success", text: `Đã gỡ vai trò khỏi ${res.unassignedCount} người dùng.` });
             } else {

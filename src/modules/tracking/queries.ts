@@ -1,3 +1,3 @@
 import "server-only";
 
-export { getPublicOrderByToken, TrackingLookupError } from "./application/getPublicOrder";
+export { getPublicOrderByToken } from "./application/getPublicOrder";

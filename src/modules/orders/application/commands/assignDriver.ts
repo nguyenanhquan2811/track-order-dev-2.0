@@ -8,10 +8,11 @@ import { hasPermission, requireActor } from "@/modules/authz";
 import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { PERMISSIONS } from "@/permissions/registry";
 import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
+import { runOrderOperation } from "../runOrderOperation";
 
 const AssignDriverSchema = z.object({
   orderId: z.number().int().positive(),
@@ -22,30 +23,33 @@ const AssignDriverSchema = z.object({
 });
 
 export async function assignDriverCommand(input: unknown) {
-  const data = AssignDriverSchema.parse(input);
-  const actor = await requireActor();
+  return runOrderOperation("order.assignDriver", async () => {
+    const parsed = AssignDriverSchema.safeParse(input);
+    if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+    const data = parsed.data;
+    const actor = await requireActor();
 
-  const committed = await prisma.$transaction(async (tx) => {
+    const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
-    if (!order) throw orderErrors.notFound();
+    if (!order) return orderResult.failure(orderErrors.notFound());
     const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
-    if (!authorization.allowed) throw orderErrors.forbidden();
+    if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
     const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE);
     if (!canAssignAny) {
       if (data.driverIdOrNull !== null && data.driverIdOrNull !== actor.id) {
-        throw orderErrors.forbidden();
+        return orderResult.failure(orderErrors.forbidden());
       }
       if (data.driverIdOrNull === null && order.deliveryPersonId !== actor.id) {
-        throw orderErrors.forbidden();
+        return orderResult.failure(orderErrors.forbidden());
       }
     }
 
     if (order.deliveryPersonId === data.driverIdOrNull) {
-      return { version: order.version, mutation: null };
+      return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
     }
     if (order.orderStatus === OrderStatus.DELIVERING) {
-      throw orderErrors.driverChangeLocked();
+      return orderResult.failure(orderErrors.driverChangeLocked());
     }
 
     if (data.driverIdOrNull !== null) {
@@ -61,23 +65,25 @@ export async function assignDriverCommand(input: unknown) {
         },
         select: { id: true },
       });
-      if (!driver) throw orderErrors.driverUnavailable();
+      if (!driver) return orderResult.failure(orderErrors.driverUnavailable());
     }
 
-    const effectiveVersion = resolveOrderMutationVersion({
+    const versionResult = resolveOrderMutationVersion({
       currentVersion: order.version,
       requestedVersion: data.version,
       semanticSnapshotMatches:
         data.expectedDeliveryPersonId !== undefined &&
         order.deliveryPersonId === data.expectedDeliveryPersonId,
     });
+    if (!versionResult.success) return versionResult;
+    const effectiveVersion = versionResult.data;
 
     const update = await tx.order.updateMany({
       where: { id: order.id, version: effectiveVersion },
       data: { deliveryPersonId: data.driverIdOrNull, version: { increment: 1 } },
     });
     if (update.count === 0) {
-      throw orderErrors.versionConflict();
+      return orderResult.failure(orderErrors.versionConflict());
     }
 
     const log = await tx.orderStatusLog.create({
@@ -113,8 +119,9 @@ export async function assignDriverCommand(input: unknown) {
       logId: log.id,
     });
     const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
-    return {
+    return orderResult.success({
       version: order.version + 1,
+      unchanged: false as const,
       mutation: {
         orderId: order.id,
         orderCode: order.orderCode,
@@ -125,14 +132,19 @@ export async function assignDriverCommand(input: unknown) {
         pushDeliveryIds: notificationBatch.pushDeliveryIds,
         version: order.version + 1,
       },
-    };
+    });
   });
 
-  if (!committed.mutation) {
-    return { success: true as const, unchanged: true as const, version: committed.version };
-  }
-  publishCommittedOrderMutation(actor, committed.mutation);
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${data.orderId}`);
-  return { success: true as const, version: committed.version };
+    if (!committedResult.success) return committedResult;
+    const committed = committedResult.data;
+    if (committed.mutation) {
+      publishCommittedOrderMutation(actor, committed.mutation);
+      revalidatePath("/orders");
+      revalidatePath(`/orders/${data.orderId}`);
+    }
+    return orderResult.success(
+      { unchanged: committed.unchanged, version: committed.version },
+      committed.unchanged ? "Người giao hàng không thay đổi." : "Cập nhật người giao hàng thành công.",
+    );
+  }, { inputType: typeof input });
 }

@@ -9,6 +9,7 @@ import { TRACKING_SCOPES } from "@/modules/tracking/domain/scopes";
 import { readPaymentEnvironmentFlags, resolvePaymentFeatures } from "../config";
 import type { PublicPaymentSnapshot, PublicPaymentStatus } from "../publicTypes";
 import { buildVietQrQuickLink } from "../qr/vietQr";
+import { publicResult } from "@/modules/tracking/domain/publicResult";
 
 const STATUS_LABELS: Record<PublicPaymentStatus, string> = {
   UNAVAILABLE: "Chưa có thông tin thanh toán chuyển khoản",
@@ -58,9 +59,12 @@ function unavailableSnapshot(updatedAt: Date): PublicPaymentSnapshot {
   };
 }
 
-export async function getPublicPaymentSnapshot(rawToken: string): Promise<PublicPaymentSnapshot> {
-  const grant = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.PAYMENT_VIEW);
-  const [order, settings] = await Promise.all([
+export async function getPublicPaymentSnapshot(rawToken: string) {
+  const grantResult = await resolvePublicTrackingGrant(rawToken, TRACKING_SCOPES.PAYMENT_VIEW);
+  if (!grantResult.success) return grantResult;
+  const grant = grantResult.data;
+  try {
+    const [order, settings] = await Promise.all([
     prisma.order.findUnique({
       where: { id: grant.orderId },
       select: {
@@ -109,16 +113,18 @@ export async function getPublicPaymentSnapshot(rawToken: string): Promise<Public
     }),
     prisma.paymentSettings.findUnique({ where: { id: 1 } }),
   ]);
-  if (!order) return unavailableSnapshot(new Date());
+    if (!order) {
+      return publicResult.success(unavailableSnapshot(new Date()), "Đơn hàng chưa có thông tin thanh toán.");
+    }
 
   const features = resolvePaymentFeatures(readPaymentEnvironmentFlags(), {
     autoApprovalEnabled: settings?.autoApprovalEnabled ?? false,
     evidenceEnabled: settings?.evidenceEnabled ?? false,
   });
   const intent = order.paymentIntents[0];
-  if (!features.publicQr || !intent || order.totalAmount === null) {
-    return unavailableSnapshot(order.updatedAt);
-  }
+    if (!features.publicQr || !intent || order.totalAmount === null) {
+      return publicResult.success(unavailableSnapshot(order.updatedAt), "Đơn hàng chưa có thông tin thanh toán.");
+    }
 
   const status = resolvePublicStatus({
     orderStatus: order.orderStatus,
@@ -158,13 +164,13 @@ export async function getPublicPaymentSnapshot(rawToken: string): Promise<Public
   }
   const destinationAccount = intent.providerRequest?.destinationAccount ?? intent.accountNumberSnapshot;
   const destinationAccountName = intent.providerRequest?.destinationAccountName ?? intent.accountNameSnapshot;
-  return {
+    return publicResult.success({
     available: true,
     updatesComplete: arePublicPaymentUpdatesComplete(status),
     status,
     statusLabel: STATUS_LABELS[status],
     amount,
-    currency: "VND",
+    currency: "VND" as const,
     bank: canShowTransfer ? {
       bankName: intent.bankNameSnapshot,
       accountNumber: destinationAccount,
@@ -182,5 +188,8 @@ export async function getPublicPaymentSnapshot(rawToken: string): Promise<Public
       intent.updatedAt.getTime(),
       intent.providerRequest?.updatedAt.getTime() ?? 0,
     )).toISOString(),
-  };
+    }, "Tải thông tin thanh toán thành công.");
+  } catch {
+    return publicResult.failure(500, "Chưa thể tải thông tin thanh toán. Vui lòng thử lại sau.");
+  }
 }

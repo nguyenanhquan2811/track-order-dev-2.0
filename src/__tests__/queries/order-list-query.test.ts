@@ -21,7 +21,8 @@ function actor(overrides: Partial<Actor> = {}): Actor {
 }
 
 function filters(result: ReturnType<typeof buildOrderListWhere>) {
-  return result.where.AND as object[];
+  expect(result.success).toBe(true);
+  return result.success ? result.data.where.AND as object[] : [];
 }
 
 describe("order list WHERE composition", () => {
@@ -82,8 +83,12 @@ describe("order list WHERE composition", () => {
   });
 
   it("validates and clamps page input at the schema boundary", () => {
-    expect(buildOrderListWhere(actor(), { take: "25" as unknown as number }).input.take).toBe(25);
-    expect(() => buildOrderListWhere(actor(), { take: 101 })).toThrow();
+    const valid = buildOrderListWhere(actor(), { take: "25" as unknown as number });
+    expect(valid.success && valid.data.input.take).toBe(25);
+    expect(buildOrderListWhere(actor(), { take: 101 })).toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
   });
 
   it("treats empty query-string filters as omitted", () => {
@@ -102,7 +107,7 @@ describe("order list WHERE composition", () => {
       take: "",
     });
 
-    expect(result.input).toEqual({ take: 50 });
+    expect(result.success && result.data.input).toEqual({ take: 50 });
     expect(filters(result)).toEqual([
       { createdById: 2 },
     ]);
@@ -129,8 +134,9 @@ describe("stable composite cursor", () => {
 
   it("fails closed for malformed cursors", () => {
     expect(decodeOrderCursor("not-a-cursor")).toBeNull();
-    expect(() => buildOrderListWhere(actor(), { cursor: "not-a-cursor" })).toThrow(
-      "Không thể tải trang đơn hàng này",
-    );
+    expect(buildOrderListWhere(actor(), { cursor: "not-a-cursor" })).toMatchObject({
+      success: false,
+      error: { code: "INVALID_CURSOR" },
+    });
   });
 });

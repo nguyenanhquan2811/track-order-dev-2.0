@@ -29,6 +29,7 @@ describe("uploadOrderPhotosDirect", () => {
     vi.clearAllMocks();
     mocks.issueUploadUrls.mockResolvedValue({
       success: true,
+      message: "Đã cấp quyền tải ảnh lên.",
       data: [
         { path: "orders/1/a.jpg", token: "a" },
         { path: "orders/1/b.jpg", token: "b" },
@@ -38,11 +39,13 @@ describe("uploadOrderPhotosDirect", () => {
     mocks.uploadToSignedUrl.mockResolvedValue({ error: null });
     mocks.finalizeUploads.mockResolvedValue({
       success: true,
-      data: { success: true, version: 2 },
+      message: "Tải ảnh minh chứng thành công.",
+      data: { version: 2 },
     });
     mocks.discardUploads.mockResolvedValue({
       success: true,
-      data: { success: true, removed: 0 },
+      message: "Đã dọn ảnh tải lên.",
+      data: { removed: 0 },
     });
   });
 
@@ -59,7 +62,11 @@ describe("uploadOrderPhotosDirect", () => {
       files,
     });
 
-    expect(result).toEqual({ success: true, data: { success: true, version: 2 } });
+    expect(result).toEqual({
+      success: true,
+      message: "Tải ảnh minh chứng thành công.",
+      data: { version: 2 },
+    });
     expect(mocks.issueUploadUrls).toHaveBeenCalledOnce();
     expect(mocks.issueUploadUrls.mock.calls[0][0]).toHaveLength(3);
     expect(mocks.uploadToSignedUrl).toHaveBeenCalledTimes(3);

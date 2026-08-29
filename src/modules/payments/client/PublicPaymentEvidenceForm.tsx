@@ -32,7 +32,7 @@ export function PublicPaymentEvidenceForm({
   trackingToken: string;
   availableAt: string | null;
   submitted: boolean;
-  onCompleted: () => Promise<void>;
+  onCompleted: () => Promise<unknown>;
 }) {
   const [isAvailable, setIsAvailable] = useState(() => !availableAt || new Date(availableAt) <= new Date());
   const [files, setFiles] = useState<File[]>([]);
@@ -90,13 +90,18 @@ export function PublicPaymentEvidenceForm({
         }),
       });
       if (!issueResponse.ok) {
-        throw new Error(await responseError(issueResponse, "Chưa thể chuẩn bị tải ảnh."));
+        setFeedback({
+          type: "error",
+          text: await responseError(issueResponse, "Chưa thể chuẩn bị tải ảnh."),
+        });
+        return;
       }
       const issued = await issueResponse.json() as {
         uploads: Array<{ ticketId: string; bucket: string; path: string; token: string }>;
       };
       if (issued.uploads.length !== files.length) {
-        throw new Error("Hệ thống chưa chuẩn bị đủ lượt tải ảnh. Vui lòng thử lại.");
+        setFeedback({ type: "error", text: "Hệ thống chưa chuẩn bị đủ lượt tải ảnh. Vui lòng thử lại." });
+        return;
       }
 
       const supabase = getSupabaseBrowser();
@@ -109,7 +114,10 @@ export function PublicPaymentEvidenceForm({
           file,
           { contentType: normalizedMime(file), upsert: false },
         );
-        if (error) throw new Error(`Không thể tải ảnh số ${index + 1}. Vui lòng thử lại.`);
+        if (error) {
+          setFeedback({ type: "error", text: `Không thể tải ảnh số ${index + 1}. Vui lòng thử lại.` });
+          return;
+        }
       }
 
       const finalizeResponse = await fetch("/api/public/payments/evidence/finalize", {
@@ -125,7 +133,11 @@ export function PublicPaymentEvidenceForm({
         }),
       });
       if (!finalizeResponse.ok) {
-        throw new Error(await responseError(finalizeResponse, "Chưa thể ghi nhận ảnh thanh toán."));
+        setFeedback({
+          type: "error",
+          text: await responseError(finalizeResponse, "Chưa thể ghi nhận ảnh thanh toán."),
+        });
+        return;
       }
       setFiles([]);
       setNote("");

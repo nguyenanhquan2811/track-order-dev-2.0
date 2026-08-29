@@ -80,7 +80,7 @@ describe("updateDeliveryFromPanelCommand", () => {
       version: 4,
       deliveryAddress: "Địa chỉ người dùng nhập",
       expected: { deliveryAddress: "Địa chỉ cũ" },
-    })).resolves.toMatchObject({ success: true, version: 6 });
+    })).resolves.toMatchObject({ success: true, data: { version: 6 } });
 
     expect(mocks.tx.order.updateMany).toHaveBeenCalledWith({
       where: { id: 1, version: 5 },
@@ -97,7 +97,10 @@ describe("updateDeliveryFromPanelCommand", () => {
       version: 4,
       deliveryAddress: "Địa chỉ người dùng nhập",
       expected: { deliveryAddress: "Snapshot đã cũ" },
-    })).rejects.toThrow("Đơn vừa được cập nhật");
+    })).resolves.toMatchObject({
+      success: false,
+      error: { code: "VERSION_CONFLICT" },
+    });
 
     expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
   });

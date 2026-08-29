@@ -20,6 +20,7 @@ export default function LoginPage({
   const [state, formAction, isPending] = useActionState(loginAction, {
     success: false,
     error: initialError,
+    message: null,
     redirectTo: null,
   });
   const [phone, setPhone] = useState("");

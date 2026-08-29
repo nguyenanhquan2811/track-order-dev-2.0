@@ -33,7 +33,11 @@ describe("API token realtime thanh toán công khai", () => {
     }));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    await expect(response.json()).resolves.toEqual({ success: true, ...credentials });
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      message: "Thao tác thành công.",
+      ...credentials,
+    });
   });
 
   it("không đưa lỗi kỹ thuật vào response", async () => {

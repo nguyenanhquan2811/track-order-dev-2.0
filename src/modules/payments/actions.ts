@@ -16,6 +16,7 @@ import {
   rejectPaymentReview,
 } from "./application/operations";
 import { retryPaymentProviderRequest } from "./application/providerRequests";
+import { withSuccessMessage } from "@/shared/types/actionResult";
 
 function zodIssue(error: unknown): { path?: PropertyKey[]; message?: string } | null {
   if (!(error instanceof Error) || error.name !== "ZodError") return null;
@@ -73,77 +74,86 @@ function operationError(error: unknown): string {
   return "Không thể hoàn tất thao tác thanh toán. Vui lòng thử lại.";
 }
 
-export async function createCompanyBankAccountAction(input: unknown) {
+async function runPaymentAction<T extends { success: boolean }>(
+  action: () => Promise<T>,
+  successMessage: string,
+  toError: (error: unknown) => string,
+) {
   try {
-    return await createCompanyBankAccount(input);
+    return withSuccessMessage(await action(), successMessage);
   } catch (error) {
-    return { success: false as const, error: publicError(error) };
+    return { success: false as const, error: toError(error) };
   }
+}
+
+export async function createCompanyBankAccountAction(input: unknown) {
+  return runPaymentAction(
+    () => createCompanyBankAccount(input),
+    "Thêm tài khoản ngân hàng thành công.",
+    publicError,
+  );
 }
 
 export async function setDefaultCompanyBankAccountAction(accountId: number) {
-  try {
-    return await setDefaultCompanyBankAccount(accountId);
-  } catch (error) {
-    return { success: false as const, error: publicError(error) };
-  }
+  return runPaymentAction(
+    () => setDefaultCompanyBankAccount(accountId),
+    "Cập nhật tài khoản mặc định thành công.",
+    publicError,
+  );
 }
 
 export async function setCompanyBankAccountActiveAction(accountId: number, isActive: boolean) {
-  try {
-    return await setCompanyBankAccountActive({ accountId, isActive });
-  } catch (error) {
-    return { success: false as const, error: publicError(error) };
-  }
+  return runPaymentAction(
+    () => setCompanyBankAccountActive({ accountId, isActive }),
+    "Cập nhật trạng thái tài khoản ngân hàng thành công.",
+    publicError,
+  );
 }
 
 export async function updatePaymentSettingsAction(input: unknown) {
-  try {
-    return await updatePaymentSettings(input);
-  } catch (error) {
-    return { success: false as const, error: publicError(error) };
-  }
+  return runPaymentAction(
+    () => updatePaymentSettings(input),
+    "Cập nhật cấu hình thanh toán thành công.",
+    publicError,
+  );
 }
 
 export async function approvePaymentManuallyAction(input: unknown) {
-  try {
-    return await approvePaymentManually(input);
-  } catch (error) {
-    return { success: false as const, error: operationError(error) };
-  }
+  return runPaymentAction(
+    () => approvePaymentManually(input),
+    "Duyệt thanh toán thành công.",
+    operationError,
+  );
 }
 
 export async function rejectPaymentReviewAction(input: unknown) {
-  try {
-    return await rejectPaymentReview(input);
-  } catch (error) {
-    return { success: false as const, error: operationError(error) };
-  }
+  return runPaymentAction(
+    () => rejectPaymentReview(input),
+    "Từ chối thanh toán thành công.",
+    operationError,
+  );
 }
 
 export async function reconcileBankTransactionAction(input: unknown) {
-  try {
-    return await reconcileBankTransaction(input);
-  } catch (error) {
-    return { success: false as const, error: operationError(error) };
-  }
+  return runPaymentAction(
+    () => reconcileBankTransaction(input),
+    "Đối soát giao dịch thành công.",
+    operationError,
+  );
 }
 
 export async function linkReviewCaseToOrderAction(input: unknown) {
-  try {
-    return await linkReviewCaseToOrder(input);
-  } catch (error) {
-    return { success: false as const, error: operationError(error) };
-  }
+  return runPaymentAction(
+    () => linkReviewCaseToOrder(input),
+    "Liên kết giao dịch với đơn hàng thành công.",
+    operationError,
+  );
 }
 
 export async function retryPaymentProviderRequestAction(paymentIntentId: number) {
-  try {
-    return await retryPaymentProviderRequest(paymentIntentId);
-  } catch (error) {
-    return {
-      success: false as const,
-      error: error instanceof Error ? error.message : "Không thể thử tạo lại mã thanh toán.",
-    };
-  }
+  return runPaymentAction(
+    () => retryPaymentProviderRequest(paymentIntentId),
+    "Tạo lại mã thanh toán thành công.",
+    (error) => error instanceof Error ? error.message : "Không thể thử tạo lại mã thanh toán.",
+  );
 }

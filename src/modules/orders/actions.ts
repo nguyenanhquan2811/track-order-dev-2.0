@@ -14,20 +14,9 @@ import { updateDeliveryInfoCommand as updateDeliveryInfo } from "./application/c
 import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
 import { toOrderActionFailure } from "./application/orderActionError";
-import { orderErrors } from "./domain/types";
+import { orderErrors, orderResult } from "./domain/types";
 import type { OrderOperationResult } from "./domain/types";
 import type { OrderActionResult } from "./types";
-
-async function runOrderAction<T>(
-  commandName: string,
-  command: () => Promise<T>,
-): Promise<OrderActionResult<T>> {
-  try {
-    return { success: true, data: await withCommandTimer(commandName, command) };
-  } catch (error) {
-    return { success: false, error: toOrderActionFailure(error) };
-  }
-}
 
 async function runOrderResultAction<T>(
   commandName: string,
@@ -35,7 +24,9 @@ async function runOrderResultAction<T>(
 ): Promise<OrderActionResult<T>> {
   try {
     const result = await withCommandTimer(commandName, command);
-    return result.success ? { success: true, data: result.data } : result;
+    return result.success
+      ? { success: true, message: result.message, data: result.data }
+      : result;
   } catch (error) {
     return { success: false, error: toOrderActionFailure(error) };
   }
@@ -43,32 +34,32 @@ async function runOrderResultAction<T>(
 
 // gán nhân viên giao hàng
 export async function assignDriverCommand(input: unknown) {
-  return runOrderAction("order.assignDriver", () => assignDriver(input));
+  return runOrderResultAction("order.assignDriver", () => assignDriver(input));
 }
 
 // tạo đơn hàng
 export async function createOrderCommand(input: unknown) {
-  return runOrderAction("order.create", () => createOrder(input));
+  return runOrderResultAction("order.create", () => createOrder(input));
 }
 
 // xoá ảnh
 export async function deletePhotoCommand(input: unknown) {
-  return runOrderAction("order.deletePhoto", () => deletePhoto(input));
+  return runOrderResultAction("order.deletePhoto", () => deletePhoto(input));
 }
 
 // Huỷ tải ảnh
 export async function discardUploadsCommand(input: unknown) {
-  return runOrderAction("order.discardUploads", () => discardUploads(input));
+  return runOrderResultAction("order.discardUploads", () => discardUploads(input));
 }
 
 // Xác nhận tải ảnh
 export async function finalizeUploadsCommand(input: unknown) {
-  return runOrderAction("order.finalizeUploads", () => finalizeUploads(input));
+  return runOrderResultAction("order.finalizeUploads", () => finalizeUploads(input));
 }
 
 // Tạo url để tải ảnh
 export async function issueUploadUrlCommand(input: unknown) {
-  return runOrderAction("order.issueUploadUrl", () => issueUploadUrl(input));
+  return runOrderResultAction("order.issueUploadUrl", () => issueUploadUrl(input));
 }
 
 /**
@@ -81,14 +72,20 @@ export async function issueUploadUrlsCommand(inputs: unknown) {
     return { success: false as const, error: toOrderActionFailure(orderErrors.invalidUpload()) };
   }
 
-  return runOrderAction("order.issueUploadUrls", async () => {
-    return Promise.all(inputs.map((input) => issueUploadUrl(input)));
+  return runOrderResultAction("order.issueUploadUrls", async () => {
+    const results = await Promise.all(inputs.map((input) => issueUploadUrl(input)));
+    const failed = results.find((result) => !result.success);
+    if (failed && !failed.success) return failed;
+    return orderResult.success(
+      results.flatMap((result) => result.success ? [result.data] : []),
+      "Đã cấp quyền tải ảnh lên.",
+    );
   });
 }
 
 // Xoá vĩnh viễn đơn hàng
 export async function deleteOrderCommand(input: unknown) {
-  return runOrderAction("order.delete", () => deleteOrder(input));
+  return runOrderResultAction("order.delete", () => deleteOrder(input));
 }
 
 // Thay đổi trạng thái đơn hàng
@@ -98,20 +95,20 @@ export async function transitionOrderStatusCommand(input: unknown) {
 
 // Cập nhật thông tin cơ bản
 export async function updateBasicInfoCommand(input: unknown) {
-  return runOrderAction("order.updateBasicInfo", () => updateBasicInfo(input));
+  return runOrderResultAction("order.updateBasicInfo", () => updateBasicInfo(input));
 }
 
 // Cập nhật thông tin giao hàng
 export async function updateDeliveryInfoCommand(input: unknown) {
-  return runOrderAction("order.updateDeliveryInfo", () => updateDeliveryInfo(input));
+  return runOrderResultAction("order.updateDeliveryInfo", () => updateDeliveryInfo(input));
 }
 
 // Lưu atomically các field thuộc scope giao hàng trên form chi tiết.
 export async function updateDeliveryFromPanelCommand(input: unknown) {
-  return runOrderAction("order.updateDeliveryFromPanel", () => updateDeliveryFromPanel(input));
+  return runOrderResultAction("order.updateDeliveryFromPanel", () => updateDeliveryFromPanel(input));
 }
 
 // Cập nhật thông tin thanh toán
 export async function updatePaymentCommand(input: unknown) {
-  return runOrderAction("order.updatePayment", () => updatePayment(input));
+  return runOrderResultAction("order.updatePayment", () => updatePayment(input));
 }

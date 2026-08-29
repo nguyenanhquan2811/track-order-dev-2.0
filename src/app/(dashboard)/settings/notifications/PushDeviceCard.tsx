@@ -46,7 +46,13 @@ export function PushDeviceCard() {
     }
 
     try {
-      const current = await getCurrentPushSubscription();
+      const currentResult = await getCurrentPushSubscription();
+      if (!currentResult.success) {
+        setError(currentResult.error);
+        setState("error");
+        return;
+      }
+      const current = currentResult.data;
       setState(resolvePushDeviceState({
         supported,
         ios,
@@ -55,7 +61,8 @@ export function PushDeviceCard() {
         subscribed: Boolean(current),
       }));
       if (current && Notification.permission === "granted") {
-        await reconcileCurrentPushSubscription();
+        const reconciled = await reconcileCurrentPushSubscription();
+        if (!reconciled.success) setError(reconciled.error);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : STATE_COPY.error);
@@ -74,7 +81,15 @@ export function PushDeviceCard() {
     setBusy(true);
     setError("");
     try {
-      await subscribeCurrentDevice();
+      const result = await subscribeCurrentDevice();
+      if (!result.success) {
+        if (Notification.permission === "denied") setState("denied");
+        else {
+          setError(result.error);
+          setState("error");
+        }
+        return;
+      }
       setState("subscribed");
     } catch (cause) {
       if (Notification.permission === "denied") setState("denied");
@@ -91,7 +106,12 @@ export function PushDeviceCard() {
     setBusy(true);
     setError("");
     try {
-      await unsubscribeCurrentDevice();
+      const result = await unsubscribeCurrentDevice();
+      if (!result.success) {
+        setError(result.error);
+        setState("error");
+        return;
+      }
       setState("default");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : STATE_COPY.error);

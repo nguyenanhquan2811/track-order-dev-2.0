@@ -59,7 +59,8 @@ export function EditUserDetails({
                     ...(password ? { newPassword: password } : {}),
                 });
                 if (!result.success) {
-                    throw new Error("error" in result ? result.error : "Không thể cập nhật người dùng. Vui lòng thử lại.");
+                    setError("error" in result ? result.error : "Không thể cập nhật người dùng. Vui lòng thử lại.");
+                    return;
                 }
 
                 setSuccess(true);

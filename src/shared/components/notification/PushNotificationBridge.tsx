@@ -15,7 +15,7 @@ export function PushNotificationBridge() {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    void registerPushServiceWorker().catch(() => undefined);
+    void registerPushServiceWorker();
 
     const handleMessage = (event: MessageEvent<PushBridgeMessage>) => {
       if (
@@ -23,7 +23,7 @@ export function PushNotificationBridge() {
         && Number.isInteger(event.data.notificationId)
         && Number(event.data.notificationId) > 0
       ) {
-        void markRead(Number(event.data.notificationId)).catch(() => undefined);
+        void markRead(Number(event.data.notificationId));
       }
     };
     navigator.serviceWorker.addEventListener("message", handleMessage);

@@ -383,12 +383,22 @@ export default function OrdersTable({
 
     try {
       const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const page = (await response.json()) as {
-        orders: Array<Order & { createdAt: string; slaDeadline: string | null }>;
-        hasMore: boolean;
-        nextCursor: string | null;
-      };
+      const payload = (await response.json()) as
+        | {
+            success: true;
+            message: string;
+            data: {
+              orders: Array<Order & { createdAt: string; slaDeadline: string | null }>;
+              hasMore: boolean;
+              nextCursor: string | null;
+            };
+          }
+        | { success: false; error: string };
+      if (!response.ok || !payload.success) {
+        setLoadError(true);
+        return;
+      }
+      const page = payload.data;
       const normalized = page.orders.map((order) => ({
         ...order,
         createdAt: new Date(order.createdAt),

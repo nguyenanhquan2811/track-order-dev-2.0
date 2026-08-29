@@ -19,11 +19,13 @@ const mocks = vi.hoisted(() => {
     paymentEvidenceUploadTicket: { deleteMany: vi.fn() },
     paymentProviderRequest: { findMany: vi.fn(), deleteMany: vi.fn() },
     paymentIntent: { deleteMany: vi.fn() },
+    deliveryPhoto: { findMany: vi.fn() },
   };
   return {
     sequence,
     tx,
     transaction: vi.fn(),
+    lockOrder: vi.fn(),
     requireActor: vi.fn(),
     authorize: vi.fn(),
     prepare: vi.fn(),
@@ -42,6 +44,7 @@ vi.mock("@/infrastructure/logger", () => ({
   logger: { info: mocks.loggerInfo, error: mocks.loggerError },
 }));
 vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor }));
+vi.mock("./orderMutationConcurrency", () => ({ lockOrderForMutation: mocks.lockOrder }));
 vi.mock("@/modules/authz/policies/orderCommands", () => ({ authorizeOrderCommand: mocks.authorize }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({
   prepareOrderNotifications: mocks.prepare,
@@ -90,7 +93,8 @@ describe("hard delete order command", () => {
     mocks.sequence.length = 0;
     mocks.requireActor.mockResolvedValue(actor);
     mocks.authorize.mockReturnValue({ allowed: true });
-    mocks.tx.order.findUnique.mockResolvedValue(order);
+    mocks.lockOrder.mockResolvedValue(order);
+    mocks.tx.deliveryPhoto.findMany.mockResolvedValue(order.photos);
     mocks.tx.orderStatusLog.create.mockResolvedValue({ id: 50 });
     mocks.tx.notificationEvent.updateMany.mockImplementation(async () => {
       mocks.sequence.push("detach-notification-log");
@@ -129,7 +133,8 @@ describe("hard delete order command", () => {
   it("commits the physical delete and storage cleanup before publishing notifications", async () => {
     await expect(deleteOrderCommand({ orderId: 10, version: 3 })).resolves.toEqual({
       success: true,
-      orderCode: "BH00010",
+      message: "Xóa đơn hàng thành công.",
+      data: { orderCode: "BH00010" },
     });
 
     expect(mocks.sequence).toEqual([
@@ -159,23 +164,25 @@ describe("hard delete order command", () => {
   });
 
   it("rolls back snapshot work and never publishes when the version changed", async () => {
-    mocks.tx.order.deleteMany.mockResolvedValue({ count: 0 });
+    mocks.lockOrder.mockResolvedValue({ ...order, version: 4 });
 
-    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).rejects.toThrow(
-      "Đơn vừa được cập nhật",
-    );
+    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).resolves.toMatchObject({
+      success: false,
+      error: { code: "VERSION_CONFLICT" },
+    });
 
     expect(mocks.storageRemove).not.toHaveBeenCalled();
     expect(mocks.publish).not.toHaveBeenCalled();
-    expect(mocks.sequence).toEqual(["snapshot", "detach-notification-log"]);
+    expect(mocks.sequence).toEqual(["commit"]);
   });
 
   it("refuses hard delete once financial activity exists", async () => {
     mocks.tx.paymentAllocation.count.mockResolvedValue(1);
 
-    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).rejects.toThrow(
-      "Đơn đã có hoạt động tài chính",
-    );
+    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).resolves.toMatchObject({
+      success: false,
+      error: { code: "FINANCIAL_ACTIVITY_PREVENTS_DELETE" },
+    });
 
     expect(mocks.tx.paymentIntent.deleteMany).not.toHaveBeenCalled();
     expect(mocks.tx.order.deleteMany).not.toHaveBeenCalled();
@@ -185,7 +192,8 @@ describe("hard delete order command", () => {
   it("allows deletion when totalAmount is present without financial activity", async () => {
     await expect(deleteOrderCommand({ orderId: 10, version: 3 })).resolves.toEqual({
       success: true,
-      orderCode: "BH00010",
+      message: "Xóa đơn hàng thành công.",
+      data: { orderCode: "BH00010" },
     });
 
     expect(order.totalAmount).toBe(BigInt(1_500_000));
@@ -195,9 +203,10 @@ describe("hard delete order command", () => {
   it("waits for the remote payOS request to be cancelled before hard delete", async () => {
     mocks.tx.paymentProviderRequest.findMany.mockResolvedValue([{ id: BigInt(1), status: "CANCEL_PENDING" }]);
 
-    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).rejects.toThrow(
-      "payOS chưa được hủy hoàn toàn",
-    );
+    await expect(deleteOrderCommand({ orderId: 10, version: 3 })).resolves.toMatchObject({
+      success: false,
+      error: { code: "PROVIDER_CANCELLATION_PREVENTS_DELETE" },
+    });
 
     expect(mocks.tx.paymentProviderRequest.deleteMany).not.toHaveBeenCalled();
     expect(mocks.tx.paymentIntent.deleteMany).not.toHaveBeenCalled();

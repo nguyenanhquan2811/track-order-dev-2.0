@@ -26,7 +26,7 @@ type orderProps = {
     permissions: string[];
 };
 
-export default async function OrderBasicInfor({
+export default function OrderBasicInfor({
     orderId,
     version,
     orderStatus,

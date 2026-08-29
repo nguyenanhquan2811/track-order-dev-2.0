@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { orderErrors, orderResult, type OrderOperationResult } from "@/modules/orders/domain/types";
 
 // Allowed MIME types for order photos
 const ALLOWED_MIME_TYPES = [
@@ -26,8 +27,11 @@ export const UploadMetaSchema = z.object({
 export type UploadMeta = z.infer<typeof UploadMetaSchema>;
 
 /** Validate upload metadata server-side before issuing a signed URL */
-export function validateUploadMeta(input: unknown): UploadMeta {
-  return UploadMetaSchema.parse(input);
+export function validateUploadMeta(input: unknown): OrderOperationResult<UploadMeta> {
+  const parsed = UploadMetaSchema.safeParse(input);
+  return parsed.success
+    ? orderResult.success(parsed.data, "Thông tin ảnh hợp lệ.")
+    : orderResult.failure(orderErrors.invalidUpload());
 }
 
 /**

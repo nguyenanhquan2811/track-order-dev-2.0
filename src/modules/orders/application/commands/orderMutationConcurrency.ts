@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Order, Prisma } from "@prisma/client";
-import { orderErrors } from "../../domain/types";
+import { orderErrors, orderResult, type OrderOperationResult } from "../../domain/types";
 
 /**
  * Khoá row order trong thời gian rất ngắn của transaction lưu dữ liệu.
@@ -35,11 +35,11 @@ export function resolveOrderMutationVersion({
   currentVersion: number;
   requestedVersion: number;
   semanticSnapshotMatches: boolean;
-}): number {
+}): OrderOperationResult<number> {
   if (currentVersion === requestedVersion || semanticSnapshotMatches) {
-    return currentVersion;
+    return orderResult.success(currentVersion, "Phiên bản đơn hàng hợp lệ.");
   }
-  throw orderErrors.versionConflict();
+  return orderResult.failure(orderErrors.versionConflict());
 }
 
 export function hasOwn<T extends object>(value: T | undefined, key: PropertyKey): boolean {

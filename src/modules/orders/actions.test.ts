@@ -33,10 +33,15 @@ describe("order Server Action result contract", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns command data on success", async () => {
-    mocks.transition.mockResolvedValue({ success: true, data: { version: 4 } });
+    mocks.transition.mockResolvedValue({
+      success: true,
+      message: "Cập nhật trạng thái đơn hàng thành công.",
+      data: { version: 4 },
+    });
 
     await expect(transitionOrderStatusCommand({ orderId: 1 })).resolves.toEqual({
       success: true,
+      message: "Cập nhật trạng thái đơn hàng thành công.",
       data: { version: 4 },
     });
   });

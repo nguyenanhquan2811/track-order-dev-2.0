@@ -8,6 +8,18 @@ export type PushDeviceState =
 
 const DEVICE_ID_KEY = "track-order-push-device-id";
 
+export type PushClientResult<T> =
+  | { success: true; message: string; data: T }
+  | { success: false; error: string };
+
+const pushSuccess = <T>(data: T, message: string): PushClientResult<T> => ({
+  success: true,
+  message,
+  data,
+});
+
+const pushFailure = (error: string): PushClientResult<never> => ({ success: false, error });
+
 export function urlBase64ToUint8Array(value: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = `${value}${padding}`.replace(/-/g, "+").replace(/_/g, "/");
@@ -57,39 +69,51 @@ export function supportsWebPush(): boolean {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
-async function sendSubscriptionToServer(subscription: PushSubscription): Promise<void> {
+async function sendSubscriptionToServer(subscription: PushSubscription): Promise<PushClientResult<null>> {
   const json = subscription.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) {
-    throw new Error("Trình duyệt trả về push subscription không hợp lệ.");
+    return pushFailure("Trình duyệt trả về push subscription không hợp lệ.");
   }
 
-  const response = await fetch("/api/push/subscriptions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      deviceId: getOrCreatePushDeviceId(),
-      endpoint: json.endpoint,
-      expirationTime: json.expirationTime ?? null,
-      keys: json.keys,
-      deviceLabel: getDeviceLabel(),
-    }),
-  });
-  if (!response.ok) throw new Error("Không thể lưu đăng ký thông báo trên máy chủ.");
+  try {
+    const response = await fetch("/api/push/subscriptions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        deviceId: getOrCreatePushDeviceId(),
+        endpoint: json.endpoint,
+        expirationTime: json.expirationTime ?? null,
+        keys: json.keys,
+        deviceLabel: getDeviceLabel(),
+      }),
+    });
+    return response.ok
+      ? pushSuccess(null, "Đã lưu đăng ký thông báo.")
+      : pushFailure("Không thể lưu đăng ký thông báo trên máy chủ.");
+  } catch {
+    return pushFailure("Không thể lưu đăng ký thông báo trên máy chủ.");
+  }
 }
 
-async function deactivateSubscriptionOnServer(endpoint: string): Promise<void> {
-  const response = await fetch("/api/push/subscriptions", {
-    method: "DELETE",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ deviceId: getOrCreatePushDeviceId(), endpoint }),
-  });
-  if (!response.ok) throw new Error("Không thể tắt đăng ký thông báo trên máy chủ.");
+async function deactivateSubscriptionOnServer(endpoint: string): Promise<PushClientResult<null>> {
+  try {
+    const response = await fetch("/api/push/subscriptions", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ deviceId: getOrCreatePushDeviceId(), endpoint }),
+    });
+    return response.ok
+      ? pushSuccess(null, "Đã tắt đăng ký thông báo.")
+      : pushFailure("Không thể tắt đăng ký thông báo trên máy chủ.");
+  } catch {
+    return pushFailure("Không thể tắt đăng ký thông báo trên máy chủ.");
+  }
 }
 
 export async function unsubscribeThenDeactivate(
   subscription: Pick<PushSubscription, "endpoint" | "unsubscribe">,
-  deactivate: (endpoint: string) => Promise<void>,
-): Promise<void> {
+  deactivate: (endpoint: string) => Promise<PushClientResult<null> | void>,
+): Promise<PushClientResult<null>> {
   const endpoint = subscription.endpoint;
   let browserError: unknown;
   try {
@@ -97,52 +121,85 @@ export async function unsubscribeThenDeactivate(
   } catch (error) {
     browserError = error;
   }
-  await deactivate(endpoint);
-  if (browserError) throw browserError;
+  try {
+    const deactivated = await deactivate(endpoint);
+    if (deactivated && !deactivated.success) return deactivated;
+  } catch {
+    return pushFailure("Không thể tắt đăng ký thông báo trên máy chủ.");
+  }
+  if (browserError) return pushFailure("Không thể tắt đăng ký thông báo trên trình duyệt.");
+  return pushSuccess(null, "Đã tắt thông báo trên thiết bị này.");
 }
 
-export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration> {
-  return navigator.serviceWorker.register("/sw.js", { scope: "/" });
+export async function registerPushServiceWorker(): Promise<PushClientResult<ServiceWorkerRegistration>> {
+  try {
+    return pushSuccess(
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" }),
+      "Khởi tạo dịch vụ thông báo thành công.",
+    );
+  } catch {
+    return pushFailure("Không thể khởi tạo dịch vụ thông báo trên trình duyệt.");
+  }
 }
 
-export async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
-  if (!supportsWebPush()) return null;
+export async function getCurrentPushSubscription(): Promise<PushClientResult<PushSubscription | null>> {
+  if (!supportsWebPush()) return pushSuccess(null, "Trình duyệt không hỗ trợ thông báo đẩy.");
   const registration = await registerPushServiceWorker();
-  return registration.pushManager.getSubscription();
+  if (!registration.success) return registration;
+  try {
+    return pushSuccess(
+      await registration.data.pushManager.getSubscription(),
+      "Đã kiểm tra đăng ký thông báo.",
+    );
+  } catch {
+    return pushFailure("Không thể kiểm tra đăng ký thông báo trên thiết bị.");
+  }
 }
 
-export async function subscribeCurrentDevice(): Promise<PushSubscription> {
+export async function subscribeCurrentDevice(): Promise<PushClientResult<PushSubscription>> {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  if (!publicKey) throw new Error("Thông báo đẩy đang tạm gián đoạn.");
+  if (!publicKey) return pushFailure("Thông báo đẩy đang tạm gián đoạn.");
 
   const permission = await Notification.requestPermission();
-  if (permission !== "granted") throw new Error("Quyền thông báo chưa được cấp.");
+  if (permission !== "granted") return pushFailure("Quyền thông báo chưa được cấp.");
 
   const registration = await registerPushServiceWorker();
-  const existing = await registration.pushManager.getSubscription();
-  const subscription = existing ?? await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(publicKey),
-  });
-  await sendSubscriptionToServer(subscription);
-  return subscription;
+  if (!registration.success) return registration;
+  try {
+    const existing = await registration.data.pushManager.getSubscription();
+    const subscription = existing ?? await registration.data.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    });
+    const saved = await sendSubscriptionToServer(subscription);
+    return saved.success
+      ? pushSuccess(subscription, "Bật thông báo trên thiết bị thành công.")
+      : saved;
+  } catch {
+    return pushFailure("Không thể bật thông báo trên thiết bị.");
+  }
 }
 
-export async function unsubscribeCurrentDevice(): Promise<boolean> {
-  const subscription = await getCurrentPushSubscription();
-  if (!subscription) return false;
-  await unsubscribeThenDeactivate(subscription, deactivateSubscriptionOnServer);
-  return true;
+export async function unsubscribeCurrentDevice(): Promise<PushClientResult<boolean>> {
+  const current = await getCurrentPushSubscription();
+  if (!current.success) return current;
+  if (!current.data) return pushSuccess(false, "Thiết bị chưa đăng ký thông báo.");
+  const result = await unsubscribeThenDeactivate(current.data, deactivateSubscriptionOnServer);
+  return result.success ? pushSuccess(true, result.message) : result;
 }
 
-export async function reconcileCurrentPushSubscription(): Promise<PushSubscription | null> {
-  const subscription = await getCurrentPushSubscription();
-  if (subscription) await sendSubscriptionToServer(subscription);
-  return subscription;
+export async function reconcileCurrentPushSubscription(): Promise<PushClientResult<PushSubscription | null>> {
+  const current = await getCurrentPushSubscription();
+  if (!current.success || !current.data) return current;
+  const saved = await sendSubscriptionToServer(current.data);
+  return saved.success
+    ? pushSuccess(current.data, "Đồng bộ đăng ký thông báo thành công.")
+    : saved;
 }
 
 /** Explicit logout: browser unsubscribe trước, server soft-deactivate sau. */
-export async function preparePushForLogout(): Promise<void> {
-  if (!supportsWebPush()) return;
-  await unsubscribeCurrentDevice();
+export async function preparePushForLogout(): Promise<PushClientResult<null>> {
+  if (!supportsWebPush()) return pushSuccess(null, "Thiết bị không sử dụng thông báo đẩy.");
+  const result = await unsubscribeCurrentDevice();
+  return result.success ? pushSuccess(null, result.message) : result;
 }

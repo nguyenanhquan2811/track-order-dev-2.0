@@ -39,6 +39,7 @@ describe("API snapshot thanh toán công khai", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     await expect(response.json()).resolves.toEqual({
       success: true,
+      message: "Thao tác thành công.",
       available: true,
       status: "NOT_CONFIRMED",
     });

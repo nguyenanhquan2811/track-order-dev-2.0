@@ -31,7 +31,11 @@ describe("API hoàn tất ảnh thanh toán", () => {
       body: JSON.stringify({ mutationId: crypto.randomUUID(), ticketIds: [crypto.randomUUID()] }),
     }));
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ success: true, submissionId: "submission-1" });
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      message: "Thao tác thành công.",
+      submissionId: "submission-1",
+    });
   });
 
   it("ẩn lỗi hạ tầng và chỉ trả thông báo tiếng Việt", async () => {

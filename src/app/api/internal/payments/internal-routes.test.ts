@@ -58,7 +58,12 @@ describe("API worker thanh toán nội bộ", () => {
     }));
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    await expect(response.json()).resolves.toEqual({ success: true, healthy: false, issues: ["Hàng đợi đang chậm."] });
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      message: "Thao tác thành công.",
+      healthy: false,
+      issues: ["Hàng đợi đang chậm."],
+    });
   });
 
   it.each([

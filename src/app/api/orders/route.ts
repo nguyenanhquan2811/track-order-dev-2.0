@@ -23,8 +23,13 @@ export async function GET(request: NextRequest) {
     if (rateLimitResponse) return rateLimitResponse;
 
     const input = Object.fromEntries(request.nextUrl.searchParams.entries());
-    const page = await getOrderList(actor, input);
-    return apiSuccess(page);
+    const result = await getOrderList(actor, input);
+    if (!result.success) {
+      return apiError(result.error.message, {
+        status: result.error.code === "ORDER_OPERATION_FAILED" ? 500 : 400,
+      });
+    }
+    return apiSuccess({ message: result.message, data: result.data });
   } catch {
     return apiError("Không thể tải danh sách đơn hàng. Vui lòng thử lại.", { status: 400 });
   }

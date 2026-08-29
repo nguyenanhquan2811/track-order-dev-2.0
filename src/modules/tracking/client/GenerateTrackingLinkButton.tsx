@@ -13,47 +13,28 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    function handleGenerateAndCopy() {
+    async function handleGenerateAndCopy() {
         if (loading) return;
 
         setLoading(true);
         setError(null);
 
-        // 1. Tạo Promise xử lý API và trả về Blob
-        const linkPromise = generateTrackingLinkAction(orderCode)
-            .then(result => {
-                if (!result.success || !result.link) {
-                    // Ném lỗi để ngắt quá trình ghi vào clipboard
-                    throw new Error(result.error || "Đã có lỗi xảy ra khi tạo link.");
-                }
-                return new Blob([result.link], { type: 'text/plain' });
-            })
-            .finally(() => {
-                // Tắt trạng thái loading ngay khi API phản hồi (thành công hoặc thất bại)
-                setLoading(false);
-            });
-
-        // 2. Gọi ClipboardItem và write() ngay lập tức để giữ luồng click của iOS
         try {
+            const result = await generateTrackingLinkAction(orderCode);
+            if (!result.success || !result.link) {
+                setError(result.error || "Đã có lỗi xảy ra khi tạo link.");
+                return;
+            }
             const item = new ClipboardItem({
-                'text/plain': linkPromise
+                'text/plain': new Blob([result.link], { type: 'text/plain' }),
             });
-
-            navigator.clipboard.write([item])
-                .then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
-                })
-                .catch(() => {
-                    // Xảy ra khi API văng lỗi, iOS timeout, hoặc người dùng từ chối quyền
-                    setError("Không thể sao chép link. Vui lòng thử lại.");
-                    setTimeout(() => setError(null), 3000);
-                });
-
+            await navigator.clipboard.write([item]);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
         } catch {
-            // Fallback: Bắt lỗi nếu trình duyệt quá cũ không hỗ trợ object ClipboardItem
-            setError("Trình duyệt chưa hỗ trợ sao chép tự động.");
+            setError("Không thể sao chép link. Vui lòng thử lại.");
             setTimeout(() => setError(null), 3000);
+        } finally {
             setLoading(false);
         }
     }

@@ -35,7 +35,7 @@ describe("updateUserFromEditorAction", () => {
       newPassword: "a-secure-passphrase",
     });
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, message: "Cập nhật người dùng thành công." });
     expect(mocks.editProfile).toHaveBeenCalledOnce();
     expect(mocks.assignRole).toHaveBeenCalledOnce();
     expect(mocks.resetPassword).toHaveBeenCalledOnce();

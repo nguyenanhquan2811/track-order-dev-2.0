@@ -39,6 +39,6 @@ export async function deleteUserCommand(input: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return { success: false as const, error: "Dữ liệu quản trị vừa thay đổi. Vui lòng thử lại." };
     }
-    throw error;
+    return { success: false as const, error: "Không thể xóa người dùng. Vui lòng thử lại." };
   }
 }

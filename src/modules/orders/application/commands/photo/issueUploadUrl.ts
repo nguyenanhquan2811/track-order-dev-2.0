@@ -4,8 +4,9 @@ import { PhotoType } from "@prisma/client";
 import { requireActor } from "@/modules/authz/server/guards";
 import { validateUploadMeta, sanitizeFileName } from "./validateUpload";
 import { prisma } from "@/infrastructure/db";
-import { assertPhotoMutationAllowed } from "./photoAuthorization";
-import { orderErrors } from "@/modules/orders/domain/types";
+import { checkPhotoMutationAllowed } from "./photoAuthorization";
+import { orderErrors, orderResult } from "@/modules/orders/domain/types";
+import { runOrderOperation } from "../../runOrderOperation";
 
 /**
  * Server Action: Issue a signed Supabase Storage upload URL.
@@ -19,15 +20,14 @@ import { orderErrors } from "@/modules/orders/domain/types";
  * 3. Verify order exists and actor has access
  * 4. Return signed upload URL
  */
-export async function issueUploadUrlCommand(input: unknown): Promise<{
-  uploadUrl: string;
-  token: string;
-  path: string;
-}> {
-  const actor = await requireActor();
+export async function issueUploadUrlCommand(input: unknown) {
+  return runOrderOperation("order.issueUploadUrl", async () => {
+    const actor = await requireActor();
 
   // 2. Validate upload metadata server-side
-  const meta = validateUploadMeta(input);
+    const metaResult = validateUploadMeta(input);
+    if (!metaResult.success) return metaResult;
+    const meta = metaResult.data;
 
   // 3. Verify order exists and actor has access
   const order = await prisma.order.findFirst({
@@ -41,8 +41,9 @@ export async function issueUploadUrlCommand(input: unknown): Promise<{
       paymentStatus: true,
     },
   });
-  if (!order) throw orderErrors.notFound();
-  assertPhotoMutationAllowed(actor, order, meta.photoType as PhotoType);
+    if (!order) return orderResult.failure(orderErrors.notFound());
+    const authorization = checkPhotoMutationAllowed(actor, order, meta.photoType as PhotoType);
+    if (!authorization.success) return authorization;
 
   // 4. Build safe storage path
   const safeName = sanitizeFileName(meta.fileName);
@@ -56,8 +57,12 @@ export async function issueUploadUrlCommand(input: unknown): Promise<{
     .createSignedUploadUrl(storagePath);
 
   if (error || !data) {
-    throw orderErrors.uploadServiceUnavailable();
+    return orderResult.failure(orderErrors.uploadServiceUnavailable());
   }
 
-  return { uploadUrl: data.signedUrl, token: data.token, path: storagePath };
+    return orderResult.success(
+      { uploadUrl: data.signedUrl, token: data.token, path: storagePath },
+      "Đã chuẩn bị lượt tải ảnh.",
+    );
+  });
 }

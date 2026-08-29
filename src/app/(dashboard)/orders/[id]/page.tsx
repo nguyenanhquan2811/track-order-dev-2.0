@@ -46,21 +46,23 @@ export default async function OrderDetailPage({
     const returnTo = typeof resolvedSearchParams.returnTo === 'string' ? resolvedSearchParams.returnTo : '/orders';
 
     // 3. Lấy dữ liệu chi tiết đơn hàng và kiểm tra Data Isolation
-    const order = await getOrderByIdScoped(actor, orderId);
+    const orderResult = await getOrderByIdScoped(actor, orderId);
 
     // nếu không có đơn hàng => 404 (do rls hoặc ko tồn tại)
-    if (!order) {
+    if (!orderResult.success) {
         return (
             <NotFound href={returnTo} />
         );
     }
+    const order = orderResult.data;
 
     // 4. Lấy danh sách trạng thái tiếp theo hợp lệ dựa trên State Machine
     const permissions = actor.permissions;
     const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
 
     // 5. Lấy danh sách Shipper phục vụ khâu điều phối gán người giao
-    const shippers = await getAssignableDrivers();
+    const shippersResult = await getAssignableDrivers();
+    const shippers = shippersResult.success ? shippersResult.data : [];
     const canViewPaymentOperations = hasPermission(permissions, PERMISSIONS.PAYMENT.VIEW)
         || hasPermission(permissions, PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
     const paymentOperations = canViewPaymentOperations

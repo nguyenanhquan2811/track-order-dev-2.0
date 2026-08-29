@@ -7,6 +7,7 @@ import { sanitizeCallbackUrl } from "@/lib/safeCallbackUrl";
 export interface LoginActionState {
   success: boolean;
   error: string | null;
+  message: string | null;
   redirectTo: string | null;
 }
 
@@ -29,6 +30,7 @@ export async function loginAction(
     return {
       success: true,
       error: null,
+      message: "Đăng nhập thành công.",
       redirectTo: typeof redirectTo === "string" ? redirectTo : callbackUrl,
     };
   } catch (error: unknown) {
@@ -39,24 +41,24 @@ export async function loginAction(
           const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
 
           if (code === "INCORRECT_PASSWORD") {
-            return { success: false, error: "Số điện thoại hoặc mật khẩu không đúng.", redirectTo: null };
+            return { success: false, error: "Số điện thoại hoặc mật khẩu không đúng.", message: null, redirectTo: null };
           }
           if (code === "INACTIVE_ACCOUNT") {
-            return { success: false, error: "Tài khoản chưa được kích hoạt. Vui lòng chờ quản trị viên duyệt.", redirectTo: null };
+            return { success: false, error: "Tài khoản chưa được kích hoạt. Vui lòng chờ quản trị viên duyệt.", message: null, redirectTo: null };
           }
           if (code === "CAPTCHA_FAILED") {
-            return { success: false, error: "Xác thực thất bại, vui lòng thử lại.", redirectTo: null };
+            return { success: false, error: "Xác thực thất bại, vui lòng thử lại.", message: null, redirectTo: null };
           }
           if (code === "RATE_LIMITED") {
-            return { success: false, error: "Quá nhiều lần thử. Vui lòng thử lại sau.", redirectTo: null };
+            return { success: false, error: "Quá nhiều lần thử. Vui lòng thử lại sau.", message: null, redirectTo: null };
           }
-          // fallback nếu authorize() return null (không throw lỗi cụ thể)
-          return { success: false, error: "Số điện thoại hoặc mật khẩu không đúng.", redirectTo: null };
+          // fallback nếu authorize() return null và không trả lỗi cụ thể
+          return { success: false, error: "Số điện thoại hoặc mật khẩu không đúng.", message: null, redirectTo: null };
         }
         default:
-          return { success: false, error: "Không thể đăng nhập. Vui lòng thử lại.", redirectTo: null };
+          return { success: false, error: "Không thể đăng nhập. Vui lòng thử lại.", message: null, redirectTo: null };
       }
     }
-    return { success: false, error: "Không thể đăng nhập. Vui lòng thử lại.", redirectTo: null };
+    return { success: false, error: "Không thể đăng nhập. Vui lòng thử lại.", message: null, redirectTo: null };
   }
 }

@@ -473,7 +473,8 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
 
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-            throw new Error("Không thể khởi tạo ngữ cảnh Canvas 2D");
+            console.warn("Không thể khởi tạo ngữ cảnh Canvas 2D; sử dụng file gốc.");
+            return file;
         }
 
         // Tiến hành vẽ ảnh lên Canvas với kích thước đã chuẩn hóa
@@ -493,12 +494,14 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
             compressedBlob = await response.blob();
         } catch (error) {
             console.warn("Cơ chế lai gặp lỗi, kích hoạt phương án dự phòng toBlob", error);
-            compressedBlob = await new Promise((resolve, reject) => {
+            const fallbackBlob = await new Promise<Blob | null>((resolve) => {
                 canvas.toBlob((blob) => {
                     if (blob) resolve(blob);
-                    else reject(new Error("Không thể trích xuất dữ liệu Blob từ Canvas"));
+                    else resolve(null);
                 }, outputType, quality);
             });
+            if (!fallbackBlob) return file;
+            compressedBlob = fallbackBlob;
         }
 
         // 3. Đóng gói lại thành đối tượng File

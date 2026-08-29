@@ -57,7 +57,7 @@ export async function toggleActiveAction(input: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return { success: false as const, error: "Dữ liệu admin vừa thay đổi. Vui lòng thử lại." };
     }
-    throw error;
+    return { success: false as const, error: "Không thể cập nhật trạng thái người dùng. Vui lòng thử lại." };
   }
 
   revalidatePath("/users");

@@ -2,13 +2,13 @@ import { AlertCircle, Image as ImageIcon } from "lucide-react";
 import styles from "./page.module.css";
 import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
 import { PUBLIC_TRACKING_RATE_LIMIT, TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
-import { getPublicOrderByToken, TrackingLookupError } from "@/modules/tracking/queries";
+import { getPublicOrderByToken } from "@/modules/tracking/queries";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { headers } from "next/headers";
 import { consumeDistributedRateLimit } from "@/infrastructure/distributedRateLimit";
 import { getClientIpFromHeaders } from "@/infrastructure/getClientIp";
 import { ViewImageMulti } from "@/shared/components/order/OrderPhotos";
-import { getPublicPaymentSnapshot } from "@/modules/payments/public";
+import { getPublicPaymentSnapshot, type PublicPaymentSnapshot } from "@/modules/payments/public";
 import { PublicPaymentCard } from "@/modules/payments/client/PublicPaymentCard";
 
 function errorView(message: string) {
@@ -35,20 +35,17 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
     ...PUBLIC_TRACKING_RATE_LIMIT,
   });
   if (!rateLimit.allowed) return errorView("Quá nhiều yêu cầu. Vui lòng thử lại sau.");
-  let order: Awaited<ReturnType<typeof getPublicOrderByToken>>;
-  try {
-    order = await getPublicOrderByToken(token);
-  } catch (error) {
-    if (error instanceof TrackingLookupError) return errorView(error.message);
-    return errorView("Không thể tải thông tin đơn hàng. Vui lòng thử lại.");
-  }
-  let payment: Awaited<ReturnType<typeof getPublicPaymentSnapshot>> | null = null;
+  const orderResult = await getPublicOrderByToken(token);
+  if (!orderResult.success) return errorView(orderResult.error.message);
+  const order = orderResult.data;
+  let payment: PublicPaymentSnapshot | null = null;
   let paymentLoadFailed = false;
   try {
-    payment = await getPublicPaymentSnapshot(token);
-  } catch (error) {
-    // Link cũ không có scope thanh toán là trường hợp tương thích hợp lệ.
-    if (!(error instanceof TrackingLookupError)) paymentLoadFailed = true;
+    const paymentResult = await getPublicPaymentSnapshot(token);
+    if (paymentResult.success) payment = paymentResult.data;
+    else if (paymentResult.error.status !== 404) paymentLoadFailed = true;
+  } catch {
+    paymentLoadFailed = true;
   }
 
   const statusLabel = STATUS_LABELS[order.orderStatus] ?? order.orderStatus;

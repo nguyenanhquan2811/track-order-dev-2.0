@@ -48,10 +48,13 @@ export default async function OrdersPage({
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
 
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
-  const { orders, hasMore, nextCursor } = await getOrderList(actor, {
+  const orderListResult = await getOrderList(actor, {
     ...params,
     take: 100,
   });
+  const { orders, hasMore, nextCursor } = orderListResult.success
+    ? orderListResult.data
+    : { orders: [], hasMore: false, nextCursor: null };
 
   const hasViewEntir = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
   const hasCreate = hasPermission(actor.permissions, PERMISSIONS.ORDER.CREATE);
@@ -80,6 +83,9 @@ export default async function OrdersPage({
 
   return (
     <section className={styles.container}>
+      {!orderListResult.success && (
+        <p role="alert" className={styles.description}>{orderListResult.error.message}</p>
+      )}
       {/* Tải lại dữ liệu khi có thay đổi */}
       <RefreshButton />
 

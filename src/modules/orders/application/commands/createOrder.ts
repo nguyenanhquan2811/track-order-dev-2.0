@@ -11,21 +11,37 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { publishCommittedOrderMutation } from "./mutationSupport";
-import { isOrderOperationFailure, orderErrors } from "../../domain/types";
+import { orderErrors, orderResult } from "../../domain/types";
 import { parseVndAmount } from "@/modules/payments/domain/amount";
 import { createPaymentIntent, PaymentConfigurationError } from "@/modules/payments/application/intentLifecycle";
 import { logger } from "@/infrastructure/logger";
+import { runOrderOperation } from "../runOrderOperation";
 
 const CreateOrderCommandSchema = createOrderSchema.extend({
   mutationId: z.string().uuid(),
 });
 
-interface CreateOrderResult {
-  success: true;
+interface CreateOrderData {
   orderId: number;
   orderCode: string;
   version: number;
   needsPaymentProof: boolean;
+}
+
+const StoredCreateOrderDataSchema = z.object({
+  orderId: z.number().int().positive(),
+  orderCode: z.string(),
+  version: z.number().int().nonnegative(),
+  needsPaymentProof: z.boolean(),
+});
+
+function parseStoredCreateOrderData(resultHash: string): CreateOrderData | null {
+  try {
+    const parsed = StoredCreateOrderDataSchema.safeParse(JSON.parse(resultHash));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 // Auto add "BH" prefix if not exists
@@ -35,37 +51,42 @@ function normalizeOrderCode(value: string): string {
 }
 
 // Create a new order
-export async function createOrderCommand(input: unknown): Promise<CreateOrderResult> {
-  // Parse input
-  const parsed = CreateOrderCommandSchema.parse(input);
-  const actor = await requirePermissionV2(PERMISSIONS.ORDER.CREATE);
-  const orderCode = normalizeOrderCode(parsed.orderCode);
+export async function createOrderCommand(input: unknown) {
+  return runOrderOperation("order.create", async () => {
+    const parsedResult = CreateOrderCommandSchema.safeParse(input);
+    if (!parsedResult.success) return orderResult.failure(orderErrors.invalidInput());
+    const parsed = parsedResult.data;
+    const actor = await requirePermissionV2(PERMISSIONS.ORDER.CREATE);
+    const orderCode = normalizeOrderCode(parsed.orderCode);
 
   // Validate order code
-  if (!/^BH\d{3,5}$/.test(orderCode)) {
-    throw orderErrors.invalidOrderCode();
-  }
+    if (!/^BH\d{3,5}$/.test(orderCode)) {
+      return orderResult.failure(orderErrors.invalidOrderCode());
+    }
   // Validate payment status
-  if (parsed.paymentStatus === PaymentStatus.PAID) {
-    throw orderErrors.paidOrderCreation();
-  }
+    if (parsed.paymentStatus === PaymentStatus.PAID) {
+      return orderResult.failure(orderErrors.paidOrderCreation());
+    }
 
   // Idempotency key to prevent duplicate mutations
-  const idempotencyKey = `create-order:${actor.id}:${parsed.mutationId}`;
-  const previous = await prisma.mutationIdempotency.findUnique({ where: { mutationId: idempotencyKey } });
-  if (previous && previous.expiresAt > new Date() && previous.resultHash) {
-    return JSON.parse(previous.resultHash) as CreateOrderResult;
-  }
-  if (previous) {
-    await prisma.mutationIdempotency.deleteMany({ where: { id: previous.id } });
-  }
+    const idempotencyKey = `create-order:${actor.id}:${parsed.mutationId}`;
+    const previous = await prisma.mutationIdempotency.findUnique({ where: { mutationId: idempotencyKey } });
+    if (previous && previous.expiresAt > new Date() && previous.resultHash) {
+      const previousData = parseStoredCreateOrderData(previous.resultHash);
+      if (previousData) {
+        return orderResult.success(previousData, "Đơn hàng đã được tạo trước đó.");
+      }
+    }
+    if (previous) {
+      await prisma.mutationIdempotency.deleteMany({ where: { id: previous.id } });
+    }
 
   // Calculate SLA deadline
-  const createdAt = new Date();
-  const slaDeadline = await calculateSlaDeadline(createdAt, parsed.orderType);
-  const needsPaymentProof = parsed.paymentStatus === PaymentStatus.AWAIT_APPROVAL;
-  const initialPaymentStatus = needsPaymentProof ? PaymentStatus.NOT_CONFIRMED : parsed.paymentStatus;
-  const totalAmount = parsed.totalAmount ? parseVndAmount(parsed.totalAmount) : null;
+    const createdAt = new Date();
+    const slaDeadline = await calculateSlaDeadline(createdAt, parsed.orderType);
+    const needsPaymentProof = parsed.paymentStatus === PaymentStatus.AWAIT_APPROVAL;
+    const initialPaymentStatus = needsPaymentProof ? PaymentStatus.NOT_CONFIRMED : parsed.paymentStatus;
+    const totalAmount = parsed.totalAmount ? parseVndAmount(parsed.totalAmount) : null;
 
   try {
     const committed = await prisma.$transaction(async (tx) => {
@@ -120,8 +141,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
         toPayment: initialPaymentStatus,
       });
       const notificationBatch = await prepareOrderNotifications(tx, [event]);
-      const result: CreateOrderResult = {
-        success: true,
+      const result: CreateOrderData = {
         orderId: order.id,
         orderCode: order.orderCode,
         version: order.version,
@@ -152,7 +172,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
     publishCommittedOrderMutation(actor, committed.mutation);
     revalidatePath("/");
     revalidatePath("/orders");
-    return committed.result;
+    return orderResult.success(committed.result, "Tạo đơn hàng thành công.");
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const concurrentResult = await prisma.mutationIdempotency.findUnique({
@@ -160,12 +180,16 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
         select: { resultHash: true, expiresAt: true },
       });
       if (concurrentResult?.resultHash && concurrentResult.expiresAt > new Date()) {
-        return JSON.parse(concurrentResult.resultHash) as CreateOrderResult;
+        const concurrentData = parseStoredCreateOrderData(concurrentResult.resultHash);
+        if (concurrentData) {
+          return orderResult.success(concurrentData, "Đơn hàng đã được tạo trước đó.");
+        }
       }
-      throw orderErrors.duplicateOrderCode(orderCode);
+      return orderResult.failure(orderErrors.duplicateOrderCode(orderCode));
     }
-    if (isOrderOperationFailure(error)) throw error;
-    if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
+    if (error instanceof PaymentConfigurationError) {
+      return orderResult.failure(orderErrors.defaultBankAccountRequired());
+    }
     logger.error("Unexpected create-order transaction failure", {
       command: "order.create",
       actorId: actor.id,
@@ -173,6 +197,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
       errorType: error instanceof Error ? error.name : "UnknownError",
       errorCode: error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,
     });
-    throw orderErrors.createFailed();
+    return orderResult.failure(orderErrors.createFailed());
   }
+  }, { inputType: typeof input });
 }

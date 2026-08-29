@@ -13,6 +13,7 @@ import { TRACKING_SCOPES } from "../domain/scopes";
 
 export type GenerateTrackingLinkResult = {
   success: boolean;
+  message?: string;
   link?: string;
   expiresAt?: string;
   error?: string;
@@ -69,6 +70,7 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
     });
     return {
       success: true,
+      message: "Tạo link tra cứu thành công.",
       link: `${await applicationOrigin()}/track/${rawToken}`,
       expiresAt: expiresAt?.toISOString() ?? "",
     };
@@ -100,7 +102,11 @@ export async function revokeTrackingLinksCommand(orderCodeInput: string) {
       where: { orderId: order.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    return { success: true as const, revoked: result.count };
+    return {
+      success: true as const,
+      message: "Thu hồi link tra cứu thành công.",
+      revoked: result.count,
+    };
   } catch (error) {
     return {
       success: false as const,

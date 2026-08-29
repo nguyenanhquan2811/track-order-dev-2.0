@@ -10,7 +10,7 @@ export interface OrderActionFailure {
 
 /** Contract thống nhất cho mọi Server Action của module đơn hàng. */
 export type OrderActionResult<T> =
-    | { success: true; data: T }
+    | { success: true; message: string; data: T }
     | { success: false; error: OrderActionFailure };
 
 /**

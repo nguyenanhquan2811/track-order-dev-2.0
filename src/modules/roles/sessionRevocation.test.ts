@@ -48,7 +48,7 @@ describe("role authorization claim rotation", () => {
 
   it("rotate authorization claims của mọi user khi bộ quyền của role thay đổi", async () => {
     await expect(updateRolePermissionsAction({ roleId: 2, permissionIds: [5] }))
-      .resolves.toEqual({ success: true });
+      .resolves.toEqual({ success: true, message: "Cập nhật vai trò thành công." });
 
     expect(mocks.userUpdateMany).toHaveBeenCalledWith({
       where: { roleId: 2 },
@@ -60,7 +60,11 @@ describe("role authorization claim rotation", () => {
 
   it("rotate authorization claims khi gỡ role hàng loạt", async () => {
     await expect(unassignAllUsersFromRoleAction({ roleId: 2 }))
-      .resolves.toEqual({ success: true, unassignedCount: 2 });
+      .resolves.toEqual({
+        success: true,
+        message: "Gỡ vai trò khỏi người dùng thành công.",
+        unassignedCount: 2,
+      });
 
     expect(mocks.userUpdateMany).toHaveBeenCalledWith({
       where: { roleId: 2 },

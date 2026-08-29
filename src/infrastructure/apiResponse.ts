@@ -6,8 +6,12 @@ import { NextResponse } from "next/server";
 export function apiSuccess<T extends object>(
   data: T,
   init?: ResponseInit,
-): NextResponse<T & { success: true }> {
-  return NextResponse.json({ ...data, success: true }, init);
+): NextResponse<T & { success: true; message: string }> {
+  return NextResponse.json({
+    success: true,
+    message: "Thao tác thành công.",
+    ...data,
+  }, init) as NextResponse<T & { success: true; message: string }>;
 }
 
 export function apiError(

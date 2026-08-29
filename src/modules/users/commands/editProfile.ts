@@ -52,7 +52,7 @@ export async function editProfileAction(input: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return { success: false as const, error: "Số điện thoại đã tồn tại" };
     }
-    throw error;
+    return { success: false as const, error: "Không thể cập nhật thông tin người dùng. Vui lòng thử lại." };
   }
 
   revalidatePath("/users");

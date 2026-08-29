@@ -9,6 +9,7 @@ import {
     updateOwnNotificationPreferencesSchema,
 } from "./schema";
 import { logger } from "@/infrastructure/logger";
+import { withSuccessMessage } from "@/shared/types/actionResult";
 
 /**
  * Cập nhật policy quản trị: mỗi event giữ một rule, danh sách permission được thay theo logic OR.
@@ -230,18 +231,27 @@ async function updateOwnNotificationPreferences(input: unknown) {
     }
 }
 
-async function runNotificationSettingsAction<T>(action: () => Promise<T>): Promise<T | { success: false; error: string }> {
+async function runNotificationSettingsAction<T extends { success: boolean }>(
+    action: () => Promise<T>,
+    successMessage: string,
+) {
     try {
-        return await action();
+        return withSuccessMessage(await action(), successMessage);
     } catch {
         return { success: false, error: "Không thể lưu cài đặt thông báo. Vui lòng thử lại." };
     }
 }
 
 export async function updateNotificationRulesAction(input: unknown) {
-    return runNotificationSettingsAction(() => updateNotificationRules(input));
+    return runNotificationSettingsAction(
+        () => updateNotificationRules(input),
+        "Cập nhật quy tắc thông báo thành công.",
+    );
 }
 
 export async function updateOwnNotificationPreferencesAction(input: unknown) {
-    return runNotificationSettingsAction(() => updateOwnNotificationPreferences(input));
+    return runNotificationSettingsAction(
+        () => updateOwnNotificationPreferences(input),
+        "Cập nhật lựa chọn thông báo thành công.",
+    );
 }

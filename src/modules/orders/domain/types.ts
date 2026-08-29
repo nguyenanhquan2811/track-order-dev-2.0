@@ -21,7 +21,7 @@ export interface OrderOperationFailure {
 }
 
 export type OrderOperationResult<T> =
-  | { success: true; data: T }
+  | { success: true; message: string; data: T }
   | { success: false; error: OrderOperationFailure };
 
 function failure(message: string, code = "ORDER_OPERATION_FAILED"): OrderOperationFailure {
@@ -35,7 +35,11 @@ export function isOrderOperationFailure(value: unknown): value is OrderOperation
 }
 
 export const orderResult = {
-  success: <T>(data: T): OrderOperationResult<T> => ({ success: true, data }),
+  success: <T>(data: T, message = "Thao tác thành công."): OrderOperationResult<T> => ({
+    success: true,
+    message,
+    data,
+  }),
   failure: <T = never>(error: OrderOperationFailure): OrderOperationResult<T> => ({ success: false, error }),
 };
 
@@ -86,4 +90,5 @@ export const orderErrors = {
   providerCancellationPreventsDelete: () => failure("Yêu cầu thanh toán payOS chưa được hủy hoàn toàn. Hãy hủy đơn và chờ hệ thống đóng mã QR trước khi xóa.", "PROVIDER_CANCELLATION_PREVENTS_DELETE"),
   createFailed: () => failure("Không thể tạo đơn hàng lúc này. Vui lòng thử lại sau."),
   operationFailed: () => failure("Không thể hoàn tất thao tác với đơn hàng. Vui lòng thử lại sau."),
+  invalidInput: (message = "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.") => failure(message, "INVALID_INPUT"),
 };

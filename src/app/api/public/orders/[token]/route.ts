@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { consumeDistributedRateLimit } from "@/infrastructure/distributedRateLimit";
 import { getClientIp } from "@/infrastructure/getClientIp";
-import { getPublicOrderByToken, TrackingLookupError } from "@/modules/tracking/queries";
+import { getPublicOrderByToken } from "@/modules/tracking/queries";
 import { PUBLIC_TRACKING_RATE_LIMIT } from "@/modules/tracking/constants";
 import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
 
@@ -34,16 +34,21 @@ export async function GET(
     }
 
     const { token: rawToken } = await params;
-    const order = await getPublicOrderByToken(decodeURIComponent(rawToken));
+    const result = await getPublicOrderByToken(decodeURIComponent(rawToken));
+    if (!result.success) {
+      return apiError(result.error.message, {
+        status: result.error.status,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+    const order = result.data;
     return apiSuccess({
+      message: result.message,
       ...order,
       deadline: order.deadline.toISOString(),
       expiresAt: order.expiresAt?.toISOString() ?? null,
     }, { headers: rateHeaders });
-  } catch (error) {
-    if (error instanceof TrackingLookupError) {
-      return apiError(error.message, { status: error.status, headers: { "Cache-Control": "no-store" } });
-    }
+  } catch {
     return apiError("Không thể tải thông tin đơn hàng. Vui lòng thử lại.", {
       status: 500,
       headers: { "Cache-Control": "no-store" },
