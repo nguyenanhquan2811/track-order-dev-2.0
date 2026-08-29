@@ -81,8 +81,10 @@ export default function PhotoUploadSection({
                 photoType,
                 files: compressedFiles,
             });
-            if (result?.success) {
+            if (result.success) {
                 setFeedback({ type: "success", text: "Tải ảnh thành công." });
+            } else {
+                setFeedback({ type: "error", text: result.error.message });
             }
         } catch {
             setFeedback({ type: "error", text: "Không thể tải ảnh. Vui lòng thử lại." });
@@ -546,6 +548,7 @@ type ViewImageMultiProps = {
 // xem nhiều ảnh 
 export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
+    const [deleteError, setDeleteError] = useState<string | null>(null);
     const [isOpen, setIsOpen] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -592,9 +595,15 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
         if (!currentId || isDeletingId !== null) return;
 
         try {
+            setDeleteError(null);
             setIsDeletingId(currentId);
             // Gọi hàm xóa từ server action hoặc api
-            await deletePhotoCommand({ photoId: currentId });
+            const result = await deletePhotoCommand({ photoId: currentId });
+            if (!result.success) {
+                setDeleteError(result.error.message);
+                setIsDeletingId(null);
+                return;
+            }
 
             setIsDeletingId(null);
 
@@ -606,12 +615,16 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
             }
         } catch (error) {
             console.error("Lỗi khi xóa ảnh:", error);
+            setDeleteError("Không thể xóa ảnh. Vui lòng thử lại.");
             setIsDeletingId(null);
         }
     };
 
     return (
         <div>
+            {deleteError && (
+                <p role="alert" className={styles.errorText}>{deleteError}</p>
+            )}
             {/* 1. Hiển thị danh sách ảnh thu nhỏ (Thumbnails) */}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
                 {filePaths.map((path, index) => (

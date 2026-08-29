@@ -207,7 +207,7 @@ export default function OrderBasicInforEdit({
         try {
             const result = await updateBasicInfoCommand({ orderId, version: currentVersion, expected, ...changes });
             if (result.success) {
-                setCurrentVersion(result.version);
+                setCurrentVersion(result.data.version);
                 setAcknowledged({
                     customerName: localCustomerName.trim(),
                     orderType: localOrderType,
@@ -218,6 +218,9 @@ export default function OrderBasicInforEdit({
                 setDirtyFields(CLEAN_BASIC_FIELDS);
                 setPendingRemote(null);
                 setIsEditing(false);
+                refresh();
+            } else {
+                setError(result.error.message);
                 refresh();
             }
         } catch (cause) {

@@ -93,7 +93,12 @@ export function LegacyPaymentActions({
         toPayment,
         note: note.trim() || undefined,
       });
-      acceptVersion(result.version);
+      if (!result.success) {
+        setFeedback({ type: "error", text: result.error.message });
+        refresh();
+        return;
+      }
+      acceptVersion(result.data.version);
       setAcknowledged(toPayment);
       setApprovalNote("");
       setConflict(null);
@@ -268,4 +273,3 @@ export function LegacyPaymentActions({
     </div>
   );
 }
-

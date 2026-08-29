@@ -7,6 +7,7 @@ import {
   finalizeUploadsCommand,
   issueUploadUrlsCommand,
 } from "../actions";
+import type { OrderActionResult } from "../actions";
 import { OrderOperationError, orderErrors } from "../domain/types";
 
 interface DirectUploadOptions {
@@ -23,41 +24,55 @@ export async function uploadOrderPhotosDirect({
   files,
   submitPaymentForApproval = false,
   version,
-}: DirectUploadOptions) {
-  const tickets = await issueUploadUrlsCommand(files.map((file) => ({
-    orderId,
-    photoType,
-    fileName: file.name,
-    mimeType: file.type,
-    sizeBytes: file.size,
-  })));
+}: DirectUploadOptions): Promise<OrderActionResult<{ success: true; version: number }>> {
+  let cleanupInput: { orderId: number; uploads: Array<{ path: string; photoType: PhotoType }> } | null = null;
 
-  const supabase = getSupabaseBrowser();
-  const uploadResults = await Promise.allSettled(tickets.map(async (ticket, index) => {
-    const file = files[index];
-    const { error } = await supabase.storage.from("photos").uploadToSignedUrl(
-      ticket.path,
-      ticket.token,
-      file,
-      { contentType: file.type, upsert: false },
-    );
-    if (error) throw orderErrors.uploadFailed(file.name);
-  }));
-
-  const cleanupInput = {
-    orderId,
-    uploads: tickets.map((ticket) => ({ path: ticket.path, photoType })),
+  const cleanupBestEffort = async () => {
+    if (!cleanupInput) return;
+    try {
+      await discardUploadsCommand(cleanupInput);
+    } catch {
+      // Cleanup is best-effort; preserve the original upload failure for the UI.
+    }
   };
-  const failedUpload = uploadResults.find((result): result is PromiseRejectedResult => result.status === "rejected");
-  if (failedUpload) {
-    await discardUploadsCommand(cleanupInput).catch(() => undefined);
-    throw failedUpload.reason instanceof OrderOperationError
-      ? failedUpload.reason
-      : orderErrors.uploadFailed();
-  }
 
   try {
-    return await finalizeUploadsCommand({
+    const ticketResult = await issueUploadUrlsCommand(files.map((file) => ({
+      orderId,
+      photoType,
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+    })));
+    if (!ticketResult.success) return ticketResult;
+    const tickets = ticketResult.data;
+
+    const supabase = getSupabaseBrowser();
+    const uploadResults = await Promise.allSettled(tickets.map(async (ticket, index) => {
+      const file = files[index];
+      const { error } = await supabase.storage.from("photos").uploadToSignedUrl(
+        ticket.path,
+        ticket.token,
+        file,
+        { contentType: file.type, upsert: false },
+      );
+      if (error) throw orderErrors.uploadFailed(file.name);
+    }));
+
+    cleanupInput = {
+      orderId,
+      uploads: tickets.map((ticket) => ({ path: ticket.path, photoType })),
+    };
+    const failedUpload = uploadResults.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failedUpload) {
+      await cleanupBestEffort();
+      const failure = failedUpload.reason instanceof OrderOperationError
+        ? failedUpload.reason
+        : orderErrors.uploadFailed();
+      return { success: false, error: { code: failure.code, message: failure.message } };
+    }
+
+    const finalized = await finalizeUploadsCommand({
       orderId,
       version,
       submitPaymentForApproval,
@@ -68,8 +83,11 @@ export async function uploadOrderPhotosDirect({
         sizeBytes: files[index].size,
       })),
     });
+    if (!finalized.success) await cleanupBestEffort();
+    return finalized;
   } catch (error) {
-    await discardUploadsCommand(cleanupInput).catch(() => undefined);
-    throw error instanceof OrderOperationError ? error : orderErrors.uploadFailed();
+    await cleanupBestEffort();
+    const failure = error instanceof OrderOperationError ? error : orderErrors.uploadFailed();
+    return { success: false, error: { code: failure.code, message: failure.message } };
   }
 }

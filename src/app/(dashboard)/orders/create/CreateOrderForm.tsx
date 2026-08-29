@@ -282,6 +282,7 @@ export default function CreateOrderForm({
 
         if (
             paymentStatus !== PaymentStatus.CASH &&
+            totalAmount &&
             !hasDefaultBankAccount &&
             !allowOrderCreationWithoutPaymentAccount
         ) {
@@ -305,19 +306,28 @@ export default function CreateOrderForm({
                 ...validated.data,
                 mutationId: mutationIdRef.current,
             });
+            if (!result.success) {
+                setError(result.error.message);
+                return;
+            }
+            const createdOrder = result.data;
 
             // Upload chứng từ thanh toán nếu cần
-            if (result.needsPaymentProof) {
+            if (createdOrder.needsPaymentProof) {
                 try {
-                    await uploadOrderPhotosDirect({
-                        orderId: result.orderId,
+                    const uploadResult = await uploadOrderPhotosDirect({
+                        orderId: createdOrder.orderId,
                         photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT,
                         files,
                         submitPaymentForApproval: true,
-                        version: result.version,
+                        version: createdOrder.version,
                     });
+                    if (!uploadResult.success) {
+                        setError(`Đơn ${createdOrder.orderCode} đã lưu. ${uploadResult.error.message}`);
+                        return;
+                    }
                 } catch {
-                    setError(`Đơn ${result.orderCode} đã lưu. Vui lòng mở đơn và tải lại chứng từ.`);
+                    setError(`Đơn ${createdOrder.orderCode} đã lưu. Vui lòng mở đơn và tải lại chứng từ.`);
                     return;
                 }
             }
@@ -441,8 +451,7 @@ export default function CreateOrderForm({
 
             <div className={styles.field}>
                 <label className={styles.label} htmlFor="totalAmount">
-                    Số tiền cần thanh toán (VND)
-                    {paymentStatus !== PaymentStatus.CASH && <span style={{ color: "var(--color-danger)" }}> *</span>}
+                    Số tiền cần thanh toán (VND) — Không bắt buộc
                 </label>
                 <input
                     id="totalAmount"
@@ -451,17 +460,14 @@ export default function CreateOrderForm({
                     inputMode="numeric"
                     placeholder="Ví dụ: 50000000"
                     className={styles.input}
-                    required={paymentStatus !== PaymentStatus.CASH}
                     disabled={isSubmitting}
                 />
                 <span style={{ fontSize: "0.75rem", color: "var(--color-muted)" }}>
                     {totalAmount
                         ? `${new Intl.NumberFormat("vi-VN").format(Number(totalAmount))} ₫`
-                        : paymentStatus === PaymentStatus.CASH
-                            ? "Có thể để trống hoặc giữ số tiền để dùng nếu chuyển sang thanh toán chuyển khoản."
-                            : "Bắt buộc với mọi trạng thái không phải tiền mặt."}
+                        : "Có thể để trống và bổ sung số tiền sau."}
                 </span>
-                {paymentStatus !== PaymentStatus.CASH && !hasDefaultBankAccount && (
+                {paymentStatus !== PaymentStatus.CASH && totalAmount && !hasDefaultBankAccount && (
                     <span style={{
                         fontSize: "0.8rem",
                         color: allowOrderCreationWithoutPaymentAccount

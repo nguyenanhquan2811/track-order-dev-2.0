@@ -12,10 +12,12 @@ const base = {
 };
 
 describe("order amount contract", () => {
-  it("requires a decimal-string amount for every non-cash order", () => {
-    expect(createOrderSchema.safeParse(base).success).toBe(false);
+  it("allows every order to omit amount and validates an amount when provided", () => {
+    expect(createOrderSchema.safeParse(base).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...base, totalAmount: null }).success).toBe(true);
     expect(createOrderSchema.safeParse({ ...base, totalAmount: "50000000" }).success).toBe(true);
     expect(createOrderSchema.safeParse({ ...base, totalAmount: 50_000_000 }).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...base, totalAmount: "0" }).success).toBe(false);
   });
 
   it("allows CASH to omit amount or retain a positive amount", () => {

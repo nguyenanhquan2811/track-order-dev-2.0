@@ -28,6 +28,8 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
                 if (res.success) {
                     // Redirect back to orders list
                     router.push("/orders");
+                } else {
+                    setError(res.error.message);
                 }
             } catch (cause) {
                 setError(cause instanceof Error ? cause.message : "Không thể xóa đơn hàng. Vui lòng thử lại.");

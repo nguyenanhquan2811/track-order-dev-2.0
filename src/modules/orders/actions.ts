@@ -13,14 +13,21 @@ import { updateBasicInfoCommand as updateBasicInfo } from "./application/command
 import { updateDeliveryInfoCommand as updateDeliveryInfo } from "./application/commands/updateDeliveryInfo";
 import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
-import { toOrderActionError } from "./application/orderActionError";
+import { toOrderActionFailure, type OrderActionFailure } from "./application/orderActionError";
 import { orderErrors } from "./domain/types";
 
-async function runOrderAction<T>(commandName: string, command: () => Promise<T>): Promise<T> {
+export type OrderActionResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: OrderActionFailure };
+
+async function runOrderAction<T>(
+  commandName: string,
+  command: () => Promise<T>,
+): Promise<OrderActionResult<T>> {
   try {
-    return await withCommandTimer(commandName, command);
+    return { success: true, data: await withCommandTimer(commandName, command) };
   } catch (error) {
-    throw toOrderActionError(error);
+    return { success: false, error: toOrderActionFailure(error) };
   }
 }
 

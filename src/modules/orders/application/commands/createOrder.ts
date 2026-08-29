@@ -84,8 +84,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
           createdAt,
         },
       });
-      if (initialPaymentStatus !== PaymentStatus.CASH) {
-        if (totalAmount === null) throw orderErrors.paymentAmountRequired();
+      if (initialPaymentStatus !== PaymentStatus.CASH && totalAmount !== null) {
         await createPaymentIntent(tx, {
           orderId: order.id,
           orderCode: order.orderCode,

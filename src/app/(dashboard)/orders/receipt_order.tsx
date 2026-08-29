@@ -45,13 +45,16 @@ function BaseDriverActionButton({
         note,
       });
 
-      if (result?.success) {
+      if (result.success) {
         setFeedback({ type: "success", text: successMessage });
         if (onSuccessNavigate) {
           router.push(`/orders/${orderId}`);
         } else {
           setTimeout(() => setFeedback(null), 3000);
         }
+      } else {
+        setFeedback({ type: "error", text: result.error.message });
+        setTimeout(() => setFeedback(null), 4000);
       }
     } catch {
       setFeedback({ type: "error", text: "Không thể xử lý. Vui lòng thử lại." });

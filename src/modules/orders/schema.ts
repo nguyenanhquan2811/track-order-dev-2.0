@@ -28,14 +28,6 @@ export const createOrderSchema = z.object({
         message: "Trạng thái thanh toán không hợp lệ",
     }),
     totalAmount: vndAmountStringSchema.nullable().optional(),
-}).superRefine((value, context) => {
-    if (value.paymentStatus !== PaymentStatus.CASH && !value.totalAmount) {
-        context.addIssue({
-            code: "custom",
-            path: ["totalAmount"],
-            message: "Số tiền cần thanh toán là bắt buộc với đơn không dùng tiền mặt",
-        });
-    }
 });
 
 /**

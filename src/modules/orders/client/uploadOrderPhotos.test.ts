@@ -27,13 +27,23 @@ import { uploadOrderPhotosDirect } from "./uploadOrderPhotos";
 describe("uploadOrderPhotosDirect", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.issueUploadUrls.mockResolvedValue([
-      { path: "orders/1/a.jpg", token: "a" },
-      { path: "orders/1/b.jpg", token: "b" },
-      { path: "orders/1/c.jpg", token: "c" },
-    ]);
+    mocks.issueUploadUrls.mockResolvedValue({
+      success: true,
+      data: [
+        { path: "orders/1/a.jpg", token: "a" },
+        { path: "orders/1/b.jpg", token: "b" },
+        { path: "orders/1/c.jpg", token: "c" },
+      ],
+    });
     mocks.uploadToSignedUrl.mockResolvedValue({ error: null });
-    mocks.finalizeUploads.mockResolvedValue({ success: true });
+    mocks.finalizeUploads.mockResolvedValue({
+      success: true,
+      data: { success: true, version: 2 },
+    });
+    mocks.discardUploads.mockResolvedValue({
+      success: true,
+      data: { success: true, removed: 0 },
+    });
   });
 
   it("issues all upload tickets through one Server Action", async () => {
@@ -43,15 +53,36 @@ describe("uploadOrderPhotosDirect", () => {
       { name: "c.jpg", type: "image/jpeg", size: 300 },
     ] as File[];
 
-    await uploadOrderPhotosDirect({
+    const result = await uploadOrderPhotosDirect({
       orderId: 1,
       photoType: PhotoType.BEFORE_DELIVERY,
       files,
     });
 
+    expect(result).toEqual({ success: true, data: { success: true, version: 2 } });
     expect(mocks.issueUploadUrls).toHaveBeenCalledOnce();
     expect(mocks.issueUploadUrls.mock.calls[0][0]).toHaveLength(3);
     expect(mocks.uploadToSignedUrl).toHaveBeenCalledTimes(3);
     expect(mocks.finalizeUploads).toHaveBeenCalledOnce();
+  });
+
+  it("returns a structured server validation failure without attempting storage upload", async () => {
+    mocks.issueUploadUrls.mockResolvedValue({
+      success: false,
+      error: { code: "INVALID_INPUT", message: "Tệp tải lên không hợp lệ." },
+    });
+
+    const result = await uploadOrderPhotosDirect({
+      orderId: 1,
+      photoType: PhotoType.BEFORE_DELIVERY,
+      files: [{ name: "a.jpg", type: "image/jpeg", size: 100 }] as File[],
+    });
+
+    expect(result).toEqual({
+      success: false,
+      error: { code: "INVALID_INPUT", message: "Tệp tải lên không hợp lệ." },
+    });
+    expect(mocks.uploadToSignedUrl).not.toHaveBeenCalled();
+    expect(mocks.finalizeUploads).not.toHaveBeenCalled();
   });
 });

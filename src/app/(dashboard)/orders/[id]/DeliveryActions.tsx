@@ -202,7 +202,12 @@ export function DeliveryActions(props: DeliveryActionsProps) {
           : {}),
         ...(dirtyFields.dispatchNote ? { dispatchNote: normalizeText(dispatchNote) } : {}),
       });
-      acceptVersion(result.version);
+      if (!result.success) {
+        setFeedback({ type: "error", text: result.error.message });
+        refresh();
+        return;
+      }
+      acceptVersion(result.data.version);
       setAcknowledged({
         deliveryAddress: normalizeText(deliveryAddress),
         vehicleInfo: normalizeText(vehicleInfo),

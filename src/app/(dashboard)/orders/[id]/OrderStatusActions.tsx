@@ -64,7 +64,12 @@ export function OrderStatusActions({ orderId, orderCode, currentStatus, allowedT
         toStatus,
         note: note.trim() || undefined,
       });
-      acceptVersion(result.version);
+      if (!result.success) {
+        setFeedback({ type: "error", text: result.error.message });
+        refresh();
+        return;
+      }
+      acceptVersion(result.data.version);
       setAcknowledged(toStatus);
       setNote("");
       setConflict(null);
