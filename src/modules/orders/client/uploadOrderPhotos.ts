@@ -7,7 +7,7 @@ import {
   finalizeUploadsCommand,
   issueUploadUrlsCommand,
 } from "../actions";
-import type { OrderActionResult } from "../actions";
+import type { OrderActionResult } from "../types";
 import { OrderOperationError, orderErrors } from "../domain/types";
 
 interface DirectUploadOptions {

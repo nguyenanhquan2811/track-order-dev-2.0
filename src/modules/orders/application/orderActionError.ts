@@ -3,11 +3,7 @@ import "server-only";
 import { ZodError } from "zod";
 import { AuthorizationError } from "@/modules/authz/server/guards";
 import { OrderOperationError } from "../domain/types";
-
-export interface OrderActionFailure {
-  code: string;
-  message: string;
-}
+import type { OrderActionFailure } from "../types";
 
 export function toOrderActionFailure(error: unknown): OrderActionFailure {
   if (error instanceof OrderOperationError) {

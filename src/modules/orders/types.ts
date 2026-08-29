@@ -2,6 +2,17 @@ import { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType, TypeNo
 
 export { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType, TypeNotification };
 
+/** Lỗi dạng dữ liệu an toàn để trả qua ranh giới Server Action. */
+export interface OrderActionFailure {
+    code: string;
+    message: string;
+}
+
+/** Contract thống nhất cho mọi Server Action của module đơn hàng. */
+export type OrderActionResult<T> =
+    | { success: true; data: T }
+    | { success: false; error: OrderActionFailure };
+
 /**
  * Interface cho tham số lọc danh sách đơn hàng (Filters)
  */

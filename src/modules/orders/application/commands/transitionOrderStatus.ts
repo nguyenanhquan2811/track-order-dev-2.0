@@ -40,7 +40,16 @@ async function validateEvidence(
     // và orderDelivery === DELIVERY
     if (order.orderDelivery === OrderDelivery.DELIVERY) {
       if (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId) {
-        throw orderErrors.invalidStatusTransition("Thiếu thông tin điều phối");
+        if (!order.deliveryAddress) {
+          throw orderErrors.invalidStatusTransition("Thiếu địa chỉ giao hàng");
+        }
+        if (!order.vehicleInfo) {
+          throw orderErrors.invalidStatusTransition("Thiếu phương tiện giao hàng");
+        }
+        if (!order.deliveryPersonId) {
+          throw orderErrors.invalidStatusTransition("Thiếu người phụ trách giao hàng");
+        }
+
       }
     } else if (!order.deliveryPersonId) {
       throw orderErrors.invalidStatusTransition("Thiếu người phụ trách giao đơn");
@@ -212,7 +221,7 @@ export async function transitionOrderStatusCommand(input: unknown) {
         paymentStatus: nextPaymentStatus,
         deliveredAt,
         version: { increment: 1 },
-      },
+      }
     });
 
     // Kiểm tra version conflict

@@ -13,12 +13,9 @@ import { updateBasicInfoCommand as updateBasicInfo } from "./application/command
 import { updateDeliveryInfoCommand as updateDeliveryInfo } from "./application/commands/updateDeliveryInfo";
 import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
-import { toOrderActionFailure, type OrderActionFailure } from "./application/orderActionError";
+import { toOrderActionFailure } from "./application/orderActionError";
 import { orderErrors } from "./domain/types";
-
-export type OrderActionResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: OrderActionFailure };
+import type { OrderActionResult } from "./types";
 
 async function runOrderAction<T>(
   commandName: string,

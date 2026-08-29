@@ -39,13 +39,12 @@ export const orderErrors = {
     "VERSION_CONFLICT",
   ),
 
-
-  invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `⚠ ${reason}.` : "⚠ Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
-  invalidPaymentTransition: () => new OrderOperationError("⚠ Trạng thái thanh toán được chọn không hợp lệ với đơn hàng hiện tại."),
+  invalidStatusTransition: (reason?: string) => new OrderOperationError(reason ? `${reason}.` : "Trạng thái được chọn không hợp lệ với đơn hàng hiện tại."),
+  invalidPaymentTransition: () => new OrderOperationError("Trạng thái thanh toán được chọn không hợp lệ với đơn hàng hiện tại."),
   paymentApprovalRequired: () => new OrderOperationError("Chỉ có thể xác nhận đã thanh toán khi đơn đang chờ duyệt thanh toán."),
   paymentWorkflowRequired: () => new OrderOperationError("Vui lòng sử dụng quy trình kiểm tra thanh toán mới cho đơn hàng này."),
   paymentProofRequired: () => new OrderOperationError("Cần có ảnh chứng từ thanh toán trước khi xác nhận đã thanh toán."),
-  driverUnavailable: () => new OrderOperationError("⚠ Nhân viên giao hàng được chọn không tồn tại hoặc đã ngừng hoạt động."),
+  driverUnavailable: () => new OrderOperationError("Nhân viên giao hàng được chọn không tồn tại hoặc đã ngừng hoạt động."),
   driverChangeLocked: () => new OrderOperationError("Không thể đổi người giao khi đơn đang giao."),
   invalidUpload: () => new OrderOperationError("Tệp tải lên không hợp lệ. Vui lòng chọn lại ảnh và thử lại."),
   uploadNotFound: () => new OrderOperationError("Không tìm thấy ảnh vừa tải lên. Vui lòng tải lại ảnh."),
