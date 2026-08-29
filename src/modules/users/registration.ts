@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
+import { logger } from "@/infrastructure/logger";
 import { passwordSchema } from "./passwordSchema";
 
 const PublicRegistrationSchema = z.object({
@@ -19,7 +20,10 @@ const PublicRegistrationSchema = z.object({
 export async function registerInactiveUser(input: unknown) {
   const parsed = PublicRegistrationSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Thông tin đăng ký không hợp lệ." };
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Thông tin đăng ký không hợp lệ.",
+    };
   }
 
   const { name, phone, password } = parsed.data;
@@ -32,7 +36,7 @@ export async function registerInactiveUser(input: unknown) {
     where: { phone_number: phone },
     select: { id: true },
   });
-  if (existingUser) return { error: "Số điện thoại đã được sử dụng." };
+  if (existingUser) return { success: false as const, error: "Số điện thoại đã được sử dụng." };
 
   try {
     await prisma.user.create({
@@ -45,10 +49,17 @@ export async function registerInactiveUser(input: unknown) {
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { error: "Số điện thoại đã được sử dụng." };
+      return { success: false as const, error: "Số điện thoại đã được sử dụng." };
     }
-    throw error;
+    logger.error("Không thể tạo tài khoản chờ kích hoạt", {
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
+    return { success: false as const, error: "Không thể đăng ký. Vui lòng thử lại." };
   }
 
-  return { success: "Đăng ký thành công. Chờ quản trị viên kích hoạt tài khoản." };
+  return {
+    success: true as const,
+    error: null,
+    message: "Đăng ký thành công. Chờ quản trị viên kích hoạt tài khoản.",
+  };
 }

@@ -4,22 +4,33 @@ import { signIn } from "@/infrastructure/auth";
 import { AuthError } from "next-auth";
 import { sanitizeCallbackUrl } from "@/lib/safeCallbackUrl";
 
+export interface LoginActionState {
+  success: boolean;
+  error: string | null;
+  redirectTo: string | null;
+}
+
 export async function loginAction(
-  _prevState: { error: string | null },
+  _prevState: LoginActionState,
   formData: FormData
-) {
+): Promise<LoginActionState> {
   // login
   try {
     const callbackUrl = sanitizeCallbackUrl(formData.get("callbackUrl"));
 
-    await signIn("credentials", {
+    const redirectTo = await signIn("credentials", {
       phone: formData.get("phone"),
       password: formData.get("password"),
       turnstileResponse: formData.get("turnstileResponse"),
       redirectTo: callbackUrl,
+      redirect: false,
     });
 
-    return { error: null };
+    return {
+      success: true,
+      error: null,
+      redirectTo: typeof redirectTo === "string" ? redirectTo : callbackUrl,
+    };
   } catch (error: unknown) {
     if (error instanceof AuthError) {
       // Xử lý lỗi
@@ -28,24 +39,24 @@ export async function loginAction(
           const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
 
           if (code === "INCORRECT_PASSWORD") {
-            return { error: "Số điện thoại hoặc mật khẩu không đúng." };
+            return { success: false, error: "Số điện thoại hoặc mật khẩu không đúng.", redirectTo: null };
           }
           if (code === "INACTIVE_ACCOUNT") {
-            return { error: "Tài khoản chưa được kích hoạt. Vui lòng chờ quản trị viên duyệt." };
+            return { success: false, error: "Tài khoản chưa được kích hoạt. Vui lòng chờ quản trị viên duyệt.", redirectTo: null };
           }
           if (code === "CAPTCHA_FAILED") {
-            return { error: "Xác thực thất bại, vui lòng thử lại." };
+            return { success: false, error: "Xác thực thất bại, vui lòng thử lại.", redirectTo: null };
           }
           if (code === "RATE_LIMITED") {
-            return { error: "Quá nhiều lần thử. Vui lòng thử lại sau." };
+            return { success: false, error: "Quá nhiều lần thử. Vui lòng thử lại sau.", redirectTo: null };
           }
           // fallback nếu authorize() return null (không throw lỗi cụ thể)
-          return { error: "Số điện thoại hoặc mật khẩu không đúng." };
+          return { success: false, error: "Số điện thoại hoặc mật khẩu không đúng.", redirectTo: null };
         }
         default:
-          return { error: "Không thể đăng nhập. Vui lòng thử lại." };
+          return { success: false, error: "Không thể đăng nhập. Vui lòng thử lại.", redirectTo: null };
       }
     }
-    throw error;
+    return { success: false, error: "Không thể đăng nhập. Vui lòng thử lại.", redirectTo: null };
   }
 }

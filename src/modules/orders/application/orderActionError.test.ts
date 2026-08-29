@@ -10,13 +10,13 @@ vi.mock("@/modules/authz/server/guards", () => ({
   },
 }));
 
-import { OrderOperationError } from "../domain/types";
+import { orderErrors } from "../domain/types";
 import { toOrderActionFailure } from "./orderActionError";
 
 describe("toOrderActionFailure", () => {
   it("serializes an expected business error as plain data", () => {
     const result = toOrderActionFailure(
-      new OrderOperationError("⚠ Thiếu thông tin điều phối.", "INVALID_STATUS_TRANSITION"),
+      orderErrors.invalidStatusTransition("⚠ Thiếu thông tin điều phối"),
     );
 
     expect(result).toEqual({

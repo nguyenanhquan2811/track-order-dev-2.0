@@ -23,7 +23,10 @@ describe("API snapshot thanh toán công khai", () => {
   it("từ chối request thiếu token bằng lỗi tiếng Việt", async () => {
     const response = await GET(new NextRequest("http://localhost/api/public/payments/snapshot"));
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({ error: "Thiếu thông tin xác thực của link theo dõi." });
+    await expect(response.json()).resolves.toEqual({
+      success: false,
+      error: "Thiếu thông tin xác thực của link theo dõi.",
+    });
     expect(mocks.snapshot).not.toHaveBeenCalled();
   });
 
@@ -34,7 +37,11 @@ describe("API snapshot thanh toán công khai", () => {
     }));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    await expect(response.json()).resolves.toEqual({ available: true, status: "NOT_CONFIRMED" });
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      available: true,
+      status: "NOT_CONFIRMED",
+    });
   });
 
   it("không đưa lỗi kỹ thuật ra người dùng", async () => {
@@ -44,8 +51,8 @@ describe("API snapshot thanh toán công khai", () => {
     }));
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
+      success: false,
       error: "Chưa thể tải thông tin thanh toán. Vui lòng thử lại sau.",
     });
   });
 });
-

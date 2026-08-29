@@ -4,11 +4,17 @@ import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType, TypeNotification 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
-import { requireActor } from "@/modules/authz";
+import { AuthorizationError, requireActor } from "@/modules/authz";
 import { authorizeOrderStatusTransition } from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { orderErrors } from "../../domain/types";
+import {
+  isOrderOperationFailure,
+  orderErrors,
+  orderResult,
+  type OrderOperationFailure,
+  type OrderOperationResult,
+} from "../../domain/types";
 import { isValidStatusTransition } from "../../domain/orderStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
@@ -19,6 +25,7 @@ import {
   PaymentConfigurationError,
 } from "@/modules/payments/application/intentLifecycle";
 import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
+import { logger } from "@/infrastructure/logger";
 
 const TransitionOrderStatusSchema = z.object({
   orderId: z.number().int().positive(),
@@ -32,8 +39,8 @@ async function validateEvidence(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
   order: Awaited<ReturnType<typeof prisma.order.findUnique>> & {},
   toStatus: OrderStatus,
-) {
-  if (!order) return;
+): Promise<OrderOperationFailure | null> {
+  if (!order) return null;
 
   // Kiểm tra khi chuyển sang trạng thái PREPARED 
   if (toStatus === OrderStatus.PREPARED) {
@@ -41,18 +48,18 @@ async function validateEvidence(
     if (order.orderDelivery === OrderDelivery.DELIVERY) {
       if (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId) {
         if (!order.deliveryAddress) {
-          throw orderErrors.invalidStatusTransition("Thiếu địa chỉ giao hàng");
+          return orderErrors.invalidStatusTransition("Thiếu địa chỉ giao hàng");
         }
         if (!order.vehicleInfo) {
-          throw orderErrors.invalidStatusTransition("Thiếu phương tiện giao hàng");
+          return orderErrors.invalidStatusTransition("Thiếu phương tiện giao hàng");
         }
         if (!order.deliveryPersonId) {
-          throw orderErrors.invalidStatusTransition("Thiếu người phụ trách giao hàng");
+          return orderErrors.invalidStatusTransition("Thiếu người phụ trách giao hàng");
         }
 
       }
     } else if (!order.deliveryPersonId) {
-      throw orderErrors.invalidStatusTransition("Thiếu người phụ trách giao đơn");
+      return orderErrors.invalidStatusTransition("Thiếu người phụ trách giao đơn");
     }
   }
 
@@ -63,7 +70,7 @@ async function validateEvidence(
       select: { id: true },
     });
     if (!beforePhoto) {
-      throw orderErrors.invalidStatusTransition("Thiếu ảnh trước khi giao");
+      return orderErrors.invalidStatusTransition("Thiếu ảnh trước khi giao");
     }
   }
 
@@ -78,90 +85,119 @@ async function validateEvidence(
     });
     const present = new Set(photos.map((photo) => photo.photoType));
     if (requiredTypes.some((type) => !present.has(type))) {
-      throw orderErrors.invalidStatusTransition("Thiếu ảnh giao hàng bắt buộc");
+      return orderErrors.invalidStatusTransition("Thiếu ảnh giao hàng bắt buộc");
     }
   }
+
+  return null;
 }
 
 // Xử lý chuyển trạng thái đơn hàng
-export async function transitionOrderStatusCommand(input: unknown) {
-  const data = TransitionOrderStatusSchema.parse(input);
-  const actor = await requireActor();
-
-  // Bắt đầu transaction
-  const committed = await prisma.$transaction(async (tx) => {
-    // Tìm đơn hàng
-    const order = await lockOrderForMutation(tx, data.orderId);
-    if (!order) throw orderErrors.notFound();
-
-    // Kiểm tra quyền
-    const authorization = authorizeOrderStatusTransition(actor, order, data.toStatus);
-    if (!authorization.allowed) throw orderErrors.forbidden(authorization.reason);
-
-    const effectiveVersion = resolveOrderMutationVersion({
-      currentVersion: order.version,
-      requestedVersion: data.version,
-      semanticSnapshotMatches:
-        data.expectedOrderStatus !== undefined &&
-        order.orderStatus === data.expectedOrderStatus,
+export async function transitionOrderStatusCommand(
+  input: unknown,
+): Promise<OrderOperationResult<{ version: number }>> {
+  const parsed = TransitionOrderStatusSchema.safeParse(input);
+  if (!parsed.success) {
+    return orderResult.failure({
+      code: "INVALID_INPUT",
+      message: "Thông tin chuyển trạng thái chưa hợp lệ. Vui lòng tải lại trang và thử lại.",
     });
+  }
+  const data = parsed.data;
 
-    // Kiểm tra chuyển trạng thái hợp lệ
-    if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
-      throw orderErrors.invalidStatusTransition();
-    }
+  try {
+    const actor = await requireActor();
+    const committedResult = await prisma.$transaction(async (tx) => {
+      const order = await lockOrderForMutation(tx, data.orderId);
+      if (!order) return orderResult.failure(orderErrors.notFound());
 
-    // Kiểm tra quyền khi chuyển sang trạng thái DELIVERING hoặc DELIVERED
-    if (
-      (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED) &&
-      order.deliveryPersonId !== actor.id
-    ) {
-      throw orderErrors.forbidden("⚠ Bạn không phải là tài xế được chỉ định để giao đơn này.");
-    }
-
-    // Validate bằng chứng
-    await validateEvidence(tx, order, data.toStatus);
-
-    // Xử lý thanh toán
-    const publicPaymentSignals: PublicPaymentSignal[] = [];
-    let nextPaymentStatus = order.paymentStatus;
-    if (data.toStatus === OrderStatus.CANCELLED) {
-      const closedIntent = await closeActivePaymentIntent(tx, {
-        orderId: order.id,
-        status: "CANCELLED",
-        actor: { id: actor.id, name: actor.name },
-        eventType: "INTENT_CANCELLED_ORDER",
-      });
-      const latestIntent = closedIntent ?? await tx.paymentIntent.findFirst({
-        where: { orderId: order.id },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { publicId: true },
-      });
-      if (latestIntent) {
-        publicPaymentSignals.push({
-          publicPaymentId: latestIntent.publicId,
-          publicStatus: "CANCELLED",
-          updatedAt: new Date().toISOString(),
-          evidenceSubmitted: false,
-        });
+      const authorization = authorizeOrderStatusTransition(actor, order, data.toStatus);
+      if (!authorization.allowed) {
+        return orderResult.failure(orderErrors.forbidden(authorization.reason));
       }
-    }
 
-    // Khi chuyển trạng thái từ CANCELLED sang CREATED và cần tạo lại lệnh thanh toán
-    if (
-      order.orderStatus === OrderStatus.CANCELLED
-      && data.toStatus === OrderStatus.CREATED
-      && order.paymentStatus !== PaymentStatus.CASH
-      && order.paymentStatus !== PaymentStatus.PAID
-    ) {
-      if (order.totalAmount === null) throw orderErrors.paymentAmountRequired();
-      const previousIntent = await tx.paymentIntent.findFirst({
-        where: { orderId: order.id },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { publicId: true },
+      const effectiveVersion = resolveOrderMutationVersion({
+        currentVersion: order.version,
+        requestedVersion: data.version,
+        semanticSnapshotMatches:
+          data.expectedOrderStatus !== undefined &&
+          order.orderStatus === data.expectedOrderStatus,
       });
-      try {
-        // tạo lệnh thanh toán mới
+
+      if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
+        return orderResult.failure(orderErrors.invalidStatusTransition());
+      }
+
+      if (
+        (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED) &&
+        order.deliveryPersonId !== actor.id
+      ) {
+        return orderResult.failure(
+          orderErrors.forbidden("⚠ Bạn không phải là tài xế được chỉ định để giao đơn này."),
+        );
+      }
+
+      const evidenceFailure = await validateEvidence(tx, order, data.toStatus);
+      if (evidenceFailure) return orderResult.failure(evidenceFailure);
+
+      const reactivatingTransferPayment =
+        order.orderStatus === OrderStatus.CANCELLED
+        && data.toStatus === OrderStatus.CREATED
+        && order.paymentStatus !== PaymentStatus.CASH
+        && order.paymentStatus !== PaymentStatus.PAID;
+      if (reactivatingTransferPayment && order.totalAmount === null) {
+        return orderResult.failure(orderErrors.paymentAmountRequired());
+      }
+
+      const nextPaymentStatus = reactivatingTransferPayment
+        ? PaymentStatus.NOT_CONFIRMED
+        : order.paymentStatus;
+      const deliveredAt = data.toStatus === OrderStatus.DELIVERED
+        ? (order.deliveredAt ?? new Date())
+        : order.deliveredAt;
+
+      // Đây là mutation đầu tiên. Mọi lỗi nghiệp vụ phía trên đều đã trả Result,
+      // nên conflict có thể trả Result mà không để transaction commit dở dang.
+      const update = await tx.order.updateMany({
+        where: { id: order.id, version: effectiveVersion },
+        data: {
+          orderStatus: data.toStatus,
+          paymentStatus: nextPaymentStatus,
+          deliveredAt,
+          version: { increment: 1 },
+        },
+      });
+      if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
+
+      const publicPaymentSignals: PublicPaymentSignal[] = [];
+      if (data.toStatus === OrderStatus.CANCELLED) {
+        const closedIntent = await closeActivePaymentIntent(tx, {
+          orderId: order.id,
+          status: "CANCELLED",
+          actor: { id: actor.id, name: actor.name },
+          eventType: "INTENT_CANCELLED_ORDER",
+        });
+        const latestIntent = closedIntent ?? await tx.paymentIntent.findFirst({
+          where: { orderId: order.id },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { publicId: true },
+        });
+        if (latestIntent) {
+          publicPaymentSignals.push({
+            publicPaymentId: latestIntent.publicId,
+            publicStatus: "CANCELLED",
+            updatedAt: new Date().toISOString(),
+            evidenceSubmitted: false,
+          });
+        }
+      }
+
+      if (reactivatingTransferPayment && order.totalAmount !== null) {
+        const previousIntent = await tx.paymentIntent.findFirst({
+          where: { orderId: order.id },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { publicId: true },
+        });
         const replacementIntent = await createPaymentIntent(tx, {
           orderId: order.id,
           orderCode: order.orderCode,
@@ -182,113 +218,114 @@ export async function transitionOrderStatusCommand(input: unknown) {
             });
           }
         }
-        nextPaymentStatus = PaymentStatus.NOT_CONFIRMED;
-      } catch (error) {
-        if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
-        throw error;
       }
-    }
 
-    // Khi chuyển trạng thái từ CANCELLED sang CREATED và không cần tạo lại lệnh thanh toán
-    if (
-      order.orderStatus === OrderStatus.CANCELLED
-      && data.toStatus === OrderStatus.CREATED
-      && (order.paymentStatus === PaymentStatus.CASH || order.paymentStatus === PaymentStatus.PAID)
-    ) {
-      const latestIntent = await tx.paymentIntent.findFirst({
-        where: { orderId: order.id },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { publicId: true },
-      });
-      if (latestIntent) {
-        publicPaymentSignals.push({
-          publicPaymentId: latestIntent.publicId,
-          publicStatus: order.paymentStatus,
-          updatedAt: new Date().toISOString(),
-          evidenceSubmitted: false,
+      if (
+        order.orderStatus === OrderStatus.CANCELLED
+        && data.toStatus === OrderStatus.CREATED
+        && (order.paymentStatus === PaymentStatus.CASH || order.paymentStatus === PaymentStatus.PAID)
+      ) {
+        const latestIntent = await tx.paymentIntent.findFirst({
+          where: { orderId: order.id },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { publicId: true },
+        });
+        if (latestIntent) {
+          publicPaymentSignals.push({
+            publicPaymentId: latestIntent.publicId,
+            publicStatus: order.paymentStatus,
+            updatedAt: new Date().toISOString(),
+            evidenceSubmitted: false,
+          });
+        }
+      }
+
+      if (data.toStatus === OrderStatus.DELIVERED && deliveredAt) {
+        await tx.trackingToken.updateMany({
+          where: { orderId: order.id, expiresAt: null, revokedAt: null },
+          data: {
+            expiresAt: new Date(deliveredAt.getTime() + TRACKING_EXPIRY_DAYS * 24 * 60 * 60 * 1000),
+          },
         });
       }
-    }
 
-    // Cập nhật trạng thái đơn hàng
-    const deliveredAt = data.toStatus === OrderStatus.DELIVERED
-      ? (order.deliveredAt ?? new Date())
-      : order.deliveredAt;
-    const update = await tx.order.updateMany({
-      where: { id: order.id, version: effectiveVersion },
-      data: {
-        orderStatus: data.toStatus,
-        paymentStatus: nextPaymentStatus,
-        deliveredAt,
-        version: { increment: 1 },
-      }
+      const log = await tx.orderStatusLog.create({
+        data: {
+          orderId: order.id,
+          fromStatus: order.orderStatus,
+          toStatus: data.toStatus,
+          fromPayment: order.paymentStatus,
+          toPayment: nextPaymentStatus,
+          note: data.note,
+          changedById: actor.id,
+          oldDeliveryPersonId: order.deliveryPersonId,
+          newDeliveryPersonId: order.deliveryPersonId,
+          typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+        },
+        select: { id: true },
+      });
+
+      const eventDrafts = deriveOrderNotificationEvents({
+        order,
+        input: { orderId: order.id, toStatus: data.toStatus, toPayment: nextPaymentStatus, note: data.note },
+        changes: {
+          statusChanged: true,
+          paymentChanged: nextPaymentStatus !== order.paymentStatus,
+          deliveryInfoChanged: false,
+          deliveryPersonChanged: false,
+        },
+        actor: { id: actor.id, name: actor.name },
+        logId: log.id,
+      });
+      const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
+
+      return orderResult.success({
+        mutation: {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          createdById: order.createdById,
+          logId: log.id,
+          typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+          recipients: notificationBatch.recipients,
+          pushDeliveryIds: notificationBatch.pushDeliveryIds,
+          version: order.version + 1,
+        },
+        publicPaymentSignals,
+      });
     });
 
-    // Kiểm tra version conflict
-    if (update.count === 0) {
-      throw orderErrors.versionConflict();
-    }
+    if (!committedResult.success) return committedResult;
+    const committed = committedResult.data;
 
-    // Xử lý DELIVERED
-    if (data.toStatus === OrderStatus.DELIVERED && deliveredAt) {
-      await tx.trackingToken.updateMany({
-        where: { orderId: order.id, expiresAt: null, revokedAt: null },
-        data: {
-          expiresAt: new Date(deliveredAt.getTime() + TRACKING_EXPIRY_DAYS * 24 * 60 * 60 * 1000),
-        },
+    try {
+      publishCommittedOrderMutation(actor, committed.mutation);
+      committed.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
+      revalidatePath("/orders");
+      revalidatePath(`/orders/${data.orderId}`);
+    } catch (error) {
+      logger.error("Order status changed but post-commit publication failed", {
+        actorId: actor.id,
+        orderId: data.orderId,
+        errorType: error instanceof Error ? error.name : "UnknownError",
       });
     }
 
-    // Tạo log
-    const log = await tx.orderStatusLog.create({
-      data: {
-        orderId: order.id,
-        fromStatus: order.orderStatus,
-        toStatus: data.toStatus,
-        fromPayment: order.paymentStatus,
-        toPayment: nextPaymentStatus,
-        note: data.note,
-        changedById: actor.id,
-        oldDeliveryPersonId: order.deliveryPersonId,
-        newDeliveryPersonId: order.deliveryPersonId,
-        typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
-      },
-      select: { id: true },
+    return orderResult.success({ version: committed.mutation.version });
+  } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return orderResult.failure(
+        error.code === "UNAUTHENTICATED" ? orderErrors.unauthenticated() : orderErrors.forbidden(),
+      );
+    }
+    if (error instanceof PaymentConfigurationError) {
+      return orderResult.failure(orderErrors.defaultBankAccountRequired());
+    }
+    if (isOrderOperationFailure(error)) return orderResult.failure(error);
+
+    logger.error("Unexpected order status transition failure", {
+      orderId: data.orderId,
+      errorType: error instanceof Error ? error.name : "UnknownError",
     });
-
-    // Tạo event
-    const eventDrafts = deriveOrderNotificationEvents({
-      order,
-      input: { orderId: order.id, toStatus: data.toStatus, toPayment: nextPaymentStatus, note: data.note },
-      changes: {
-        statusChanged: true,
-        paymentChanged: nextPaymentStatus !== order.paymentStatus,
-        deliveryInfoChanged: false,
-        deliveryPersonChanged: false,
-      },
-      actor: { id: actor.id, name: actor.name },
-      logId: log.id,
-    });
-
-    // Chuẩn bị và tạo batch notification để gửi thông báo popup
-    const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
-
-    return {
-      orderId: order.id,
-      orderCode: order.orderCode,
-      createdById: order.createdById,
-      logId: log.id,
-      typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
-      recipients: notificationBatch.recipients,
-      pushDeliveryIds: notificationBatch.pushDeliveryIds,
-      version: order.version + 1,
-      publicPaymentSignals,
-    };
-  });
-
-  publishCommittedOrderMutation(actor, committed);
-  committed.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${data.orderId}`);
-  return { success: true as const, version: committed.version };
+    return orderResult.failure(orderErrors.operationFailed());
+  }
 }

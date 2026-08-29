@@ -43,8 +43,8 @@ describe("API hoàn tất ảnh thanh toán", () => {
     }));
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
+      success: false,
       error: "Chưa thể ghi nhận ảnh thanh toán. Vui lòng thử lại sau.",
     });
   });
 });
-

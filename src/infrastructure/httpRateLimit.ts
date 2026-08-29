@@ -5,6 +5,7 @@ import {
   consumeDistributedRateLimit,
   type DistributedRateLimitInput,
 } from "@/infrastructure/distributedRateLimit";
+import { apiError } from "@/infrastructure/apiResponse";
 
 export function retryAfterSeconds(resetAt: Date): number {
   return Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000));
@@ -16,8 +17,8 @@ export async function distributedRateLimitResponse(
   const result = await consumeDistributedRateLimit(input);
   if (result.allowed) return null;
 
-  return NextResponse.json(
-    { error: "Quá nhiều yêu cầu. Vui lòng thử lại sau." },
+  return apiError(
+    "Quá nhiều yêu cầu. Vui lòng thử lại sau.",
     {
       status: 429,
       headers: {

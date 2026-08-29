@@ -15,6 +15,7 @@ import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./app
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
 import { toOrderActionFailure } from "./application/orderActionError";
 import { orderErrors } from "./domain/types";
+import type { OrderOperationResult } from "./domain/types";
 import type { OrderActionResult } from "./types";
 
 async function runOrderAction<T>(
@@ -23,6 +24,18 @@ async function runOrderAction<T>(
 ): Promise<OrderActionResult<T>> {
   try {
     return { success: true, data: await withCommandTimer(commandName, command) };
+  } catch (error) {
+    return { success: false, error: toOrderActionFailure(error) };
+  }
+}
+
+async function runOrderResultAction<T>(
+  commandName: string,
+  command: () => Promise<OrderOperationResult<T>>,
+): Promise<OrderActionResult<T>> {
+  try {
+    const result = await withCommandTimer(commandName, command);
+    return result.success ? { success: true, data: result.data } : result;
   } catch (error) {
     return { success: false, error: toOrderActionFailure(error) };
   }
@@ -64,11 +77,11 @@ export async function issueUploadUrlCommand(input: unknown) {
  * thành công, nên giảm invocation mà không bỏ bước xác nhận/cleanup.
  */
 export async function issueUploadUrlsCommand(inputs: unknown) {
-  return runOrderAction("order.issueUploadUrls", async () => {
-    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 10) {
-      throw orderErrors.invalidUpload();
-    }
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 10) {
+    return { success: false as const, error: toOrderActionFailure(orderErrors.invalidUpload()) };
+  }
 
+  return runOrderAction("order.issueUploadUrls", async () => {
     return Promise.all(inputs.map((input) => issueUploadUrl(input)));
   });
 }
@@ -80,7 +93,7 @@ export async function deleteOrderCommand(input: unknown) {
 
 // Thay đổi trạng thái đơn hàng
 export async function transitionOrderStatusCommand(input: unknown) {
-  return runOrderAction("order.transitionStatus", () => transitionOrderStatus(input));
+  return runOrderResultAction("order.transitionStatus", () => transitionOrderStatus(input));
 }
 
 // Cập nhật thông tin cơ bản

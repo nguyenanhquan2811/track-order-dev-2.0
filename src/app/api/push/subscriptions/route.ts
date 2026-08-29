@@ -7,6 +7,7 @@ import {
   upsertPushSubscription,
 } from "@/modules/notifications/push/subscriptions";
 import { distributedRateLimitResponse } from "@/infrastructure/httpRateLimit";
+import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
 
 export const dynamic = "force-dynamic";
 
@@ -32,26 +33,23 @@ export function isSameOriginRequest(request: NextRequest): boolean {
 
 function errorResponse(error: unknown): NextResponse {
   if (error instanceof AuthorizationError) {
-    return NextResponse.json({ error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." }, { status: 401 });
+    return apiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", { status: 401 });
   }
   if (error instanceof ZodError) {
-    return NextResponse.json(
-      { error: "Thông tin đăng ký thông báo không hợp lệ." },
-      { status: 400 },
-    );
+    return apiError("Thông tin đăng ký thông báo không hợp lệ.", { status: 400 });
   }
-  return NextResponse.json({ error: "Không thể cập nhật thông báo đẩy. Vui lòng thử lại." }, { status: 500 });
+  return apiError("Không thể cập nhật thông báo đẩy. Vui lòng thử lại.", { status: 500 });
 }
 
 function rejectCrossOrigin(request: NextRequest): NextResponse | null {
   if (isSameOriginRequest(request)) return null;
-  return NextResponse.json({ error: "Yêu cầu không hợp lệ. Vui lòng tải lại trang." }, { status: 403 });
+  return apiError("Yêu cầu không hợp lệ. Vui lòng tải lại trang.", { status: 403 });
 }
 
 function rejectNonJson(request: NextRequest): NextResponse | null {
   const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (contentType === "application/json") return null;
-  return NextResponse.json({ error: "Dữ liệu gửi lên không hợp lệ." }, { status: 415 });
+  return apiError("Dữ liệu gửi lên không hợp lệ.", { status: 415 });
 }
 
 export async function GET() {
@@ -59,7 +57,7 @@ export async function GET() {
     const actor = await requireActor();
     const rateLimitResponse = await limitActor(actor.id, "list");
     if (rateLimitResponse) return rateLimitResponse;
-    return NextResponse.json(
+    return apiSuccess(
       { subscriptions: await listPushSubscriptions(actor.id) },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -79,7 +77,7 @@ export async function POST(request: NextRequest) {
     const rateLimitResponse = await limitActor(actor.id, "upsert");
     if (rateLimitResponse) return rateLimitResponse;
     const subscription = await upsertPushSubscription(actor.id, await request.json());
-    return NextResponse.json({ subscription });
+    return apiSuccess({ subscription });
   } catch (error) {
     return errorResponse(error);
   }
@@ -96,7 +94,7 @@ export async function DELETE(request: NextRequest) {
     const actor = await requireActor();
     const rateLimitResponse = await limitActor(actor.id, "deactivate");
     if (rateLimitResponse) return rateLimitResponse;
-    return NextResponse.json(await deactivatePushSubscription(actor.id, await request.json()));
+    return apiSuccess(await deactivatePushSubscription(actor.id, await request.json()));
   } catch (error) {
     return errorResponse(error);
   }

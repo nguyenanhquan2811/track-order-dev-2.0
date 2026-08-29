@@ -8,7 +8,11 @@ import Script from "next/script";
 import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
 
 export default function RegisterForm() {
-    const [state, formAction, isPending] = useActionState(registerAction, {} as FormState);
+    const [state, formAction, isPending] = useActionState(registerAction, {
+        success: false,
+        error: null,
+        message: null,
+    } satisfies FormState);
 
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
@@ -152,7 +156,7 @@ export default function RegisterForm() {
                     <div ref={containerRef} />
 
                     {state?.error ? <p className={styles.error}>{state.error}</p> : null}
-                    {state?.success ? <p className={styles.success}>{state.success}</p> : null}
+                    {state.success ? <p className={styles.success}>{state.message}</p> : null}
 
                     <button className={styles.submit} type="submit" disabled={isPending}>
                         {isPending ? "Đang đăng ký..." : "Đăng ký"}

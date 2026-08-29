@@ -8,7 +8,7 @@ import {
   issueUploadUrlsCommand,
 } from "../actions";
 import type { OrderActionResult } from "../types";
-import { OrderOperationError, orderErrors } from "../domain/types";
+import { isOrderOperationFailure, orderErrors } from "../domain/types";
 
 interface DirectUploadOptions {
   orderId: number;
@@ -66,7 +66,7 @@ export async function uploadOrderPhotosDirect({
     const failedUpload = uploadResults.find((result): result is PromiseRejectedResult => result.status === "rejected");
     if (failedUpload) {
       await cleanupBestEffort();
-      const failure = failedUpload.reason instanceof OrderOperationError
+      const failure = isOrderOperationFailure(failedUpload.reason)
         ? failedUpload.reason
         : orderErrors.uploadFailed();
       return { success: false, error: { code: failure.code, message: failure.message } };
@@ -87,7 +87,7 @@ export async function uploadOrderPhotosDirect({
     return finalized;
   } catch (error) {
     await cleanupBestEffort();
-    const failure = error instanceof OrderOperationError ? error : orderErrors.uploadFailed();
+    const failure = isOrderOperationFailure(error) ? error : orderErrors.uploadFailed();
     return { success: false, error: { code: failure.code, message: failure.message } };
   }
 }

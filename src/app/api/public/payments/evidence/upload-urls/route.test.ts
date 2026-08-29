@@ -32,7 +32,10 @@ describe("API chuẩn bị tải ảnh thanh toán", () => {
       method: "POST",
     }));
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({ error: "Thiếu thông tin xác thực của link theo dõi." });
+    await expect(response.json()).resolves.toEqual({
+      success: false,
+      error: "Thiếu thông tin xác thực của link theo dõi.",
+    });
     expect(mocks.issue).not.toHaveBeenCalled();
   });
 
@@ -45,6 +48,7 @@ describe("API chuẩn bị tải ảnh thanh toán", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("cache-control")).toContain("no-store");
     await expect(response.json()).resolves.toEqual({
+      success: false,
       error: "Bạn đã yêu cầu tải ảnh quá nhiều lần. Vui lòng chờ rồi thử lại.",
     });
   });
@@ -58,6 +62,7 @@ describe("API chuẩn bị tải ảnh thanh toán", () => {
     }));
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
+      success: false,
       error: "Chưa thể chuẩn bị tải ảnh. Vui lòng thử lại sau.",
     });
   });

@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getClientIp } from "@/infrastructure/getClientIp";
 import { getPublicPaymentRealtimeCredentials } from "@/modules/payments/public";
 import { TrackingLookupError } from "@/modules/tracking/queries";
 import { readPublicTrackingBearer } from "@/modules/tracking/server/publicBearerToken";
 import { consumePublicPaymentRateLimit } from "../rateLimit";
+import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
 
 export const dynamic = "force-dynamic";
 
@@ -20,18 +21,18 @@ export async function GET(request: NextRequest) {
       windowSecs: 60,
     });
     if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "Bạn thao tác quá nhanh. Vui lòng chờ một chút rồi thử lại." },
+      return apiError(
+        "Bạn thao tác quá nhanh. Vui lòng chờ một chút rồi thử lại.",
         { status: 429, headers },
       );
     }
-    return NextResponse.json(await getPublicPaymentRealtimeCredentials(rawToken), { headers });
+    return apiSuccess(await getPublicPaymentRealtimeCredentials(rawToken), { headers });
   } catch (error) {
     if (error instanceof TrackingLookupError) {
-      return NextResponse.json({ error: error.message }, { status: error.status, headers });
+      return apiError(error.message, { status: error.status, headers });
     }
-    return NextResponse.json(
-      { error: "Chưa thể kết nối cập nhật thanh toán trực tiếp." },
+    return apiError(
+      "Chưa thể kết nối cập nhật thanh toán trực tiếp.",
       { status: 500, headers },
     );
   }

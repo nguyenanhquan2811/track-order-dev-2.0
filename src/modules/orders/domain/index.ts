@@ -14,6 +14,9 @@ export {
 
 export {
   type OrderAggregate,
-  OrderOperationError,
+  type OrderOperationFailure,
+  type OrderOperationResult,
+  isOrderOperationFailure,
+  orderResult,
   orderErrors,
 } from './types';

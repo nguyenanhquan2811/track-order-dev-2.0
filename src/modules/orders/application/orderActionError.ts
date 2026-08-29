@@ -2,11 +2,11 @@ import "server-only";
 
 import { ZodError } from "zod";
 import { AuthorizationError } from "@/modules/authz/server/guards";
-import { OrderOperationError } from "../domain/types";
+import { isOrderOperationFailure } from "../domain/types";
 import type { OrderActionFailure } from "../types";
 
 export function toOrderActionFailure(error: unknown): OrderActionFailure {
-  if (error instanceof OrderOperationError) {
+  if (isOrderOperationFailure(error)) {
     return { code: error.code, message: error.message };
   }
   if (error instanceof AuthorizationError) {

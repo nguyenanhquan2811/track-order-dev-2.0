@@ -27,27 +27,30 @@ vi.mock("./application/commands/updateDeliveryFromPanel", () => ({ updateDeliver
 vi.mock("./application/commands/updatePayment", () => ({ updatePaymentCommand: vi.fn() }));
 
 import { transitionOrderStatusCommand } from "./actions";
-import { OrderOperationError } from "./domain/types";
+import { orderErrors } from "./domain/types";
 
 describe("order Server Action result contract", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns command data on success", async () => {
-    mocks.transition.mockResolvedValue({ success: true, version: 4 });
+    mocks.transition.mockResolvedValue({ success: true, data: { version: 4 } });
 
     await expect(transitionOrderStatusCommand({ orderId: 1 })).resolves.toEqual({
       success: true,
-      data: { success: true, version: 4 },
+      data: { version: 4 },
     });
   });
 
   it("returns an expected business error as data instead of rejecting", async () => {
-    mocks.transition.mockRejectedValue(new OrderOperationError("⚠ Thiếu thông tin điều phối."));
+    mocks.transition.mockResolvedValue({
+      success: false,
+      error: orderErrors.invalidStatusTransition("⚠ Thiếu thông tin điều phối"),
+    });
 
     await expect(transitionOrderStatusCommand({ orderId: 1 })).resolves.toEqual({
       success: false,
       error: {
-        code: "ORDER_OPERATION_FAILED",
+        code: "INVALID_STATUS_TRANSITION",
         message: "⚠ Thiếu thông tin điều phối.",
       },
     });

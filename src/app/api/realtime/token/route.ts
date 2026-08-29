@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
 import { AuthorizationError, requireActor } from "@/modules/authz";
 import { createRealtimeCredentials } from "@/lib/crypto";
 import { getNotificationPage } from "@/modules/notifications/queries";
 import { distributedRateLimitResponse } from "@/infrastructure/httpRateLimit";
+import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
 
 export async function GET() {
   try {
@@ -17,22 +17,14 @@ export async function GET() {
     const sessionVersion = actor.sessionVersion;
     const authorizationVersion = actor.authorizationVersion;
     if (typeof sessionVersion !== "number" || !Number.isInteger(sessionVersion) || sessionVersion < 0) {
-      throw new AuthorizationError(
-        "Không thể xác minh phiên đăng nhập.",
-        "REVOKED",
-        actor,
-      );
+      return apiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", { status: 401 });
     }
     if (
       typeof authorizationVersion !== "number"
       || !Number.isInteger(authorizationVersion)
       || authorizationVersion < 0
     ) {
-      throw new AuthorizationError(
-        "Không thể xác minh quyền truy cập.",
-        "REVOKED",
-        actor,
-      );
+      return apiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", { status: 401 });
     }
 
     const credentials = createRealtimeCredentials(
@@ -43,10 +35,7 @@ export async function GET() {
     );
 
     if (!credentials) {
-      return NextResponse.json(
-        { error: "Kết nối cập nhật trực tiếp đang tạm gián đoạn." },
-        { status: 503 },
-      );
+      return apiError("Kết nối cập nhật trực tiếp đang tạm gián đoạn.", { status: 503 });
     }
 
     // Piggyback snapshot vào request gia hạn token sẵn có để không tạo thêm
@@ -54,7 +43,7 @@ export async function GET() {
     const notificationSnapshot = await getNotificationPage(actor.id, { limit: 30 }, actor.permissions)
       .catch(() => undefined);
 
-    return NextResponse.json({
+    return apiSuccess({
       ...credentials,
       ...(notificationSnapshot ? { notificationSnapshot } : {}),
     }, {
@@ -63,12 +52,10 @@ export async function GET() {
       },
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: error instanceof AuthorizationError
-          ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-          : "Không thể kết nối cập nhật trực tiếp.",
-      },
+    return apiError(
+      error instanceof AuthorizationError
+        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+        : "Không thể kết nối cập nhật trực tiếp.",
       { status: error instanceof AuthorizationError ? 401 : 500 },
     );
   }

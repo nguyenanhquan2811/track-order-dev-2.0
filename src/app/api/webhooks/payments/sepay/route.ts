@@ -8,36 +8,37 @@ import {
   sepayWebhookV1Schema,
   verifySepayWebhookSignature,
 } from "@/modules/payments/webhooks";
+import { apiError } from "@/infrastructure/apiResponse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function POST(request: NextRequest) {
-  const flags = readPaymentEnvironmentFlags();
-  if (!flags.featureEnabled || !flags.webhookIngestEnabled || readActivePaymentProvider() !== "SEPAY") {
-    return NextResponse.json({ success: false }, { status: 503 });
-  }
-  const rawBody = await request.text();
-  if (!rawBody || Buffer.byteLength(rawBody, "utf8") > 256 * 1024) {
-    return NextResponse.json({ success: false }, { status: 400 });
-  }
-  const verification = verifySepayWebhookSignature({
-    rawBody,
-    signature: request.headers.get("x-sepay-signature"),
-    timestamp: request.headers.get("x-sepay-timestamp"),
-    secret: process.env.SEPAY_WEBHOOK_SECRET,
-  });
-  if (!verification.ok) {
-    logger.warn("Webhook SePay bị từ chối", { reason: verification.reason });
-    return NextResponse.json({ success: false }, { status: 401 });
-  }
   try {
-    sepayWebhookV1Schema.parse(JSON.parse(rawBody));
-  } catch {
-    return NextResponse.json({ success: false }, { status: 400 });
-  }
-  try {
+    const flags = readPaymentEnvironmentFlags();
+    if (!flags.featureEnabled || !flags.webhookIngestEnabled || readActivePaymentProvider() !== "SEPAY") {
+      return apiError("Webhook thanh toán hiện không khả dụng.", { status: 503 });
+    }
+    const rawBody = await request.text();
+    if (!rawBody || Buffer.byteLength(rawBody, "utf8") > 256 * 1024) {
+      return apiError("Dữ liệu webhook không hợp lệ.", { status: 400 });
+    }
+    const verification = verifySepayWebhookSignature({
+      rawBody,
+      signature: request.headers.get("x-sepay-signature"),
+      timestamp: request.headers.get("x-sepay-timestamp"),
+      secret: process.env.SEPAY_WEBHOOK_SECRET,
+    });
+    if (!verification.ok) {
+      logger.warn("Webhook SePay bị từ chối", { reason: verification.reason });
+      return apiError("Không thể xác thực webhook thanh toán.", { status: 401 });
+    }
+    try {
+      sepayWebhookV1Schema.parse(JSON.parse(rawBody));
+    } catch {
+      return apiError("Dữ liệu webhook không hợp lệ.", { status: 400 });
+    }
     const inbox = await persistVerifiedSepayWebhook({
       rawBody,
       deliveryFingerprint: verification.deliveryFingerprint,
@@ -54,6 +55,6 @@ export async function POST(request: NextRequest) {
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   } catch {
-    return NextResponse.json({ success: false }, { status: 500 });
+    return apiError("Không thể ghi nhận webhook thanh toán.", { status: 500 });
   }
 }

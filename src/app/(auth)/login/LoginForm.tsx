@@ -17,11 +17,21 @@ export default function LoginPage({
   initialError: string | null
 }
 ) {
-  const [state, formAction, isPending] = useActionState(loginAction, { error: initialError });
+  const [state, formAction, isPending] = useActionState(loginAction, {
+    success: false,
+    error: initialError,
+    redirectTo: null,
+  });
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [token, setToken] = useState("");
+
+  useEffect(() => {
+    if (state.success && state.redirectTo) {
+      window.location.assign(state.redirectTo);
+    }
+  }, [state.redirectTo, state.success]);
 
   // state cho việc xử lý capcha
   const containerRef = useRef<HTMLDivElement>(null);

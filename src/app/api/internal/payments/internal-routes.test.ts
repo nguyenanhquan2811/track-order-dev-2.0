@@ -47,7 +47,7 @@ describe("API worker thanh toán nội bộ", () => {
   ])("từ chối route %s trước khi chạy worker", async (_name, handler) => {
     const response = await handler(new NextRequest("http://localhost/api/internal/payments/test"));
     expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: "Yêu cầu không được phép." });
+    await expect(response.json()).resolves.toEqual({ success: false, error: "Yêu cầu không được phép." });
   });
 
   it("health trả 503 cùng chi tiết quan sát khi hệ thống không khỏe", async () => {
@@ -58,7 +58,7 @@ describe("API worker thanh toán nội bộ", () => {
     }));
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    await expect(response.json()).resolves.toEqual({ healthy: false, issues: ["Hàng đợi đang chậm."] });
+    await expect(response.json()).resolves.toEqual({ success: true, healthy: false, issues: ["Hàng đợi đang chậm."] });
   });
 
   it.each([
@@ -74,6 +74,6 @@ describe("API worker thanh toán nội bộ", () => {
       headers: { Authorization: "Bearer secret" },
     }));
     expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({ error: message });
+    await expect(response.json()).resolves.toEqual({ success: false, error: message });
   });
 });

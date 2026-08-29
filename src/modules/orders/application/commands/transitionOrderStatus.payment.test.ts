@@ -27,7 +27,14 @@ const mocks = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/infrastructure/db", () => ({ prisma: { $transaction: mocks.transaction } }));
-vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor }));
+vi.mock("@/modules/authz", () => ({
+  requireActor: mocks.requireActor,
+  AuthorizationError: class AuthorizationError extends Error {
+    constructor(public readonly code: string) {
+      super(code);
+    }
+  },
+}));
 vi.mock("@/modules/authz/policies/orderCommands", () => ({ authorizeOrderStatusTransition: mocks.authorize }));
 vi.mock("@/modules/notifications/events/orderEvents", () => ({ deriveOrderNotificationEvents: mocks.deriveEvents }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: mocks.prepare }));
@@ -46,6 +53,7 @@ vi.mock("@/modules/payments/publicRealtime", () => ({
 }));
 
 import { transitionOrderStatusCommand } from "./transitionOrderStatus";
+import { PaymentConfigurationError } from "@/modules/payments/application/intentLifecycle";
 
 const order = {
   id: 10,
@@ -81,7 +89,7 @@ describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
       toStatus: OrderStatus.CREATED,
       version: 4,
       expectedOrderStatus: OrderStatus.CANCELLED,
-    })).resolves.toEqual({ success: true, version: 5 });
+    })).resolves.toEqual({ success: true, data: { version: 5 } });
 
     expect(mocks.createIntent).toHaveBeenCalledWith(
       mocks.tx,
@@ -111,7 +119,7 @@ describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
       toStatus: OrderStatus.CREATED,
       version: 4,
       expectedOrderStatus: OrderStatus.CANCELLED,
-    })).resolves.toEqual({ success: true, version: 5 });
+    })).resolves.toEqual({ success: true, data: { version: 5 } });
 
     expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
@@ -120,5 +128,71 @@ describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
       }),
     }));
     expect(mocks.publishPayment).not.toHaveBeenCalled();
+  });
+
+  it("trả lỗi dữ liệu thay vì reject khi không tìm thấy đơn", async () => {
+    mocks.lockOrder.mockResolvedValue(null);
+
+    await expect(transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.CREATED,
+      version: 4,
+    })).resolves.toEqual({
+      success: false,
+      error: {
+        code: "ORDER_NOT_FOUND",
+        message: "⚠ Không tìm thấy đơn hàng hoặc đơn hàng đã bị xoá.",
+      },
+    });
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("trả version conflict trước mọi mutation thanh toán", async () => {
+    mocks.tx.order.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.CREATED,
+      version: 4,
+      expectedOrderStatus: OrderStatus.CANCELLED,
+    })).resolves.toEqual({
+      success: false,
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Đơn vừa được cập nhật. Vui lòng tải lại trang.",
+      },
+    });
+    expect(mocks.createIntent).not.toHaveBeenCalled();
+    expect(mocks.publishOrder).not.toHaveBeenCalled();
+  });
+
+  it("chuyển lỗi cấu hình thanh toán thành failure có cấu trúc", async () => {
+    mocks.createIntent.mockRejectedValue(new PaymentConfigurationError("missing account"));
+
+    await expect(transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.CREATED,
+      version: 4,
+      expectedOrderStatus: OrderStatus.CANCELLED,
+    })).resolves.toEqual({
+      success: false,
+      error: {
+        code: "DEFAULT_BANK_ACCOUNT_REQUIRED",
+        message: "Chưa cấu hình tài khoản ngân hàng mặc định đang hoạt động. Vui lòng liên hệ quản trị viên.",
+      },
+    });
+    expect(mocks.publishOrder).not.toHaveBeenCalled();
+  });
+
+  it("trả INVALID_INPUT và không mở transaction khi payload sai", async () => {
+    await expect(transitionOrderStatusCommand({ orderId: "10" })).resolves.toEqual({
+      success: false,
+      error: {
+        code: "INVALID_INPUT",
+        message: "Thông tin chuyển trạng thái chưa hợp lệ. Vui lòng tải lại trang và thử lại.",
+      },
+    });
+    expect(mocks.requireActor).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 });

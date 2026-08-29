@@ -40,7 +40,7 @@ export const proxy = auth(async (request) => {
   try {
     if (!isTrustedRequestHost(request.headers)) {
       return secureResponse(NextResponse.json(
-        { error: "Tên miền yêu cầu không hợp lệ." },
+        { success: false, error: "Tên miền yêu cầu không hợp lệ." },
         { status: 421 },
       ));
     }
@@ -49,7 +49,7 @@ export const proxy = auth(async (request) => {
       errorType: error instanceof Error ? error.name : "UnknownError",
     });
     return secureResponse(NextResponse.json(
-      { error: "Cấu hình ứng dụng chưa hợp lệ." },
+      { success: false, error: "Cấu hình ứng dụng chưa hợp lệ." },
       { status: 503 },
     ));
   }
@@ -63,7 +63,7 @@ export const proxy = auth(async (request) => {
 
   if (isProtectedApi && !request.auth) {
     const response = NextResponse.json(
-      { error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
+      { success: false, error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
       {
         status: 401,
         headers: { "Cache-Control": "private, no-store, max-age=0" },
@@ -98,7 +98,7 @@ export const proxy = auth(async (request) => {
       // Phải signOut để xóa session, tránh vòng lặp
       const response = isProtectedApi
         ? NextResponse.json(
-          { error: "Tài khoản đã bị vô hiệu hóa." },
+          { success: false, error: "Tài khoản đã bị vô hiệu hóa." },
           {
             status: 403,
             headers: { "Cache-Control": "private, no-store, max-age=0" },

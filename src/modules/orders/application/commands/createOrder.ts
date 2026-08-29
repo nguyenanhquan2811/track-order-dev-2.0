@@ -11,7 +11,7 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { publishCommittedOrderMutation } from "./mutationSupport";
-import { OrderOperationError, orderErrors } from "../../domain/types";
+import { isOrderOperationFailure, orderErrors } from "../../domain/types";
 import { parseVndAmount } from "@/modules/payments/domain/amount";
 import { createPaymentIntent, PaymentConfigurationError } from "@/modules/payments/application/intentLifecycle";
 import { logger } from "@/infrastructure/logger";
@@ -164,7 +164,7 @@ export async function createOrderCommand(input: unknown): Promise<CreateOrderRes
       }
       throw orderErrors.duplicateOrderCode(orderCode);
     }
-    if (error instanceof OrderOperationError) throw error;
+    if (isOrderOperationFailure(error)) throw error;
     if (error instanceof PaymentConfigurationError) throw orderErrors.defaultBankAccountRequired();
     logger.error("Unexpected create-order transaction failure", {
       command: "order.create",
