@@ -40,7 +40,10 @@ export function authorizeOrderCommand(
     case PERMISSIONS.ORDER.UPDATE_DELIVERY:
       // Can only assign to self or reassign if already assigned to self
       // Unless has VIEW_ENTIRE (admin/coordinator)
-      if (!hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)) {
+      if (
+        !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) ||
+        !hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
+      ) {
         if (order.deliveryPersonId !== null && order.deliveryPersonId !== actor.id) {
           return { allowed: false, reason: "Không thể phân công lại đơn hàng đang được giao cho người khác." };
         }
