@@ -6,6 +6,7 @@ import { prisma } from "@/infrastructure/db";
 import { signPhotoPaths } from "../../server/photoUrls";
 import { orderErrors, orderResult } from "../../domain/types";
 import { runOrderOperation } from "../runOrderOperation";
+import { getOrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 
 export async function getOrderByIdScoped(actor: Actor, orderId: number) {
   return runOrderOperation("order.getById", async () => {
@@ -51,19 +52,23 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
   }, { orderId });
 }
 
-export async function getAssignableDrivers() {
+export async function getAssignableDrivers(actor: Actor) {
   return runOrderOperation("order.getAssignableDrivers", async () => {
+    const capabilities = getOrderDeliveryCapabilities(actor.permissions);
+    if (!capabilities.canAssignAnyDriver) {
+      return orderResult.failure(orderErrors.forbidden());
+    }
     const drivers = await prisma.user.findMany({
-    where: {
-      isActive: true,
-      role: {
-        rolePermissions: {
-          some: { permission: { code: "order:update:delivery" } },
+      where: {
+        isActive: true,
+        role: {
+          rolePermissions: {
+            some: { permission: { code: "order:update:delivery" } },
+          },
         },
       },
-    },
-    select: { id: true, name: true, phone_number: true },
-    orderBy: { name: "asc" },
+      select: { id: true, name: true, phone_number: true },
+      orderBy: { name: "asc" },
     });
     return orderResult.success(drivers, "Tải danh sách người giao hàng thành công.");
   });

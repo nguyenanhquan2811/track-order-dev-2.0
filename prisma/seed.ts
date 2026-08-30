@@ -33,7 +33,7 @@ const PERMISSIONS = [
   { code: "order:update:basic", description: "Cập nhật thông tin cơ bản đơn hàng", group: "order" },
   { code: "order:update:infor", description: "Cập nhật thông tin giao hàng", group: "order" },
   { code: "order:update:status", description: "Cập nhật trạng thái đơn hàng", group: "order" },
-  { code: "order:update:delivery", description: "Cập nhật ảnh giao hàng", group: "order" },
+  { code: "order:update:delivery", description: "Cập nhật thông tin xe, nhận đơn và ảnh giao hàng", group: "order" },
   { code: "order:delete", description: "Xoá đơn hàng", group: "order" },
   { code: "order:view:detail", description: "Xem chi tiết đơn hàng", group: "order" },
   { code: "order:view:detail:public", description: "Tạo Link tra cứu đơn hàng công khai", group: "order" },

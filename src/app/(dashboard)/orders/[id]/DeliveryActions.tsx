@@ -7,6 +7,8 @@ import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { OrderRealtimeConflictDialog } from "@/shared/components/order/OrderRealtimeConflictDialog";
 import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
+import { OrderDelivery } from "@prisma/client";
+import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 
 export interface ShipperOption {
   id: number;
@@ -14,7 +16,7 @@ export interface ShipperOption {
   phone_number: string;
 }
 
-interface DeliverySnapshot {
+export interface DeliverySnapshot {
   deliveryAddress: string | null;
   vehicleInfo: string | null;
   deliveryPersonId: number | null;
@@ -60,13 +62,15 @@ function createSnapshot(props: DeliveryActionsProps): DeliverySnapshot {
 
 interface DeliveryActionsProps {
   orderId: number;
+  orderDelivery: OrderDelivery;
   shippers: ShipperOption[];
-  canAssignDriver: boolean;
+  capabilities: OrderDeliveryCapabilities;
   initialAddress?: string | null;
   initialVehicle?: string | null;
   initialShipperId?: number | null;
   initialDispatchNote?: string | null;
   onDirtyChange: (dirty: boolean) => void;
+  onSnapshotChange: (snapshot: DeliverySnapshot, version: number) => void;
 }
 
 /**
@@ -77,9 +81,11 @@ interface DeliveryActionsProps {
 export function DeliveryActions(props: DeliveryActionsProps) {
   const {
     orderId,
+    orderDelivery,
     shippers,
-    canAssignDriver,
+    capabilities,
     onDirtyChange,
+    onSnapshotChange,
     initialAddress,
     initialVehicle,
     initialShipperId,
@@ -214,6 +220,12 @@ export function DeliveryActions(props: DeliveryActionsProps) {
         deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,
         dispatchNote: normalizeText(dispatchNote),
       });
+      onSnapshotChange({
+        deliveryAddress: normalizeText(deliveryAddress),
+        vehicleInfo: normalizeText(vehicleInfo),
+        deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,
+        dispatchNote: normalizeText(dispatchNote),
+      }, result.data.version);
       setDirtyFields(CLEAN_FIELDS);
       setConflict(null);
       setFeedback({ type: "success", text: "Cập nhật thông tin vận chuyển thành công." });
@@ -248,93 +260,108 @@ export function DeliveryActions(props: DeliveryActionsProps) {
       <div className={styles.subInfoCard}>
 
         {/* Địa chỉ giao hàng */}
-        <div className={styles.field} style={{ gap: "0.25rem" }}>
-          <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Địa chỉ giao hàng *</label>
-          <input
-            type="text"
-            value={deliveryAddress}
-            onChange={(event) => {
-              const value = event.target.value;
-              setDeliveryAddress(value);
-              setDirtyFields((current) => ({
-                ...current,
-                deliveryAddress: normalizeText(value) !== acknowledged.deliveryAddress,
-              }));
-            }}
-            placeholder="Nhập địa chỉ nhận hàng chi tiết"
-            className={styles.input}
-            style={{ padding: "0.4rem 0.5rem" }}
-            disabled={isSubmitting}
-          />
-        </div>
+        {capabilities.canEditAddress && (
+          <div className={styles.field} style={{ gap: "0.25rem" }}>
+            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+              Địa chỉ giao hàng{orderDelivery === OrderDelivery.DELIVERY ? " *" : ""}
+            </label>
+            <input
+              type="text"
+              value={deliveryAddress}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDeliveryAddress(value);
+                setDirtyFields((current) => ({
+                  ...current,
+                  deliveryAddress: normalizeText(value) !== acknowledged.deliveryAddress,
+                }));
+              }}
+              placeholder="Nhập địa chỉ nhận hàng chi tiết"
+              maxLength={500}
+              className={styles.input}
+              style={{ padding: "0.4rem 0.5rem" }}
+              disabled={isSubmitting}
+            />
+          </div>
+        )}
 
         {/* Chọn Shipper */}
-        <div className={styles.field} style={{ gap: "0.25rem" }}>
-          <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Chọn Shipper *</label>
-          <select
-            value={deliveryPersonId}
-            onChange={(event) => {
-              const value = event.target.value;
-              setDeliveryPersonId(value);
-              setDirtyFields((current) => ({
-                ...current,
-                deliveryPersonId: (value ? Number(value) : null) !== acknowledged.deliveryPersonId,
-              }));
-            }}
-            className={styles.select}
-            style={{ padding: "0.4rem 0.5rem" }}
-            disabled={isSubmitting || !canAssignDriver}
-          >
-            <option value="" style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
-            {shippers.map((shipper) => (
-              <option key={shipper.id} value={shipper.id}>
-                {shipper.name} - {shipper.phone_number}
-              </option>
-            ))}
-          </select>
-        </div>
+        {capabilities.canAssignAnyDriver && (
+          <div className={styles.field} style={{ gap: "0.25rem" }}>
+            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Chọn Shipper *</label>
+            <select
+              value={deliveryPersonId}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDeliveryPersonId(value);
+                setDirtyFields((current) => ({
+                  ...current,
+                  deliveryPersonId: (value ? Number(value) : null) !== acknowledged.deliveryPersonId,
+                }));
+              }}
+              className={styles.select}
+              style={{ padding: "0.4rem 0.5rem" }}
+              disabled={isSubmitting}
+            >
+              <option value="" style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
+              {shippers.map((shipper) => (
+                <option key={shipper.id} value={shipper.id}>
+                  {shipper.name} - {shipper.phone_number}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Thông tin xe */}
-        <div className={styles.field} style={{ gap: "0.25rem" }}>
-          <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Thông tin xe *</label>
-          <input
-            type="text"
-            value={vehicleInfo}
-            onChange={(event) => {
-              const value = event.target.value;
-              setVehicleInfo(value);
-              setDirtyFields((current) => ({
-                ...current,
-                vehicleInfo: normalizeText(value) !== acknowledged.vehicleInfo,
-              }));
-            }}
-            placeholder="Biển số xe / Loại xe"
-            className={styles.input}
-            style={{ padding: "0.4rem 0.5rem" }}
-            disabled={isSubmitting}
-          />
-        </div>
+        {capabilities.canEditVehicle && (
+          <div className={styles.field} style={{ gap: "0.25rem" }}>
+            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+              Thông tin xe{orderDelivery === OrderDelivery.DELIVERY ? " *" : ""}
+            </label>
+            <input
+              type="text"
+              value={vehicleInfo}
+              onChange={(event) => {
+                const value = event.target.value;
+                setVehicleInfo(value);
+                setDirtyFields((current) => ({
+                  ...current,
+                  vehicleInfo: normalizeText(value) !== acknowledged.vehicleInfo,
+                }));
+              }}
+              placeholder="Biển số xe / Loại xe"
+              maxLength={255}
+              className={styles.input}
+              style={{ padding: "0.4rem 0.5rem" }}
+              disabled={isSubmitting}
+            />
+          </div>
+        )}
 
         {/* Ghi chú điều phối */}
-        <div className={styles.field} style={{ gap: "0.25rem" }}>
-          <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Ghi chú điều phối</label>
-          <input
-            type="text"
-            value={dispatchNote}
-            onChange={(event) => {
-              const value = event.target.value;
-              setDispatchNote(value);
-              setDirtyFields((current) => ({
-                ...current,
-                dispatchNote: normalizeText(value) !== acknowledged.dispatchNote,
-              }));
-            }}
-            placeholder="Ghi chú thêm cho shipper..."
-            className={styles.input}
-            style={{ padding: "0.4rem 0.5rem" }}
-            disabled={isSubmitting}
-          />
-        </div>
+        {capabilities.canEditDispatchNote && (
+          <div className={styles.field} style={{ gap: "0.25rem" }}>
+            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Ghi chú điều phối</label>
+            <input
+              type="text"
+              value={dispatchNote}
+              onChange={(event) => {
+                const value = event.target.value;
+                setDispatchNote(value);
+                setDirtyFields((current) => ({
+                  ...current,
+                  dispatchNote: normalizeText(value) !== acknowledged.dispatchNote,
+                }));
+              }}
+              placeholder="Ghi chú thêm cho shipper..."
+              maxLength={1000}
+              className={styles.input}
+              style={{ padding: "0.4rem 0.5rem" }}
+              disabled={isSubmitting}
+            />
+          </div>
+        )}
       </div>
 
       {/* Nút lưu thông tin vận chuyển */}

@@ -27,6 +27,7 @@ import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
 import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
+import { getOrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 
 // 
 export default async function OrderDetailPage({
@@ -59,10 +60,13 @@ export default async function OrderDetailPage({
     // 4. Lấy danh sách trạng thái tiếp theo hợp lệ dựa trên State Machine
     const permissions = actor.permissions;
     const allowedTransitions = getAllowedTransitions(order.orderStatus, order.orderDelivery, permissions);
+    const deliveryCapabilities = getOrderDeliveryCapabilities(permissions);
 
     // 5. Lấy danh sách Shipper phục vụ khâu điều phối gán người giao
-    const shippersResult = await getAssignableDrivers();
-    const shippers = shippersResult.success ? shippersResult.data : [];
+    const shippersResult = deliveryCapabilities.canAssignAnyDriver
+        ? await getAssignableDrivers(actor)
+        : null;
+    const shippers = shippersResult?.success ? shippersResult.data : [];
     const canViewPaymentOperations = hasPermission(permissions, PERMISSIONS.PAYMENT.VIEW)
         || hasPermission(permissions, PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
     const paymentOperations = canViewPaymentOperations
@@ -135,6 +139,7 @@ export default async function OrderDetailPage({
                         {(
                             hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS) ||
                             hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_INFOR) ||
+                            hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY) ||
                             hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE) ||
                             hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE) ||
                             canViewPaymentOperations
@@ -147,6 +152,7 @@ export default async function OrderDetailPage({
                                         version={order.version}
                                         createById={order.createdById}
                                         currentStatus={order.orderStatus}
+                                        orderDelivery={order.orderDelivery}
                                         currentPaymentStatus={order.paymentStatus}
                                         allowedTransitions={allowedTransitions}
                                         shippers={shippers}
@@ -157,6 +163,7 @@ export default async function OrderDetailPage({
                                         photos={order.photos}
                                         actorId={actor.id}
                                         permissions={permissions}
+                                        deliveryCapabilities={deliveryCapabilities}
                                         paymentOperations={paymentOperations}
                                     />
                                 </div>

@@ -163,6 +163,55 @@
   align-items: start;
 }
 
+/* Advanced Filters Toggle */
+.advancedFiltersContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.toggleCheckbox {
+  display: none;
+}
+
+.toggleLabel {
+  display: none; /* Hidden on desktop */
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+  padding: 0.6rem;
+  background-color: var(--color-bg);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border);
+  justify-content: center;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+
+.toggleLabel:hover {
+  background-color: rgba(3, 105, 161, 0.05);
+  border-color: var(--color-primary);
+}
+
+.hideText {
+  display: none;
+}
+
+.toggleCheckbox:checked ~ .toggleLabel .hideText {
+  display: inline;
+}
+
+.toggleCheckbox:checked ~ .toggleLabel .showText {
+  display: none;
+}
+
+.searchGroup {
+  grid-column: 1 / -1;
+}
+
 .inputGroup {
   display: flex;
   flex-direction: column;
@@ -502,6 +551,18 @@
 
 /* Responsive: Mobile Compact Mode (Mật độ thông tin cao cho màn hình nhỏ) */
 @media (max-width: 768px) {
+  .advancedFiltersContent {
+    display: none;
+  }
+  
+  .toggleCheckbox:checked ~ .advancedFiltersContent {
+    display: block;
+  }
+
+  .toggleLabel {
+    display: flex;
+  }
+
   .filterGrid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }

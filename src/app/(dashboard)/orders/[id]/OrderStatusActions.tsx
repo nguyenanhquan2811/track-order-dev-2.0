@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { OrderStatus } from "@prisma/client";
+import { OrderDelivery, OrderStatus } from "@prisma/client";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
 import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import { ConfirmDeliveredDialog } from "@/shared/components/order/ConfirmDeliveredDialog";
@@ -10,16 +10,31 @@ import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
+import type { DeliverySnapshot } from "./DeliveryActions";
+import {
+  getMissingPreparedRequirements,
+  PREPARED_REQUIREMENT_LABELS,
+} from "@/modules/orders/domain/preparedRequirements";
 
 interface OrderStatusActionsProps {
   orderId: number;
   orderCode: string;
   currentStatus: OrderStatus;
+  orderDelivery: OrderDelivery;
   allowedTransitions: OrderStatus[];
   deliveryIsDirty: boolean;
+  deliverySnapshot: DeliverySnapshot;
 }
 
-export function OrderStatusActions({ orderId, orderCode, currentStatus, allowedTransitions, deliveryIsDirty }: OrderStatusActionsProps) {
+export function OrderStatusActions({
+  orderId,
+  orderCode,
+  currentStatus,
+  orderDelivery,
+  allowedTransitions,
+  deliveryIsDirty,
+  deliverySnapshot,
+}: OrderStatusActionsProps) {
   const { version, acceptVersion, refresh } = useOrderActionPanel();
   const [note, setNote] = useState("");
   const [acknowledged, setAcknowledged] = useState(currentStatus);
@@ -30,6 +45,10 @@ export function OrderStatusActions({ orderId, orderCode, currentStatus, allowedT
   const lastServerSnapshot = useRef(currentStatus);
   const isDirty = note.trim().length > 0;
   const { markDirty, markClean } = useDirtyGuard(refresh);
+  const missingPreparedRequirements = getMissingPreparedRequirements(
+    orderDelivery,
+    deliverySnapshot,
+  );
 
   useEffect(() => {
     if (isDirty) markDirty();
@@ -142,6 +161,15 @@ export function OrderStatusActions({ orderId, orderCode, currentStatus, allowedT
             Hãy lưu thông tin vận chuyển trước khi chuyển trạng thái.
           </p>
         )}
+        {!deliveryIsDirty &&
+          allowedTransitions.includes(OrderStatus.PREPARED) &&
+          missingPreparedRequirements.length > 0 && (
+          <p role="alert" style={{ color: "var(--color-warning)", fontSize: "0.85rem", margin: 0 }}>
+            Chưa thể chuyển sang Đã soạn: thiếu {missingPreparedRequirements
+              .map((requirement) => PREPARED_REQUIREMENT_LABELS[requirement])
+              .join(", ")}.
+          </p>
+        )}
         <div className={styles.buttonGroup}>
           {allowedTransitions.map((status) => (
             <button
@@ -154,7 +182,12 @@ export function OrderStatusActions({ orderId, orderCode, currentStatus, allowedT
                 color: STATUS_TEXT_COLORS[status],
                 border: `1px solid ${STATUS_TEXT_COLORS[status]}`,
               }}
-              disabled={isSubmitting || deliveryIsDirty || conflict !== null}
+              disabled={
+                isSubmitting ||
+                deliveryIsDirty ||
+                conflict !== null ||
+                (status === OrderStatus.PREPARED && missingPreparedRequirements.length > 0)
+              }
             >
               {isSubmitting ? "Loading..." : STATUS_LABELS[status]}
             </button>

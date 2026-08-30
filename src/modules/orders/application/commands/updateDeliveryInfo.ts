@@ -5,27 +5,33 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { requireActor } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import { authorizeOrderDeliveryInfoPatch } from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
-import { PERMISSIONS } from "@/permissions/registry";
 import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 import { runOrderOperation } from "../runOrderOperation";
 
+const nullableTrimmedText = (maxLength: number) => z.string()
+  .trim()
+  .max(maxLength)
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+
 const ExpectedDeliveryInfoSchema = z.object({
-  deliveryAddress: z.string().nullable().optional(),
-  vehicleInfo: z.string().nullable().optional(),
-  dispatchNote: z.string().nullable().optional(),
+  deliveryAddress: nullableTrimmedText(500),
+  vehicleInfo: nullableTrimmedText(255),
+  dispatchNote: nullableTrimmedText(1000),
 });
 
 const UpdateDeliveryInfoSchema = z.object({
   orderId: z.number().int().positive(),
   version: z.number().int().nonnegative(),
-  deliveryAddress: z.string().trim().max(500).nullable().optional(),
-  vehicleInfo: z.string().trim().max(255).nullable().optional(),
-  dispatchNote: z.string().trim().max(1000).nullable().optional(),
+  deliveryAddress: nullableTrimmedText(500),
+  vehicleInfo: nullableTrimmedText(255),
+  dispatchNote: nullableTrimmedText(1000),
   expected: ExpectedDeliveryInfoSchema.optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 }).refine((value) =>
@@ -44,7 +50,7 @@ export async function updateDeliveryInfoCommand(input: unknown) {
     const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
-    const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_INFOR, order);
+    const authorization = authorizeOrderDeliveryInfoPatch(actor, order, data);
     if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
     const changed =

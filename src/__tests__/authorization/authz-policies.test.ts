@@ -3,6 +3,7 @@ import type { Actor } from "@/modules/authz/domain/actor";
 import { hasPermission, isAuthenticated } from "@/modules/authz/domain/actor";
 import {
   authorizeOrderCommand,
+  authorizeOrderDeliveryInfoPatch,
   authorizeOrderStatusTransition,
 } from "@/modules/authz/policies/orderCommands";
 import { buildOrderVisibilityWhere, canActorAccessOrder } from "@/modules/authz/policies/orderVisibility";
@@ -127,6 +128,30 @@ describe("order command authorization", () => {
       allowed: false,
       reason: "Bạn không có quyền truy cập đơn hàng này.",
     });
+  });
+
+  it("lets a delivery actor update vehicle information on an assigned order", () => {
+    expect(authorizeOrderDeliveryInfoPatch(driver, assignedOrder, { vehicleInfo: "51A-12345" }))
+      .toEqual({ allowed: true });
+  });
+
+  it("keeps address and dispatch note coordinator-owned", () => {
+    expect(authorizeOrderDeliveryInfoPatch(driver, assignedOrder, { deliveryAddress: "Địa chỉ mới" }))
+      .toMatchObject({ allowed: false });
+    expect(authorizeOrderDeliveryInfoPatch(driver, assignedOrder, { dispatchNote: "Ghi chú mới" }))
+      .toMatchObject({ allowed: false });
+  });
+
+  it("rejects a mixed patch atomically when it includes a coordinator field", () => {
+    expect(authorizeOrderDeliveryInfoPatch(driver, assignedOrder, {
+      vehicleInfo: "51A-12345",
+      deliveryAddress: "Không được sửa",
+    })).toMatchObject({ allowed: false });
+  });
+
+  it("does not let a delivery actor update another driver's vehicle", () => {
+    expect(authorizeOrderDeliveryInfoPatch(driver, otherDriverOrder, { vehicleInfo: "51A-12345" }))
+      .toEqual({ allowed: false, reason: "Bạn không có quyền truy cập đơn hàng này." });
   });
 
   it("separates payment update from payment approval", () => {

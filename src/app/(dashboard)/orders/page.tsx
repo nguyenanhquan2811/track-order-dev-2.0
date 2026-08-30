@@ -183,7 +183,7 @@ export default async function OrdersPage({
           <div className={styles.filterGrid}>
             {/* Search Input */}
             {viewSearch && (
-              <div className={styles.inputGroup}>
+              <div className={`${styles.inputGroup} ${styles.searchGroup}`}>
                 <label className={styles.inputLabel}>Tìm kiếm</label>
                 <div className={styles.searchInputWrapper}>
                   <Search size={16} className={styles.searchIcon} />
@@ -198,8 +198,24 @@ export default async function OrdersPage({
                 </div>
               </div>
             )}
+          </div>
 
-            {/* Trạng thái đơn */}
+          <div className={styles.advancedFiltersContainer}>
+            <input 
+              type="checkbox" 
+              id="toggle-advanced-filters" 
+              className={styles.toggleCheckbox} 
+              defaultChecked={Boolean(params.status || params.paymentStatus || params.sla || params.orderDelivery || params.orderType || params.startDate || params.endDate)}
+            />
+            <label htmlFor="toggle-advanced-filters" className={styles.toggleLabel}>
+              <Filter size={16} />
+              <span className={styles.showText}>Bộ lọc nâng cao</span>
+              <span className={styles.hideText}>Ẩn bộ lọc</span>
+            </label>
+
+            <div className={styles.advancedFiltersContent}>
+              <div className={styles.filterGrid}>
+                {/* Trạng thái đơn */}
             {viewOrderStatus && (
               <div className={styles.inputGroup}>
                 <label className={styles.inputLabel}>Trạng thái đơn</label>
@@ -317,6 +333,8 @@ export default async function OrdersPage({
                 className={styles.input}
                 autoComplete="off"
               />
+            </div>
+              </div>
             </div>
           </div>
 

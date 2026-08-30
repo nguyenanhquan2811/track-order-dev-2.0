@@ -26,6 +26,10 @@ import {
 } from "@/modules/payments/application/intentLifecycle";
 import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
 import { logger } from "@/infrastructure/logger";
+import {
+  getMissingPreparedRequirements,
+  PREPARED_REQUIREMENT_LABELS,
+} from "../../domain/preparedRequirements";
 
 const TransitionOrderStatusSchema = z.object({
   orderId: z.number().int().positive(),
@@ -44,22 +48,11 @@ async function validateEvidence(
 
   // Kiểm tra khi chuyển sang trạng thái PREPARED 
   if (toStatus === OrderStatus.PREPARED) {
-    // và orderDelivery === DELIVERY
-    if (order.orderDelivery === OrderDelivery.DELIVERY) {
-      if (!order.deliveryAddress || !order.vehicleInfo || !order.deliveryPersonId) {
-        if (!order.deliveryAddress) {
-          return orderErrors.invalidStatusTransition("Thiếu địa chỉ giao hàng");
-        }
-        if (!order.vehicleInfo) {
-          return orderErrors.invalidStatusTransition("Thiếu phương tiện giao hàng");
-        }
-        if (!order.deliveryPersonId) {
-          return orderErrors.invalidStatusTransition("Thiếu người phụ trách giao hàng");
-        }
-
-      }
-    } else if (!order.deliveryPersonId) {
-      return orderErrors.invalidStatusTransition("Thiếu người phụ trách giao đơn");
+    const [firstMissing] = getMissingPreparedRequirements(order.orderDelivery, order);
+    if (firstMissing) {
+      return orderErrors.invalidStatusTransition(
+        `Thiếu ${PREPARED_REQUIREMENT_LABELS[firstMissing]}`,
+      );
     }
   }
 

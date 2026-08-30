@@ -5,7 +5,10 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { hasPermission, requireActor } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import {
+  authorizeOrderCommand,
+  authorizeOrderDeliveryInfoPatch,
+} from "@/modules/authz/policies/orderCommands";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { PERMISSIONS } from "@/permissions/registry";
@@ -14,10 +17,17 @@ import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./ord
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { runOrderOperation } from "../runOrderOperation";
 
+const nullableTrimmedText = (maxLength: number) => z.string()
+  .trim()
+  .max(maxLength)
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+
 const DeliveryPatchSchema = z.object({
-  deliveryAddress: z.string().trim().max(500).nullable().optional(),
-  vehicleInfo: z.string().trim().max(255).nullable().optional(),
-  dispatchNote: z.string().trim().max(1000).nullable().optional(),
+  deliveryAddress: nullableTrimmedText(500),
+  vehicleInfo: nullableTrimmedText(255),
+  dispatchNote: nullableTrimmedText(1000),
   deliveryPersonId: z.number().int().positive().nullable().optional(),
 });
 
@@ -46,14 +56,9 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
 
-    // kiểm tra quyền update thông tin
-    const hasInfoInput =
-      data.deliveryAddress !== undefined ||
-      data.vehicleInfo !== undefined ||
-      data.dispatchNote !== undefined;
-    if (hasInfoInput) {
-      const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_INFOR, order);
-      if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden(authorization.reason));
+    const infoAuthorization = authorizeOrderDeliveryInfoPatch(actor, order, data);
+    if (!infoAuthorization.allowed) {
+      return orderResult.failure(orderErrors.forbidden(infoAuthorization.reason));
     }
 
     if (data.deliveryPersonId !== undefined) {

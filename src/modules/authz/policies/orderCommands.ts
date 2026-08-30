@@ -16,6 +16,12 @@ interface AuthorizationResult {
   reason?: string;
 }
 
+interface DeliveryInfoPatch {
+  deliveryAddress?: string | null;
+  vehicleInfo?: string | null;
+  dispatchNote?: string | null;
+}
+
 /**
  * Central authorization check for order commands.
  * Checks: permission + row scope + ownership.
@@ -50,6 +56,35 @@ export function authorizeOrderCommand(
       }
       break;
     // Add more command-specific rules as needed
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Field-level authorization for delivery information.
+ * Address/dispatch note stay coordinator-owned; vehicle information can also
+ * be maintained by the delivery actor within the actor's row scope.
+ */
+export function authorizeOrderDeliveryInfoPatch(
+  actor: Actor,
+  order: OrderContext,
+  patch: DeliveryInfoPatch,
+): AuthorizationResult {
+  const hasCoordinatorFields =
+    patch.deliveryAddress !== undefined || patch.dispatchNote !== undefined;
+
+  if (hasCoordinatorFields) {
+    const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_INFOR, order);
+    if (!authorization.allowed) return authorization;
+  }
+
+  if (patch.vehicleInfo !== undefined) {
+    const requiredPermission = hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
+      ? PERMISSIONS.ORDER.UPDATE_INFOR
+      : PERMISSIONS.ORDER.UPDATE_DELIVERY;
+    const authorization = authorizeOrderCommand(actor, requiredPermission, order);
+    if (!authorization.allowed) return authorization;
   }
 
   return { allowed: true };

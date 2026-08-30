@@ -25,6 +25,7 @@ vi.mock("@/modules/authz", () => ({
 }));
 vi.mock("@/modules/authz/policies/orderCommands", () => ({
   authorizeOrderCommand: mocks.authorize,
+  authorizeOrderDeliveryInfoPatch: mocks.authorize,
 }));
 vi.mock("@/modules/notifications/events/orderEvents", () => ({
   deriveOrderNotificationEvents: mocks.deriveEvents,
@@ -103,5 +104,22 @@ describe("updateDeliveryFromPanelCommand", () => {
     });
 
     expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("only writes vehicle information when that is the dirty field", async () => {
+    await expect(updateDeliveryFromPanelCommand({
+      orderId: 1,
+      version: 5,
+      vehicleInfo: "51A-12345 / xe tải",
+      expected: { vehicleInfo: "Xe mới từ user khác" },
+    })).resolves.toMatchObject({ success: true, data: { version: 6 } });
+
+    expect(mocks.tx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: 1, version: 5 },
+      data: {
+        vehicleInfo: "51A-12345 / xe tải",
+        version: { increment: 1 },
+      },
+    });
   });
 });
