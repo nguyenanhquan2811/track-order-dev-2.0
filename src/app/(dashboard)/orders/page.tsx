@@ -201,10 +201,10 @@ export default async function OrdersPage({
           </div>
 
           <div className={styles.advancedFiltersContainer}>
-            <input 
-              type="checkbox" 
-              id="toggle-advanced-filters" 
-              className={styles.toggleCheckbox} 
+            <input
+              type="checkbox"
+              id="toggle-advanced-filters"
+              className={styles.toggleCheckbox}
               defaultChecked={Boolean(params.status || params.paymentStatus || params.sla || params.orderDelivery || params.orderType || params.startDate || params.endDate)}
             />
             <label htmlFor="toggle-advanced-filters" className={styles.toggleLabel}>
@@ -216,124 +216,124 @@ export default async function OrdersPage({
             <div className={styles.advancedFiltersContent}>
               <div className={styles.filterGrid}>
                 {/* Trạng thái đơn */}
-            {viewOrderStatus && (
-              <div className={styles.inputGroup}>
-                <label className={styles.inputLabel}>Trạng thái đơn</label>
-                <select
-                  name="status"
-                  defaultValue={params.status || ""}
-                  className={styles.select}
-                  autoComplete="off"
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  {Object.entries(STATUS_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+                {viewOrderStatus && (
+                  <div className={styles.inputGroup}>
+                    <label className={styles.inputLabel}>Trạng thái đơn</label>
+                    <select
+                      name="status"
+                      defaultValue={params.status || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả trạng thái</option>
+                      {Object.entries(STATUS_LABELS).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-            {/* Thanh toán */}
-            {viewPaymentStatus && (
-              <div className={styles.inputGroup}>
-                <label className={styles.inputLabel}>Thanh toán</label>
-                <select
-                  name="paymentStatus"
-                  defaultValue={params.paymentStatus || ""}
-                  className={styles.select}
-                  autoComplete="off"
-                >
-                  <option value="">Tất cả thanh toán</option>
-                  {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+                {/* Thanh toán */}
+                {viewPaymentStatus && (
+                  <div className={styles.inputGroup}>
+                    <label className={styles.inputLabel}>Thanh toán</label>
+                    <select
+                      name="paymentStatus"
+                      defaultValue={params.paymentStatus || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả thanh toán</option>
+                      {Object.entries(PAYMENT_LABELS).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-            {/* SLA */}
-            <div className={styles.inputGroup}>
-              <label className={styles.inputLabel}>Tiến độ SLA</label>
-              <select
-                name="sla"
-                defaultValue={params.sla || ""}
-                className={styles.select}
-                autoComplete="off"
-              >
-                <option value="">Tất cả SLA</option>
-                {Object.entries(SLA_STATUS_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* SLA */}
+                <div className={styles.inputGroup}>
+                  <label className={styles.inputLabel}>Tiến độ SLA</label>
+                  <select
+                    name="sla"
+                    defaultValue={params.sla || ""}
+                    className={styles.select}
+                    autoComplete="off"
+                  >
+                    <option value="">Tất cả SLA</option>
+                    {Object.entries(SLA_STATUS_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Cách giao hàng */}
-            <div className={styles.inputGroup}>
-              <label className={styles.inputLabel}>Cách giao hàng</label>
-              <select
-                name="orderDelivery"
-                defaultValue={params.orderDelivery || ""}
-                className={styles.select}
-                autoComplete="off"
-              >
-                <option value="">Tất cả cách giao</option>
-                {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Cách giao hàng */}
+                <div className={styles.inputGroup}>
+                  <label className={styles.inputLabel}>Cách giao hàng</label>
+                  <select
+                    name="orderDelivery"
+                    defaultValue={params.orderDelivery || ""}
+                    className={styles.select}
+                    autoComplete="off"
+                  >
+                    <option value="">Tất cả cách giao</option>
+                    {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Loại đơn */}
-            {viewOrderType && (
-              <div className={styles.inputGroup}>
-                <label className={styles.inputLabel}>Loại đơn hàng</label>
-                <select
-                  name="orderType"
-                  defaultValue={params.orderType || ""}
-                  className={styles.select}
-                  autoComplete="off"
-                >
-                  <option value="">Tất cả loại đơn</option>
-                  {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+                {/* Loại đơn */}
+                {viewOrderType && (
+                  <div className={styles.inputGroup}>
+                    <label className={styles.inputLabel}>Loại đơn hàng</label>
+                    <select
+                      name="orderType"
+                      defaultValue={params.orderType || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả loại đơn</option>
+                      {Object.entries(ORDER_TYPE_LABELS).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
-            {/* Từ ngày */}
-            <div className={styles.inputGroup}>
-              <label className={styles.inputLabel}>Từ ngày</label>
-              <input
-                type="date"
-                name="startDate"
-                defaultValue={params.startDate || ""}
-                className={styles.input}
-                autoComplete="off"
-              />
-            </div>
+                {/* Từ ngày */}
+                <div className={styles.inputGroup}>
+                  <label className={styles.inputLabel}>Từ ngày</label>
+                  <input
+                    type="date"
+                    name="startDate"
+                    defaultValue={params.startDate || ""}
+                    className={styles.input}
+                    autoComplete="off"
+                  />
+                </div>
 
-            {/* Đến ngày */}
-            <div className={styles.inputGroup}>
-              <label className={styles.inputLabel}>Đến ngày</label>
-              <input
-                type="date"
-                name="endDate"
-                defaultValue={params.endDate || ""}
-                className={styles.input}
-                autoComplete="off"
-              />
-            </div>
+                {/* Đến ngày */}
+                <div className={styles.inputGroup}>
+                  <label className={styles.inputLabel}>Đến ngày</label>
+                  <input
+                    type="date"
+                    name="endDate"
+                    defaultValue={params.endDate || ""}
+                    className={styles.input}
+                    autoComplete="off"
+                  />
+                </div>
               </div>
             </div>
           </div>
