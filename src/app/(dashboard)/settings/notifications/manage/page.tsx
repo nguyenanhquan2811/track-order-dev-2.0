@@ -1,4 +1,5 @@
 import { requirePermissionV2 } from "@/modules/authz";
+import { Settings } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getNotificationManagementSettings } from "@/modules/notifications/settings/queries";
 import { NotificationSettingsClient } from "../NotificationSettingsClient";
@@ -33,9 +34,12 @@ export default async function ManageNotificationSettingsPage() {
     // 3. Render card event theo domain, kèm link quay lại preference cá nhân.
     return (
         <section className={styles.container}>
-            <div className={styles.header}>
-                <div>
-                    <h1 className={styles.title}>Quản lý Thông báo</h1>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <Settings size={24} className={styles.titleIcon} />
+                        Quản lý Thông báo
+                    </h1>
                     <p className={styles.description}>Mỗi Sự kiện sẽ gửi Thông báo đến User có ít nhất một quyền được chọn.</p>
                 </div>
             </div>

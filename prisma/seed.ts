@@ -67,7 +67,7 @@ const PERMISSIONS = [
   { code: "order_status_history:view", description: "Xem lịch sử trạng thái đơn", group: "audit" },
 
   //System setting
-  { code: "system_setting:view_manage", description: "Cấu hình lịch làm việc và ngày nghỉ", group: "system" },
+  { code: "system_setting:view_manage", description: "Cấu hình lịch làm việc, ngày nghỉ và danh mục xe", group: "system" },
 ] as const;
 
 const ROLES = [

@@ -4,7 +4,7 @@ import { hasPermission } from "@/permissions/guards";
 import { getUsers, getAllRolesForSelect } from "@/modules/users/queries";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import styles from "./page.module.css";
-import { Search } from "lucide-react";
+import { Search, Users } from "lucide-react";
 import Link from "next/link";
 import {
     EditUserDetails,
@@ -32,11 +32,18 @@ export default async function UsersPage({
     return (
         <section className={styles.container}>
             {/* HEADER */}
-            <div className={styles.header}>
-                <div className={styles.titleBlock}>
-                    <h1 className={styles.title}>Quản lý Người dùng</h1>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <Users size={24} className={styles.titleIcon} />
+                        Quản lý Người dùng
+                    </h1>
                     <p className={styles.description}>Danh sách tài khoản và phân quyền truy cập hệ thống.</p>
                 </div>
+
+                {canUpdate && (
+                    <CreateUserButton roles={roles} />
+                )}
             </div>
 
             {/* TOOLBAR  */}
@@ -59,12 +66,6 @@ export default async function UsersPage({
                         </Link>
                     )}
                 </form>
-
-                {canUpdate && (
-                    <div style={{ marginLeft: "auto" }}>
-                        <CreateUserButton roles={roles} />
-                    </div>
-                )}
             </div>
 
             {/* TABLE */}

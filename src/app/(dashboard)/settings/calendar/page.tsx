@@ -1,4 +1,5 @@
 import { requirePermissionV2 } from "@/modules/authz";
+import { CalendarDays } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getCalendarSettings, getHolidays } from "@/modules/calendar/queries";
 import { CalendarClient } from "./CalendarClient";
@@ -18,9 +19,12 @@ export default async function CalendarSettingsPage() {
 
     return (
         <section className={styles.container}>
-            <div className={styles.header}>
-                <div className={styles.titleBlock}>
-                    <h1 className={styles.title}>Cấu hình Lịch & Ngày nghỉ</h1>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <CalendarDays size={24} className={styles.titleIcon} />
+                        Cấu hình Lịch & Ngày nghỉ
+                    </h1>
                     <p className={styles.description}>
                         Thiết lập lịch làm việc tuần, giờ hành chính và danh sách ngày nghỉ lễ để tính toán thời hạn SLA chính xác.
                     </p>

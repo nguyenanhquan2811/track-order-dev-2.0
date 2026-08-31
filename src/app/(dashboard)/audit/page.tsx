@@ -5,7 +5,7 @@ import { formatDateTime } from "@/shared/utils/dateTime";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import styles from "./page.module.css";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, History } from "lucide-react";
 
 
 export default async function AuditLogPage({
@@ -20,11 +20,16 @@ export default async function AuditLogPage({
 
     return (
         <section className={styles.container}>
-            <div className={styles.header}>
-                <h1 className={styles.title}>Audit Log — Lịch sử thay đổi đơn hàng</h1>
-                <p className={styles.description}>
-                    Toàn bộ lịch sử thao tác: ai tạo, ai cập nhật, chuyển trạng thái nào, lúc nào.
-                </p>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <History size={24} className={styles.titleIcon} />
+                        Audit Log — Lịch sử thay đổi đơn hàng
+                    </h1>
+                    <p className={styles.description}>
+                        Toàn bộ lịch sử thao tác: ai tạo, ai cập nhật, chuyển trạng thái nào, lúc nào.
+                    </p>
+                </div>
             </div>
 
             {/* Thanh tìm kiếm */}

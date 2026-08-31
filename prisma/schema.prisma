@@ -280,6 +280,26 @@ model RolePermission {
 }
 
 // ==================================================================
+// ------------------------ VEHICLE CATALOG -------------------------
+// ==================================================================
+
+model Vehicle {
+  id           Int      @id @default(autoincrement())
+  name         String
+  licensePlate String   @unique
+  vehicleType  String
+  capacity     String?
+  note         String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([name])
+  @@map("vehicles")
+}
+
+// ==================================================================
 // ------------------------------ ORDERS --------------------------
 // ==================================================================
 

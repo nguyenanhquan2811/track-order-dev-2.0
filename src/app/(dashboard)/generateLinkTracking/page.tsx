@@ -5,7 +5,7 @@ import {
     generateTrackingLinkCommand as generateTrackingLinkAction,
     revokeTrackingLinksCommand,
 } from "@/modules/tracking/actions";
-import { Clock } from "lucide-react";
+import { Clock, Link2 } from "lucide-react";
 import styles from "./page.module.css";
 import { EXPIRY_DAYS } from "./constants";
 
@@ -104,13 +104,17 @@ export default function GenerateLinkTrackingPage() {
     return (
         <section className={styles.page}>
             {/* Header */}
-            <div className={styles.hero}>
-                <p className={styles.eyebrow}>Tracking</p>
-                <h2 className={styles.title}>Tạo link tra cứu đơn hàng</h2>
-                <p className={styles.description}>
-                    Nhập mã đơn hàng để tạo link tra cứu công khai. Link được mã hoá và
-                    tự huỷ {EXPIRY_DAYS} ngày sau khi đơn giao thành công.
-                </p>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <Link2 size={24} className={styles.titleIcon} />
+                        Tạo link tra cứu đơn hàng
+                    </h1>
+                    <p className={styles.description}>
+                        Nhập mã đơn hàng để tạo link tra cứu công khai. Link được mã hoá và
+                        tự huỷ {EXPIRY_DAYS} ngày sau khi đơn giao thành công.
+                    </p>
+                </div>
             </div>
 
             {/* Form */}

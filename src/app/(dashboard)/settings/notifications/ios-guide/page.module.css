@@ -17,10 +17,14 @@
   margin: 1.5rem 0 2rem;
 }
 
-.header h1 {
+.header h1,
+.title {
   margin: 0.25rem 0 0.5rem;
   color: var(--color-text);
   font-size: clamp(1.6rem, 4vw, 2.35rem);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .header p {
@@ -228,3 +232,4 @@
     height: 260px;
   }
 }
+

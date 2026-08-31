@@ -1,4 +1,5 @@
 import { requirePermissionV2 } from "@/modules/authz";
+import { Shield } from "lucide-react";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
 import { getRoles, getAllPermissions, groupPermissions } from "@/modules/roles/queries";
@@ -24,15 +25,16 @@ export default async function RolesPage() {
     // 5. return UI
     return (
         <section className={styles.container}>
-            <div className={styles.header}>
-                <div className={styles.titleBlock}>
-                    <h1 className={styles.title}>Quản lý Vai trò</h1>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <Shield size={24} className={styles.titleIcon} />
+                        Quản lý Vai trò
+                    </h1>
                     <p className={styles.description}>Định nghĩa các vai trò và thiết lập nhóm quyền tương ứng.</p>
                 </div>
                 {canCreate && (
-                    <div>
-                        <CreateRoleButton groupedPermissions={groupedPermissions} />
-                    </div>
+                    <CreateRoleButton groupedPermissions={groupedPermissions} />
                 )}
             </div>
 

@@ -11,6 +11,7 @@ import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
 import { hasPermission } from "@/permissions/guards";
 import { getPaymentOperations } from "@/modules/payments/queries";
+import { getActiveVehicleOptions } from "@/modules/vehicles/queries";
 
 import Link from "next/link";
 import OrderActionPanel from "./OrderActionPanel";
@@ -63,9 +64,10 @@ export default async function OrderDetailPage({
     const deliveryCapabilities = getOrderDeliveryCapabilities(permissions);
 
     // 5. Lấy danh sách Shipper phục vụ khâu điều phối gán người giao
-    const shippersResult = deliveryCapabilities.canAssignAnyDriver
-        ? await getAssignableDrivers(actor)
-        : null;
+    const [shippersResult, vehicleOptions] = await Promise.all([
+        deliveryCapabilities.canAssignAnyDriver ? getAssignableDrivers(actor) : null,
+        deliveryCapabilities.canEditVehicle ? getActiveVehicleOptions() : [],
+    ]);
     const shippers = shippersResult?.success ? shippersResult.data : [];
     const canViewPaymentOperations = hasPermission(permissions, PERMISSIONS.PAYMENT.VIEW)
         || hasPermission(permissions, PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
@@ -156,6 +158,7 @@ export default async function OrderDetailPage({
                                         currentPaymentStatus={order.paymentStatus}
                                         allowedTransitions={allowedTransitions}
                                         shippers={shippers}
+                                        vehicleOptions={vehicleOptions}
                                         initialAddress={order.deliveryAddress}
                                         initialVehicle={order.vehicleInfo}
                                         initialShipperId={order.deliveryPersonId}

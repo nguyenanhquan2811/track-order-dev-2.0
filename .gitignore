@@ -49,6 +49,7 @@ next-env.d.ts
 *.md
 !README.md
 !agent.md
+!docs/refactor/multi-role-refactor-obstacles.md
 !docs/refactor-plan.md
 !docs/refactor-architecture-and-flows.md
 !docs/web-push-rollout.md

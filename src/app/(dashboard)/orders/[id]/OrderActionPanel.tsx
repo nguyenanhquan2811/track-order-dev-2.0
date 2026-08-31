@@ -14,6 +14,7 @@ import { PaymentOperations } from "./PaymentOperations";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 import { canEditAnyOrderDeliveryField } from "@/permissions/orderDeliveryCapabilities";
 import type { DeliverySnapshot } from "./DeliveryActions";
+import type { VehicleOption } from "@/modules/vehicles/types";
 
 interface ActionPanelProps {
   orderId: number;
@@ -25,6 +26,7 @@ interface ActionPanelProps {
   currentPaymentStatus: PaymentStatus;
   allowedTransitions: OrderStatus[];
   shippers: ShipperOption[];
+  vehicleOptions: VehicleOption[];
   initialAddress?: string | null;
   initialVehicle?: string | null;
   initialShipperId?: number | null;
@@ -46,6 +48,7 @@ export default function OrderActionPanel({
   currentPaymentStatus,
   allowedTransitions,
   shippers,
+  vehicleOptions,
   initialAddress,
   initialVehicle,
   initialShipperId,
@@ -104,6 +107,7 @@ export default function OrderActionPanel({
               orderId={orderId}
               orderDelivery={orderDelivery}
               shippers={shippers}
+              vehicleOptions={vehicleOptions}
               capabilities={deliveryCapabilities}
               initialAddress={initialAddress}
               initialVehicle={initialVehicle}

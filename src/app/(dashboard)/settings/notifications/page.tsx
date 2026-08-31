@@ -1,4 +1,5 @@
 import { requireActor } from "@/modules/authz";
+import { Bell } from "lucide-react";
 import { getPersonalNotificationSettings } from "@/modules/notifications/settings/queries";
 import { PersonalNotificationSettingsClient } from "./PersonalNotificationSettingsClient";
 import styles from "./page.module.css";
@@ -21,9 +22,12 @@ export default async function NotificationSettingsPage() {
     // 3. Render preference cá nhân; link quản trị chỉ hiện với role:update.
     return (
         <section className={styles.container}>
-            <div className={styles.header}>
-                <div>
-                    <h1 className={styles.title}>Thông báo của tôi</h1>
+            <div className={styles.headerCard}>
+                <div className={styles.headerTitleGroup}>
+                    <h1 className={styles.title}>
+                        <Bell size={24} className={styles.titleIcon} />
+                        Thông báo của tôi
+                    </h1>
                     <p className={styles.description}>
                         Bật hoặc tắt những thông báo bạn muốn nhận.
                     </p>

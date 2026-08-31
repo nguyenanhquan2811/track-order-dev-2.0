@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Bell, PlusSquare, Share2 } from "lucide-react";
+import { ArrowLeft, Bell, PlusSquare, Share2, Smartphone } from "lucide-react";
 import styles from "./page.module.css";
 
 export const metadata = {
@@ -63,7 +63,10 @@ export default function IosNotificationGuidePage() {
 
       <header className={styles.header}>
         <p className={styles.eyebrow}>iPhone & iPad</p>
-        <h1>Bật thông báo trong 3 bước</h1>
+        <h1 className={styles.title}>
+          <Smartphone size={24} className={styles.titleIcon} />
+          Bật thông báo trong 3 bước
+        </h1>
         <p>Dùng Safari trên iOS/iPadOS 16.4 trở lên.</p>
       </header>
 

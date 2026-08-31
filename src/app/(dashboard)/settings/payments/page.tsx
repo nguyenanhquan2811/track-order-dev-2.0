@@ -1,4 +1,5 @@
 import { requirePermissionV2 } from "@/modules/authz";
+import { CreditCard } from "lucide-react";
 import { getPaymentSettings } from "@/modules/payments/queries";
 import { PERMISSIONS } from "@/permissions/registry";
 import { PaymentSettingsClient } from "./PaymentSettingsClient";
@@ -13,11 +14,16 @@ export default async function PaymentSettingsPage() {
   const data = await getPaymentSettings();
   return (
     <section className={styles.container}>
-      <div>
-        <h1 className={styles.title}>Cấu hình thanh toán chuyển khoản</h1>
-        <p className={styles.description}>
-          Quản lý tài khoản nhận tiền và chính sách xác nhận. Cấu hình môi trường luôn là công tắc an toàn cao nhất.
-        </p>
+      <div className={styles.headerCard}>
+        <div className={styles.headerTitleGroup}>
+          <h1 className={styles.title}>
+            <CreditCard size={24} className={styles.titleIcon} />
+            Cấu hình thanh toán chuyển khoản
+          </h1>
+          <p className={styles.description}>
+            Quản lý tài khoản nhận tiền và chính sách xác nhận. Cấu hình môi trường luôn là công tắc an toàn cao nhất.
+          </p>
+        </div>
       </div>
       <PaymentSettingsClient initialData={data} />
     </section>

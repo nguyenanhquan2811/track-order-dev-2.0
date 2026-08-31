@@ -9,6 +9,7 @@ import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
 import { OrderDelivery } from "@prisma/client";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
+import type { VehicleOption } from "@/modules/vehicles/types";
 
 export interface ShipperOption {
   id: number;
@@ -64,6 +65,7 @@ interface DeliveryActionsProps {
   orderId: number;
   orderDelivery: OrderDelivery;
   shippers: ShipperOption[];
+  vehicleOptions: VehicleOption[];
   capabilities: OrderDeliveryCapabilities;
   initialAddress?: string | null;
   initialVehicle?: string | null;
@@ -83,6 +85,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
     orderId,
     orderDelivery,
     shippers,
+    vehicleOptions,
     capabilities,
     onDirtyChange,
     onSnapshotChange,
@@ -107,6 +110,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
   const lastServerSnapshot = useRef(initialSnapshot);
   const isDirty = Object.values(dirtyFields).some(Boolean);
   const { markDirty, markClean } = useDirtyGuard(refresh);
+  const hasCurrentVehicleOption = vehicleInfo === "" || vehicleOptions.some((vehicle) => vehicle.label === vehicleInfo);
 
   // effect xử lý khi có thay đổi local
   useEffect(() => {
@@ -313,14 +317,13 @@ export function DeliveryActions(props: DeliveryActionsProps) {
           </div>
         )}
 
-        {/* Thông tin xe */}
+        {/* Chọn xe từ danh mục */}
         {capabilities.canEditVehicle && (
           <div className={styles.field} style={{ gap: "0.25rem" }}>
             <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
-              Thông tin xe{orderDelivery === OrderDelivery.DELIVERY ? " *" : ""}
+              Chọn xe{orderDelivery === OrderDelivery.DELIVERY ? " *" : ""}
             </label>
-            <input
-              type="text"
+            <select
               value={vehicleInfo}
               onChange={(event) => {
                 const value = event.target.value;
@@ -330,12 +333,23 @@ export function DeliveryActions(props: DeliveryActionsProps) {
                   vehicleInfo: normalizeText(value) !== acknowledged.vehicleInfo,
                 }));
               }}
-              placeholder="Biển số xe / Loại xe"
-              maxLength={255}
-              className={styles.input}
+              className={styles.select}
               style={{ padding: "0.4rem 0.5rem" }}
               disabled={isSubmitting}
-            />
+            >
+              <option value="">-- Chưa chọn xe --</option>
+              {!hasCurrentVehicleOption && vehicleInfo && (
+                <option value={vehicleInfo}>{vehicleInfo} (thông tin cũ)</option>
+              )}
+              {vehicleOptions.map((vehicle) => (
+                <option key={vehicle.id} value={vehicle.label}>{vehicle.label}</option>
+              ))}
+            </select>
+            {vehicleOptions.length === 0 && (
+              <span style={{ color: "var(--color-muted)", fontSize: "0.75rem" }}>
+                Chưa có xe đang hoạt động trong danh mục.
+              </span>
+            )}
           </div>
         )}
 
