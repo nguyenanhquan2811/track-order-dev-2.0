@@ -21,7 +21,7 @@ export default async function PaymentSettingsPage() {
             Cấu hình thanh toán chuyển khoản
           </h1>
           <p className={styles.description}>
-            Quản lý tài khoản nhận tiền và chính sách xác nhận. Cấu hình môi trường luôn là công tắc an toàn cao nhất.
+            Quản lý tài khoản nhận tiền và chính sách xác nhận.
           </p>
         </div>
       </div>

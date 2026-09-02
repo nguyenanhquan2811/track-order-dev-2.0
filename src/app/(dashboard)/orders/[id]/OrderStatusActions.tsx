@@ -10,7 +10,6 @@ import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
-import type { DeliverySnapshot } from "./DeliveryActions";
 import {
   getMissingPreparedRequirements,
   PREPARED_REQUIREMENT_LABELS,
@@ -22,8 +21,6 @@ interface OrderStatusActionsProps {
   currentStatus: OrderStatus;
   orderDelivery: OrderDelivery;
   allowedTransitions: OrderStatus[];
-  deliveryIsDirty: boolean;
-  deliverySnapshot: DeliverySnapshot;
 }
 
 export function OrderStatusActions({
@@ -32,10 +29,14 @@ export function OrderStatusActions({
   currentStatus,
   orderDelivery,
   allowedTransitions,
-  deliveryIsDirty,
-  deliverySnapshot,
 }: OrderStatusActionsProps) {
-  const { version, acceptVersion, refresh } = useOrderActionPanel();
+  const {
+    version,
+    acceptVersion,
+    refresh,
+    deliveryIsDirty,
+    deliverySnapshot,
+  } = useOrderActionPanel();
   const [note, setNote] = useState("");
   const [acknowledged, setAcknowledged] = useState(currentStatus);
   const [conflict, setConflict] = useState<OrderStatus | null>(null);
@@ -50,11 +51,13 @@ export function OrderStatusActions({
     deliverySnapshot,
   );
 
+  // đánh dấu trạng thái đã thay đổi hay chưa
   useEffect(() => {
     if (isDirty) markDirty();
     else markClean();
   }, [isDirty, markClean, markDirty]);
 
+  // check conflict
   useEffect(() => {
     if (lastServerSnapshot.current === currentStatus) return;
     const timer = window.setTimeout(() => {
@@ -65,6 +68,7 @@ export function OrderStatusActions({
     return () => window.clearTimeout(timer);
   }, [currentStatus, isDirty]);
 
+  // feedback message
   useEffect(() => {
     if (!feedback) return;
     const timer = window.setTimeout(() => setFeedback(null), 5000);
@@ -116,6 +120,8 @@ export function OrderStatusActions({
 
   return (
     <div className={styles.subActionCard}>
+
+      {/* hiển thị dialog xác nhận đã giao hàng */}
       {showConfirmDelivered && (
         <ConfirmDeliveredDialog
           orderCode={orderCode}
@@ -128,6 +134,8 @@ export function OrderStatusActions({
           }}
         />
       )}
+
+      {/* hiển thị dialog thông báo khi có xung đột */}
       {conflict && (
         <OrderRealtimeConflictDialog
           scope="status"
@@ -142,7 +150,11 @@ export function OrderStatusActions({
           }}
         />
       )}
+
+      {/* thông báo lỗi hoặc thành công khi chuyển trạng thái */}
       <ActionFeedback value={feedback} />
+
+      {/* ô nhập ghi chú khi cập nhật trạng thái đơn hàng */}
       <div className={styles.field}>
         <label className={styles.label}>Ghi chú cập nhật đơn hàng:</label>
         <textarea
@@ -154,22 +166,31 @@ export function OrderStatusActions({
           disabled={isSubmitting}
         />
       </div>
+
+      {/* các nút chuyển trạng thái */}
       <div className={styles.field}>
         <label className={styles.label}>Hành động chuyển trạng thái:</label>
+
+        {/* thông báo nếu chưa lưu thông tin vận chuyển */}
         {deliveryIsDirty && (
           <p style={{ color: "var(--color-warning)", fontSize: "0.85rem", margin: 0 }}>
             Hãy lưu thông tin vận chuyển trước khi chuyển trạng thái.
           </p>
         )}
+
+        {/* thông báo nếu thiếu thông tin giao hàng */}
         {!deliveryIsDirty &&
-          allowedTransitions.includes(OrderStatus.PREPARED) &&
+          allowedTransitions.includes(OrderStatus.DELIVERING) &&
           missingPreparedRequirements.length > 0 && (
-          <p role="alert" style={{ color: "var(--color-warning)", fontSize: "0.85rem", margin: 0 }}>
-            Chưa thể chuyển sang Đã soạn: thiếu {missingPreparedRequirements
-              .map((requirement) => PREPARED_REQUIREMENT_LABELS[requirement])
-              .join(", ")}.
-          </p>
-        )}
+            <p role="alert" style={{ color: "var(--color-warning)", fontSize: "0.85rem", margin: 0 }}>
+              Chưa thể giao hàng nếu thiếu {missingPreparedRequirements
+                .map((requirement) => PREPARED_REQUIREMENT_LABELS[requirement])
+                .join(", ")}.
+            </p>
+          )
+        }
+
+        {/* danh sách các nút chuyển trạng thái */}
         <div className={styles.buttonGroup}>
           {allowedTransitions.map((status) => (
             <button
@@ -186,7 +207,7 @@ export function OrderStatusActions({
                 isSubmitting ||
                 deliveryIsDirty ||
                 conflict !== null ||
-                (status === OrderStatus.PREPARED && missingPreparedRequirements.length > 0)
+                (status === OrderStatus.DELIVERING && missingPreparedRequirements.length > 0)
               }
             >
               {isSubmitting ? "Loading..." : STATUS_LABELS[status]}

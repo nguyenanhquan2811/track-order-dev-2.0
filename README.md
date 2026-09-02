@@ -47,6 +47,8 @@ cp .env.example .env
 | `TURNSTILE_SECRET_KEY` | Secret key Cloudflare Turnstile. |
 | `SUPABASE_JWT_SECRET` | Legacy JWT secret của Supabase, dùng để cấp token cho private Realtime channel. |
 | `CHANNEL_SECRET` | Secret HMAC để tạo tên Realtime channel không thể đoán. |
+| `CRON_SECRET` | Bearer secret cho Supabase Cron gọi maintenance endpoint nội bộ. |
+| `STORAGE_AUTO_CLEANUP_ENABLED` | Kill switch của auto cleanup; luôn để `false` trong lần deploy đầu. |
 
 Sinh các secret local:
 
@@ -135,6 +137,34 @@ PUSH_WORKER_SECRET="..."
 
 `PUSH_WORKER_SECRET` có thể sinh bằng `openssl rand -hex 32`. Trên production, cần cấu hình Supabase Vault/Cron để gọi worker drain và cleanup; xem [docs/web-push-rollout.md](docs/web-push-rollout.md) và [docs/supabase-web-push-cron.sql](docs/supabase-web-push-cron.sql).
 
+## Bật quản lý dung lượng và auto cleanup
+
+Dashboard `/settings/storage` hoạt động ngay khi migration được áp dụng. Trong lần deploy đầu, cấu hình trên Vercel:
+
+```dotenv
+CRON_SECRET="chuỗi-tạo-bằng-openssl-rand-hex-32"
+STORAGE_AUTO_CLEANUP_ENABLED="false"
+```
+
+Sau khi deploy endpoint production, gọi thử khi flag vẫn tắt để xác nhận authentication, database và Storage metrics:
+
+```bash
+curl -i -X POST \
+  -H "Authorization: Bearer $CRON_SECRET" \
+  https://YOUR_PRODUCTION_DOMAIN/api/internal/storage/maintenance
+```
+
+Response phải là HTTP 200 với `autoCleanupEnabled: false`; không có Order nào bị xóa. Sau đó thay URL và secret trong [docs/storage-management-supabase-cron.sql](docs/storage-management-supabase-cron.sql), chạy file bằng Supabase SQL Editor và kiểm tra job `storage-maintenance-hourly`.
+
+Chỉ đổi `STORAGE_AUTO_CLEANUP_ENABLED=true` rồi redeploy sau khi đã:
+
+1. Dump logical database và xuất/backup các Storage object cần giữ.
+2. Smoke-test dashboard bằng user có quyền `system_setting:view_manage`.
+3. Kiểm tra cron gọi endpoint thành công khi flag đang tắt.
+4. Thử cleanup có kiểm soát trên staging.
+
+Khi flag được tắt lại, cron vẫn cập nhật dashboard nhưng tạm dừng cả việc tạo run mới lẫn xử lý tiếp run đang dở.
+
 ## Các lệnh thường dùng
 
 | Lệnh | Chức năng |
@@ -166,6 +196,7 @@ npm run ci
 4. Chạy `npm run db:deploy` trước khi đưa phiên bản ứng dụng mới nhận traffic.
 5. Chạy `npm run build`, deploy output Next.js và smoke-test bằng các role thực tế.
 6. Nếu bật Web Push, cấu hình Vault/Cron sau khi các internal endpoint đã được deploy.
+7. Với storage cleanup, giữ feature flag tắt trong lần deploy đầu và làm theo mục “Bật quản lý dung lượng và auto cleanup”.
 
 Không dùng `prisma db push` cho production vì lệnh này bỏ qua lịch sử migration của dự án.
 

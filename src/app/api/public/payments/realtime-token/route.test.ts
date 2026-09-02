@@ -27,7 +27,11 @@ describe("API token realtime thanh toán công khai", () => {
 
   it("trả credential nhưng cấm cache", async () => {
     const credentials = { accessToken: "jwt", accessTokenExpiresAt: 123, topicToken: "topic" };
-    mocks.credentials.mockResolvedValue(credentials);
+    mocks.credentials.mockResolvedValue({
+      success: true,
+      message: "Tạo thông tin kết nối thanh toán trực tiếp thành công.",
+      data: credentials,
+    });
     const response = await GET(new NextRequest("http://localhost/api/public/payments/realtime-token", {
       headers: { Authorization: `Bearer ${token}` },
     }));
@@ -35,7 +39,7 @@ describe("API token realtime thanh toán công khai", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     await expect(response.json()).resolves.toEqual({
       success: true,
-      message: "Thao tác thành công.",
+      message: "Tạo thông tin kết nối thanh toán trực tiếp thành công.",
       ...credentials,
     });
   });

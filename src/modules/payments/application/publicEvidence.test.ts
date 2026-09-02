@@ -32,7 +32,11 @@ const mutationId = "550e8400-e29b-41d4-a716-446655440000";
 describe("idempotency ảnh thanh toán công khai", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.resolveGrant.mockResolvedValue({ tokenId: 7, orderId: 11, scopes: [] });
+    mocks.resolveGrant.mockResolvedValue({
+      success: true,
+      message: "Link theo dõi hợp lệ.",
+      data: { tokenId: 7, orderId: 11, scopes: [] },
+    });
     process.env.PAYMENT_FEATURE_ENABLED = "true";
     process.env.PAYMENT_EVIDENCE_ENABLED = "true";
   });
@@ -54,8 +58,11 @@ describe("idempotency ảnh thanh toán công khai", () => {
       ticketIds: ["550e8400-e29b-41d4-a716-446655440001"],
     })).resolves.toEqual({
       success: true,
-      submissionId: "submission-public-id",
-      unchanged: true,
+      message: "Ảnh thanh toán đã được ghi nhận trước đó.",
+      data: {
+        submissionId: "submission-public-id",
+        unchanged: true,
+      },
     });
   });
 
@@ -69,9 +76,12 @@ describe("idempotency ảnh thanh toán công khai", () => {
     await expect(finalizePublicPaymentEvidence("a".repeat(43), {
       mutationId,
       ticketIds: ["550e8400-e29b-41d4-a716-446655440001"],
-    })).rejects.toMatchObject({
-      status: 409,
-      message: "Mã gửi ảnh đã được sử dụng cho một yêu cầu thanh toán khác.",
+    })).resolves.toEqual({
+      success: false,
+      error: {
+        status: 409,
+        message: "Mã gửi ảnh đã được sử dụng cho một yêu cầu thanh toán khác.",
+      },
     });
   });
 
@@ -90,9 +100,12 @@ describe("idempotency ảnh thanh toán công khai", () => {
 
     await expect(issuePublicEvidenceUploadUrls("a".repeat(43), {
       files: [{ mimeType: "image/jpeg", sizeBytes: 100 }],
-    })).rejects.toMatchObject({
-      status: 409,
-      message: expect.stringContaining("Hệ thống vẫn đang chờ ngân hàng cập nhật"),
+    })).resolves.toMatchObject({
+      success: false,
+      error: {
+        status: 409,
+        message: expect.stringContaining("Hệ thống vẫn đang chờ ngân hàng cập nhật"),
+      },
     });
     expect(mocks.createTickets).not.toHaveBeenCalled();
   });
@@ -112,7 +125,13 @@ describe("idempotency ảnh thanh toán công khai", () => {
 
     await expect(issuePublicEvidenceUploadUrls("a".repeat(43), {
       files: [{ mimeType: "image/jpeg", sizeBytes: 100 }],
-    })).rejects.toMatchObject({ status: 409, message: "Mã QR thanh toán vẫn đang được chuẩn bị." });
+    })).resolves.toEqual({
+      success: false,
+      error: {
+        status: 409,
+        message: "Mã QR thanh toán vẫn đang được chuẩn bị.",
+      },
+    });
     expect(mocks.createTickets).not.toHaveBeenCalled();
   });
 });

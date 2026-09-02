@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const tx = {
+    deliveryPhoto: { findFirst: vi.fn() },
     paymentIntent: { findFirst: vi.fn() },
     order: { updateMany: vi.fn() },
     orderStatusLog: { create: vi.fn() },
@@ -72,7 +73,7 @@ const order = {
   deliveredAt: null,
 };
 
-describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
+describe("transitionOrderStatusCommand", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireActor.mockResolvedValue({ id: 7, name: "Quản trị viên" });
@@ -206,5 +207,54 @@ describe("mở lại đơn đã hủy có thanh toán chuyển khoản", () => {
     });
     expect(mocks.requireActor).not.toHaveBeenCalled();
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("cho phép chuyển sang Đã soạn khi chưa có thông tin giao hàng", async () => {
+    mocks.lockOrder.mockResolvedValue({
+      ...order,
+      orderStatus: OrderStatus.PREPARING,
+      deliveryAddress: null,
+      vehicleInfo: null,
+      deliveryPersonId: null,
+    });
+
+    await expect(transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.PREPARED,
+      version: 4,
+      expectedOrderStatus: OrderStatus.PREPARING,
+    })).resolves.toMatchObject({
+      success: true,
+      data: { version: 5 },
+    });
+
+    expect(mocks.tx.order.updateMany).toHaveBeenCalled();
+    expect(mocks.tx.deliveryPhoto.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("chặn chuyển sang Đang giao khi thiếu thông tin giao hàng", async () => {
+    mocks.lockOrder.mockResolvedValue({
+      ...order,
+      orderStatus: OrderStatus.PREPARED,
+      deliveryAddress: null,
+      vehicleInfo: "51A-12345 / xe tải",
+      deliveryPersonId: 7,
+    });
+
+    await expect(transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.DELIVERING,
+      version: 4,
+      expectedOrderStatus: OrderStatus.PREPARED,
+    })).resolves.toEqual({
+      success: false,
+      error: {
+        code: "INVALID_STATUS_TRANSITION",
+        message: "Thiếu địa chỉ giao hàng.",
+      },
+    });
+
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.deliveryPhoto.findFirst).not.toHaveBeenCalled();
   });
 });

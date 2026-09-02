@@ -6,7 +6,7 @@ import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { OrderRealtimeConflictDialog } from "@/shared/components/order/OrderRealtimeConflictDialog";
 import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
-import { useOrderActionPanel } from "./OrderActionPanelContext";
+import { useOrderActionPanel, type DeliverySnapshot } from "./OrderActionPanelContext";
 import { OrderDelivery } from "@prisma/client";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 import type { VehicleOption } from "@/modules/vehicles/types";
@@ -15,13 +15,6 @@ export interface ShipperOption {
   id: number;
   name: string;
   phone_number: string;
-}
-
-export interface DeliverySnapshot {
-  deliveryAddress: string | null;
-  vehicleInfo: string | null;
-  deliveryPersonId: number | null;
-  dispatchNote: string | null;
 }
 
 interface DeliveryDirtyFields {
@@ -71,8 +64,6 @@ interface DeliveryActionsProps {
   initialVehicle?: string | null;
   initialShipperId?: number | null;
   initialDispatchNote?: string | null;
-  onDirtyChange: (dirty: boolean) => void;
-  onSnapshotChange: (snapshot: DeliverySnapshot, version: number) => void;
 }
 
 /**
@@ -87,14 +78,18 @@ export function DeliveryActions(props: DeliveryActionsProps) {
     shippers,
     vehicleOptions,
     capabilities,
-    onDirtyChange,
-    onSnapshotChange,
     initialAddress,
     initialVehicle,
     initialShipperId,
     initialDispatchNote,
   } = props;
-  const { version, acceptVersion, refresh } = useOrderActionPanel();
+  const {
+    version,
+    acceptVersion,
+    refresh,
+    setDeliveryIsDirty,
+    acceptDeliverySnapshot,
+  } = useOrderActionPanel();
   const initialSnapshot = createSnapshot(props);
   const [deliveryAddress, setDeliveryAddress] = useState(initialSnapshot.deliveryAddress ?? "");
   const [vehicleInfo, setVehicleInfo] = useState(initialSnapshot.vehicleInfo ?? "");
@@ -116,8 +111,8 @@ export function DeliveryActions(props: DeliveryActionsProps) {
   useEffect(() => {
     if (isDirty) markDirty();
     else markClean();
-    onDirtyChange(isDirty);
-  }, [isDirty, markClean, markDirty, onDirtyChange]);
+    setDeliveryIsDirty(isDirty);
+  }, [isDirty, markClean, markDirty, setDeliveryIsDirty]);
 
   // effect xử lý khi có thay đổi từ server realtime
   useEffect(() => {
@@ -224,7 +219,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
         deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,
         dispatchNote: normalizeText(dispatchNote),
       });
-      onSnapshotChange({
+      acceptDeliverySnapshot({
         deliveryAddress: normalizeText(deliveryAddress),
         vehicleInfo: normalizeText(vehicleInfo),
         deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,

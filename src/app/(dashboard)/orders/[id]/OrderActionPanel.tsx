@@ -1,6 +1,5 @@
-"use client";
+import "server-only";
 
-import { useCallback, useState } from "react";
 import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
 import { PERMISSIONS } from "@/permissions/registry";
 import { hasPermission } from "@/permissions/guards";
@@ -8,12 +7,14 @@ import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import styles from "@/shared/components/order/orderDetail.module.css";
 import { DeliveryActions, type ShipperOption } from "./DeliveryActions";
 import { LegacyPaymentActions } from "./LegacyPaymentActions";
-import { OrderActionPanelProvider } from "./OrderActionPanelContext";
+import {
+  OrderActionPanelProvider,
+  type DeliverySnapshot,
+} from "./OrderActionPanelContext";
 import { OrderStatusActions } from "./OrderStatusActions";
 import { PaymentOperations } from "./PaymentOperations";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 import { canEditAnyOrderDeliveryField } from "@/permissions/orderDeliveryCapabilities";
-import type { DeliverySnapshot } from "./DeliveryActions";
 import type { VehicleOption } from "@/modules/vehicles/types";
 
 interface ActionPanelProps {
@@ -59,21 +60,12 @@ export default function OrderActionPanel({
   deliveryCapabilities,
   paymentOperations,
 }: ActionPanelProps) {
-  const [deliveryIsDirty, setDeliveryIsDirty] = useState(false);
   const serverDeliverySnapshot: DeliverySnapshot = {
     deliveryAddress: initialAddress?.trim() || null,
     vehicleInfo: initialVehicle?.trim() || null,
     deliveryPersonId: initialShipperId ?? null,
     dispatchNote: initialDispatchNote?.trim() || null,
   };
-  const [savedDeliverySnapshot, setSavedDeliverySnapshot] = useState<{
-    version: number;
-    snapshot: DeliverySnapshot;
-  } | null>(null);
-  const deliverySnapshot = savedDeliverySnapshot && savedDeliverySnapshot.version > version
-    ? savedDeliverySnapshot.snapshot
-    : serverDeliverySnapshot;
-  const onDeliveryDirtyChange = useCallback((dirty: boolean) => setDeliveryIsDirty(dirty), []);
   const canUpdatePayment = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
   const canApprovePayment = hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE);
   const canViewPayment = hasPermission(permissions, PERMISSIONS.PAYMENT.VIEW)
@@ -97,7 +89,10 @@ export default function OrderActionPanel({
   }
 
   return (
-    <OrderActionPanelProvider initialVersion={version}>
+    <OrderActionPanelProvider
+      initialVersion={version}
+      initialDeliverySnapshot={serverDeliverySnapshot}
+    >
       <div>
         <h3 className={styles.cardTitle}>Xử lý đơn hàng</h3>
         <div className={styles.actionForm}>
@@ -113,10 +108,6 @@ export default function OrderActionPanel({
               initialVehicle={initialVehicle}
               initialShipperId={initialShipperId}
               initialDispatchNote={initialDispatchNote}
-              onDirtyChange={onDeliveryDirtyChange}
-              onSnapshotChange={(snapshot, nextVersion) => {
-                setSavedDeliverySnapshot({ version: nextVersion, snapshot });
-              }}
             />
           )}
 
@@ -148,8 +139,6 @@ export default function OrderActionPanel({
               currentStatus={currentStatus}
               orderDelivery={orderDelivery}
               allowedTransitions={allowedTransitions}
-              deliveryIsDirty={deliveryIsDirty}
-              deliverySnapshot={deliverySnapshot}
             />
           )}
         </div>

@@ -33,6 +33,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+*.swp
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -49,6 +50,7 @@ next-env.d.ts
 *.md
 !README.md
 !agent.md
+!docs/storage-management-plan.md
 !docs/refactor/multi-role-refactor-obstacles.md
 !docs/refactor-plan.md
 !docs/refactor-architecture-and-flows.md

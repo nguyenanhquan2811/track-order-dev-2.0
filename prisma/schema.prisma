@@ -200,6 +200,30 @@ enum PaymentWorkerHealth {
   FAILED
 }
 
+enum StorageCleanupTrigger {
+  DATABASE
+  STORAGE
+  BOTH
+}
+
+enum StorageCleanupRunStatus {
+  PENDING
+  PROCESSING
+  WAITING_STORAGE
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum StorageCleanupItemStatus {
+  PENDING
+  PROCESSING
+  WAITING_STORAGE
+  COMPLETED
+  SKIPPED
+  FAILED
+}
+
 // ==================================================================
 // --------------------- RBAC — Users, Roles, Permissions ----------
 // ==================================================================
@@ -340,6 +364,7 @@ model Order {
   @@index([createdById])
   @@index([deliveryPersonId])
   @@index([createdAt(sort: Desc)])
+  @@index([createdAt, id])
   @@index([slaDeadline])
   @@index([orderStatus, createdAt(sort: Desc)])
   @@map("orders")
@@ -414,6 +439,87 @@ model SystemSetting {
   value String
 
   @@map("system_settings")
+}
+
+// Latest storage snapshot and worker heartbeat. Singleton id=1.
+model StorageManagementState {
+  id                 Int       @id
+  databaseBytes      BigInt    @default(0)
+  storageBytes       BigInt    @default(0)
+  orderCount         Int       @default(0)
+  photoCount         Int       @default(0)
+  photoBytes         BigInt    @default(0)
+  eligibleOrderCount Int       @default(0)
+  autoCleanupEnabled Boolean   @default(false)
+  lastCheckedAt      DateTime?
+  lastSucceededAt    DateTime?
+  lastFailedAt       DateTime?
+  lastError          String?
+  updatedAt          DateTime  @updatedAt
+
+  @@map("storage_management_state")
+}
+
+model StorageCleanupRun {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  runDate             DateTime                @unique @db.Date
+  trigger             StorageCleanupTrigger
+  status              StorageCleanupRunStatus @default(PENDING)
+  databaseBytesBefore BigInt
+  storageBytesBefore  BigInt
+  databaseBytesAfter  BigInt?
+  storageBytesAfter   BigInt?
+  requestedCount      Int                     @default(0)
+  deletedCount        Int                     @default(0)
+  skippedCount        Int                     @default(0)
+  failedCount         Int                     @default(0)
+  photoCount          Int                     @default(0)
+  fileCount           Int                     @default(0)
+  estimatedBytes      BigInt                  @default(0)
+  confirmedFreedBytes BigInt                  @default(0)
+  lockedAt            DateTime?
+  lockedBy            String?
+  startedAt           DateTime                @default(now())
+  finishedAt          DateTime?
+  lastError           String?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  items StorageCleanupItem[]
+
+  @@index([status, lockedAt, createdAt])
+  @@map("storage_cleanup_runs")
+}
+
+model StorageCleanupItem {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  runId               String                   @db.Uuid
+  orderIdSnapshot     Int
+  orderCodeSnapshot   String
+  orderStatusSnapshot OrderStatus
+  orderCreatedAt      DateTime
+  storageTargets      Json                     @default("[]")
+  photoCount          Int                      @default(0)
+  fileCount           Int                      @default(0)
+  estimatedBytes      BigInt                   @default(0)
+  confirmedFreedBytes BigInt                   @default(0)
+  status              StorageCleanupItemStatus @default(PENDING)
+  attemptCount        Int                      @default(0)
+  nextAttemptAt       DateTime                 @default(now())
+  lockedAt            DateTime?
+  lockedBy            String?
+  databaseDeletedAt   DateTime?
+  storageCompletedAt  DateTime?
+  lastError           String?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  run StorageCleanupRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, orderIdSnapshot])
+  @@index([status, nextAttemptAt, lockedAt])
+  @@index([runId, status])
+  @@map("storage_cleanup_items")
 }
 
 // ==================================================================

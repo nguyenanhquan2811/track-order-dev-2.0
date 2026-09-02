@@ -37,6 +37,7 @@ const primaryNavItems: NavItem[] = [
 // 2. Menu Cài đặt (Hiển thị submenu nếu > 1 quyền, hoặc hiển thị trực tiếp nếu chỉ có 1 quyền)
 const settingsNavItems: NavItem[] = [
     { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
+    { href: "/settings/storage", label: "Dung lượng dữ liệu", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
     { href: "/settings/vehicles", label: "Phương tiện vận chuyển", permission: PERMISSIONS.ORDER.UPDATE_INFOR },
     { href: "/settings/payments", label: "Cấu hình thanh toán", permission: PERMISSIONS.PAYMENT.SETTINGS_VIEW },
     { href: "/settings/notifications", label: "Cài đặt thông báo", permission: PERMISSIONS.ORDER.VIEW },

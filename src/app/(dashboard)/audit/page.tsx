@@ -24,7 +24,7 @@ export default async function AuditLogPage({
                 <div className={styles.headerTitleGroup}>
                     <h1 className={styles.title}>
                         <History size={24} className={styles.titleIcon} />
-                        Audit Log — Lịch sử thay đổi đơn hàng
+                        Lịch sử thay đổi đơn hàng
                     </h1>
                     <p className={styles.description}>
                         Toàn bộ lịch sử thao tác: ai tạo, ai cập nhật, chuyển trạng thái nào, lúc nào.
@@ -102,14 +102,14 @@ export default async function AuditLogPage({
                                             <td>
                                                 {log.order ? (
                                                     <>
-                                                <Link
-                                                    href={`/orders/${log.order.id}`}
-                                                    className={styles.orderCodeLink}
-                                                    prefetch={false}
-                                                >
-                                                    {log.order.orderCode}
-                                                </Link>
-                                                <div className={styles.customerName}>{log.order.customerName}</div>
+                                                        <Link
+                                                            href={`/orders/${log.order.id}`}
+                                                            className={styles.orderCodeLink}
+                                                            prefetch={false}
+                                                        >
+                                                            {log.order.orderCode}
+                                                        </Link>
+                                                        <div className={styles.customerName}>{log.order.customerName}</div>
                                                     </>
                                                 ) : (
                                                     <span className={styles.customerName}>Đơn đã xóa</span>

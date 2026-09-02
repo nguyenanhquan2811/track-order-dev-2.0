@@ -1,0 +1,102 @@
+import Link from "next/link";
+import { Database, HardDrive, Images, PackageOpen, ShieldCheck } from "lucide-react";
+import { getStorageDashboard } from "@/modules/storage-management/queries";
+import {
+  ORDER_STATUS_LABELS,
+  RUN_STATUS_LABELS,
+  TRIGGER_LABELS,
+  formatBytes,
+  formatHcmDateTime,
+} from "@/modules/storage-management/presentation";
+import styles from "./page.module.css";
+
+export const metadata = { title: "Dung lượng dữ liệu | Thuận Phúc Track Order" };
+export const dynamic = "force-dynamic";
+
+function UsageCard({
+  title,
+  icon,
+  usage,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  usage: Awaited<ReturnType<typeof getStorageDashboard>>["database"];
+}) {
+  return (
+    <article className={`${styles.card} ${styles[usage.level]}`}>
+      <div className={styles.cardHeading}>{icon}<h2>{title}</h2></div>
+      <strong className={styles.bigValue}>{usage.percent.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%</strong>
+      <div className={styles.progress} aria-label={`${title}: ${usage.percent}%`}>
+        <span style={{ width: `${Math.min(100, usage.percent)}%` }} />
+      </div>
+      <p>{formatBytes(usage.usedBytes)} / {formatBytes(usage.limitBytes)}</p>
+      <small>{usage.level === "cleanup" ? "Đã chạm ngưỡng tự dọn dẹp" : usage.level === "warning" ? "Đang ở ngưỡng cảnh báo" : "Dung lượng bình thường"}</small>
+    </article>
+  );
+}
+
+export default async function StorageDashboardPage() {
+  const data = await getStorageDashboard();
+  return (
+    <section className={styles.container}>
+      <header className={styles.headerCard}>
+        <div>
+          <h1><HardDrive size={25} /> Quản lý dung lượng</h1>
+          <p>Theo dõi Supabase Free và lịch sử tự động dọn tối đa 200 đơn hàng mỗi ngày.</p>
+        </div>
+        <span className={data.autoCleanupEnabled ? styles.enabled : styles.disabled}>
+          <ShieldCheck size={17} /> Auto cleanup: {data.autoCleanupEnabled ? "Đang bật" : "Đang tắt"}
+        </span>
+      </header>
+
+      <div className={styles.usageGrid}>
+        <UsageCard title="Database" icon={<Database size={21} />} usage={data.database} />
+        <UsageCard title="Storage" icon={<HardDrive size={21} />} usage={data.storage} />
+      </div>
+
+      <div className={styles.statsGrid}>
+        <article className={styles.stat}><PackageOpen /><div><span>Tổng đơn hàng</span><strong>{data.orderCount.toLocaleString("vi-VN")}</strong></div></article>
+        <article className={styles.stat}><Images /><div><span>Ảnh giao hàng</span><strong>{data.photoCount.toLocaleString("vi-VN")}</strong><small>{formatBytes(data.photoBytes)}</small></div></article>
+        <article className={styles.stat}><ShieldCheck /><div><span>Đủ tuổi cleanup</span><strong>{data.eligibleOrderCount.toLocaleString("vi-VN")}</strong></div></article>
+      </div>
+
+      <article className={styles.panel}>
+        <h2>Đơn hàng theo trạng thái</h2>
+        <div className={styles.statusGrid}>
+          {Object.entries(data.ordersByStatus).map(([status, count]) => (
+            <div key={status}><span>{ORDER_STATUS_LABELS[status as keyof typeof ORDER_STATUS_LABELS]}</span><strong>{count.toLocaleString("vi-VN")}</strong></div>
+          ))}
+        </div>
+      </article>
+
+      <article className={styles.panel}>
+        <h2>Tình trạng cron</h2>
+        <dl className={styles.definitionGrid}>
+          <div><dt>Kiểm tra gần nhất</dt><dd>{formatHcmDateTime(data.lastCheckedAt)}</dd></div>
+          <div><dt>Thành công gần nhất</dt><dd>{formatHcmDateTime(data.lastSucceededAt)}</dd></div>
+          <div><dt>Lỗi gần nhất</dt><dd>{data.lastError ?? "Không có"}</dd></div>
+          <div><dt>Thời điểm lỗi</dt><dd>{formatHcmDateTime(data.lastFailedAt)}</dd></div>
+        </dl>
+        <p className={styles.note}>Database physical size có thể chưa giảm ngay sau DELETE. Nếu vẫn từ 90% trở lên, hệ thống sẽ tạo run mới vào ngày HCM tiếp theo.</p>
+      </article>
+
+      <article className={styles.panel}>
+        <h2>Lịch sử cleanup</h2>
+        {data.runs.length === 0 ? <p className={styles.empty}>Chưa có cleanup run.</p> : (
+          <div className={styles.tableWrap}>
+            <table>
+              <thead><tr><th>Ngày HCM</th><th>Kích hoạt</th><th>Trạng thái</th><th>Đã xóa / yêu cầu</th><th>Storage xác nhận</th><th /></tr></thead>
+              <tbody>{data.runs.map((run) => (
+                <tr key={run.id}>
+                  <td>{run.runDate}</td><td>{TRIGGER_LABELS[run.trigger]}</td><td><span className={styles.badge}>{RUN_STATUS_LABELS[run.status]}</span></td>
+                  <td>{run.deletedCount} / {run.requestedCount}</td><td>{formatBytes(run.confirmedFreedBytes)}</td>
+                  <td><Link href={`/settings/storage/${run.id}`}>Chi tiết</Link></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </article>
+    </section>
+  );
+}

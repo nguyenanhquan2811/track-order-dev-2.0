@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/infrastructure/distributedRateLimit", () => ({ consumeDistributedRateLimit: mocks.rateLimit }));
 vi.mock("@/modules/payments/public", () => ({
   finalizePublicPaymentEvidence: mocks.finalize,
-  PublicPaymentEvidenceError: class PublicPaymentEvidenceError extends Error {},
 }));
 
 import { POST } from "./route";
@@ -24,7 +23,11 @@ describe("API hoàn tất ảnh thanh toán", () => {
   });
 
   it("trả kết quả idempotent từ application service", async () => {
-    mocks.finalize.mockResolvedValue({ success: true, submissionId: "submission-1" });
+    mocks.finalize.mockResolvedValue({
+      success: true,
+      message: "Ảnh thanh toán đã được ghi nhận trước đó.",
+      data: { submissionId: "submission-1", unchanged: true },
+    });
     const response = await POST(new NextRequest("http://localhost/api/public/payments/evidence/finalize", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -33,8 +36,9 @@ describe("API hoàn tất ảnh thanh toán", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       success: true,
-      message: "Thao tác thành công.",
+      message: "Ảnh thanh toán đã được ghi nhận trước đó.",
       submissionId: "submission-1",
+      unchanged: true,
     });
   });
 

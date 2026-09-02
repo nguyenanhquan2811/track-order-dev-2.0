@@ -39,6 +39,8 @@ const TransitionOrderStatusSchema = z.object({
   note: z.string().trim().max(1000).optional().nullable(),
 });
 
+
+// Kiểm tra thông tin điều phối, ảnh trước và sau khi giao hàng
 async function validateEvidence(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
   order: Awaited<ReturnType<typeof prisma.order.findUnique>> & {},
@@ -46,18 +48,17 @@ async function validateEvidence(
 ): Promise<OrderOperationFailure | null> {
   if (!order) return null;
 
-  // Kiểm tra khi chuyển sang trạng thái PREPARED 
-  if (toStatus === OrderStatus.PREPARED) {
+  // Kiểm tra thông tin điều phối và ảnh trước khi giao
+  if (toStatus === OrderStatus.DELIVERING) {
+    // kiểm tra thông tin điều phối
     const [firstMissing] = getMissingPreparedRequirements(order.orderDelivery, order);
     if (firstMissing) {
       return orderErrors.invalidStatusTransition(
         `Thiếu ${PREPARED_REQUIREMENT_LABELS[firstMissing]}`,
       );
     }
-  }
 
-  // Kiểm tra khi chuyển sang trạng thái DELIVERING
-  if (toStatus === OrderStatus.DELIVERING) {
+    // kiểm tra ảnh trước khi giao
     const beforePhoto = await tx.deliveryPhoto.findFirst({
       where: { orderId: order.id, photoType: PhotoType.BEFORE_DELIVERY },
       select: { id: true },
@@ -67,7 +68,7 @@ async function validateEvidence(
     }
   }
 
-  // Kiểm tra khi chuyển sang trạng thái DELIVERED
+  // Kiểm tra ảnh sau khi giao hàng thành công
   if (toStatus === OrderStatus.DELIVERED) {
     const requiredTypes = order.orderDelivery === OrderDelivery.DELIVERY
       ? [PhotoType.AFTER_DELIVERY, PhotoType.RECEIPT]
@@ -78,7 +79,7 @@ async function validateEvidence(
     });
     const present = new Set(photos.map((photo) => photo.photoType));
     if (requiredTypes.some((type) => !present.has(type))) {
-      return orderErrors.invalidStatusTransition("Thiếu ảnh giao hàng bắt buộc");
+      return orderErrors.invalidStatusTransition("Thiếu hình ảnh giao hàng.");
     }
   }
 
@@ -104,11 +105,13 @@ export async function transitionOrderStatusCommand(
       const order = await lockOrderForMutation(tx, data.orderId);
       if (!order) return orderResult.failure(orderErrors.notFound());
 
+      // kiểm tra quyền
       const authorization = authorizeOrderStatusTransition(actor, order, data.toStatus);
       if (!authorization.allowed) {
         return orderResult.failure(orderErrors.forbidden(authorization.reason));
       }
 
+      // kiểm tra phiên bản hiện tại của đơn hàng với phiên bản client gửi lên
       const versionResult = resolveOrderMutationVersion({
         currentVersion: order.version,
         requestedVersion: data.version,
@@ -119,10 +122,13 @@ export async function transitionOrderStatusCommand(
       if (!versionResult.success) return versionResult;
       const effectiveVersion = versionResult.data;
 
+      // kiểm tra trạng thái chuyển đổi có hợp lệ không
       if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
+        console.log("trạng thái chuyển đổi không hợp lệ");
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
 
+      // kiểm tra tài xế có được giao hàng không
       if (
         (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED) &&
         order.deliveryPersonId !== actor.id
@@ -132,9 +138,11 @@ export async function transitionOrderStatusCommand(
         );
       }
 
+      // kiểm tra ảnh giao hàng
       const evidenceFailure = await validateEvidence(tx, order, data.toStatus);
       if (evidenceFailure) return orderResult.failure(evidenceFailure);
 
+      // kiểm tra trạng thái thanh toán
       const reactivatingTransferPayment =
         order.orderStatus === OrderStatus.CANCELLED
         && data.toStatus === OrderStatus.CREATED
@@ -144,9 +152,11 @@ export async function transitionOrderStatusCommand(
         return orderResult.failure(orderErrors.paymentAmountRequired());
       }
 
+      // trạng thái thanh toán
       const nextPaymentStatus = reactivatingTransferPayment
         ? PaymentStatus.NOT_CONFIRMED
         : order.paymentStatus;
+      // thời gian giao hàng
       const deliveredAt = data.toStatus === OrderStatus.DELIVERED
         ? (order.deliveredAt ?? new Date())
         : order.deliveredAt;
@@ -164,6 +174,7 @@ export async function transitionOrderStatusCommand(
       });
       if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
 
+      // xử lý thanh toán chuyển khoản đơn hàng sau khi hủy
       const publicPaymentSignals: PublicPaymentSignal[] = [];
       if (data.toStatus === OrderStatus.CANCELLED) {
         const closedIntent = await closeActivePaymentIntent(tx, {
@@ -187,6 +198,7 @@ export async function transitionOrderStatusCommand(
         }
       }
 
+      // xử lý kích hoạt lại thanh toán chuyển khoản đơn hàng sau khi hủy
       if (reactivatingTransferPayment && order.totalAmount !== null) {
         const previousIntent = await tx.paymentIntent.findFirst({
           where: { orderId: order.id },
@@ -215,6 +227,7 @@ export async function transitionOrderStatusCommand(
         }
       }
 
+      // xử lý trường hợp đơn hàng hủy nhưng không thanh toán, giờ tạo lại thì phải thanh toán lại
       if (
         order.orderStatus === OrderStatus.CANCELLED
         && data.toStatus === OrderStatus.CREATED
@@ -235,6 +248,7 @@ export async function transitionOrderStatusCommand(
         }
       }
 
+      // xử lý đơn hàng sau khi giao hàng thành công
       if (data.toStatus === OrderStatus.DELIVERED && deliveredAt) {
         await tx.trackingToken.updateMany({
           where: { orderId: order.id, expiresAt: null, revokedAt: null },
@@ -244,6 +258,7 @@ export async function transitionOrderStatusCommand(
         });
       }
 
+      // tạo log theo dõi đơn hàng
       const log = await tx.orderStatusLog.create({
         data: {
           orderId: order.id,
@@ -260,6 +275,7 @@ export async function transitionOrderStatusCommand(
         select: { id: true },
       });
 
+      // tạo event draft để gửi thông báo
       const eventDrafts = deriveOrderNotificationEvents({
         order,
         input: { orderId: order.id, toStatus: data.toStatus, toPayment: nextPaymentStatus, note: data.note },
@@ -272,8 +288,11 @@ export async function transitionOrderStatusCommand(
         actor: { id: actor.id, name: actor.name },
         logId: log.id,
       });
+
+      // chuẩn bị thông báo
       const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
 
+      // trả kết quả cho client
       return orderResult.success({
         mutation: {
           orderId: order.id,
@@ -289,6 +308,7 @@ export async function transitionOrderStatusCommand(
       });
     });
 
+    // public mutation
     if (!committedResult.success) return committedResult;
     const committed = committedResult.data;
 
@@ -305,25 +325,34 @@ export async function transitionOrderStatusCommand(
       });
     }
 
+    // trả kết quả cho client
     return orderResult.success(
       { version: committed.mutation.version },
       "Cập nhật trạng thái đơn hàng thành công.",
     );
   } catch (error) {
+    // xử lý lỗi phân quyền
     if (error instanceof AuthorizationError) {
       return orderResult.failure(
         error.code === "UNAUTHENTICATED" ? orderErrors.unauthenticated() : orderErrors.forbidden(),
       );
     }
+
+    // xử lý lỗi cấu hình thanh toán
     if (error instanceof PaymentConfigurationError) {
       return orderResult.failure(orderErrors.defaultBankAccountRequired());
     }
+
+    // xử lý lỗi nghiệp vụ
     if (isOrderOperationFailure(error)) return orderResult.failure(error);
 
+    // xử lý lỗi không mong muốn
     logger.error("Unexpected order status transition failure", {
       orderId: data.orderId,
       errorType: error instanceof Error ? error.name : "UnknownError",
     });
+
+    // trả kết quả cho client
     return orderResult.failure(orderErrors.operationFailed());
   }
 }

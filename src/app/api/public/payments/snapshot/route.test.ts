@@ -31,7 +31,11 @@ describe("API snapshot thanh toán công khai", () => {
   });
 
   it("trả snapshot và không cache dữ liệu tài chính", async () => {
-    mocks.snapshot.mockResolvedValue({ available: true, status: "NOT_CONFIRMED" });
+    mocks.snapshot.mockResolvedValue({
+      success: true,
+      message: "Tải thông tin thanh toán thành công.",
+      data: { available: true, status: "NOT_CONFIRMED" },
+    });
     const response = await GET(new NextRequest("http://localhost/api/public/payments/snapshot", {
       headers: { Authorization: `Bearer ${token}` },
     }));
@@ -39,7 +43,7 @@ describe("API snapshot thanh toán công khai", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     await expect(response.json()).resolves.toEqual({
       success: true,
-      message: "Thao tác thành công.",
+      message: "Tải thông tin thanh toán thành công.",
       available: true,
       status: "NOT_CONFIRMED",
     });
