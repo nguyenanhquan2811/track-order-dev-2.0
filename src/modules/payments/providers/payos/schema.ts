@@ -25,7 +25,7 @@ export const payOsWebhookDataSchema = z.object({
 export const payOsWebhookSchema = z.object({
   code: z.string().min(1).max(20),
   desc: z.string().max(500),
-  success: z.boolean(),
+  success: z.boolean().optional(),
   data: payOsWebhookDataSchema,
   signature: z.string().regex(/^[a-fA-F0-9]{64}$/),
 }).passthrough();

@@ -42,7 +42,6 @@ export async function POST(request: NextRequest) {
       "token_key" in jsonBody.data &&
       "checksum_key" in jsonBody.data
     ) {
-      logger.info("Đã nhận request xác thực webhook từ payOS");
       return NextResponse.json({ success: true }, { status: 200 });
     }
 
@@ -58,7 +57,7 @@ export async function POST(request: NextRequest) {
       });
       return apiError("Không thể xác thực webhook thanh toán.", { status: 401 });
     }
-    if (!parsed.success || parsed.code !== "00" || data.code !== "00") {
+    if (parsed.code !== "00" || data.code !== "00") {
       return apiError("Webhook không biểu thị giao dịch thành công.", { status: 400 });
     }
     const canonical = normalizePayOsWebhook(data);
@@ -77,7 +76,7 @@ export async function POST(request: NextRequest) {
     } catch {
       logger.warn("Webhook payOS đã được lưu để worker thử lại", { inboxId: inbox.id.toString() });
     }
-    return apiSuccess({}, { status: 200 });
+    return NextResponse.json({ success: true }, { status: 200 });
   } catch {
     return apiError("Không thể ghi nhận webhook thanh toán.", { status: 500 });
   }
