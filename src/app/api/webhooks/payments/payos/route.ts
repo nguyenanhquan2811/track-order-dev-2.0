@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/infrastructure/logger";
 import { readActivePaymentProvider, readPaymentEnvironmentFlags } from "@/modules/payments/config";
 import { getPayOsGateway, normalizePayOsWebhook, payOsWebhookSchema } from "@/modules/payments/providers/payos";
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
       "checksum_key" in jsonBody.data
     ) {
       logger.info("Đã nhận request xác thực webhook từ payOS");
-      return apiSuccess({}, { status: 200 });
+      return NextResponse.json({ success: true }, { status: 200 });
     }
 
 
