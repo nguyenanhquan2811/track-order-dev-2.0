@@ -25,10 +25,32 @@ export async function POST(request: NextRequest) {
     if (!rawBody || Buffer.byteLength(rawBody, "utf8") > 256 * 1024) {
       return apiError("Dữ liệu webhook không hợp lệ.", { status: 400 });
     }
+
+    // xử lý request từ payos để verify webhook url
+    let jsonBody;
+    try {
+      jsonBody = JSON.parse(rawBody);
+    } catch {
+      return apiError("Dữ liệu webhook không hợp lệ.", { status: 400 });
+    }
+
+    // Xử lý request xác thực (verify) webhook URL từ PayOS Dashboard.
+    // LƯU Ý: Sau khi đã cài đặt thành công Webhook trên Dashboard, bạn có thể comment đoạn này lại để đảm bảo endpoint chỉ xử lý giao dịch.
+    if (
+      jsonBody?.data &&
+      typeof jsonBody.data === "object" &&
+      "token_key" in jsonBody.data &&
+      "checksum_key" in jsonBody.data
+    ) {
+      logger.info("Đã nhận request xác thực webhook từ payOS");
+      return apiSuccess({}, { status: 200 });
+    }
+
+
     let parsed: PayOsWebhook;
     let data: PayOsWebhookData;
     try {
-      parsed = payOsWebhookSchema.parse(JSON.parse(rawBody));
+      parsed = payOsWebhookSchema.parse(jsonBody);
       data = await getPayOsGateway().verifyWebhook(parsed);
     } catch (error) {
       logger.warn("Webhook payOS bị từ chối", {

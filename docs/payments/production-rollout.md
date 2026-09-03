@@ -18,7 +18,7 @@ Ngày cập nhật: 2026-08-28. Contract bắt buộc nằm tại `implementatio
 Mọi feature flag vẫn fail-closed. Source code hoàn chỉnh không đồng nghĩa đã được phép bật production.
 
 Không chạy deploy migration trước khi hoàn tất Gate A. Nếu database đã có bản ghi failed cho `20260828190000_payos_payment_requests`, xử lý theo mục P3009 bên dưới trước khi deploy lại.
-
+i
 ## 2. Cấu hình bắt buộc
 
 ```text

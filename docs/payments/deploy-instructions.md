@@ -110,10 +110,12 @@ Thực hiện:
 
 Tạo các job HTTP sau bằng Supabase Cron hoặc scheduler tương đương:
 
+Với Supabase Free, chạy file `docs/payments/supabase-payment-cron.sql`. File đã đặt lệch phút giữa các job để giảm tải và tránh chạy đồng thời.
+
 | Lịch | Method và endpoint |
 |---|---|
-| Mỗi phút | `POST /api/internal/payments/provision` |
-| Mỗi phút | `POST /api/internal/payments/process` |
+| Mỗi 3 phút | `POST /api/internal/payments/provision` |
+| Mỗi 3 phút | `POST /api/internal/payments/process` |
 | Mỗi 15 phút | `POST /api/internal/payments/reconcile` |
 | Hằng ngày | `POST /api/internal/payments/retention` |
 
@@ -127,8 +129,8 @@ Authorization: Bearer <PAYMENT_WORKER_SECRET>
 Kiểm tra endpoint trước khi bật payment:
 
 ```bash
-curl --fail-with-body \\
-  -H 'Authorization: Bearer REPLACE_WITH_PAYMENT_WORKER_SECRET' \\
+curl --fail-with-body \
+  -H 'Authorization: Bearer REPLACE_WITH_PAYMENT_WORKER_SECRET' \
   https://orders.example.com/api/internal/payments/health
 ```
 
@@ -146,13 +148,13 @@ PAYMENT_AUTO_APPROVAL_ENABLED="false"
 PAYMENT_SHADOW_MODE="true"
 ```
 
-Đăng ký URL:
+> Đăng ký URL ở `https://payos.vn/` trong mục Payment Channel -> bấm vào kênh thanh toán -> cài đặt -> chỉnh sửa thông tin -> Webhook Url:  
 
-```text
+```bash
 https://orders.example.com/api/webhooks/payments/payos
 ```
 
-Endpoint này không cần user session nhưng bắt buộc payload có chữ ký payOS hợp lệ. Probe đăng ký webhook phải trả HTTP 2xx.
+Endpoint này không cần user session nhưng bắt buộc payload có chữ ký payOS hợp lệ.Probe đăng ký webhook phải trả HTTP 2xx.
 
 Kết quả khác 2xx:
 

@@ -321,11 +321,27 @@ export function PaymentSettingsClient({ initialData }: { initialData: PaymentSet
 
       <form className={styles.card} onSubmit={createAccount}>
         <h2>Thêm tài khoản nhận tiền</h2>
-        <label>BIN ngân hàng<input name="bankBin" inputMode="numeric" maxLength={6} required /></label>
-        <label>Mã ngân hàng<input name="bankCode" placeholder="VCB" required /></label>
-        <label>Tên ngân hàng<input name="bankName" required /></label>
-        <label>Số tài khoản<input name="accountNumber" required /></label>
-        <label>Tên chủ tài khoản<input name="accountName" required /></label>
+        <label>
+          BIN ngân hàng
+          <input name="bankBin" placeholder="012345" inputMode="numeric" maxLength={6} required />
+        </label>
+        <label>
+          Mã ngân hàng
+          <input name="bankCode" placeholder="VCB" required />
+        </label>
+        <label>
+          Tên ngân hàng
+          <input name="bankName" placeholder="Vietcombank" required />
+        </label>
+        <label>
+          Số tài khoản
+          <input name="accountNumber" placeholder="123456789012" inputMode="numeric" maxLength={16} required />
+        </label>
+        <label>
+          Tên chủ tài khoản
+          <p className={styles.hint}>Lưu ý: Tên tài khoản ngân hàng phải khớp chính xác với tên chủ tài khoản</p>
+          <input name="accountName" placeholder="LE CHI" required />
+        </label>
         <div className={styles.switchRow}>
           <div className={styles.switchContent}>
             <label htmlFor="makeDefault" className={styles.switchLabel}>
