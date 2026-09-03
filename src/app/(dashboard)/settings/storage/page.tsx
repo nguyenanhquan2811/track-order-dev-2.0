@@ -57,7 +57,7 @@ export default async function StorageDashboardPage() {
       <div className={styles.statsGrid}>
         <article className={styles.stat}><PackageOpen /><div><span>Tổng đơn hàng</span><strong>{data.orderCount.toLocaleString("vi-VN")}</strong></div></article>
         <article className={styles.stat}><Images /><div><span>Ảnh giao hàng</span><strong>{data.photoCount.toLocaleString("vi-VN")}</strong><small>{formatBytes(data.photoBytes)}</small></div></article>
-        <article className={styles.stat}><ShieldCheck /><div><span>Đủ tuổi cleanup</span><strong>{data.eligibleOrderCount.toLocaleString("vi-VN")}</strong></div></article>
+        <article className={styles.stat}><ShieldCheck /><div><span>Đủ điều kiện để dọn dẹp(Hơn 90 ngày)</span><strong>{data.eligibleOrderCount.toLocaleString("vi-VN")}</strong></div></article>
       </div>
 
       <article className={styles.panel}>
@@ -70,14 +70,14 @@ export default async function StorageDashboardPage() {
       </article>
 
       <article className={styles.panel}>
-        <h2>Tình trạng cron</h2>
+        <h2>Tình trạng cleanup</h2>
         <dl className={styles.definitionGrid}>
           <div><dt>Kiểm tra gần nhất</dt><dd>{formatHcmDateTime(data.lastCheckedAt)}</dd></div>
           <div><dt>Thành công gần nhất</dt><dd>{formatHcmDateTime(data.lastSucceededAt)}</dd></div>
           <div><dt>Lỗi gần nhất</dt><dd>{data.lastError ?? "Không có"}</dd></div>
           <div><dt>Thời điểm lỗi</dt><dd>{formatHcmDateTime(data.lastFailedAt)}</dd></div>
         </dl>
-        <p className={styles.note}>Database physical size có thể chưa giảm ngay sau DELETE. Nếu vẫn từ 90% trở lên, hệ thống sẽ tạo run mới vào ngày HCM tiếp theo.</p>
+        <p className={styles.note}>Database có thể chưa giảm ngay sau khi chạy cleanup. Nếu vẫn từ 90% trở lên, hệ thống sẽ tạo run mới vào ngày tiếp theo.</p>
       </article>
 
       <article className={styles.panel}>

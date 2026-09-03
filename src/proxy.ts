@@ -86,8 +86,8 @@ export const proxy = auth(async (request) => {
   }
 
 
-  // Chỉ kiểm tra active với page/API cần user session. Auth, public và internal
-  // API có cơ chế riêng nên không được redirect hoặc ép user session tại đây.
+  // Chỉ kiểm tra active với page/API cần user session. Auth, public, internal và
+  // provider webhook có cơ chế riêng nên không được redirect hoặc ép session tại đây.
   if (request.auth && (isProtectedApi || isProtectedPage)) {
     const isActive = request.auth.user.active;
 
@@ -112,8 +112,6 @@ export const proxy = auth(async (request) => {
       return secureResponse(response);
     }
   }
-
-  // cho phép request đi tiếp
   return nextResponse();
 });
 

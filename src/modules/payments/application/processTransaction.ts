@@ -238,7 +238,7 @@ export async function processBankTransaction(bankTransactionId: bigint) {
         candidateCode: paymentCode,
       });
       const transitionToReview = selected
-        && !["AUTO_APPROVAL_DISABLED", "SHADOW_MODE", "UNVERIFIED_PROVIDER_EVENT"].includes(decision.reason)
+        && decision.reason !== "UNVERIFIED_PROVIDER_EVENT"
         && selected.order.orderStatus !== "CANCELLED"
         && !["PAID", "CASH", "AWAIT_APPROVAL"].includes(selected.order.paymentStatus);
       if (!transitionToReview || !selected) {
