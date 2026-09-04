@@ -111,6 +111,29 @@ const RECONCILIATION_LABELS: Record<string, string> = {
   DISPUTED: "Có tranh chấp",
 };
 
+const PROVIDER_REQUEST_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Chờ cấp phát",
+  PROVISIONING: "Đang cấp phát",
+  READY: "Đã tạo QR",
+  COMPLETED: "Hoàn thành",
+  RETRY: "Chờ thử lại",
+  FAILED: "Lỗi cấp phát",
+  CANCEL_PENDING: "Chờ hủy",
+  CANCELLED: "Đã hủy",
+};
+
+const PROVIDER_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Đang chờ thanh toán",
+  PROCESSING: "Đang xử lý",
+  COMPLETED: "Hoàn thành",
+  CANCELED: "Đã hủy",
+  CANCELLED: "Đã hủy",
+  FAILED: "Thất bại",
+  PAID: "Đã thanh toán",
+  EXPIRED: "Đã hết hạn",
+  NOT_FOUND: "Không tìm thấy",
+};
+
 function money(value: string): string {
   return `${new Intl.NumberFormat("vi-VN").format(Number(value))} ₫`;
 }
@@ -255,11 +278,14 @@ export function PaymentOperations({
 
   return (
     <div className={styles.section}>
+      {/* hiển thị lỗi hoặc thành công từ server action */}
       {feedback && (
         <div className={feedback.type === "success" ? styles.feedbackSuccess : styles.feedbackError} role={feedback.type === "error" ? "alert" : "status"}>
           {feedback.text}
         </div>
       )}
+
+      {/* thông tin tóm tắt thanh toán chuyển khoản */}
       <div className={styles.summary}>
         <strong>Thanh toán chuyển khoản</strong>
         <div className={styles.summaryGrid}>
@@ -267,10 +293,20 @@ export function PaymentOperations({
           <Summary label="Trạng thái" value={PAYMENT_STATUS_LABELS[data.order.paymentStatus] ?? "Chưa xác định"} />
           <Summary label="Mã thanh toán" value={intent.paymentCode} />
           <Summary label="Tài khoản nhận" value={`${intent.accountNumber} — ${intent.accountName}`} />
+
+          {/* hiển thị yêu cầu payOS */}
           {intent.providerRequest && (
-            <Summary label="Yêu cầu payOS" value={`${intent.providerRequest.status}${intent.providerRequest.providerStatus ? ` · ${intent.providerRequest.providerStatus}` : ""}`} />
+            <Summary
+              label="Yêu cầu QR"
+              value={`${PROVIDER_REQUEST_STATUS_LABELS[intent.providerRequest.status] ?? intent.providerRequest.status}${intent.providerRequest.providerStatus
+                ? ` · ${PROVIDER_STATUS_LABELS[intent.providerRequest.providerStatus] ?? intent.providerRequest.providerStatus}`
+                : ""
+                }`}
+            />
           )}
         </div>
+
+        {/* hiển thị lỗi yêu cầu payOS */}
         {intent.providerRequest?.lastError && (
           <div className={styles.feedbackError} role="alert">
             {intent.providerRequest.lastError}
@@ -283,6 +319,7 @@ export function PaymentOperations({
         )}
       </div>
 
+      {/* hiển thị lý do cần kiểm tra trước khi duyệt thanh toán */}
       {intent.reviews.length > 0 && (
         <div className={styles.decision}>
           <h4 className={styles.heading}>Lý do cần kiểm tra</h4>
@@ -294,6 +331,7 @@ export function PaymentOperations({
         </div>
       )}
 
+      {/* hiển thị danh sách giao dịch ngân hàng được liên kết */}
       <div>
         <h4 className={styles.heading}>Giao dịch liên quan</h4>
         {intent.transactions.length === 0 ? (
@@ -308,6 +346,8 @@ export function PaymentOperations({
                 onChange={() => toggleTransaction(transaction.id)}
               />
             )}
+
+            {/* thông tin chi tiết giao dịch ngân hàng */}
             <div className={styles.transactionBody}>
               <div className={styles.value}>{money(transaction.amount)}</div>
               <div className={styles.transactionMeta}>
@@ -318,6 +358,8 @@ export function PaymentOperations({
               <span className={styles.badge}>
                 {transaction.allocated ? "Đã phân bổ" : "Chưa phân bổ"} · {RECONCILIATION_LABELS[transaction.reconciliationStatus] ?? "Chưa xác định"}
               </span>
+
+              {/* hiển thị nút đối soát và tranh chấp */}
               {data.permissions.canReconcile && transaction.allocated && (
                 <div className={styles.actions} style={{ marginTop: "0.55rem" }}>
                   <button type="button" className={styles.secondaryButton} disabled={isSubmitting} onClick={() => void reconcile(transaction.id, "RECONCILED")}>
@@ -333,6 +375,7 @@ export function PaymentOperations({
         ))}
       </div>
 
+      {/* hiển thị ảnh khách hàng gửi */}
       {intent.evidence.map((evidence) => (
         <div key={evidence.id} className={styles.evidence}>
           <h4 className={styles.heading}>Ảnh khách hàng gửi</h4>
@@ -345,6 +388,7 @@ export function PaymentOperations({
         </div>
       ))}
 
+      {/* hiển thị ảnh thanh toán do nhân viên tải lên */}
       {legacyPaymentPhotos.length > 0 && (
         <div className={styles.evidence}>
           <h4 className={styles.heading}>Ảnh thanh toán do nhân viên tải lên</h4>
@@ -356,6 +400,7 @@ export function PaymentOperations({
         </div>
       )}
 
+      {/* hiển thị nút duyệt thanh toán */}
       {data.permissions.canApprove && data.order.paymentStatus === "AWAIT_APPROVAL" && (
         <div className={styles.decision}>
           <h4 className={styles.heading}>Quyết định kế toán</h4>

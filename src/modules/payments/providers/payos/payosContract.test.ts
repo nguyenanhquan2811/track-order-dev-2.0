@@ -1,5 +1,5 @@
-import { PayOS } from "@payos/node";
-import { describe, expect, it } from "vitest";
+import { APIError, InvalidSignatureError, PayOS } from "@payos/node";
+import { describe, expect, it, vi } from "vitest";
 import { SdkPayOsGateway } from "./client";
 import { normalizePayOsWebhook } from "./normalize";
 import { payOsWebhookSchema } from "./schema";
@@ -65,5 +65,49 @@ describe("payOS provider contract", () => {
       signature,
     })).rejects.toMatchObject({ retryable: false });
   });
-});
 
+  it("preserves safe payOS status, code, and description for operator diagnostics", async () => {
+    const client = {
+      paymentRequests: {
+        create: vi.fn().mockRejectedValue(new APIError(
+          401,
+          { code: "20", desc: "  Sai thông tin xác thực\ncho kênh thanh toán  " },
+          undefined,
+          new Headers(),
+        )),
+      },
+    } as unknown as PayOS;
+
+    await expect(new SdkPayOsGateway(client).createPaymentRequest({
+      orderCode: 42,
+      amount: 500000,
+      description: "BH12345",
+      returnUrl: "https://app.test/return",
+      cancelUrl: "https://app.test/cancel",
+    })).rejects.toMatchObject({
+      message: "Yêu cầu tới payOS thất bại (HTTP 401, mã 20): Sai thông tin xác thực cho kênh thanh toán.",
+      retryable: false,
+      status: 401,
+    });
+  });
+
+  it("reports response-signature failures without exposing provider internals", async () => {
+    const client = {
+      paymentRequests: {
+        create: vi.fn().mockRejectedValue(new InvalidSignatureError("raw SDK detail")),
+      },
+    } as unknown as PayOS;
+
+    await expect(new SdkPayOsGateway(client).createPaymentRequest({
+      orderCode: 42,
+      amount: 500000,
+      description: "BH12345",
+      returnUrl: "https://app.test/return",
+      cancelUrl: "https://app.test/cancel",
+    })).rejects.toMatchObject({
+      message: "Không thể xác minh chữ ký dữ liệu payOS trả về.",
+      retryable: false,
+      status: null,
+    });
+  });
+});

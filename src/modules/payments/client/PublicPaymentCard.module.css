@@ -1,6 +1,6 @@
 .card {
   width: 100%;
-  max-width: 640px;
+  max-width: 640px !important;
   margin-top: 1rem;
   padding: 1.25rem 1.5rem;
   background: var(--color-surface);

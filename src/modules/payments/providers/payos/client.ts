@@ -1,6 +1,6 @@
 import "server-only";
 
-import { APIError, PayOS, type Webhook } from "@payos/node";
+import { APIError, InvalidSignatureError, PayOS, type Webhook } from "@payos/node";
 import { ZodError } from "zod";
 import {
   payOsCreateResponseSchema,
@@ -39,15 +39,36 @@ export interface PayOsGateway {
   verifyWebhook(payload: unknown): Promise<PayOsWebhookData>;
 }
 
+function safeProviderErrorText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.replace(/\s+/g, " ").trim();
+  return normalized ? normalized.slice(0, maxLength) : null;
+}
+
+function apiErrorMessage(error: APIError): string {
+  const status = error.status ?? null;
+  const code = safeProviderErrorText(error.code, 50);
+  const description = safeProviderErrorText(error.desc, 300);
+  const context = [
+    status === null ? null : `HTTP ${status}`,
+    code ? `mã ${code}` : null,
+  ].filter((value): value is string => value !== null);
+  const suffix = context.length > 0 ? ` (${context.join(", ")})` : "";
+  return `Yêu cầu tới payOS thất bại${suffix}${description ? `: ${description}` : ""}.`;
+}
+
 function providerError(error: unknown): PayOsProviderError {
   if (error instanceof PayOsProviderError) return error;
   if (error instanceof ZodError) {
     return new PayOsProviderError("Dữ liệu payOS trả về không đúng hợp đồng tích hợp.", false, null);
   }
+  if (error instanceof InvalidSignatureError) {
+    return new PayOsProviderError("Không thể xác minh chữ ký dữ liệu payOS trả về.", false, null);
+  }
   if (error instanceof APIError) {
     const status = error.status ?? null;
     return new PayOsProviderError(
-      "Yêu cầu tới payOS thất bại.",
+      status === null ? "Không thể kết nối payOS." : apiErrorMessage(error),
       status === null || status === 429 || status >= 500,
       status,
     );
@@ -73,7 +94,7 @@ function createSdk(): PayOS {
 }
 
 export class SdkPayOsGateway implements PayOsGateway {
-  constructor(private readonly sdk: PayOS = createSdk()) {}
+  constructor(private readonly sdk: PayOS = createSdk()) { }
 
   async createPaymentRequest(input: CreatePayOsRequestInput): Promise<PayOsCreateResponse> {
     try {
