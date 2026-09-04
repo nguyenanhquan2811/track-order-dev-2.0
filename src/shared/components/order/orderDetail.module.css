@@ -190,49 +190,6 @@
     opacity: 0.8;
 }
 
-.errorText,
-.successText {
-    position: fixed;
-    top: 80px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.65rem 1.25rem;
-    border-radius: 0.5rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    z-index: 100005;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-    animation: feedbackSlideIn 0.25s ease-out;
-    max-width: 90vw;
-    pointer-events: auto;
-}
-
-.errorText {
-    background-color: #b91c1c;
-    color: #ffffff;
-    border: 1px solid #dc2626;
-}
-
-.successText {
-    background-color: #059669;
-    color: #ffffff;
-    border: 1px solid #10b981;
-}
-
-@keyframes feedbackSlideIn {
-    from {
-        opacity: 0;
-        transform: translate(-50%, -10px);
-    }
-    to {
-        opacity: 1;
-        transform: translate(-50%, 0);
-    }
-}
-
 .backLink {
     display: inline-flex;
     align-items: center;

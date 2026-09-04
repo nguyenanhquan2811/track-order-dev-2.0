@@ -12,9 +12,10 @@ import Link from "next/link";
 import Image from "next/image";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
-import { compressImage } from "@/shared/components/order/OrderPhotos";
+import { compressImages } from "@/shared/utils/imageCompression";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
+import { isMobileCaptureDevice } from "@/shared/utils/device";
 
 function LocalImagePreview({ file, index }: { file: File; index: number }) {
     const [previewUrl, setPreviewUrl] = useState("");
@@ -79,7 +80,7 @@ export default function CreateOrderForm({
         if (isSubmitting) return;
 
         // Phát hiện thiết bị di động
-        const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        const isMobileDevice = isMobileCaptureDevice(navigator);
 
         if (isMobileDevice) {
             // Trên Mobile: Mở Native Camera App bằng thẻ input ảo
@@ -137,14 +138,12 @@ export default function CreateOrderForm({
 
             // android khi chọn ảnh
             const ext = file.name.split(".").pop()?.toLowerCase();
-            return ["jpg", "jpeg", "png", "webp", "heic"].includes(ext || "");
+            return ["jpg", "jpeg", "png", "webp", "heic", "heif"].includes(ext || "");
         });
 
         setIsSubmitting(true);
         try {
-            const compressedFiles = await Promise.all(
-                fileArray.map((file) => compressImage(file, 1280, 0.4))
-            );
+            const compressedFiles = await compressImages(fileArray, 1280, 0.4);
             if (compressedFiles.length > 0) {
                 setFiles(prev => [...prev, ...compressedFiles]);
             }

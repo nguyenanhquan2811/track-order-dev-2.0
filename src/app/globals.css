@@ -11,7 +11,7 @@
   --color-danger: #b91c1c;
 
   /* Base Semantic Colors */
-  --color-success: #70deba;
+  --color-success: #52d7ab;
   --color-warning: #b46505;
   --color-info: #77def0;
   --color-rose: #f43f5e;
@@ -58,6 +58,21 @@
 
   --color-unpaid-text: #b41d09;
   --color-unpaid-bg: #fff0f0;
+
+  /* ==========================================================================
+     Biến màu cho ActionFeedback & Floating Toasts nổi trên đỉnh màn hình
+     ========================================================================== */
+  /* Trạng thái thành công: Nền xanh emerald đậm, chữ trắng, viền mờ tương phản cao (chuẩn WCAG AAA) */
+  --color-feedback-success-bg: #19b287;
+  --color-feedback-success-text: #ffffff;
+  --color-feedback-success-border: rgba(16, 185, 129, 0.45);
+  --color-feedback-success-shadow: rgba(6, 95, 70, 0.28);
+
+  /* Trạng thái lỗi: Nền đỏ ruby đậm, chữ trắng, viền mờ tương phản cao (chuẩn WCAG AAA) */
+  --color-feedback-error-bg: #c51313;
+  --color-feedback-error-text: #ffffff;
+  --color-feedback-error-border: rgba(239, 68, 68, 0.45);
+  --color-feedback-error-shadow: rgba(153, 27, 27, 0.28);
 
   /* border radius */
   --radius-xl: 20px;

@@ -3,7 +3,7 @@
     this component use to upload photos, delete photos, and view photos
 */
 
-import { useState, useEffect, useRef, DragEvent, ClipboardEvent, ChangeEvent } from "react";
+import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent } from "react";
 import NextImage from "next/image";
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/shared/components/order/orderDetail.module.css"
@@ -15,6 +15,8 @@ import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import { compressImages } from "@/shared/utils/imageCompression";
+import { isMobileCaptureDevice } from "@/shared/utils/device";
 
 
 
@@ -52,7 +54,7 @@ export default function PhotoUploadSection({
 
             // trên android camera
             const ext = file.name.split(".").pop()?.toLowerCase();
-            return ["jpg", "jpeg", "png", "webp", "heic"].includes(ext || "");
+            return ["jpg", "jpeg", "png", "webp", "heic", "heif"].includes(ext || "");
         });
         if (fileArray.length === 0) {
             setFeedback({ type: "error", text: "Vui lòng chọn đúng tệp ảnh." });
@@ -61,10 +63,7 @@ export default function PhotoUploadSection({
 
         setIsUploading(true);
         try {
-            // Nén toàn bộ ảnh song song
-            const compressedFiles = await Promise.all(
-                fileArray.map((file) => compressImage(file, 1280, 0.4))
-            );
+            const compressedFiles = await compressImages(fileArray, 1280, 0.4);
 
             const result = await uploadOrderPhotosDirect({
                 orderId,
@@ -139,7 +138,7 @@ export default function PhotoUploadSection({
         if (disabled || isUploading) return;
 
         // Phát hiện thiết bị di động
-        const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        const isMobileDevice = isMobileCaptureDevice(navigator);
 
         if (isMobileDevice) {
             // Trên Mobile: Mở Native Camera App bằng thẻ input ảo
@@ -304,125 +303,6 @@ export default function PhotoUploadSection({
             />
         </div>
     );
-}
-
-// Hàm lấy ảnh đã giải mã, tương thích Android WebView
-async function getDecodedImage(file: File | Blob): Promise<ImageBitmap | HTMLImageElement> {
-    if (typeof window !== 'undefined' && 'createImageBitmap' in window) {
-        try {
-            // Giải mã luồng ảnh trực tiếp bằng GPU để giải phóng bộ nhớ CPU
-            return await window.createImageBitmap(file);
-        } catch (error) {
-            console.warn("createImageBitmap thất bại, chuyển hướng sang giải pháp dự phòng", error);
-        }
-    }
-
-    // Phương pháp dự phòng sử dụng đối tượng hình ảnh truyền thống (loại bỏ FileReader dễ bị treo)
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(file);
-        img.onload = () => {
-            URL.revokeObjectURL(objectUrl);
-            resolve(img);
-        };
-        img.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            reject(new Error("Lỗi nạp tệp tin ảnh vào bộ nhớ"));
-        };
-        img.src = objectUrl;
-    });
-}
-
-// Hàm hỗ trợ nén ảnh trực tiếp trên trình duyệt
-export async function compressImage(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
-    try {
-        const fileType = file.type || "";
-        const ext = file.name.split(".").pop()?.toLowerCase();
-
-        // Chuyển đổi định dạng HEIC/HEIF sang JPEG trước khi nén bằng Canvas
-        if (fileType === "image/heic" || fileType === "image/heif" || ext === "heic" || ext === "heif") {
-            console.log("Detect HEIC file, converting to JPEG...");
-            const heic2any = (await import("heic2any")).default;
-            const convertedBlob = await heic2any({
-                blob: file,
-                toType: "image/jpeg",
-                quality: quality
-            });
-
-            const blob = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
-
-            // Gán lại biến file thành file JPEG vừa convert để nén kích thước bằng Canvas
-            file = new File([blob], file.name.replace(/\.(heic|heif)$/i, ".jpg"), {
-                type: "image/jpeg",
-                lastModified: Date.now(),
-            });
-        }
-
-        // 1. Giải mã hình ảnh gốc
-        const decodedImage = await getDecodedImage(file);
-
-        // 2. Nén hình ảnh bằng cơ chế Canvas lai an toàn cho WebView
-        const canvas = document.createElement('canvas');
-        let width = decodedImage.width;
-        let height = decodedImage.height;
-
-        // Tính toán lại tỷ lệ theo chiều rộng tối đa
-        if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-            console.warn("Không thể khởi tạo ngữ cảnh Canvas 2D; sử dụng file gốc.");
-            return file;
-        }
-
-        // Tiến hành vẽ ảnh lên Canvas với kích thước đã chuẩn hóa
-        ctx.drawImage(decodedImage, 0, 0, width, height);
-
-        // Xử lý định dạng đầu ra
-        const outputType = file.type === "image/png" ? "image/webp" : (file.type || "image/jpeg");
-
-        let compressedBlob: Blob;
-
-        try {
-            // Xuất chuỗi Base64 đồng bộ để bỏ qua luồng nén bất đồng bộ lỗi của WebView
-            const base64Data = canvas.toDataURL(outputType, quality);
-
-            // Sử dụng fetch cục bộ để chuyển đổi ngược chuỗi Base64 thành đối tượng Blob
-            const response = await fetch(base64Data);
-            compressedBlob = await response.blob();
-        } catch (error) {
-            console.warn("Cơ chế lai gặp lỗi, kích hoạt phương án dự phòng toBlob", error);
-            const fallbackBlob = await new Promise<Blob | null>((resolve) => {
-                canvas.toBlob((blob) => {
-                    if (blob) resolve(blob);
-                    else resolve(null);
-                }, outputType, quality);
-            });
-            if (!fallbackBlob) return file;
-            compressedBlob = fallbackBlob;
-        }
-
-        // 3. Đóng gói lại thành đối tượng File
-        const finalType = compressedBlob.type || outputType;
-        const originalName = file.name.replace(/\.[^.]+$/, "");
-        const newExt = finalType === "image/webp" ? ".webp" : finalType === "image/jpeg" ? ".jpg" : ".jpg";
-        const newName = originalName + newExt;
-
-        return new File([compressedBlob], newName, {
-            type: finalType,
-            lastModified: Date.now(),
-        });
-
-    } catch (error) {
-        console.error("Lỗi trong quá trình compressImage, trả về file gốc:", error);
-        return file; // Trả về file gốc nếu có bất kỳ lỗi nào để không bị block upload
-    }
 }
 
 // xem 1 ảnh full screen

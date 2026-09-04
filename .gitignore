@@ -52,6 +52,7 @@ next-env.d.ts
 !agent.md
 !docs/storage-management-plan.md
 !docs/refactor/multi-role-refactor-obstacles.md
+!docs/refactor/authorization-business-actions-plan-v1.md
 !docs/refactor-plan.md
 !docs/refactor-architecture-and-flows.md
 !docs/web-push-rollout.md

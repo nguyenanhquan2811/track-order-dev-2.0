@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { CheckCircle2, AlertCircle, X } from "lucide-react";
-import styles from "@/shared/components/order/orderDetail.module.css";
+import styles from "./ActionFeedback.module.css";
 import { Portal } from "@/shared/components/Portal";
 import type { FeedbackValue } from "@/shared/hooks/useFeedback";
 
@@ -44,34 +44,24 @@ export function ActionFeedback({
   return (
     <Portal>
       <div
-        className={`${isSuccess ? styles.successText : styles.errorText} ${className ?? ""}`}
+        className={`${styles.toast} ${isSuccess ? styles.success : styles.error} ${className ?? ""}`}
         role={isSuccess ? "status" : "alert"}
+        aria-live="polite"
       >
-        <span style={{ display: "inline-flex", flexShrink: 0 }} aria-hidden="true">
-          {isSuccess ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-        </span>
-        <span style={{ lineHeight: 1.4 }}>{value.text}</span>
+        <div className={styles.body}>
+          <span className={styles.icon} aria-hidden="true">
+            {isSuccess ? <CheckCircle2 size={19} /> : <AlertCircle size={19} />}
+          </span>
+          <span className={styles.text}>{value.text}</span>
+        </div>
         {handleClose && (
           <button
             type="button"
             onClick={handleClose}
-            style={{
-              background: "none",
-              border: "none",
-              color: "#ffffff",
-              cursor: "pointer",
-              marginLeft: "0.5rem",
-              padding: "2px",
-              display: "inline-flex",
-              alignItems: "center",
-              opacity: 0.8,
-              borderRadius: "4px",
-            }}
-            onMouseOver={(e) => (e.currentTarget.style.opacity = "1")}
-            onMouseOut={(e) => (e.currentTarget.style.opacity = "0.8")}
+            className={styles.closeBtn}
             aria-label="Đóng thông báo"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         )}
       </div>

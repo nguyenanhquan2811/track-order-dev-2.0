@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { Camera, AlertCircle, RefreshCw, Loader2 } from "lucide-react";
 import { Portal } from "@/shared/components/Portal";
+import { canvasToBlob, getImageExtension } from "@/shared/utils/imageCompression";
 import styles from "./WebcamCaptureModal.module.css";
 
 export interface WebcamCaptureModalProps {
@@ -19,6 +20,20 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [retryTrigger, setRetryTrigger] = useState(0);
+
+  const handleClose = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setError(null);
+    setIsLoading(false);
+    setIsCapturing(false);
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -28,9 +43,30 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
     async function startCamera() {
       try {
         setError(null);
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
-        });
+        setIsLoading(true);
+
+        // 1. Kiểm tra hỗ trợ trình duyệt và Secure Context (HTTPS hoặc localhost)
+        if (typeof navigator === "undefined" || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("INSECURE_OR_UNSUPPORTED");
+        }
+
+        // 2. Thử mở webcam với fallback constraints
+        // Trên máy tính/laptop, camera là webcam trước (facingMode: "user").
+        // Dùng facingMode: { ideal: "user" } để trình duyệt ưu tiên webcam nhưng KHÔNG fail nếu không gắn nhãn
+        let stream: MediaStream | null = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: "user" },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+            },
+          });
+        } catch (constraintErr: unknown) {
+          console.warn("Thử constraint lý tưởng không thành công, thử fallback { video: true }:", constraintErr);
+          // Fallback cơ bản nhất - mọi webcam phần cứng đều đáp ứng được
+          stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
 
         if (!isMounted) {
           stream.getTracks().forEach((track) => track.stop());
@@ -40,10 +76,42 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          try {
+            await videoRef.current.play();
+          } catch (playErr) {
+            console.warn("video.play() cảnh báo:", playErr);
+          }
         }
-      } catch (err) {
-        console.error("Lỗi khi mở camera:", err);
-        setError("Không thể truy cập camera. Vui lòng cấp quyền sử dụng camera trong cài đặt trình duyệt.");
+      } catch (err: unknown) {
+        console.error("Lỗi khi mở webcam camera:", err);
+        const domErr = err as { name?: string; message?: string };
+        const errName = domErr.name || "";
+        const errMsg = domErr.message || "";
+
+        if (errMsg === "INSECURE_OR_UNSUPPORTED") {
+          setError(
+            "Trình duyệt không hỗ trợ WebRTC Camera hoặc kết nối hiện tại không an toàn.\n" +
+            "Vui lòng truy cập qua https:// hoặc http://localhost (trình duyệt chặn mở camera qua địa chỉ IP HTTP thông thường)."
+          );
+        } else if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+          setError(
+            "Quyền truy cập Camera đã bị từ chối.\n\n" +
+            "1. Nếu trình duyệt không hiện hộp thoại hỏi quyền: Nhấp vào biểu tượng Ổ khóa / Camera trên thanh địa chỉ URL và chọn 'Cho phép' (Allow).\n" +
+            "2. Trên macOS: Mở Cài đặt hệ thống (System Settings) > Quyền riêng tư & Bảo mật (Privacy & Security) > Camera, và bật cấp quyền cho trình duyệt (Chrome/Safari/Brave/Edge)."
+          );
+        } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+          setError("Không tìm thấy thiết bị camera/webcam nào trên máy tính này.");
+        } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+          setError("Không thể khởi động camera do đang bị ứng dụng khác sử dụng (Zoom, FaceTime, Photo Booth...) hoặc bị khóa phần cứng.");
+        } else if (errName === "OverconstrainedError") {
+          setError("Camera không hỗ trợ độ phân giải hoặc thông số kỹ thuật yêu cầu.");
+        } else {
+          setError(`Không thể truy cập camera: ${errMsg || errName || "Lỗi không xác định"}. Vui lòng kiểm tra quyền camera trong cài đặt trình duyệt.`);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
       }
     }
 
@@ -65,17 +133,9 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
         streamRef.current = null;
       }
     };
-  }, [isOpen]);
+  }, [isOpen, handleClose, retryTrigger]);
 
-  const handleClose = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    onClose();
-  };
-
-  const handleCapture = () => {
+  const handleCapture = async () => {
     if (!videoRef.current) return;
 
     const video = videoRef.current;
@@ -84,19 +144,24 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
     canvas.height = video.videoHeight || 720;
     const ctx = canvas.getContext("2d");
 
-    if (ctx) {
+    if (!ctx) {
+      setError("Không thể xử lý ảnh từ camera. Vui lòng thử lại.");
+      return;
+    }
+
+    try {
+      setIsCapturing(true);
       ctx.drawImage(video, 0, 0);
-      canvas.toBlob(
-        (blob) => {
-          if (blob) {
-            const file = new File([blob], `webcam_${Date.now()}.jpg`, { type: "image/jpeg" });
-            onCapture(file);
-          }
-          handleClose();
-        },
-        "image/jpeg",
-        0.9
-      );
+      const blob = await canvasToBlob(canvas, "image/jpeg", 0.9);
+      const mimeType = blob.type || "image/jpeg";
+      const file = new File([blob], `webcam_${Date.now()}${getImageExtension(mimeType)}`, { type: mimeType });
+      onCapture(file);
+      handleClose();
+    } catch (captureError) {
+      console.error("Không thể xử lý ảnh từ camera:", captureError);
+      setError("Không thể xử lý ảnh từ camera. Vui lòng thử lại.");
+    } finally {
+      setIsCapturing(false);
     }
   };
 
@@ -105,15 +170,39 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
   return (
     <Portal>
       <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Camera chụp ảnh">
-        {error && <div className={styles.errorBox}>{error}</div>}
-        <div className={styles.videoWrapper}>
+        {(isLoading || isCapturing) && (
+          <div className={styles.loadingBox}>
+            <Loader2 size={18} />
+            <span>{isCapturing ? "Đang xử lý ảnh..." : "Đang kết nối camera..."}</span>
+          </div>
+        )}
+
+        {error && (
+          <div className={styles.errorBox}>
+            <div className={styles.errorHeader}>
+              <AlertCircle size={18} />
+              <span>Không thể mở Camera</span>
+            </div>
+            <div>{error}</div>
+            <button
+              type="button"
+              onClick={() => setRetryTrigger((prev) => prev + 1)}
+              className={styles.btnRetry}
+            >
+              <RefreshCw size={14} /> Thử lại
+            </button>
+          </div>
+        )}
+
+        <div className={styles.videoWrapper} style={{ display: error ? "none" : "flex" }}>
           <video ref={videoRef} autoPlay playsInline muted className={styles.video} />
         </div>
+
         <div className={styles.controls}>
           <button type="button" onClick={handleClose} className={styles.btnCancel}>
-            Hủy
+            {error ? "Đóng" : "Hủy"}
           </button>
-          {!error && (
+          {!error && !isLoading && !isCapturing && (
             <button type="button" onClick={handleCapture} className={styles.btnCapture}>
               <Camera size={18} /> Chụp ảnh
             </button>
