@@ -40,7 +40,9 @@ export const payOsCreateResponseSchema = z.object({
   currency: z.literal("VND"),
   paymentLinkId: z.string().min(1).max(100),
   status: z.enum(["PENDING", "CANCELLED", "UNDERPAID", "PAID", "EXPIRED", "PROCESSING", "FAILED"]),
-  expiredAt: z.number().int().optional(),
+  // Treat null as absent because this provider field is optional and the app
+  // does not use it to make payment-state decisions.
+  expiredAt: z.number().int().nullable().optional(),
   checkoutUrl: z.string().url(),
   qrCode: z.string().min(1).max(10_000),
 });
@@ -66,12 +68,12 @@ export const payOsPaymentLinkSchema = z.object({
     counterAccountName: nullableText,
     counterAccountNumber: nullableText,
   }).passthrough()),
-  cancellationReason: z.string().nullable(),
-  canceledAt: z.string().nullable(),
+  // Pending links may omit cancellation metadata entirely.
+  cancellationReason: z.string().nullable().optional(),
+  canceledAt: z.string().nullable().optional(),
 }).passthrough();
 
 export type PayOsWebhook = z.infer<typeof payOsWebhookSchema>;
 export type PayOsWebhookData = z.infer<typeof payOsWebhookDataSchema>;
 export type PayOsCreateResponse = z.infer<typeof payOsCreateResponseSchema>;
 export type PayOsPaymentLink = z.infer<typeof payOsPaymentLinkSchema>;
-

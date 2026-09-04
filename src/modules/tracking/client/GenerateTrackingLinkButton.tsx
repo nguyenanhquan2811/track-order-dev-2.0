@@ -3,6 +3,12 @@
 import { useState } from "react";
 import { generateTrackingLinkCommand as generateTrackingLinkAction } from "@/modules/tracking/actions";
 import { Copy, Check, Loader2 } from "lucide-react";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
+import {
+    TrackingLinkGenerationError,
+    writeTrackingLinkToClipboard,
+} from "./writeTrackingLinkToClipboard";
 
 interface Props {
     orderCode: string;
@@ -11,29 +17,26 @@ interface Props {
 export default function GenerateTrackingLinkButton({ orderCode }: Props) {
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { feedback, setError, clearFeedback } = useFeedback();
 
     async function handleGenerateAndCopy() {
         if (loading) return;
 
         setLoading(true);
-        setError(null);
+        clearFeedback();
 
         try {
-            const result = await generateTrackingLinkAction(orderCode);
-            if (!result.success || !result.link) {
-                setError(result.error || "Đã có lỗi xảy ra khi tạo link.");
-                return;
-            }
-            const item = new ClipboardItem({
-                'text/plain': new Blob([result.link], { type: 'text/plain' }),
-            });
-            await navigator.clipboard.write([item]);
+            await writeTrackingLinkToClipboard(
+                () => generateTrackingLinkAction(orderCode),
+            );
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
-        } catch {
-            setError("Không thể sao chép link. Vui lòng thử lại.");
-            setTimeout(() => setError(null), 3000);
+        } catch (caughtError) {
+            setError(
+                caughtError instanceof TrackingLinkGenerationError
+                    ? caughtError.message
+                    : "Không thể sao chép link. Vui lòng thử lại.",
+            );
         } finally {
             setLoading(false);
         }
@@ -65,20 +68,7 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
                 )}
             </button>
 
-            {error && (
-                <span style={{
-                    position: 'absolute',
-                    top: '10%',
-                    left: "50%",
-                    marginTop: '4px',
-                    transform: "translateX(-50%)",
-                    color: 'var(--color-danger, red)',
-                    fontSize: '0.75rem',
-                    whiteSpace: 'nowrap'
-                }}>
-                    {error}
-                </span>
-            )}
+            <ActionFeedback value={feedback} onClose={clearFeedback} />
             <style jsx>{`
                 @keyframes spin {
                     from { transform: rotate(0deg); }

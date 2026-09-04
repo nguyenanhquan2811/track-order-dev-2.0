@@ -8,6 +8,7 @@ import {
 import { Clock, Link2 } from "lucide-react";
 import styles from "./page.module.css";
 import { EXPIRY_DAYS } from "./constants";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 
 export default function GenerateLinkTrackingPage() {
     const [orderCode, setOrderCode] = useState("");
@@ -16,6 +17,7 @@ export default function GenerateLinkTrackingPage() {
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [showRevokeConfirm, setShowRevokeConfirm] = useState(false);
 
     async function handleGenerate() {
         setFeedback(null);
@@ -66,11 +68,19 @@ export default function GenerateLinkTrackingPage() {
         }
     }
 
-    async function handleRevoke() {
+    function handleRevokeClick() {
         const formattedOrderCode = orderCode.trim().toUpperCase().startsWith('BH')
             ? orderCode.trim().toUpperCase()
             : 'BH' + orderCode.trim().toUpperCase();
-        if (!formattedOrderCode || !window.confirm(`Thu hồi tất cả link đang hoạt động của ${formattedOrderCode}?`)) return;
+        if (!formattedOrderCode) return;
+        setShowRevokeConfirm(true);
+    }
+
+    async function handleConfirmRevoke() {
+        const formattedOrderCode = orderCode.trim().toUpperCase().startsWith('BH')
+            ? orderCode.trim().toUpperCase()
+            : 'BH' + orderCode.trim().toUpperCase();
+        if (!formattedOrderCode) return;
         setLoading(true);
         setFeedback(null);
         try {
@@ -79,11 +89,14 @@ export default function GenerateLinkTrackingPage() {
                 setLink("");
                 setExpiresAt(null);
                 setFeedback({ type: "success", text: `Đã thu hồi ${result.revoked} link.` });
+                setShowRevokeConfirm(false);
             } else {
                 setFeedback({ type: "error", text: result.error });
+                setShowRevokeConfirm(false);
             }
         } catch {
             setFeedback({ type: "error", text: "Không thể thu hồi link. Vui lòng thử lại." });
+            setShowRevokeConfirm(false);
         } finally {
             setLoading(false);
         }
@@ -145,7 +158,7 @@ export default function GenerateLinkTrackingPage() {
                     </button>
                     <button
                         className={styles.btnGenerate}
-                        onClick={handleRevoke}
+                        onClick={handleRevokeClick}
                         disabled={loading || !orderCode.trim()}
                         type="button"
                     >
@@ -193,6 +206,19 @@ export default function GenerateLinkTrackingPage() {
                         )}
                     </div>
                 </div>
+            )}
+            {showRevokeConfirm && (
+                <ConfirmDialog
+                    isOpen={showRevokeConfirm}
+                    title="Thu hồi link theo dõi"
+                    description={`Bạn có chắc chắn muốn thu hồi tất cả link đang hoạt động của đơn hàng ${orderCode.trim().toUpperCase().startsWith('BH') ? orderCode.trim().toUpperCase() : 'BH' + orderCode.trim().toUpperCase()} không?`}
+                    variant="danger"
+                    confirmText={loading ? "Đang thu hồi..." : "Thu hồi link"}
+                    cancelText="Hủy"
+                    isSubmitting={loading}
+                    onConfirm={handleConfirmRevoke}
+                    onCancel={() => setShowRevokeConfirm(false)}
+                />
             )}
         </section>
     );

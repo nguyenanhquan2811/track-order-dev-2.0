@@ -1,6 +1,6 @@
 // layout dashboard
 import { auth } from "@/infrastructure/auth";
-import { Navbar } from "@/shared/components/Narbar";
+import { Navbar } from "@/shared/components/Navbar";
 import styles from "./layout.module.css";
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import { RealtimeBrokerProvider } from '@/modules/realtime/context/RealtimeContext';

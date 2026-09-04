@@ -2,7 +2,7 @@ import { APIError, InvalidSignatureError, PayOS } from "@payos/node";
 import { describe, expect, it, vi } from "vitest";
 import { SdkPayOsGateway } from "./client";
 import { normalizePayOsWebhook } from "./normalize";
-import { payOsWebhookSchema } from "./schema";
+import { payOsCreateResponseSchema, payOsPaymentLinkSchema, payOsWebhookSchema } from "./schema";
 
 const checksumKey = "1a54716c8f0efb2744fb28b6e38b25da7f67a925d98bc1c18bd8faaecadd7675";
 const data = {
@@ -108,6 +108,65 @@ describe("payOS provider contract", () => {
       message: "Không thể xác minh chữ ký dữ liệu payOS trả về.",
       retryable: false,
       status: null,
+    });
+  });
+
+  it("accepts nullable expiry and omitted cancellation metadata from payOS", () => {
+    expect(payOsCreateResponseSchema.parse({
+      bin: "970422",
+      accountNumber: "1017588888",
+      accountName: "CONG TY TEST",
+      amount: 500000,
+      description: "BH12345",
+      orderCode: 42,
+      currency: "VND",
+      paymentLinkId: "124c33293c434a85be5b7f8761a27a07",
+      status: "PENDING",
+      expiredAt: null,
+      checkoutUrl: "https://pay.payos.vn/web/124c33293c434a85be5b7f8761a27a07",
+      qrCode: "0002010102123857",
+    })).toMatchObject({ expiredAt: null });
+
+    expect(payOsPaymentLinkSchema.parse({
+      id: "124c33293c434a85be5b7f8761a27a07",
+      orderCode: 42,
+      amount: 500000,
+      amountPaid: 0,
+      amountRemaining: 500000,
+      status: "PENDING",
+      createdAt: "2026-09-04T14:46:00.000Z",
+      transactions: [],
+    })).not.toHaveProperty("cancellationReason");
+  });
+
+  it("identifies the invalid response field without exposing its value", async () => {
+    const client = {
+      paymentRequests: {
+        create: vi.fn().mockResolvedValue({
+          bin: "970422",
+          accountNumber: "1017588888",
+          accountName: null,
+          amount: 500000,
+          description: "BH12345",
+          orderCode: 42,
+          currency: "VND",
+          paymentLinkId: "124c33293c434a85be5b7f8761a27a07",
+          status: "PENDING",
+          checkoutUrl: "https://pay.payos.vn/web/124c33293c434a85be5b7f8761a27a07",
+          qrCode: "0002010102123857",
+        }),
+      },
+    } as unknown as PayOS;
+
+    await expect(new SdkPayOsGateway(client).createPaymentRequest({
+      orderCode: 42,
+      amount: 500000,
+      description: "BH12345",
+      returnUrl: "https://app.test/return",
+      cancelUrl: "https://app.test/cancel",
+    })).rejects.toMatchObject({
+      message: expect.stringContaining("accountName: Invalid input: expected string, received null"),
+      retryable: false,
     });
   });
 });

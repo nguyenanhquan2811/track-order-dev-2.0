@@ -57,10 +57,21 @@ function apiErrorMessage(error: APIError): string {
   return `Yêu cầu tới payOS thất bại${suffix}${description ? `: ${description}` : ""}.`;
 }
 
+function schemaErrorMessage(error: ZodError): string {
+  const details = error.issues.slice(0, 3).map((issue) => {
+    const path = issue.path.length > 0 ? issue.path.map(String).join(".") : "response";
+    const message = safeProviderErrorText(issue.message, 120) ?? issue.code;
+    return `${path}: ${message}`;
+  });
+  return details.length > 0
+    ? `Dữ liệu payOS trả về không đúng hợp đồng tích hợp (${details.join("; ")}).`
+    : "Dữ liệu payOS trả về không đúng hợp đồng tích hợp.";
+}
+
 function providerError(error: unknown): PayOsProviderError {
   if (error instanceof PayOsProviderError) return error;
   if (error instanceof ZodError) {
-    return new PayOsProviderError("Dữ liệu payOS trả về không đúng hợp đồng tích hợp.", false, null);
+    return new PayOsProviderError(schemaErrorMessage(error), false, null);
   }
   if (error instanceof InvalidSignatureError) {
     return new PayOsProviderError("Không thể xác minh chữ ký dữ liệu payOS trả về.", false, null);

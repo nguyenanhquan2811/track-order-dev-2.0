@@ -14,6 +14,7 @@ import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
 import { compressImage } from "@/shared/components/order/OrderPhotos";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
 
 function LocalImagePreview({ file, index }: { file: File; index: number }) {
     const [previewUrl, setPreviewUrl] = useState("");
@@ -70,61 +71,8 @@ export default function CreateOrderForm({
 
     // Camera states cho máy tính
     const [showWebcam, setShowWebcam] = useState(false);
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const streamRef = useRef<MediaStream | null>(null);
 
-    useEffect(() => {
-        if (showWebcam && videoRef.current && streamRef.current) {
-            videoRef.current.srcObject = streamRef.current;
-        }
-    }, [showWebcam]);
 
-    // xử lý mở máy ảnh
-    const startWebcam = async () => {
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-            streamRef.current = stream;
-            setShowWebcam(true);
-        } catch {
-            try {
-                // Thử lại với camera mặc định (ví dụ camera trước hoặc webcam PC)
-                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-                streamRef.current = stream;
-                setShowWebcam(true);
-            } catch {
-                setError("Không mở được camera. Hãy cấp quyền máy ảnh cho trình duyệt.");
-            }
-        }
-    };
-
-    // chụp ảnh từ camera
-    const captureWebcam = () => {
-        if (videoRef.current) {
-            const canvas = document.createElement("canvas");
-            canvas.width = videoRef.current.videoWidth;
-            canvas.height = videoRef.current.videoHeight;
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.drawImage(videoRef.current, 0, 0);
-                canvas.toBlob((blob) => {
-                    if (blob) {
-                        const file = new File([blob], `webcam_${Date.now()}.jpg`, { type: "image/jpeg" });
-                        handleAddFiles([file]);
-                    }
-                    closeWebcam();
-                }, "image/jpeg", 0.9);
-            }
-        }
-    };
-
-    // đóng camera
-    const closeWebcam = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        setShowWebcam(false);
-    };
 
     // xử lý mở camera trên mobile
     const handleOpenCamera = () => {
@@ -173,7 +121,7 @@ export default function CreateOrderForm({
             input.click();
         } else {
             // Trên Desktop/Laptop: Mở WebRTC Modal
-            startWebcam();
+            setShowWebcam(true);
         }
     };
 
@@ -665,33 +613,11 @@ export default function CreateOrderForm({
             </div>
 
             {/* Modal hiển thị Camera WebRTC dành cho máy tính */}
-            {showWebcam && (
-                <div style={{
-                    position: "fixed",
-                    top: 0, left: 0, width: "100vw", height: "100vh",
-                    backgroundColor: "black", zIndex: 99999,
-                    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center"
-                }}>
-                    <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        style={{ width: "100%", maxHeight: "80vh", objectFit: "contain" }}
-                    />
-                    <div style={{ display: "flex", gap: "20px", marginTop: "20px" }}>
-                        <button
-                            type="button"
-                            onClick={closeWebcam}
-                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-danger)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
-                        >Hủy</button>
-                        <button
-                            type="button"
-                            onClick={captureWebcam}
-                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-success)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
-                        >📸 Chụp ảnh</button>
-                    </div>
-                </div>
-            )}
+            <WebcamCaptureModal
+                isOpen={showWebcam}
+                onClose={() => setShowWebcam(false)}
+                onCapture={(file) => handleAddFiles([file])}
+            />
         </form>
     );
 }

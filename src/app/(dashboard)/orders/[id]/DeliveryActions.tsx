@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { updateDeliveryFromPanelCommand } from "@/modules/orders/actions";
 import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
-import { OrderRealtimeConflictDialog } from "@/shared/components/order/OrderRealtimeConflictDialog";
-import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useOrderActionPanel, type DeliverySnapshot } from "./OrderActionPanelContext";
 import { OrderDelivery } from "@prisma/client";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
@@ -101,7 +102,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
   const [dirtyFields, setDirtyFields] = useState<DeliveryDirtyFields>(CLEAN_FIELDS);
   const [conflict, setConflict] = useState<DeliverySnapshot | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<ActionFeedbackValue>(null);
+  const { feedback, setFeedback, clearFeedback } = useFeedback();
   const lastServerSnapshot = useRef(initialSnapshot);
   const isDirty = Object.values(dirtyFields).some(Boolean);
   const { markDirty, markClean } = useDirtyGuard(refresh);
@@ -138,12 +139,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
     return () => window.clearTimeout(timer);
   }, [initialAddress, initialDispatchNote, initialShipperId, initialVehicle, isDirty]);
 
-  // nếu có feedback thì hiển thị trong 5s
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
+
 
   // chấp nhận thay đổi thông tin vận chuyển khi có sự kiện realtime
   function acceptRemoteChange() {
@@ -244,13 +240,17 @@ export function DeliveryActions(props: DeliveryActionsProps) {
   return (
     <div className={styles.subActionCard}>
       {conflict && (
-        <OrderRealtimeConflictDialog
-          scope="delivery"
-          onAcceptRemote={acceptRemoteChange}
-          onContinueEditing={continueEditing}
+        <ConfirmDialog
+          variant="warning"
+          title="Có cập nhật mới"
+          description="Có cập nhật mới cho thông tin giao hàng ghi đè thông tin đang chỉnh sửa. Bạn có muốn chấp nhận thay đổi hay tiếp tục chỉnh sửa?"
+          confirmText="Chấp nhận thay đổi"
+          cancelText="Tiếp tục chỉnh sửa"
+          onConfirm={acceptRemoteChange}
+          onCancel={continueEditing}
         />
       )}
-      <ActionFeedback value={feedback} />
+      <ActionFeedback value={feedback} onDismiss={clearFeedback} />
       <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--color-primary)" }}>
         THÔNG TIN ĐIỀU PHỐI VẬN CHUYỂN
       </span>

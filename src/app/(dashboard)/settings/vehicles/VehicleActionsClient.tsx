@@ -8,7 +8,7 @@ import {
   updateVehicleAction,
 } from "@/modules/vehicles/actions";
 import type { VehicleListItem } from "@/modules/vehicles/types";
-import { Portal } from "@/shared/components/Portal";
+import { Modal } from "@/shared/components/Modal";
 import styles from "./page.module.css";
 
 interface VehicleFormValue {
@@ -114,29 +114,7 @@ function VehicleFormFields({ value, pending }: { value: VehicleFormValue; pendin
   );
 }
 
-function ModalHeader({
-  title,
-  titleId,
-  subtitle,
-  onClose,
-}: {
-  title: string;
-  titleId: string;
-  subtitle: string;
-  onClose: () => void;
-}) {
-  return (
-    <div className={styles.modalHeader}>
-      <div>
-        <h2 id={titleId} className={styles.modalTitle}>{title}</h2>
-        <p className={styles.modalSubtitle}>{subtitle}</p>
-      </div>
-      <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Đóng">
-        <X size={18} />
-      </button>
-    </div>
-  );
-}
+
 
 export function CreateVehicleButton() {
   const [open, setOpen] = useState(false);
@@ -175,30 +153,24 @@ export function CreateVehicleButton() {
       >
         <Plus size={17} /> Thêm xe
       </button>
-      {open && (
-        <Portal>
-          <div className={styles.modalOverlay} onMouseDown={(event) => event.target === event.currentTarget && close()}>
-            <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="create-vehicle-title">
-              <ModalHeader
-                title="Thêm xe mới"
-                titleId="create-vehicle-title"
-                subtitle="Xe hoạt động sẽ xuất hiện ngay trong danh sách chọn của đơn hàng."
-                onClose={close}
-              />
-              <form ref={formRef} onSubmit={submit}>
-                <VehicleFormFields value={EMPTY_VEHICLE} pending={pending} />
-                {feedback && <p className={feedback.type === "success" ? styles.successMessage : styles.errorMessage}>{feedback.text}</p>}
-                <div className={styles.modalActions}>
-                  <button type="button" className={styles.secondaryButton} onClick={close} disabled={pending}>Hủy</button>
-                  <button type="submit" className={styles.primaryButton} disabled={pending}>
-                    {pending ? "Đang thêm..." : "Thêm vào danh mục"}
-                  </button>
-                </div>
-              </form>
-            </div>
+      <Modal
+        isOpen={open}
+        onClose={close}
+        title="Thêm xe mới"
+        titleId="create-vehicle-title"
+        subtitle="Xe hoạt động sẽ xuất hiện ngay trong danh sách chọn của đơn hàng."
+      >
+        <form ref={formRef} onSubmit={submit}>
+          <VehicleFormFields value={EMPTY_VEHICLE} pending={pending} />
+          {feedback && <p className={feedback.type === "success" ? styles.successMessage : styles.errorMessage}>{feedback.text}</p>}
+          <div className={styles.modalActions}>
+            <button type="button" className={styles.secondaryButton} onClick={close} disabled={pending}>Hủy</button>
+            <button type="submit" className={styles.primaryButton} disabled={pending}>
+              {pending ? "Đang thêm..." : "Thêm vào danh mục"}
+            </button>
           </div>
-        </Portal>
-      )}
+        </form>
+      </Modal>
     </>
   );
 }
@@ -254,41 +226,35 @@ export function EditVehicleButton({ vehicle }: { vehicle: VehicleListItem }) {
       <button type="button" className={styles.editButton} onClick={() => { setOpen(true); setFeedback(null); }}>
         Chỉnh sửa
       </button>
-      {open && (
-        <Portal>
-          <div className={styles.modalOverlay} onMouseDown={(event) => event.target === event.currentTarget && close()}>
-            <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="edit-vehicle-title">
-              <ModalHeader
-                title="Chỉnh sửa thông tin xe"
-                titleId="edit-vehicle-title"
-                subtitle={`${vehicle.name} · ${vehicle.licensePlate}`}
-                onClose={close}
-              />
-              <form onSubmit={submit}>
-                <VehicleFormFields value={value} pending={pending} />
-                {feedback && <p className={feedback.type === "success" ? styles.successMessage : styles.errorMessage}>{feedback.text}</p>}
-                <div className={styles.modalActionsBetween}>
-                  <button
-                    type="button"
-                    className={vehicle.isActive ? styles.deactivateButton : styles.activateButton}
-                    onClick={toggleActive}
-                    disabled={pending}
-                  >
-                    {vehicle.isActive ? <PowerOff size={16} /> : <Power size={16} />}
-                    {vehicle.isActive ? "Ngừng sử dụng" : "Cho hoạt động"}
-                  </button>
-                  <div className={styles.modalActions}>
-                    <button type="button" className={styles.secondaryButton} onClick={close} disabled={pending}>Hủy</button>
-                    <button type="submit" className={styles.primaryButton} disabled={pending}>
-                      {pending ? "Đang lưu..." : "Lưu thay đổi"}
-                    </button>
-                  </div>
-                </div>
-              </form>
+      <Modal
+        isOpen={open}
+        onClose={close}
+        title="Chỉnh sửa thông tin xe"
+        titleId="edit-vehicle-title"
+        subtitle={`${vehicle.name} · ${vehicle.licensePlate}`}
+      >
+        <form onSubmit={submit}>
+          <VehicleFormFields value={value} pending={pending} />
+          {feedback && <p className={feedback.type === "success" ? styles.successMessage : styles.errorMessage}>{feedback.text}</p>}
+          <div className={styles.modalActionsBetween}>
+            <button
+              type="button"
+              className={vehicle.isActive ? styles.deactivateButton : styles.activateButton}
+              onClick={toggleActive}
+              disabled={pending}
+            >
+              {vehicle.isActive ? <PowerOff size={16} /> : <Power size={16} />}
+              {vehicle.isActive ? "Ngừng sử dụng" : "Cho hoạt động"}
+            </button>
+            <div className={styles.modalActions}>
+              <button type="button" className={styles.secondaryButton} onClick={close} disabled={pending}>Hủy</button>
+              <button type="submit" className={styles.primaryButton} disabled={pending}>
+                {pending ? "Đang lưu..." : "Lưu thay đổi"}
+              </button>
             </div>
           </div>
-        </Portal>
-      )}
+        </form>
+      </Modal>
     </>
   );
 }

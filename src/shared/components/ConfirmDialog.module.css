@@ -1,7 +1,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   display: flex;
@@ -15,11 +15,11 @@
 .dialog {
   background: var(--color-surface, #ffffff);
   color: var(--color-text, #111827);
-  border-radius: 16px;
+  border-radius: var(--radius-xl, 16px);
   width: 100%;
   max-width: 440px !important;
   padding: 1.75rem;
-  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.05);
   animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
@@ -33,13 +33,32 @@
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: rgba(3, 105, 161, 0.1);
-  color: var(--color-primary, #0369a1);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 1rem;
   flex-shrink: 0;
+}
+
+/* Biến thể màu sắc dựa trên globals.css */
+.variantDanger .iconWrapper {
+  background: #fee2e2;
+  color: var(--color-danger, #b91c1c);
+}
+
+.variantSuccess .iconWrapper {
+  background: #dcfce7;
+  color: var(--color-status-delivered-text, #15803d);
+}
+
+.variantWarning .iconWrapper {
+  background: #fef3c7;
+  color: var(--color-warning, #b46505);
+}
+
+.variantPrimary .iconWrapper {
+  background: rgba(3, 105, 161, 0.1);
+  color: var(--color-primary, #0369a1);
 }
 
 .badge {
@@ -67,20 +86,24 @@
   font-size: 0.925rem;
   color: var(--color-muted, #6b7280);
   line-height: 1.55;
-  margin: 0 0 1rem;
+  margin: 0 0 1.25rem;
   max-width: 380px;
+}
+
+.customContent {
+  width: 100%;
+  margin-bottom: 1.25rem;
 }
 
 .notePreview {
   width: 100%;
   background: var(--color-bg, #f4f6fb);
   border: 1px dashed var(--color-border, #e5e7eb);
-  border-radius: 8px;
+  border-radius: var(--radius-md, 8px);
   padding: 0.625rem 0.75rem;
   font-size: 0.825rem;
   color: var(--color-text, #111827);
   text-align: left;
-  margin-bottom: 1.25rem;
   word-break: break-word;
   box-sizing: border-box;
 }
@@ -108,14 +131,14 @@
   flex: 1;
   min-height: 44px;
   padding: 0.7rem 1rem;
-  border-radius: 10px;
-  background-color: var(--color-muted, #6b7280);
-  color: #ffffff;
-  border: 1px solid var(--color-muted, #6b7280);
+  border-radius: var(--radius-md, 8px);
+  background-color: var(--color-surface, #ffffff);
+  color: var(--color-muted, #6b7280);
+  border: 1px solid var(--color-border, #e5e7eb);
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -124,9 +147,10 @@
 }
 
 .btnCancel:hover:not(:disabled) {
-  opacity: 0.9;
+  background-color: var(--color-bg, #f4f6fb);
+  color: var(--color-text, #111827);
+  border-color: #d1d5db;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(107, 114, 128, 0.3);
 }
 
 .btnCancel:active:not(:disabled) {
@@ -142,10 +166,9 @@
   flex: 1;
   min-height: 44px;
   padding: 0.7rem 1rem;
-  border-radius: 10px;
-  background-color: var(--color-primary, #0369a1);
+  border-radius: var(--radius-md, 8px);
+  border: none;
   color: #ffffff;
-  border: 1px solid var(--color-primary, #0369a1);
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
@@ -158,10 +181,44 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.btnConfirm:hover:not(:disabled) {
-  opacity: 0.92;
+.variantDanger .btnConfirm {
+  background-color: var(--color-danger, #b91c1c);
+}
+
+.variantDanger .btnConfirm:hover:not(:disabled) {
+  background-color: #991b1b;
+  box-shadow: 0 4px 14px rgba(185, 28, 28, 0.35);
   transform: translateY(-1px);
+}
+
+.variantSuccess .btnConfirm {
+  background-color: var(--color-status-delivered-text, #15803d);
+}
+
+.variantSuccess .btnConfirm:hover:not(:disabled) {
+  background-color: #166534;
+  box-shadow: 0 4px 14px rgba(21, 128, 61, 0.35);
+  transform: translateY(-1px);
+}
+
+.variantWarning .btnConfirm {
+  background-color: var(--color-warning, #b46505);
+}
+
+.variantWarning .btnConfirm:hover:not(:disabled) {
+  background-color: #92400e;
+  box-shadow: 0 4px 14px rgba(180, 101, 5, 0.35);
+  transform: translateY(-1px);
+}
+
+.variantPrimary .btnConfirm {
+  background-color: var(--color-primary, #0369a1);
+}
+
+.variantPrimary .btnConfirm:hover:not(:disabled) {
+  opacity: 0.92;
   box-shadow: 0 4px 14px rgba(3, 105, 161, 0.35);
+  transform: translateY(-1px);
 }
 
 .btnConfirm:active:not(:disabled) {
@@ -177,7 +234,6 @@
   from {
     opacity: 0;
   }
-
   to {
     opacity: 1;
   }
@@ -188,18 +244,17 @@
     opacity: 0;
     transform: scale(0.95) translateY(8px);
   }
-
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
 }
 
-/* Mobile optimizations */
+/* Tối ưu màn hình điện thoại */
 @media (max-width: 480px) {
   .dialog {
     padding: 1.25rem 1rem;
-    border-radius: 14px;
+    border-radius: var(--radius-lg, 12px);
     max-width: calc(100vw - 2rem);
   }
 
@@ -216,7 +271,7 @@
 
   .description {
     font-size: 0.875rem;
-    margin-bottom: 0.875rem;
+    margin-bottom: 1rem;
     line-height: 1.5;
   }
 

@@ -4,7 +4,7 @@ import { formatDateTime } from "@/shared/utils/dateTime";
 import OrderBasicInforEdit from "@/shared/components/order/OrderBasicInforEdit";
 import { hasPermission } from "@/permissions/guards";
 import { PERMISSIONS } from "@/permissions/registry";
-import { CopyButton } from "@/shared/components/order/Copy";
+import { CopyButton } from "@/shared/components/CopyButton";
 import GenerateTrackingLinkButton from "@/modules/tracking/client/GenerateTrackingLinkButton";
 
 import styles from "@/shared/components/order/detail.module.css";

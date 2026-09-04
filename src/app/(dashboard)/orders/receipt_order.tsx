@@ -2,7 +2,9 @@
 
 import { assignDriverCommand } from "@/modules/orders/actions";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 
 export interface ReceiptOrderProps {
   orderId: number;
@@ -32,11 +34,12 @@ function BaseDriverActionButton({
   onSuccessNavigate = false,
 }: BaseDriverActionButtonProps) {
   const router = useRouter();
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const { feedback, setSuccess, setError, clearFeedback } = useFeedback(3500);
   const [isPending, startTransition] = useTransition();
 
   const handleAction = async () => {
     if (isPending) return;
+    clearFeedback();
     try {
       const result = await assignDriverCommand({
         orderId,
@@ -46,46 +49,21 @@ function BaseDriverActionButton({
       });
 
       if (result.success) {
-        setFeedback({ type: "success", text: successMessage });
+        setSuccess(successMessage);
         if (onSuccessNavigate) {
           router.push(`/orders/${orderId}`);
-        } else {
-          setTimeout(() => setFeedback(null), 3000);
         }
       } else {
-        setFeedback({ type: "error", text: result.error.message });
-        setTimeout(() => setFeedback(null), 4000);
+        setError(result.error.message);
       }
     } catch {
-      setFeedback({ type: "error", text: "Không thể xử lý. Vui lòng thử lại." });
-      setTimeout(() => setFeedback(null), 4000);
+      setError("Không thể xử lý. Vui lòng thử lại.");
     }
   };
 
   return (
     <div style={{ width: "100%", display: "flex", flexDirection: "column" }}>
-      {feedback && (
-        <p
-          role={feedback.type === "error" ? "alert" : "status"}
-          style={{
-            backgroundColor:
-              feedback.type === "success" ? "var(--color-success)" : "var(--color-danger)",
-            color: "var(--color-surface)",
-            borderRadius: "var(--radius-md)",
-            padding: "10px 16px",
-            position: "fixed",
-            top: "10%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-            zIndex: 99999,
-            boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-            fontSize: "0.85rem",
-            fontWeight: 600,
-          }}
-        >
-          {feedback.text}
-        </p>
-      )}
+      <ActionFeedback value={feedback} onClose={clearFeedback} />
 
       <button
         type="button"

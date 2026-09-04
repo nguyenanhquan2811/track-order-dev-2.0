@@ -8,6 +8,8 @@ import {
   retryPaymentProviderRequestAction,
 } from "@/modules/payments/actions";
 import { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
 import styles from "./PaymentOperations.module.css";
 
@@ -149,29 +151,25 @@ export function PaymentOperations({
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const { feedback, setFeedback, clearFeedback } = useFeedback();
   const intent = data.intent;
   const selectedTotal = useMemo(() => intent?.transactions
     .filter((transaction) => selected.includes(transaction.id))
     .reduce((sum, transaction) => sum + BigInt(transaction.amount), BigInt(0)) ?? BigInt(0), [intent, selected]);
-
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
 
   if (!intent) {
     return <div className={styles.empty}>Đơn hàng cũ chưa có yêu cầu thanh toán chuyển khoản mới.</div>;
   }
   const intentId = intent.id;
 
+  //
   function toggleTransaction(transactionId: string) {
     setSelected((current) => current.includes(transactionId)
       ? current.filter((id) => id !== transactionId)
       : [...current, transactionId]);
   }
 
+  // 
   async function approve() {
     setIsSubmitting(true);
     setFeedback(null);
@@ -202,6 +200,7 @@ export function PaymentOperations({
     }
   }
 
+  // hiển thị lỗi thiếu note khi từ chối thanh toán
   async function reject() {
     if (!note.trim()) {
       setFeedback({ type: "error", text: "Vui lòng nhập lý do từ chối thanh toán." });
@@ -279,11 +278,7 @@ export function PaymentOperations({
   return (
     <div className={styles.section}>
       {/* hiển thị lỗi hoặc thành công từ server action */}
-      {feedback && (
-        <div className={feedback.type === "success" ? styles.feedbackSuccess : styles.feedbackError} role={feedback.type === "error" ? "alert" : "status"}>
-          {feedback.text}
-        </div>
-      )}
+      <ActionFeedback value={feedback} onDismiss={clearFeedback} />
 
       {/* thông tin tóm tắt thanh toán chuyển khoản */}
       <div className={styles.summary}>

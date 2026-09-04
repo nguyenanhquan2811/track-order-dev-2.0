@@ -5,10 +5,11 @@ import { PaymentStatus, PhotoType } from "@prisma/client";
 import { updatePaymentCommand } from "@/modules/orders/actions";
 import { PAYMENT_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import PhotoUploadSection, { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
-import { OrderRealtimeConflictDialog } from "@/shared/components/order/OrderRealtimeConflictDialog";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
-import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
 
 interface LegacyPaymentActionsProps {
@@ -36,7 +37,7 @@ export function LegacyPaymentActions({
   const [approvalNote, setApprovalNote] = useState("");
   const [conflict, setConflict] = useState<PaymentStatus | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<ActionFeedbackValue>(null);
+  const { feedback, setFeedback, clearFeedback } = useFeedback();
   const lastServerSnapshot = useRef(currentPaymentStatus);
   const isDirty = paymentStatus !== acknowledged || approvalNote.trim().length > 0;
   const { markDirty, markClean } = useDirtyGuard(refresh);
@@ -61,11 +62,7 @@ export function LegacyPaymentActions({
     return () => window.clearTimeout(timer);
   }, [currentPaymentStatus, isDirty]);
 
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
+
 
   function acceptRemoteChange() {
     if (!conflict) return;
@@ -121,13 +118,17 @@ export function LegacyPaymentActions({
   return (
     <div className={styles.subActionCard}>
       {conflict && (
-        <OrderRealtimeConflictDialog
-          scope="payment"
-          onAcceptRemote={acceptRemoteChange}
-          onContinueEditing={continueEditing}
+        <ConfirmDialog
+          variant="warning"
+          title="Có cập nhật mới"
+          description="Có cập nhật mới cho thông tin thanh toán ghi đè thông tin đang chỉnh sửa. Bạn có muốn chấp nhận thay đổi hay tiếp tục chỉnh sửa?"
+          confirmText="Chấp nhận thay đổi"
+          cancelText="Tiếp tục chỉnh sửa"
+          onConfirm={acceptRemoteChange}
+          onCancel={continueEditing}
         />
       )}
-      <ActionFeedback value={feedback} />
+      <ActionFeedback value={feedback} onDismiss={clearFeedback} />
       <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
 
       {canUpdate && (isDirty || currentPaymentStatus !== PaymentStatus.PAID) && createById === actorId ? (

@@ -9,7 +9,9 @@ import { hasPermission } from "@/permissions/guards";
 import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
-import { OrderRealtimeConflictDialog } from "./OrderRealtimeConflictDialog";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 
 type orderProps = {
     orderId: number;
@@ -73,7 +75,7 @@ export default function OrderBasicInforEdit({
     permissions,
 }: orderProps) {
     const [isEditing, setIsEditing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { feedback, setError, clearFeedback } = useFeedback();
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
     const refresh = useCallback(() => router.refresh(), [router]);
@@ -177,6 +179,7 @@ export default function OrderBasicInforEdit({
         setLocalTotalAmount(acknowledged.totalAmount ?? "");
         setDirtyFields(CLEAN_BASIC_FIELDS);
         setPendingRemote(null);
+        clearFeedback();
         setIsEditing(false);
     }
 
@@ -186,7 +189,7 @@ export default function OrderBasicInforEdit({
     }
 
     async function handleUpdate() {
-        setError(null);
+        clearFeedback();
         setIsLoading(true);
 
         const changes = {
@@ -217,6 +220,7 @@ export default function OrderBasicInforEdit({
                 });
                 setDirtyFields(CLEAN_BASIC_FIELDS);
                 setPendingRemote(null);
+                clearFeedback();
                 setIsEditing(false);
                 refresh();
             } else {
@@ -234,15 +238,19 @@ export default function OrderBasicInforEdit({
     return (
         <div>
             {pendingRemote && (
-                <OrderRealtimeConflictDialog
-                    scope="basic"
-                    onAcceptRemote={acceptRemoteChange}
-                    onContinueEditing={continueEditing}
+                <ConfirmDialog
+                    variant="warning"
+                    title="Có cập nhật mới"
+                    description="Có cập nhật mới cho thông tin cơ bản ghi đè thông tin đang chỉnh sửa. Bạn có muốn chấp nhận thay đổi hay tiếp tục chỉnh sửa?"
+                    confirmText="Chấp nhận thay đổi"
+                    cancelText="Tiếp tục chỉnh sửa"
+                    onConfirm={acceptRemoteChange}
+                    onCancel={continueEditing}
                 />
             )}
             {isEditing ? (
                 <div style={editableInfor}>
-                    {error && <div style={errorDisplay}>{error}</div>}
+                    <ActionFeedback value={feedback} onDismiss={clearFeedback} />
 
                     {/* Số chứng từ  */}
                     <div style={editableField}>
@@ -367,7 +375,7 @@ export default function OrderBasicInforEdit({
                     </div>
                 </div>
             ) : (
-                <button style={editButton} onClick={() => setIsEditing(true)}>
+                <button style={editButton} onClick={() => { setIsEditing(true); clearFeedback(); }}>
                     <Pencil size={16} />
                     <p>Chỉnh sửa</p>
                 </button>
@@ -393,14 +401,6 @@ const editableInfor: React.CSSProperties = {
     display: "flex",
     flexDirection: "column",
     gap: "1rem",
-};
-
-const errorDisplay: React.CSSProperties = {
-    color: "var(--color - danger)",
-    background: "rgba(255, 0, 0, 0.08)",
-    padding: "0.5rem",
-    borderRadius: "0.4rem",
-    fontWeight: "600",
 };
 
 const editableField: React.CSSProperties = {

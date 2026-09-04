@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteOrderCommand } from "@/modules/orders/actions";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 
 /**
  * component UI hiển thị nút xóa đơn hàng tại trang chi tiết đơn hàng,
@@ -13,35 +16,29 @@ import { deleteOrderCommand } from "@/modules/orders/actions";
  */
 export function DeleteOrder({ orderId, version }: { orderId: number; version: number }) {
     const [pending, startTransition] = useTransition();
-    const [error, setError] = useState("");
+    const { feedback, setError, clearFeedback } = useFeedback();
+    const [showConfirm, setShowConfirm] = useState(false);
     const router = useRouter();
 
-    function handleDelete() {
-        if (!window.confirm("Bạn có chắc chắn muốn xóa đơn hàng này không? Hành động này không thể hoàn tác.")) {
-            return;
-        }
-
-        setError("");
+    function handleConfirmDelete() {
+        clearFeedback();
         startTransition(async () => {
             try {
                 const res = await deleteOrderCommand({ orderId, version });
                 if (res.success) {
+                    setShowConfirm(false);
                     // Redirect back to orders list
                     router.push("/orders");
                 } else {
                     setError(res.error.message);
+                    setShowConfirm(false);
                 }
             } catch (cause) {
                 setError(cause instanceof Error ? cause.message : "Không thể xóa đơn hàng. Vui lòng thử lại.");
+                setShowConfirm(false);
             }
         });
     }
-
-    useEffect(() => {
-        if (!error) return;
-        const timer = setTimeout(() => setError(""), 5000);
-        return () => clearTimeout(timer);
-    }, [error]);
 
     return (
         <div style={{
@@ -51,7 +48,7 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
         }}>
             <button
                 type="button"
-                onClick={handleDelete}
+                onClick={() => setShowConfirm(true)}
                 disabled={pending}
                 style={{
                     display: "flex",
@@ -77,7 +74,21 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
             >
                 {pending ? "Đang xóa..." : "Xóa Đơn Hàng"}
             </button>
-            {error && <p style={{ color: "var(--color-danger)", fontSize: "0.7rem", marginTop: "0.25rem" }}>{error}</p>}
+            <ActionFeedback value={feedback} onClose={clearFeedback} />
+
+            {showConfirm && (
+                <ConfirmDialog
+                    isOpen={showConfirm}
+                    title="Xác nhận xóa đơn hàng"
+                    description="Bạn có chắc chắn muốn xóa đơn hàng này không? Hành động này không thể hoàn tác."
+                    variant="danger"
+                    confirmText={pending ? "Đang xóa..." : "Xóa đơn hàng"}
+                    cancelText="Hủy"
+                    isSubmitting={pending}
+                    onConfirm={handleConfirmDelete}
+                    onCancel={() => setShowConfirm(false)}
+                />
+            )}
         </div>
     );
 }

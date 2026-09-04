@@ -11,6 +11,10 @@ import { deletePhotoCommand } from "@/modules/orders/actions";
 import { uploadOrderPhotosDirect } from "@/modules/orders/client/uploadOrderPhotos";
 import { PhotoType } from "@prisma/client";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 
 
 
@@ -31,25 +35,11 @@ export default function PhotoUploadSection({
 }) {
     const [isUploading, setIsUploading] = useState(false);
     const [isOver, setIsOver] = useState(false);
-    const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+    const { feedback, setFeedback, clearFeedback } = useFeedback();
 
     // Camera states cho máy tính
     const [showWebcam, setShowWebcam] = useState(false);
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const streamRef = useRef<MediaStream | null>(null);
-
-    useEffect(() => {
-        if (showWebcam && videoRef.current && streamRef.current) {
-            videoRef.current.srcObject = streamRef.current;
-        }
-    }, [showWebcam]);
     const isMobile = useIsMobile();
-
-    useEffect(() => {
-        if (!feedback) return;
-        const timer = setTimeout(() => setFeedback(null), 5000);
-        return () => clearTimeout(timer);
-    }, [feedback]);
 
     // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
     const uploadFiles = async (files: FileList | File[]) => {
@@ -142,52 +132,7 @@ export default function PhotoUploadSection({
         }
     };
 
-    // mở camera trên mobile để chụp ảnh trực tiếp 
-    const startWebcam = async () => {
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-            streamRef.current = stream;
-            setShowWebcam(true);
-        } catch {
-            try {
-                // Thử lại với camera mặc định (ví dụ camera trước hoặc webcam PC)
-                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-                streamRef.current = stream;
-                setShowWebcam(true);
-            } catch {
-                setFeedback({ type: "error", text: "Không mở được camera. Hãy cấp quyền máy ảnh cho trình duyệt." });
-            }
-        }
-    };
 
-    // chụp ảnh từ camera
-    const captureWebcam = () => {
-        if (videoRef.current) {
-            const canvas = document.createElement("canvas");
-            canvas.width = videoRef.current.videoWidth;
-            canvas.height = videoRef.current.videoHeight;
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.drawImage(videoRef.current, 0, 0);
-                canvas.toBlob((blob) => {
-                    if (blob) {
-                        const file = new File([blob], `webcam_${Date.now()}.jpg`, { type: "image/jpeg" });
-                        uploadFiles([file]);
-                    }
-                    closeWebcam();
-                }, "image/jpeg", 0.9);
-            }
-        }
-    };
-
-    // đóng camera
-    const closeWebcam = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        setShowWebcam(false);
-    };
 
     // xử lý mở camera trên mobile
     const handleOpenCamera = () => {
@@ -236,7 +181,7 @@ export default function PhotoUploadSection({
             input.click();
         } else {
             // Trên Desktop/Laptop: Mở WebRTC Modal
-            startWebcam();
+            setShowWebcam(true);
         }
     };
 
@@ -256,26 +201,7 @@ export default function PhotoUploadSection({
             onPaste={handlePaste}
         >
 
-            {feedback &&
-                <div role={feedback.type === "error" ? "alert" : "status"} style={{
-                    position: "fixed",
-                    top: "10vh",
-                    left: "50%",
-                    transform: "translateX(-50%)",
-                    zIndex: 100,
-                    padding: "0.75rem 1rem",
-                    fontSize: "1rem",
-                    fontWeight: 800,
-                    lineHeight: "1.5",
-
-                    color: "var(--color-surface)",
-                    backgroundColor: feedback.type === "success" ? "var(--color-success)" : "var(--color-danger)",
-                    borderRadius: "var(--radius-lg)",
-                    textAlign: "center",
-                    boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)"
-                }}>
-                    {feedback.type === "success" ? "✓" : "⚠"} {feedback.text}
-                </div>}
+            <ActionFeedback value={feedback} onClose={clearFeedback} />
             <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
 
             {/* view ảnh đã chụp */}
@@ -371,33 +297,11 @@ export default function PhotoUploadSection({
             <div style={{ borderTop: "2px solid #00000040", marginTop: "1rem", width: "100%", height: "1px" }}></div>
 
             {/* Modal hiển thị Camera WebRTC dành cho máy tính */}
-            {showWebcam && (
-                <div style={{
-                    position: "fixed",
-                    top: 0, left: 0, width: "100vw", height: "100vh",
-                    backgroundColor: "black", zIndex: 99999,
-                    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center"
-                }}>
-                    <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        style={{ width: "100%", maxHeight: "80vh", objectFit: "contain" }}
-                    />
-                    <div style={{ display: "flex", gap: "20px", marginTop: "20px" }}>
-                        <button
-                            type="button"
-                            onClick={closeWebcam}
-                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-danger)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
-                        >Hủy</button>
-                        <button
-                            type="button"
-                            onClick={captureWebcam}
-                            style={{ padding: "12px 24px", borderRadius: "8px", backgroundColor: "var(--color-success)", color: "white", border: "none", fontWeight: "bold", cursor: "pointer", fontSize: "16px" }}
-                        >📸 Chụp ảnh</button>
-                    </div>
-                </div>
-            )}
+            <WebcamCaptureModal
+                isOpen={showWebcam}
+                onClose={() => setShowWebcam(false)}
+                onCapture={(file) => uploadFiles([file])}
+            />
         </div>
     );
 }
@@ -551,7 +455,8 @@ type ViewImageMultiProps = {
 // xem nhiều ảnh 
 export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
-    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
+    const [deleteConfirmIndex, setDeleteConfirmIndex] = useState<number | null>(null);
     const [isOpen, setIsOpen] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -587,28 +492,29 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
     // Phải để ở đây để tránh lỗi infinite render khi chưa có filePaths
     if (!filePaths || filePaths.length === 0) return null;
 
-    const handleDelete = async (index: number) => {
-        // e.stopPropagation(); // Ngăn đóng modal khi click xóa
-        // check confirm
-        if (!window.confirm("Bạn có chắc chắn muốn xóa ảnh này?")) {
-            return;
-        }
+    const handleDelete = (index: number) => {
+        setDeleteConfirmIndex(index);
+    };
 
+    const confirmDelete = async () => {
+        if (deleteConfirmIndex === null) return;
+        const index = deleteConfirmIndex;
         const currentId = photoIds[index];
         if (!currentId || isDeletingId !== null) return;
 
         try {
-            setDeleteError(null);
+            clearDeleteFeedback();
             setIsDeletingId(currentId);
-            // Gọi hàm xóa từ server action hoặc api
             const result = await deletePhotoCommand({ photoId: currentId });
             if (!result.success) {
                 setDeleteError(result.error.message);
                 setIsDeletingId(null);
+                setDeleteConfirmIndex(null);
                 return;
             }
 
             setIsDeletingId(null);
+            setDeleteConfirmIndex(null);
 
             // Xử lý UX sau khi xóa thành công: nếu ảnh cuối thì lùi lại, không thì giữ nguyên index của ảnh tiếp theo
             if (filePaths.length === 1) {
@@ -620,14 +526,13 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
             console.error("Lỗi khi xóa ảnh:", error);
             setDeleteError("Không thể xóa ảnh. Vui lòng thử lại.");
             setIsDeletingId(null);
+            setDeleteConfirmIndex(null);
         }
     };
 
     return (
         <div>
-            {deleteError && (
-                <p role="alert" className={styles.errorText}>{deleteError}</p>
-            )}
+            <ActionFeedback value={deleteFeedback} onClose={clearDeleteFeedback} />
             {/* 1. Hiển thị danh sách ảnh thu nhỏ (Thumbnails) */}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
                 {filePaths.map((path, index) => (
@@ -768,8 +673,21 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                         > <ChevronRight size={18} /> </button>
                     )}
                 </div>
-            )
-            }
+            )}
+
+            {deleteConfirmIndex !== null && (
+                <ConfirmDialog
+                    isOpen={deleteConfirmIndex !== null}
+                    title="Xác nhận xóa ảnh"
+                    description="Bạn có chắc chắn muốn xóa ảnh này không? Hành động này không thể hoàn tác."
+                    variant="danger"
+                    confirmText={isDeletingId !== null ? "Đang xóa..." : "Xóa ảnh"}
+                    cancelText="Hủy"
+                    isSubmitting={isDeletingId !== null}
+                    onConfirm={confirmDelete}
+                    onCancel={() => setDeleteConfirmIndex(null)}
+                />
+            )}
         </div >
     );
 }

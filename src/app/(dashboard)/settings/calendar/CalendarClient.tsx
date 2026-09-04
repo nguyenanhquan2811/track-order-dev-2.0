@@ -16,6 +16,7 @@ import {
     addHolidayAction, 
     deleteHolidayAction 
 } from "@/modules/calendar/actions";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 
 interface CalendarClientProps {
     initialSettings: {
@@ -57,6 +58,7 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
     const [isSavingSchedule, setIsSavingSchedule] = useState(false);
     const [isAddingHoliday, setIsAddingHoliday] = useState(false);
     const [deletingId, setDeletingId] = useState<number | null>(null);
+    const [holidayToDelete, setHolidayToDelete] = useState<{ id: number; name: string } | null>(null);
 
     // Form inputs for new holiday
     const [newHolidayName, setNewHolidayName] = useState("");
@@ -130,8 +132,13 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
     };
 
     // Xóa ngày nghỉ
-    const handleDeleteHoliday = async (id: number) => {
-        if (!confirm("Bạn có chắc chắn muốn xóa ngày nghỉ này không?")) return;
+    const handleDeleteHoliday = (id: number, name: string) => {
+        setHolidayToDelete({ id, name });
+    };
+
+    const handleConfirmDeleteHoliday = async () => {
+        if (!holidayToDelete) return;
+        const id = holidayToDelete.id;
 
         setHolidayMsg(null);
         setDeletingId(id);
@@ -142,11 +149,14 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
             const res = await deleteHolidayAction(formData);
             if (res.success) {
                 setHolidayMsg({ type: "success", text: "Đã xóa ngày nghỉ." });
+                setHolidayToDelete(null);
             } else {
                 setHolidayMsg({ type: "error", text: res.error || "Không thể xóa ngày nghỉ." });
+                setHolidayToDelete(null);
             }
         } catch {
             setHolidayMsg({ type: "error", text: "Không thể xóa ngày nghỉ. Vui lòng thử lại." });
+            setHolidayToDelete(null);
         } finally {
             setDeletingId(null);
         }
@@ -333,7 +343,7 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
                                         </td>
                                         <td data-label="Thao tác" style={{ textAlign: "center" }}>
                                             <button 
-                                                onClick={() => handleDeleteHoliday(h.id)}
+                                                onClick={() => handleDeleteHoliday(h.id, h.name)}
                                                 className={styles.deleteBtn}
                                                 disabled={deletingId === h.id}
                                                 title="Xóa ngày nghỉ"
@@ -348,6 +358,20 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
                     </div>
                 )}
             </div>
+
+            {holidayToDelete && (
+                <ConfirmDialog
+                    isOpen={holidayToDelete !== null}
+                    title="Xác nhận xóa ngày nghỉ"
+                    description={`Bạn có chắc chắn muốn xóa ngày nghỉ "${holidayToDelete.name}" không?`}
+                    variant="danger"
+                    confirmText={deletingId !== null ? "Đang xóa..." : "Xóa ngày nghỉ"}
+                    cancelText="Hủy"
+                    isSubmitting={deletingId !== null}
+                    onConfirm={handleConfirmDeleteHoliday}
+                    onCancel={() => setHolidayToDelete(null)}
+                />
+            )}
         </div>
     );
 }

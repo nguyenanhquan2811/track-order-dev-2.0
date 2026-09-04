@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { OrderDelivery, OrderStatus } from "@prisma/client";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
 import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
-import { ConfirmDeliveredDialog } from "@/shared/components/order/ConfirmDeliveredDialog";
-import { OrderRealtimeConflictDialog } from "@/shared/components/order/OrderRealtimeConflictDialog";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { useFeedback } from "@/shared/hooks/useFeedback";
 import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
-import { ActionFeedback, type ActionFeedbackValue } from "./ActionFeedback";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
 import {
   getMissingPreparedRequirements,
@@ -42,7 +42,7 @@ export function OrderStatusActions({
   const [conflict, setConflict] = useState<OrderStatus | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmDelivered, setShowConfirmDelivered] = useState(false);
-  const [feedback, setFeedback] = useState<ActionFeedbackValue>(null);
+  const { feedback, setFeedback, clearFeedback } = useFeedback();
   const lastServerSnapshot = useRef(currentStatus);
   const isDirty = note.trim().length > 0;
   const { markDirty, markClean } = useDirtyGuard(refresh);
@@ -68,12 +68,7 @@ export function OrderStatusActions({
     return () => window.clearTimeout(timer);
   }, [currentStatus, isDirty]);
 
-  // feedback message
-  useEffect(() => {
-    if (!feedback) return;
-    const timer = window.setTimeout(() => setFeedback(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
+
 
   // hàm xử lý chuyển trạng thái đơn hàng
   async function transition(toStatus: OrderStatus) {
@@ -123,9 +118,18 @@ export function OrderStatusActions({
 
       {/* hiển thị dialog xác nhận đã giao hàng */}
       {showConfirmDelivered && (
-        <ConfirmDeliveredDialog
-          orderCode={orderCode}
-          note={note}
+        <ConfirmDialog
+          variant="success"
+          badge={`Đơn hàng ${orderCode}`}
+          title="Xác nhận hoàn thành đơn hàng"
+          description={
+            <span>
+              Bạn có chắc chắn muốn chuyển trạng thái đơn hàng sang <strong>Đã giao hàng</strong> không?
+            </span>
+          }
+          note={note.trim() ? note.trim() : undefined}
+          confirmText={isSubmitting ? "Đang xử lý..." : "OK"}
+          cancelText="Huỷ"
           isSubmitting={isSubmitting}
           onCancel={() => setShowConfirmDelivered(false)}
           onConfirm={() => {
@@ -137,14 +141,18 @@ export function OrderStatusActions({
 
       {/* hiển thị dialog thông báo khi có xung đột */}
       {conflict && (
-        <OrderRealtimeConflictDialog
-          scope="status"
-          onAcceptRemote={() => {
+        <ConfirmDialog
+          variant="warning"
+          title="Có cập nhật mới"
+          description="Có cập nhật mới cho trạng thái đơn hàng ghi đè thông tin đang chỉnh sửa. Bạn có muốn chấp nhận thay đổi hay tiếp tục chỉnh sửa?"
+          confirmText="Chấp nhận thay đổi"
+          cancelText="Tiếp tục chỉnh sửa"
+          onConfirm={() => {
             setAcknowledged(conflict);
             setNote("");
             setConflict(null);
           }}
-          onContinueEditing={() => {
+          onCancel={() => {
             setAcknowledged(conflict);
             setConflict(null);
           }}
@@ -152,7 +160,7 @@ export function OrderStatusActions({
       )}
 
       {/* thông báo lỗi hoặc thành công khi chuyển trạng thái */}
-      <ActionFeedback value={feedback} />
+      <ActionFeedback value={feedback} onDismiss={clearFeedback} />
 
       {/* ô nhập ghi chú khi cập nhật trạng thái đơn hàng */}
       <div className={styles.field}>

@@ -14,6 +14,8 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { TrashIcon } from "lucide-react";
 import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
 import { Portal } from "@/shared/components/Portal";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { Modal } from "@/shared/components/Modal";
 
 // Edit detail info user
 export function EditUserDetails({
@@ -34,6 +36,7 @@ export function EditUserDetails({
     const canResetPassword = hasPermission(permissions, PERMISSIONS.USER.RESET_PASSWORD);
 
     const [open, setOpen] = useState(false);
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
@@ -72,14 +75,19 @@ export function EditUserDetails({
     }
 
     function handleDelete() {
-        if (!confirm(`Bạn có chắc chắn muốn xóa tài khoản ${user.name}? Hành động này không thể hoàn tác.`)) return;
+        setShowDeleteConfirm(true);
+    }
+
+    function handleConfirmDelete() {
         setError("");
         startTransition(async () => {
             const res = await deleteUserCommand({ userId: user.id });
             if (res.success) {
+                setShowDeleteConfirm(false);
                 setOpen(false);
             } else {
                 setError(res.error ?? "Lỗi xóa người dùng.");
+                setShowDeleteConfirm(false);
             }
         });
     }
@@ -229,6 +237,20 @@ export function EditUserDetails({
                 </div>
             </Portal>
         )}
+
+        {showDeleteConfirm && (
+            <ConfirmDialog
+                isOpen={showDeleteConfirm}
+                title="Xác nhận xóa tài khoản"
+                description={`Bạn có chắc chắn muốn xóa tài khoản "${user.name}" không? Hành động này không thể hoàn tác.`}
+                variant="danger"
+                confirmText={pending ? "Đang xóa..." : "Xóa người dùng"}
+                cancelText="Hủy"
+                isSubmitting={pending}
+                onConfirm={handleConfirmDelete}
+                onCancel={() => setShowDeleteConfirm(false)}
+            />
+        )}
         </>
     );
 }
@@ -273,15 +295,15 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
                 + Tạo người dùng
             </button>
 
-            {open && (
-                <Portal>
-                    <div className={styles.modalOverlay} onClick={() => setOpen(false)}>
-                    <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-                        <h2 className={styles.modalTitle}>Tạo người dùng mới</h2>
-                        <p className={styles.modalSubtitle}>
-                            Tài khoản sẽ được tạo với trạng thái <strong>Chưa kích hoạt</strong>.
-                        </p>
-                        <form ref={formRef} onSubmit={handleSubmit}>
+            <Modal
+                isOpen={open}
+                onClose={() => setOpen(false)}
+                title="Tạo người dùng mới"
+                subtitle={
+                    <>Tài khoản sẽ được tạo với trạng thái <strong>Chưa kích hoạt</strong>.</>
+                }
+            >
+                <form ref={formRef} onSubmit={handleSubmit}>
                             <div className={styles.formGroup}>
                                 <label className={styles.formLabel} htmlFor="create-name">
                                     Họ tên *
@@ -360,10 +382,7 @@ export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            </Portal>
-        )}
+            </Modal>
         </>
     );
 }
