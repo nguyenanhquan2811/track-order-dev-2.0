@@ -6,7 +6,7 @@ export const WARNING_PERCENT = 80;
 export const CLEANUP_PERCENT = 90;
 export const CLEANUP_ORDER_LIMIT = 200;
 export const CANCELLED_RETENTION_DAYS = 30;
-export const DEFAULT_RETENTION_DAYS = 90;
+export const DEFAULT_RETENTION_DAYS = 30;
 export const CLEANUP_LEASE_MINUTES = 10;
 export const STORAGE_MAX_ATTEMPTS = 5;
 

@@ -9,6 +9,9 @@ import {
   formatHcmDateTime,
 } from "@/modules/storage-management/presentation";
 import styles from "./page.module.css";
+import {
+DEFAULT_RETENTION_DAYS 
+} from "@/modules/storage-management/constants";
 
 export const metadata = { title: "Dung lượng dữ liệu | Thuận Phúc Track Order" };
 export const dynamic = "force-dynamic";
@@ -57,7 +60,7 @@ export default async function StorageDashboardPage() {
       <div className={styles.statsGrid}>
         <article className={styles.stat}><PackageOpen /><div><span>Tổng đơn hàng</span><strong>{data.orderCount.toLocaleString("vi-VN")}</strong></div></article>
         <article className={styles.stat}><Images /><div><span>Ảnh giao hàng</span><strong>{data.photoCount.toLocaleString("vi-VN")}</strong><small>{formatBytes(data.photoBytes)}</small></div></article>
-        <article className={styles.stat}><ShieldCheck /><div><span>Đủ điều kiện để dọn dẹp(Hơn 90 ngày)</span><strong>{data.eligibleOrderCount.toLocaleString("vi-VN")}</strong></div></article>
+        <article className={styles.stat}><ShieldCheck /><div><span>Đủ điều kiện để dọn dẹp(Hơn {DEFAULT_RETENTION_DAYS} ngày)</span><strong>{data.eligibleOrderCount.toLocaleString("vi-VN")}</strong></div></article>
       </div>
 
       <article className={styles.panel}>

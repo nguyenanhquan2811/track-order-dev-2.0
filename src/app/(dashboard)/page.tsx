@@ -128,7 +128,7 @@ function DonutChart({
 
       <div className={styles.chartFooter}>
         <span>{detail}</span>
-        <span>Chọn phân loại để xem đơn</span>
+        <span>Chọn phân loại để xem chi tiết</span>
       </div>
     </article>
   );
@@ -317,9 +317,12 @@ export default async function DashboardHomePage({
               </div>
             ) : (
               <div className={styles.trendScroll}>
-                <div className={styles.trendBars} style={{ "--trend-columns": dailyOrderStats.length } as CSSProperties}>
+                <div
+                  className={`${styles.trendBars} ${dailyOrderStats.length > 22 ? styles.trendDense : dailyOrderStats.length > 14 ? styles.trendCompact : ""}`}
+                  style={{ "--trend-columns": dailyOrderStats.length } as CSSProperties}
+                >
                   {dailyOrderStats.map((day) => {
-                    const barHeight = Math.max(6, (day.totalOrders / maxDailyTotal) * 100);
+                    const barHeight = Math.max(1, (day.totalOrders / maxDailyTotal) * 100);
                     const detail = STATUS_ORDER
                       .filter((status) => day.statusCounts[status] > 0)
                       .map((status) => `${STATUS_LABELS[status]}: ${day.statusCounts[status]}`)

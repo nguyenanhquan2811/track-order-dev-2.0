@@ -27,9 +27,9 @@
 }
 
 .heroInfo,
-.sectionHeader > div,
-.chartHeader > div,
-.recentHeader > div {
+.sectionHeader>div,
+.chartHeader>div,
+.recentHeader>div {
   min-width: 0;
 }
 
@@ -177,13 +177,13 @@
   line-height: 1;
 }
 
-.actionCard > svg {
+.actionCard>svg {
   color: var(--color-muted);
 }
 
 .overviewGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(350px, 1fr);
+  grid-template-columns: minmax(0, 2.0fr) minmax(390px, 0.7fr);
   gap: 1rem;
 }
 
@@ -276,43 +276,68 @@
 }
 
 .trendBars {
+  --trend-gap: 0.25rem;
   display: grid;
-  grid-template-columns: repeat(var(--trend-columns), minmax(44px, 1fr));
-  gap: 0.4rem;
-  min-width: calc(var(--trend-columns) * 44px);
+  grid-template-columns: repeat(var(--trend-columns), minmax(5px, 1fr));
+  gap: var(--trend-gap);
+  min-width: calc(var(--trend-columns) * 5px + (var(--trend-columns) - 1) * var(--trend-gap));
+  width: 100%;
+}
+
+.trendBars.trendCompact {
+  --trend-gap: 0.2rem;
+}
+
+.trendBars.trendDense {
+  --trend-gap: 2px;
 }
 
 .trendDay {
   display: grid;
   grid-template-rows: 156px auto auto;
   justify-items: center;
-  gap: 0.3rem;
+  gap: 0.25rem;
+  min-width: 0;
 }
 
 .trendTrack {
   position: relative;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   width: 100%;
   min-height: 0;
-  padding: 0 0.25rem;
+  padding: 0 1px;
   border-bottom: 1px solid var(--color-border);
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 38px,
-    var(--color-border) 39px
-  );
+  background-image: repeating-linear-gradient(to bottom,
+      transparent 0,
+      transparent 38px,
+      var(--color-border) 39px);
+  cursor: pointer;
 }
 
 .trendStack {
   display: flex;
   width: 100%;
-  min-height: 6px;
+  max-width: 22px;
+  min-width: 8px;
+  min-height: 1px;
   flex-direction: column-reverse;
   overflow: hidden;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   box-shadow: var(--shadow-sm);
+  transition: max-width 150ms ease, filter 150ms ease, transform 150ms ease;
+}
+
+.trendBars.trendDense .trendStack {
+  max-width: 14px;
+  border-radius: 2px 2px 0 0;
+}
+
+.trendTrack:hover .trendStack {
+  filter: brightness(1.15);
+  transform: scaleY(1.02);
+  transform-origin: bottom;
 }
 
 .trendSegment {
@@ -322,13 +347,44 @@
 
 .trendDay strong {
   color: var(--color-text);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.trendDay:hover strong {
+  color: var(--color-primary);
+}
+
+.trendBars.trendCompact .trendDay strong {
+  font-size: 0.68rem;
+}
+
+.trendBars.trendDense .trendDay strong {
+  font-size: 0.62rem;
+  letter-spacing: -0.02em;
 }
 
 .trendDay time {
   color: var(--color-muted);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
+  line-height: 1.1;
+  text-align: center;
   white-space: nowrap;
+}
+
+.trendBars.trendCompact .trendDay time {
+  font-size: 0.6rem;
+}
+
+.trendBars.trendDense .trendDay time {
+  font-size: 0.56rem;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  margin-top: 2px;
+  letter-spacing: -0.02em;
 }
 
 .trendHint {
@@ -349,7 +405,7 @@
 
 .donutBody {
   display: grid;
-  grid-template-columns: 126px minmax(0, 1fr);
+  grid-template-columns: 150px minmax(0, 1fr);
   align-items: center;
   gap: 1rem;
   min-height: 175px;
@@ -358,8 +414,8 @@
 
 .donut {
   display: grid;
-  width: 126px;
-  height: 126px;
+  width: 150px;
+  height: 150px;
   place-items: center;
   border-radius: 50%;
   transform: rotate(-90deg);
@@ -446,7 +502,7 @@
   line-height: 1.4;
 }
 
-.chartFooter > span:last-child {
+.chartFooter>span:last-child {
   flex: 0 0 auto;
   text-align: right;
 }
@@ -645,7 +701,7 @@
     grid-template-columns: 9px minmax(0, 1fr) auto auto;
   }
 
-  .legendLink > svg {
+  .legendLink>svg {
     display: none;
   }
 
@@ -653,7 +709,7 @@
     flex-direction: column;
   }
 
-  .chartFooter > span:last-child {
+  .chartFooter>span:last-child {
     text-align: left;
   }
 }
