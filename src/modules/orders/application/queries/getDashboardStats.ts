@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Prisma } from "@prisma/client";
+import { OrderStatus, Prisma } from "@prisma/client";
 import type { Actor } from "@/modules/authz";
 import { AUTHZ_PERMISSIONS, buildOrderVisibilityWhere, hasPermission } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
@@ -22,6 +22,20 @@ interface AggregateRow {
   selfPickupOrdersCount: bigint;
   allPendingOrders: bigint;
   allUnpaidOrders: bigint;
+}
+
+interface DailyStatusRow {
+  date: string;
+  orderStatus: OrderStatus;
+  totalOrders: bigint;
+}
+
+type StatusCounts = Record<OrderStatus, number>;
+
+function emptyStatusCounts(): StatusCounts {
+  return Object.fromEntries(
+    Object.values(OrderStatus).map((status) => [status, 0]),
+  ) as StatusCounts;
 }
 
 function rawVisibility(actor: Actor): Prisma.Sql {
@@ -47,7 +61,7 @@ export async function getDashboardStats(
   const now = new Date();
   const boundedLimit = Math.max(1, Math.min(recentLimit, 100));
 
-  const [aggregateRows, recentOrders] = await Promise.all([
+  const [aggregateRows, recentOrders, dailyStatusRows] = await Promise.all([
     prisma.$queryRaw<AggregateRow[]>(Prisma.sql`
       SELECT
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive}) AS "totalOrders",
@@ -78,10 +92,37 @@ export async function getDashboardStats(
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: { deliveryPerson: { select: { name: true } } },
     }),
+    prisma.$queryRaw<DailyStatusRow[]>(Prisma.sql`
+      SELECT
+        TO_CHAR("createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "date",
+        "orderStatus",
+        COUNT(*) AS "totalOrders"
+      FROM "orders"
+      WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive}
+      ${scope}
+      GROUP BY 1, 2
+      ORDER BY 1 ASC
+    `),
   ]);
 
   const row = aggregateRows[0];
   const number = (value: bigint | undefined) => value === undefined ? 0 : Number(value);
+  const statusDistribution = emptyStatusCounts();
+  const dailyStats = new Map<string, { date: string; totalOrders: number; statusCounts: StatusCounts }>();
+
+  for (const item of dailyStatusRows) {
+    const count = number(item.totalOrders);
+    statusDistribution[item.orderStatus] += count;
+
+    const day = dailyStats.get(item.date) ?? {
+      date: item.date,
+      totalOrders: 0,
+      statusCounts: emptyStatusCounts(),
+    };
+    day.totalOrders += count;
+    day.statusCounts[item.orderStatus] += count;
+    dailyStats.set(item.date, day);
+  }
 
   return {
     totalOrders: number(row?.totalOrders),
@@ -97,6 +138,8 @@ export async function getDashboardStats(
     selfPickupOrdersCount: number(row?.selfPickupOrdersCount),
     allPendingOrders: number(row?.allPendingOrders),
     allUnpaidOrders: number(row?.allUnpaidOrders),
+    statusDistribution,
+    dailyOrderStats: [...dailyStats.values()],
     recentOrders,
     hasMore: number(row?.totalOrders) > recentOrders.length,
   };

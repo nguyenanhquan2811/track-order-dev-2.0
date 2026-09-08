@@ -38,25 +38,66 @@ export default async function HelpArticlePage(
 
   const category = HELP_CATEGORIES.find((item) => item.id === article.category)!;
   return <main className={styles.page}>
-    <Link className={styles.back} href={`/help?category=${article.category}`}><ArrowLeft size={17} aria-hidden="true" />{category.title}</Link>
-    <header className={styles.articleHeader}><span className={styles.eyebrow}><BookOpen size={17} aria-hidden="true" /> HƯỚNG DẪN SỬ DỤNG</span><h1>{article.title}</h1><p>{article.summary}</p></header>
+    <Link className={styles.back} href={`/help?category=${article.category}`}>
+      <ArrowLeft size={17} aria-hidden="true" />{category.title}
+    </Link>
+
+    <header className={styles.articleHeader}>
+      <span className={styles.eyebrow}><BookOpen size={17} aria-hidden="true" /> HƯỚNG DẪN SỬ DỤNG</span>
+      <h1>{article.title}</h1>
+      <p>{article.summary}</p>
+    </header>
+
     <div className={styles.layout}>
-      <nav className={styles.sidebar} aria-label="Mục lục bài viết"><span className={styles.navLabel}>TRONG BÀI NÀY</span>{article.sections.map((section) => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}<Link href="/help">Tất cả hướng dẫn</Link></nav>
+      <nav className={styles.sidebar} aria-label="Mục lục bài viết">
+        <span className={styles.navLabel}>TRONG BÀI NÀY</span>
+        {article.sections.map((section) => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
+        <Link href="/help">Tất cả hướng dẫn</Link>
+      </nav>
+
       <article className={styles.article}>
         <p className={styles.contextNote}>Hướng dẫn theo quyền hiện tại của bạn. Trên từng đơn, hãy kiểm tra trạng thái và điều kiện trước khi thao tác.</p>
-        <p className={styles.readingHint}><strong>Chữ đậm</strong> giúp nhận ra tên nút, trạng thái và điểm cần chú ý. Đọc khung lưu ý trước khi làm theo các bước.</p>
+        <p className={styles.readingHint}>
+          <strong>Chữ đậm</strong> giúp nhận ra tên nút, trạng thái và điểm cần chú ý. Đọc khung lưu ý trước khi làm theo các bước.
+        </p>
+
+        {/* hiển thị các mục trong bài viết */}
         {article.sections.map((section) => <section id={section.id} key={section.id} className={styles.articleSection} aria-labelledby={`heading-${section.id}`}>
           <h2 id={`heading-${section.id}`}>{section.title}</h2>
+
+          {/* Lưu ý */}
           {section.noteKind && section.noteKind !== "info" && <HelpNotice section={section} />}
+
+          {/* hướng dẫn */}
           {section.paragraphs?.map((paragraph) => <p key={paragraph} className={styles.paragraph}><HelpText text={paragraph} /></p>)}
-          {section.steps && <ol className={styles.steps} role="list">{section.steps.map((step, index) => <li key={step}>
-            <span className={styles.stepNumber} aria-hidden="true">Bước {index + 1}</span>
-            <div className={styles.stepBody}><HelpText text={step} /></div>
-          </li>)}</ol>}
+
+          {/* các bước thao tác */}
+          {section.steps && <ol className={styles.steps} role="list">{section.steps.map((step, index) => (
+            <li key={step}>
+              <span className={styles.stepNumber} aria-hidden="true">Bước {index + 1}</span>
+              <div className={styles.stepBody}><HelpText text={step} /></div>
+            </li>
+          ))}</ol>}
+
           {(!section.noteKind || section.noteKind === "info") && <HelpNotice section={section} />}
         </section>)}
-        {article.links.length > 0 && <div className={styles.actions}>{article.links.map((link) => <Link key={link.href} href={link.href} prefetch={false}>{link.label}<ArrowUpRight size={17} aria-hidden="true" /></Link>)}</div>}
-        <footer className={styles.articleFooter}><span>Vẫn chưa xử lý được?</span><Link href="/help/bao-loi">Xem cách báo lỗi</Link><Link href="/help">Về trang hướng dẫn</Link></footer>
+
+        {article.links.length > 0 &&
+          <div className={styles.actions}>
+            {article.links.map((link) => (
+              <Link key={link.href} href={link.href} prefetch={false}>
+                {link.label}
+                <ArrowUpRight size={17} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        }
+
+        <footer className={styles.articleFooter}>
+          <span>Vẫn chưa xử lý được?</span>
+          <Link href="/help/bao-loi">Xem cách báo lỗi</Link>
+          <Link href="/help">Về trang hướng dẫn</Link>
+        </footer>
       </article>
     </div>
   </main>;

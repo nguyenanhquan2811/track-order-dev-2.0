@@ -460,7 +460,13 @@ export const HELP_ARTICLES: readonly Article[] = [
       {
         id: "new",
         title: "Đơn có Thanh toán chuyển khoản",
-        steps: ["**Mở đơn** đang **Chờ duyệt thanh toán** và kiểm tra số tiền cần thu cùng **Lý do cần kiểm tra**.", "Kiểm tra dữ liệu được hiển thị theo quyền xem giao dịch và chứng từ của bạn; nếu thiếu dữ liệu để xác minh, nhờ quản trị kiểm tra quyền trước khi duyệt. Chọn giao dịch liên quan chưa phân bổ nếu có; xem lại **Tổng giao dịch đã chọn**.", "Nhập ghi chú khi số tiền không khớp hoặc khi duyệt chỉ dựa trên ảnh xác nhận. Cần có giao dịch ngân hàng hoặc ảnh xác nhận để duyệt.", "Chọn **Xác nhận đã thanh toán** khi đã kiểm tra đủ. Nếu từ chối, nhập lý do rồi chọn **Từ chối thanh toán**.", "Đợi kết quả và kiểm tra trạng thái mới. Nếu dữ liệu vừa thay đổi, tải lại trước khi quyết định tiếp."]
+        steps: [
+          "**Mở đơn** đang **Chờ duyệt thanh toán** và kiểm tra số tiền cần thu cùng **Lý do cần kiểm tra**.",
+          "Kiểm tra dữ liệu được hiển thị theo quyền xem giao dịch và chứng từ của bạn; nếu thiếu dữ liệu để xác minh, nhờ quản trị kiểm tra quyền trước khi duyệt. Chọn giao dịch liên quan chưa phân bổ nếu có; xem lại **Tổng giao dịch đã chọn**.",
+          "Nhập ghi chú khi số tiền không khớp hoặc khi duyệt chỉ dựa trên ảnh xác nhận. Cần có giao dịch ngân hàng hoặc ảnh xác nhận để duyệt.",
+          "Chọn **Xác nhận đã thanh toán** khi đã kiểm tra đủ. Nếu từ chối, nhập lý do rồi chọn **Từ chối thanh toán**.",
+          "Đợi kết quả và kiểm tra trạng thái mới. Nếu dữ liệu vừa thay đổi, tải lại trước khi quyết định tiếp."
+        ]
       },
       {
         id: "legacy",
@@ -484,14 +490,22 @@ export const HELP_ARTICLES: readonly Article[] = [
       {
         id: "review",
         title: "Đọc danh sách",
-        steps: ["Mở **Đối soát thanh toán** từ menu.", "Đọc lý do cần kiểm tra, số tiền, thời gian, tài khoản nhận, tham chiếu và nội dung giao dịch.", "Nếu có **Mở đơn**, dùng liên kết đó để xem đơn trong phạm vi được phép. Giao dịch chưa liên kết cần người có quyền xử lý."],
+        steps: [
+          "Mở **Đối soát thanh toán** từ menu.",
+          "Đọc lý do cần kiểm tra, số tiền, thời gian, tài khoản nhận, tham chiếu và nội dung giao dịch.",
+          "Nếu có **Mở đơn**, dùng liên kết đó để xem đơn trong phạm vi được phép. Giao dịch chưa liên kết cần người có quyền xử lý."
+        ],
         note: "Nếu có mục Webhook chưa xử lý được, gửi thông tin lỗi cho người quản trị. Không kết luận khách chưa trả tiền chỉ vì dữ liệu chưa xử lý xong."
       },
       {
         id: "link",
         title: "Liên kết với đơn",
         audience: "linkPayment",
-        steps: ["Ở trường hợp chưa có đơn liên kết, nhập mã đơn và **Ghi chú liên kết**.", "Chọn **Liên kết với đơn** rồi đợi kết quả.", "**Mở đơn** và kiểm tra lại trước khi duyệt. Liên kết giao dịch chưa đồng nghĩa đã duyệt thanh toán."],
+        steps: [
+          "Ở trường hợp chưa có đơn liên kết, nhập mã đơn và **Ghi chú liên kết**.",
+          "Chọn **Liên kết với đơn** rồi đợi kết quả.",
+          "**Mở đơn** và kiểm tra lại trước khi duyệt. Liên kết giao dịch chưa đồng nghĩa đã duyệt thanh toán."
+        ],
         note: "Đơn cần có yêu cầu thanh toán đang hoạt động và thuộc phạm vi bạn được xử lý. Giao dịch đã liên kết với đơn khác sẽ bị từ chối."
       }],
     links: [{ label: "Mở đối soát thanh toán", href: "/payments/review", audience: "review" }],
