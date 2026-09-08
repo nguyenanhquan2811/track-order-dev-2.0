@@ -14,7 +14,7 @@ export function getHelpArticles(actor: Actor): HelpArticle[] {
     title: article.title,
     summary: article.summary,
     sections: article.sections.filter((section) => !section.audience || audience[section.audience])
-      .map(({ id, title, paragraphs, steps, note }) => ({ id, title, paragraphs, steps, note })),
+      .map(({ id, title, paragraphs, steps, note, noteKind }) => ({ id, title, paragraphs, steps, note, noteKind })),
     links: (article.links ?? []).filter((link) => audience[link.audience]).map(({ label, href }) => ({ label, href })),
   }));
 }
@@ -24,7 +24,7 @@ export function getHelpArticle(actor: Actor, slug: string): HelpArticle | undefi
 }
 
 function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi-VN");
+  return value.replace(/\*\*/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi-VN");
 }
 
 export function searchHelpArticles(articles: readonly HelpArticle[], query: string): HelpArticle[] {

@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
 import HelpPage from "./page";
 import HelpArticlePage from "./[slug]/page";
 import styles from "./page.module.css";
+import { HelpText } from "./HelpText";
 
 const actor: Actor = { id: 12, name: "Fixture", phone: "", roleId: 8, roleSlug: "fixture", isActive: true, permissions: [] };
 const fullActor: Actor = { ...actor, permissions: Object.values(PERMISSIONS).flatMap((group) => Object.values(group)) };
@@ -21,6 +22,22 @@ const fullActor: Actor = { ...actor, permissions: Object.values(PERMISSIONS).fla
 beforeEach(() => getActor.mockResolvedValue(actor));
 
 describe("server-rendered help pages", () => {
+  it("renders emphasis as semantic text while escaping HTML", () => {
+    const markup = renderToStaticMarkup(<HelpText text={'Chọn **Lưu**. **<img src=x onerror=alert(1)>**'} />);
+    expect(markup).toContain('<strong>Lưu</strong>');
+    expect(markup).toContain('&lt;img');
+    expect(markup).not.toContain('<img');
+    expect(markup).not.toContain('**');
+  });
+  it("places a current limitation before the actionable steps", async () => {
+    getActor.mockResolvedValue(fullActor);
+    const markup = renderToStaticMarkup(await HelpArticlePage({ params: Promise.resolve({ slug: "doi-soat" }) }));
+    expect(markup).toContain('aria-label="Giới hạn hiện tại"');
+    expect(markup.indexOf('aria-label="Giới hạn hiện tại"')).toBeLessThan(markup.indexOf('<ol'));
+    expect(markup).toContain('<strong>Có tranh chấp</strong>');
+    expect(markup).toContain('Bước 1');
+    expect(markup).not.toContain('**');
+  });
   it("redirects anonymous users before rendering any article", async () => {
     getActor.mockResolvedValue({ ...actor, id: 0, isActive: false });
     await expect(HelpPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("REDIRECT:/login");

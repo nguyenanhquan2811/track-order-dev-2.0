@@ -12,7 +12,9 @@ export interface HelpSection {
   title: string;
   paragraphs?: readonly string[];
   steps?: readonly string[];
+  /** Body strings support **emphasis**; headings remain plain text. */
   note?: string;
+  noteKind?: "info" | "warning" | "limitation";
 }
 export interface HelpArticle {
   slug: string;

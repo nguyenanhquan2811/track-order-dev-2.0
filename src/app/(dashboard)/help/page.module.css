@@ -44,12 +44,22 @@
 .articleSection + .articleSection { margin-top: 28px; padding-top: 26px; border-top: 1px solid #e5edf2; }
 .articleSection h2 { margin: 0 0 16px; font-size: 21px; line-height: 1.4; }
 .paragraph { white-space: pre-line; font-size: 15px; line-height: 1.85; margin: 12px 0; }
-.steps { padding-left: 24px; margin: 0; }
-.steps li { padding-left: 8px; margin-bottom: 15px; font-size: 15px; line-height: 1.8; }
-.steps li::marker { color: #075985; font-weight: 750; }
+.steps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 12px; }
+.steps li { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: start; gap: 14px; padding: 16px; border: 1px solid #e1eaf0; border-radius: 10px; background: #fbfdfe; font-size: 15px; line-height: 1.85; }
+.stepNumber { font-size: 12px; font-weight: 750; text-align: center; color: #075985; background: #e6f1f8; border-radius: 6px; padding: 4px 0; white-space: nowrap; }
+.stepBody { min-width: 0; overflow-wrap: anywhere; }
+.paragraph strong, .stepBody strong { color: #0c4a6e; font-weight: 750; }
+.readingHint { margin: 0 0 28px; font-size: 12px; color: #475569; line-height: 1.7; padding-bottom: 20px; border-bottom: 1px solid #e5edf2; }
+.readingHint strong { color: #0c4a6e; }
 .note { display: flex; align-items: flex-start; gap: 10px; background: #f0f7fb; border-left: 3px solid #80b2cc; border-radius: 4px 8px 8px 4px; padding: 14px; margin-top: 18px; }
 .note svg { flex-shrink: 0; color: #075985; margin-top: 3px; }
 .note p { margin: 0; color: #334e60; font-size: 13px; line-height: 1.75; }
+.noteTitle { display: block; color: #164e63; font-size: 13px; font-weight: 750; margin-bottom: 6px; }
+.warningNote { background: #fff8eb; border-left-color: #bc7414; margin: 0 0 20px; }
+.warningNote svg, .warningNote .noteTitle { color: #854d0e; }
+.warningNote p { color: #624623; }
+.note strong { font-weight: 750; }
+@media (max-width: 640px) { .steps li { grid-template-columns: 1fr; gap: 10px; padding: 14px; } .stepNumber { width: fit-content; padding: 3px 10px; } }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--color-border); padding-top: 24px; margin-top: 28px; }
 .actions a { display: inline-flex; align-items: center; gap: 10px; color: white; background: #075985; padding: 12px 16px; border-radius: 8px; text-decoration: none; font-size: 13px; }
 .articleFooter { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin-top: 28px; color: #64748b; line-height: 1.6; }

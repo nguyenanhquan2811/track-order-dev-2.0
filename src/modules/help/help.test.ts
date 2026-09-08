@@ -85,6 +85,12 @@ describe("help authorization and content projection", () => {
     expect(searchHelpArticles(articles, "zzzznotfound")).toEqual([]);
     expect(searchHelpArticles(articles, " ")).toEqual(articles);
   });
+  it("preserves search across highlighted text and filters proof steps by upload rights", () => {
+    const subject = actor([P.ORDER.CREATE]);
+    expect(sections(subject, "tao-don")).not.toContain("proof");
+    expect(sections(actor([P.ORDER.CREATE, P.PAYMENT.UPDATE]), "tao-don")).toContain("proof");
+    expect(searchHelpArticles(getHelpArticles(actor(allPermissions)), "bam luu trang thai thanh toan").map((article) => article.slug)).toContain("cap-nhat-thanh-toan");
+  });
   it("keeps slugs/anchors unique and destinations resolvable", () => {
     expect(new Set(HELP_ARTICLES.map((article) => article.slug)).size).toBe(HELP_ARTICLES.length);
     for (const article of HELP_ARTICLES) {

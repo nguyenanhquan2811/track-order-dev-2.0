@@ -26,6 +26,7 @@ export function getHelpAudience(actor: Actor) {
     detail,
     paymentStatus: can(A.ORDER.FIELD_PAYMENT_STATUS_VIEW, undefined),
     create: can(A.ORDER.CREATE_PAGE_VIEW, undefined),
+    createPaymentProof: can(A.ORDER.CREATE_PAGE_VIEW, undefined) && can(A.ORDER.PAYMENT_PHOTO_UPLOAD, own),
     basic: detail && can(A.ORDER.BASIC_INFO_UPDATE, own),
     dispatch: detail && can(A.ORDER.DELIVERY_ADDRESS_UPDATE, own),
     vehicle: detail && can(A.ORDER.DELIVERY_VEHICLE_UPDATE, own),
