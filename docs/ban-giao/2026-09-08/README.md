@@ -2,7 +2,7 @@
 
 Ngày chuẩn bị: 08/09/2026. Gồm 5 tài liệu Word, bản văn bản để cập nhật, mẫu env không chứa khóa và 3 SQL Cron lấy từ repository.
 
-Mã nguồn tham chiếu: working tree tại ngày soạn; HEAD e6daf07c0e2b68595877dfecc2e6ee19d95f6ce2. Có thay đổi chưa commit, nên HEAD này không đại diện đầy đủ nội dung tài liệu hoặc phiên bản production. Chốt commit/tag trước khi ký.
+Mã nguồn tham chiếu: working tree tại ngày soạn; HEAD 7144696 (fix helper page). Chốt commit/tag trước khi ký.
 
 Đọc theo thứ tự 01 → 05. Điền các trường [Điền], [chốt trước khi ký] và kết quả thực tế. File 02 lấy nội dung thao tác từ catalog hướng dẫn hiện có trong app; các phần chỉ áp dụng khi người dùng có quyền tương ứng.
 

@@ -7,8 +7,6 @@ import { getOrderList } from "@/modules/orders/queries";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { Search, Filter, RotateCcw, PlusCircle, Package, Inbox } from "lucide-react";
-import { RefreshButton } from "@/shared/components/RefreshButton";
-import { ScrollToTopButton } from "@/shared/components/ScrollToTopButton";
 import OrdersTable from "./OrdersTable";
 import {
   STATUS_LABELS,
@@ -83,8 +81,6 @@ export default async function OrdersPage({
       {!orderListResult.success && (
         <p role="alert" className={styles.description}>{orderListResult.error.message}</p>
       )}
-      {/* Tải lại dữ liệu khi có thay đổi */}
-      <RefreshButton />
 
       {/* Header Section */}
       <div className={styles.headerCard}>
@@ -382,8 +378,6 @@ export default async function OrdersPage({
         )}
       </div>
 
-      {/* Nút cuộn lên đầu trang khi lướt qua form filter */}
-      <ScrollToTopButton targetId="orders-filter-card" />
     </section>
   );
 }

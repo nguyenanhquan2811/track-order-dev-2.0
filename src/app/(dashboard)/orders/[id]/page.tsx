@@ -23,7 +23,6 @@ import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
 import PhotoUploadSection from "@/shared/components/order/OrderPhotos"
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
-import { RefreshButton } from "@/shared/components/RefreshButton";
 import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
@@ -138,7 +137,6 @@ export default async function OrderDetailPage({
         <DirtyFormsProvider>
             <div style={{ padding: "1rem 0" }}>
                 <OrderDetailRealtimeRefresh orderId={orderId} version={order.version} />
-                <RefreshButton enableAutoRefreshOnVisible={true} />
 
                 {/* Link quay lại trang dẫn */}
                 <div style={{
@@ -229,45 +227,36 @@ export default async function OrderDetailPage({
                                 <div className={styles.card}>
                                     <h3 style={{ fontSize: "1.1rem", fontWeight: 600, marginBottom: "1rem" }}>Ảnh minh chứng</h3>
 
-                                    {/* BEFORE_DELIVERY */}
-                                    {
-                                        order.orderStatus === OrderStatus.PREPARED && (
+                                    {/* BEFORE_DELIVERY: Tự động chỉ hiện khi đơn chuẩn bị chuyển sang ĐANG GIAO (loại trừ SELF_PICKUP) */}
+                                    {allowedTransitions.includes(OrderStatus.DELIVERING) && (
+                                        <PhotoUploadSection
+                                            orderId={order.id}
+                                            photoType={PhotoType.BEFORE_DELIVERY}
+                                            label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)"
+                                            existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
+                                        />
+                                    )}
+
+                                    {/* AFTER_DELIVERY & RECEIPT: Tự động hiện khi đơn chuẩn bị hoàn thành (cả DELIVERY lẫn SELF_PICKUP) */}
+                                    {allowedTransitions.includes(OrderStatus.DELIVERED) && (
+                                        <>
                                             <PhotoUploadSection
                                                 orderId={order.id}
-                                                photoType={PhotoType.BEFORE_DELIVERY}
-                                                label="Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)"
-                                                existingPhotos={photosByType[PhotoType.BEFORE_DELIVERY]}
-                                                disabled={
-                                                    !(allowedTransitions.includes(OrderStatus.DELIVERING)) &&
-                                                    !(order.orderDelivery === OrderDelivery.SELF_PICKUP && allowedTransitions.includes(OrderStatus.DELIVERED))
-                                                }
+                                                photoType={PhotoType.AFTER_DELIVERY}
+                                                label="Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)"
+                                                existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
                                             />
-                                        )
-                                    }
 
-                                    {/* AFTER_DELIVERY */}
-                                    {
-                                        order.orderStatus === OrderStatus.DELIVERING && (
-                                            <>
-                                                <PhotoUploadSection
-                                                    orderId={order.id}
-                                                    photoType={PhotoType.AFTER_DELIVERY}
-                                                    label="Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)"
-                                                    existingPhotos={photosByType[PhotoType.AFTER_DELIVERY]}
-                                                    disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
-                                                />
-
-                                                {/* RECEIPT */}
+                                            {order.orderDelivery !== OrderDelivery.SELF_PICKUP && (
                                                 <PhotoUploadSection
                                                     orderId={order.id}
                                                     photoType={PhotoType.RECEIPT}
                                                     label="Ảnh phiếu giao hàng + chữ ký (bắt buộc trước ĐÃ GIAO)"
                                                     existingPhotos={photosByType[PhotoType.RECEIPT]}
-                                                    disabled={!allowedTransitions.includes(OrderStatus.DELIVERED)}
                                                 />
-                                            </>
-                                        )
-                                    }
+                                            )}
+                                        </>
+                                    )}
                                 </div>
                             )}
 

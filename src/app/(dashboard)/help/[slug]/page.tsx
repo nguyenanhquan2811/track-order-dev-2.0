@@ -22,12 +22,20 @@ function HelpNotice({ section }: { section: HelpSection }) {
   </aside>;
 }
 
-export default async function HelpArticlePage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function HelpArticlePage(
+  { params }: { params: Promise<{ slug: string }> }
+) {
+  // kiểm tra quyền user
   const actor = await getCurrentActor();
-  if (!getHelpArticles(actor).length) redirect("/login");
+  if (!getHelpArticles(actor).length)
+    redirect("/login");
+
+  // lấy thông tin bài viết
   const { slug } = await params;
   const article = getHelpArticle(actor, slug);
-  if (!article) notFound();
+  if (!article)
+    notFound();
+
   const category = HELP_CATEGORIES.find((item) => item.id === article.category)!;
   return <main className={styles.page}>
     <Link className={styles.back} href={`/help?category=${article.category}`}><ArrowLeft size={17} aria-hidden="true" />{category.title}</Link>

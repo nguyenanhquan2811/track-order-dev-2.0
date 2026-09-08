@@ -16,12 +16,14 @@ interface RefreshButtonProps {
    * Bật/tắt tính năng tự động refresh khi người dùng quay lại tab/app.
    */
   enableAutoRefreshOnVisible?: boolean;
+  className?: string;
 }
 
 export function RefreshButton({
   label = "Làm mới trang",
   // Mặc định: false để tránh gọi server quá nhiều lần.
   enableAutoRefreshOnVisible = false,
+  className,
 }: RefreshButtonProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -109,12 +111,13 @@ export function RefreshButton({
       {isRefreshing && <Loading />}
       <button
         type="button"
-        className={styles.button}
+        className={className ? `${styles.button} ${className}` : styles.button}
         onClick={handleRefresh}
         disabled={isRefreshing}
         aria-label={label}
+        title={label}
       >
-        <RefreshCw size={24} />
+        <RefreshCw size={20} className={isRefreshing ? styles.spinning : undefined} />
       </button>
 
       {/* hiển thị thông báo khi có dữ liệu đang nhập dở dang */}

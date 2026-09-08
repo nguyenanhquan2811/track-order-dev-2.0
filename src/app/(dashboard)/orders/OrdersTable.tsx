@@ -334,8 +334,8 @@ export default function OrdersTable({
       mobileWidth += 100;
     }
     if (viewDispatchNote) {
-      desktopWidth += 200;
-      mobileWidth += 140;
+      desktopWidth += 160;
+      mobileWidth += 120;
     }
     if (viewOrderType) {
       desktopWidth += 105;

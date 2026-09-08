@@ -14,7 +14,8 @@ import { PushNotificationBridge } from "@/shared/components/notification/PushNot
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS as A } from "@/lib/authorization/business-actions";
 import { getHelpContextLinks } from "@/modules/help/queries";
-import { HelpContextLink } from "@/shared/components/HelpContextLink";
+import { FloatingActionGroup } from "@/shared/components/FloatingActionGroup";
+import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
 
 export const maxDuration = 60;
 
@@ -65,42 +66,43 @@ export default async function DashboardLayout({
       initialUnreadCount={initialNotifications.totalUnread}
       initialNextCursor={initialNotifications.nextCursor}
     >
-      {/*  */}
-      {session && <PushNotificationBridge />}
-      <div className={styles.shell}>
-        {/* sidebar navigation menu */}
-        <div className={styles.sideBarWrapper}> {/* giữ layout cho dashboard nổi */}
-          <Navbar session={session} allowedHrefs={allowedHrefs} />
-        </div>
-
-        {/* main content */}
-        <div className={styles.main}>
-          {/* content of page */}
-          <div className={styles.content}>
-            {session && <HelpContextLink links={getHelpContextLinks(actor)} />}
-
-            {/* component real-time để lắng nghe sự kiện order_realtime_update từ server broadcast */}
-            {session ? (
-              <RealtimeBrokerProvider
-                channelToken={session.user.channelToken}
-                globalChannelToken={session.user.globalChannelToken}
-                realtimeAccessToken={session.user.realtimeAccessToken}
-                realtimeAccessTokenExpiresAt={session.user.realtimeAccessTokenExpiresAt}
-              >
-                {children}
-                <RealtimeToast />
-              </RealtimeBrokerProvider>
-            ) : (
-              children
-            )}
+      <DirtyFormsProvider>
+        {/*  */}
+        {session && <PushNotificationBridge />}
+        <div className={styles.shell}>
+          {/* sidebar navigation menu */}
+          <div className={styles.sideBarWrapper}> {/* giữ layout cho dashboard nổi */}
+            <Navbar session={session} allowedHrefs={allowedHrefs} />
           </div>
+
+          {/* main content */}
+          <div className={styles.main}>
+            {/* content of page */}
+            <div className={styles.content}>
+              {/* component real-time để lắng nghe sự kiện order_realtime_update từ server broadcast */}
+              {session ? (
+                <RealtimeBrokerProvider
+                  channelToken={session.user.channelToken}
+                  globalChannelToken={session.user.globalChannelToken}
+                  realtimeAccessToken={session.user.realtimeAccessToken}
+                  realtimeAccessTokenExpiresAt={session.user.realtimeAccessTokenExpiresAt}
+                >
+                  {children}
+                  <RealtimeToast />
+                </RealtimeBrokerProvider>
+              ) : (
+                children
+              )}
+            </div>
+          </div>
+
+          {/* Cụm phím tắt tiện ích nổi (Làm mới trang, Hướng dẫn, Lên đầu trang) */}
+          {session && <FloatingActionGroup helpLinks={getHelpContextLinks(actor)} />}
+
+          {/* speed insights vercel */}
+          <SpeedInsights sampleRate={0.1} />
         </div>
-
-
-
-        {/* speed insights vercel */}
-        <SpeedInsights sampleRate={0.1} />
-      </div>
+      </DirtyFormsProvider>
     </NotificationProvider>
   );
 }

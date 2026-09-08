@@ -7,7 +7,10 @@ import type { HelpArticle } from "./types";
 /** Filter before serialization, search, counts, or direct article lookup. */
 export function getHelpArticles(actor: Actor): HelpArticle[] {
   const audience = getHelpAudience(actor);
-  if (!audience.common) return [];
+  if (!audience.common)
+    return [];
+
+  // Lọc các bài viết dựa trên quyền truy cập
   return HELP_ARTICLES.filter((article) => audience[article.audience]).map((article) => ({
     slug: article.slug,
     category: article.category,
