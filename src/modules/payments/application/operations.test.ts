@@ -44,7 +44,7 @@ import {
   rejectPaymentReview,
 } from "./operations";
 
-const actor = { id: 7, name: "Kế toán", permissions: ["payment:approve", "payment:reconcile"] };
+const actor = { id: 7, name: "Kế toán", isActive: true, roleSlug: "accountant", permissions: ["payment:approve", "payment:reconcile", "order:view:entire"] };
 const order = {
   id: 10,
   orderCode: "BH12345",

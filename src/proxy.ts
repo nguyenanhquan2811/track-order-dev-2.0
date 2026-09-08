@@ -15,6 +15,7 @@ const protectedPrefixes = [
   "/roles",
   "/audit",
   "/settings",
+  "/help",
 ];
 
 // Next.js Proxy (file convention renamed from middleware → proxy)

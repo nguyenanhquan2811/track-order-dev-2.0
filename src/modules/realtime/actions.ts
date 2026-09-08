@@ -3,6 +3,7 @@ import { computeChannelToken, computeGlobalChannelToken } from "@/lib/crypto";
 import type { NotificationItem, UpdateOrderEvent } from "@/modules/orders/types";
 import type { PreparedNotificationRecipient } from "@/modules/notifications/types";
 import { buildNotificationPresentation } from "@/modules/notifications/presentation";
+import { buildNotificationTargetUrl } from "@/modules/notifications/target";
 
 /**
  * Chuyển personal delivery đã persist thành payload chung của Navbar, Toast và inbox.
@@ -27,6 +28,12 @@ function formatPreparedNotification(
     orderId: snapshot.orderId,
     orderCode: snapshot.orderCode,
     typeNotification: recipient.typeNotification,
+    targetUrl: buildNotificationTargetUrl({
+      eventCode: recipient.eventCode,
+      typeNotification: recipient.typeNotification,
+      orderId: snapshot.orderId,
+      orderCode: snapshot.orderCode,
+    }),
     toStatus: snapshot.toStatus,
     toPayment: snapshot.toPayment,
     oldDeliveryPersonName: snapshot.oldDeliveryPersonName ?? undefined,

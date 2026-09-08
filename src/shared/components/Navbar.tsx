@@ -7,8 +7,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./Navbar.module.css";
 import { MenuIcon, Bell, ChevronDown } from "lucide-react";
-import { PERMISSIONS, type PermissionCode } from "@/permissions/registry";
-import { hasPermission } from "@/permissions/guards";
 import Loading from "@/shared/components/Loading";
 import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
@@ -20,35 +18,48 @@ import { preparePushForLogout } from "@/modules/notifications/push/client";
 interface NavItem {
     href: string;
     label: string;
-    permission?: PermissionCode;
 }
 
 // 1. Menu chính
 const primaryNavItems: NavItem[] = [
-    { href: "/", label: "Dashboard", permission: PERMISSIONS.ORDER.VIEW },
-    { href: "/orders", label: "Tất Cả Đơn hàng", permission: PERMISSIONS.ORDER.VIEW },
-    { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật", permission: PERMISSIONS.ORDER.UPDATE_INFOR },
-    { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành", permission: PERMISSIONS.ORDER.UPDATE_STATUS },
-    { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng", permission: PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC },
-    { href: "/payments/review", label: "Đối soát thanh toán", permission: PERMISSIONS.PAYMENT.TRANSACTION_VIEW },
-    { href: "/audit", label: "Lịch sử", permission: PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW },
+    { href: "/", label: "Dashboard" },
+    { href: "/orders", label: "Tất Cả Đơn hàng" },
+    { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật" },
+    { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành" },
+    { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng" },
+    { href: "/payments/review", label: "Đối soát thanh toán" },
+    { href: "/audit", label: "Lịch sử" },
+    { href: "/help", label: "Hướng dẫn sử dụng" },
 ];
 
 // 2. Menu Cài đặt (Hiển thị submenu nếu > 1 quyền, hoặc hiển thị trực tiếp nếu chỉ có 1 quyền)
 const settingsNavItems: NavItem[] = [
-    { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
-    { href: "/settings/storage", label: "Dung lượng dữ liệu", permission: PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE },
-    { href: "/settings/vehicles", label: "Phương tiện vận chuyển", permission: PERMISSIONS.ORDER.UPDATE_INFOR },
-    { href: "/settings/payments", label: "Cấu hình thanh toán", permission: PERMISSIONS.PAYMENT.SETTINGS_VIEW },
-    { href: "/settings/notifications", label: "Cài đặt thông báo", permission: PERMISSIONS.ORDER.VIEW },
-    { href: "/settings/notifications/manage", label: "Quản lý thông báo", permission: PERMISSIONS.ROLE.UPDATE },
-    { href: "/users", label: "Người dùng", permission: PERMISSIONS.USER.VIEW_LIST },
-    { href: "/roles", label: "Vai trò", permission: PERMISSIONS.ROLE.VIEW_LIST },
+    { href: "/settings/calendar", label: "Lịch hoạt động & Ngày nghỉ" },
+    { href: "/settings/storage", label: "Dung lượng dữ liệu" },
+    { href: "/settings/vehicles", label: "Phương tiện vận chuyển" },
+    { href: "/settings/payments", label: "Cấu hình thanh toán" },
+    { href: "/settings/notifications", label: "Cài đặt thông báo" },
+    { href: "/settings/notifications/manage", label: "Quản lý thông báo" },
+    { href: "/users", label: "Người dùng" },
+    { href: "/roles", label: "Vai trò" },
 ];
 
 
-
-export function Navbar({ session }: { session: Session | null }) {
+/**
+ * Render danh sách menu mà user được phép truy cập dựa vào allowedHrefs
+ * @param session Session hiện tại của user
+ * @param allowedHrefs Danh sách các URL mà user được phép truy cập
+ * @returns Navbar component
+ */
+export function Navbar(
+    {
+        session,
+        allowedHrefs
+    }: {
+        session: Session | null;
+        allowedHrefs: readonly string[]
+    }
+) {
     const [loadingHref, setLoadingHref] = useState<string | null>(null);
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -61,9 +72,8 @@ export function Navbar({ session }: { session: Session | null }) {
     const desktopDropdownRef = useRef<HTMLDivElement>(null);
 
     // Lọc danh sách menu Cài đặt theo quyền của user
-    const allowedSettingsItems = settingsNavItems.filter(
-        (item) => !item.permission || hasPermission(session?.user?.permissions, item.permission)
-    );
+    const isNavItemAllowed = (item: NavItem) => allowedHrefs.includes(item.href);
+    const allowedSettingsItems = settingsNavItems.filter(isNavItemAllowed);
 
     // Kiểm tra menu item hiện tại có đang active không
     const isItemActive = (href: string) => {
@@ -163,13 +173,6 @@ export function Navbar({ session }: { session: Session | null }) {
     // Render từng item menu link
     const renderNavLink = (item: NavItem, isSubLink = false) => {
         // nếu user có quyền update_infor thì bỏ qua link /orders?taskStatus=action_needed&ownByMe=own
-        if (
-            hasPermission(session?.user?.permissions, PERMISSIONS.ORDER.UPDATE_INFOR) &&
-            item.href === "/orders?taskStatus=action_needed&ownByMe=own"
-        ) {
-            return null;
-        }
-
         const isActive = isItemActive(item.href);
 
         return (
@@ -346,7 +349,7 @@ export function Navbar({ session }: { session: Session | null }) {
 
                 {/* 1. Menu chính */}
                 {primaryNavItems
-                    .filter((item) => !item.permission || hasPermission(session?.user?.permissions, item.permission))
+                    .filter(isNavItemAllowed)
                     .map((item) => renderNavLink(item))}
 
                 {/* 2. Menu Cài đặt: nếu chỉ có 1 quyền -> hiển thị trực tiếp item; nếu > 1 quyền -> hiển thị submenu Cài đặt */}

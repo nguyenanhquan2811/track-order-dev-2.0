@@ -83,7 +83,6 @@ export const orderErrors = {
   invalidOrderCode: () => failure("Mã đơn hàng chỉ được gồm tiền tố BH và các chữ số.", "INVALID_ORDER_CODE"),
   duplicateOrderCode: (orderCode: string) => failure(`Mã đơn hàng “${orderCode}” đã tồn tại.`, "DUPLICATE_ORDER_CODE"),
   paidOrderCreation: () => failure("Đơn mới cần được gửi duyệt trước khi xác nhận đã thanh toán.", "PAID_ORDER_CREATION"),
-  paymentAmountRequired: () => failure("Vui lòng nhập số tiền cần thanh toán hợp lệ trước khi dùng thanh toán chuyển khoản.", "PAYMENT_AMOUNT_REQUIRED"),
   paymentAmountLocked: () => failure("Không thể sửa số tiền khi thanh toán đang chờ duyệt hoặc đã được xác nhận.", "PAYMENT_AMOUNT_LOCKED"),
   defaultBankAccountRequired: () => failure("Chưa cấu hình tài khoản ngân hàng mặc định đang hoạt động. Vui lòng liên hệ quản trị viên.", "DEFAULT_BANK_ACCOUNT_REQUIRED"),
   financialActivityPreventsDelete: () => failure("Đơn đã có hoạt động tài chính nên không thể xóa. Hãy chuyển đơn sang trạng thái đã hủy.", "FINANCIAL_ACTIVITY_PREVENTS_DELETE"),

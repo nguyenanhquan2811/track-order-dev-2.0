@@ -2,8 +2,9 @@ import "server-only";
 
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 const queueInputSchema = z.object({
   limit: z.number().int().min(1).max(100).optional().default(50),
@@ -14,9 +15,9 @@ const queueInputSchema = z.object({
  * bigint -> decimal string, timestamp -> ISO, raw payload gated riêng.
  */
 export async function getPaymentReviewQueue(input?: unknown) {
-  const actor = await requirePermissionV2(PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
+  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.REVIEW_QUEUE_VIEW, undefined);
   const { limit } = queueInputSchema.parse(input);
-  const canViewRaw = actor.permissions.includes(PERMISSIONS.PAYMENT.TRANSACTION_RAW_VIEW);
+  const canViewRaw = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.TRANSACTION_RAW_VIEW, undefined).allowed;
   const [cases, failedDeliveries, oldestUnreconciled] = await Promise.all([
     prisma.paymentReviewCase.findMany({
       where: { status: "OPEN" },
@@ -58,7 +59,7 @@ export async function getPaymentReviewQueue(input?: unknown) {
 
   return {
     permissions: {
-      canLink: actor.permissions.includes(PERMISSIONS.PAYMENT.APPROVE),
+      canLink: authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.REVIEW_CASE_LINK, { createdById: actor.id, deliveryPersonId: null }).allowed,
       canViewRaw,
     },
     cases: cases.map((reviewCase) => ({

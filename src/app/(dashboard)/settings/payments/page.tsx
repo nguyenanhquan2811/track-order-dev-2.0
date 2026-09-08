@@ -1,7 +1,8 @@
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { CreditCard } from "lucide-react";
 import { getPaymentSettings } from "@/modules/payments/queries";
-import { PERMISSIONS } from "@/permissions/registry";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { PaymentSettingsClient } from "./PaymentSettingsClient";
 import styles from "./page.module.css";
 
@@ -10,7 +11,8 @@ export const metadata = {
 };
 
 export default async function PaymentSettingsPage() {
-  await requirePermissionV2(PERMISSIONS.PAYMENT.SETTINGS_VIEW);
+  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.SETTINGS_VIEW, undefined);
+  const canUpdate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.SETTINGS_UPDATE, undefined).allowed;
   const data = await getPaymentSettings();
   return (
     <section className={styles.container}>
@@ -25,7 +27,7 @@ export default async function PaymentSettingsPage() {
           </p>
         </div>
       </div>
-      <PaymentSettingsClient initialData={data} />
+      <PaymentSettingsClient initialData={data} canUpdate={canUpdate} />
     </section>
   );
 }

@@ -113,4 +113,17 @@ describe("web push payload formatter", () => {
         expect(payload.url).toBe("/orders");
         expect(getWebPushPayloadByteLength(payload)).toBeLessThanOrEqual(WEB_PUSH_MAX_BYTES);
     });
+
+    it("order.created mở list search thay vì deep-link chi tiết ngoài scope", () => {
+        const payload = buildWebPushPayload(recipient({
+            eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+            typeNotification: TypeNotification.CREATE_ORDER,
+            snapshot: {
+                ...recipient().snapshot,
+                orderCode: "BH 0040",
+            },
+        }));
+
+        expect(payload.url).toBe("/orders?search=BH%200040");
+    });
 });

@@ -5,11 +5,13 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { logger } from "@/infrastructure/logger";
-import { canActorAccessOrder, hasPermission, requireActor } from "@/modules/authz";
+import { requireActor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { PERMISSIONS } from "@/permissions/registry";
 import { orderErrors, orderResult } from "@/modules/orders/domain/types";
 import { runOrderOperation } from "../../runOrderOperation";
+import { lockOrderForMutation } from "../orderMutationConcurrency";
 
 const DeletePhotoSchema = z.object({ photoId: z.number().int().positive() });
 
@@ -28,33 +30,48 @@ export async function deletePhotoCommand(input: unknown) {
     const actor = await requireActor();
 
     const result = await prisma.$transaction(async (tx) => {
-    const photo = await tx.deliveryPhoto.findUnique({ where: { id: photoId }, include: { order: true } });
-    if (!photo) return orderResult.failure(orderErrors.photoNotFound());
-    if (!canActorAccessOrder(actor, photo.order)) return orderResult.failure(orderErrors.forbidden());
-    if (photo.uploadedById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.DELETE)) {
+    const candidate = await tx.deliveryPhoto.findUnique({ where: { id: photoId }, select: { orderId: true } });
+    if (!candidate) return orderResult.failure(orderErrors.photoNotFound());
+    // Serialize photo deletions for one order so the final payment evidence
+    // cannot be removed by two concurrent requests that both observed count=2,
+    // and re-read the photo/order after the lock so authorization never uses a
+    // stale status or assignee snapshot.
+    const lockedOrder = await lockOrderForMutation(tx, candidate.orderId);
+    if (!lockedOrder) return orderResult.failure(orderErrors.photoNotFound());
+    const photo = await tx.deliveryPhoto.findUnique({ where: { id: photoId } });
+    if (!photo || photo.orderId !== lockedOrder.id) {
+      return orderResult.failure(orderErrors.photoNotFound());
+    }
+    const paymentEvidenceCount = photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT
+      ? await tx.deliveryPhoto.count({ where: { orderId: photo.orderId, photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT } })
+      : 0;
+    const authorization = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.PHOTO_DELETE, {
+      ...lockedOrder,
+      uploadedById: photo.uploadedById,
+      photoKind: photo.photoType,
+      paymentEvidenceCount,
+    });
+    if (!authorization.allowed) {
       return orderResult.failure(orderErrors.forbidden());
     }
-    if (photo.order.orderStatus === OrderStatus.DELIVERED && photo.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT) {
+    if (lockedOrder.orderStatus === OrderStatus.DELIVERED && photo.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT) {
       return orderResult.failure(orderErrors.photoLocked());
     }
     if (
       photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT &&
-      (photo.order.paymentStatus === PaymentStatus.AWAIT_APPROVAL || photo.order.paymentStatus === PaymentStatus.PAID)
+      (lockedOrder.paymentStatus === PaymentStatus.AWAIT_APPROVAL || lockedOrder.paymentStatus === PaymentStatus.PAID)
     ) {
-      const count = await tx.deliveryPhoto.count({
-        where: { orderId: photo.orderId, photoType: PhotoType.CONFIRM_RECEIPT_PAYMENT },
-      });
-      if (count <= 1) return orderResult.failure(orderErrors.paymentEvidenceRequired());
+      if (paymentEvidenceCount <= 1) return orderResult.failure(orderErrors.paymentEvidenceRequired());
     }
 
     await tx.deliveryPhoto.delete({ where: { id: photo.id } });
     await tx.orderStatusLog.create({
       data: {
         orderId: photo.orderId,
-        fromStatus: photo.order.orderStatus,
-        toStatus: photo.order.orderStatus,
-        fromPayment: photo.order.paymentStatus,
-        toPayment: photo.order.paymentStatus,
+        fromStatus: lockedOrder.orderStatus,
+        toStatus: lockedOrder.orderStatus,
+        fromPayment: lockedOrder.paymentStatus,
+        toPayment: lockedOrder.paymentStatus,
         note: `Đã xóa ảnh minh chứng ${photo.photoType}`,
         changedById: actor.id,
       },

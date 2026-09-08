@@ -13,6 +13,8 @@ import { publishCommittedOrderMutation } from "../mutationSupport";
 import { checkPhotoMutationAllowed } from "./photoAuthorization";
 import { UploadMetaSchema } from "./validateUpload";
 import { runOrderOperation } from "../../runOrderOperation";
+import { lockOrderForMutation } from "../orderMutationConcurrency";
+import { lockPhotoUploadPaths } from "./photoUploadConcurrency";
 
 const FinalizedUploadSchema = UploadMetaSchema.pick({
   mimeType: true,
@@ -40,52 +42,48 @@ export async function finalizeUploadsCommand(input: unknown) {
     if (!parsed.success) return orderResult.failure(orderErrors.invalidUpload());
     const data = parsed.data;
     const actor = await requireActor();
-    const order = await prisma.order.findUnique({ where: { id: data.orderId } });
-    if (!order) return orderResult.failure(orderErrors.notFound());
-
-  for (const upload of data.uploads) {
-    const authorization = checkPhotoMutationAllowed(actor, order, upload.photoType as PhotoType);
-    if (!authorization.success) return authorization;
-    const expectedPrefix = `orders/${order.id}/${upload.photoType}/${actor.id}-`;
+    for (const upload of data.uploads) {
+    const expectedPrefix = `orders/${data.orderId}/${upload.photoType}/${actor.id}-`;
     if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..")) {
       return orderResult.failure(orderErrors.invalidUpload());
     }
   }
 
-    const verifiedUploads: Array<(typeof data.uploads)[number]> = [];
-    for (const upload of data.uploads) {
-    const { data: objectInfo, error } = await supabaseAdmin.storage.from("photos").info(upload.path);
-      if (error || !objectInfo) return orderResult.failure(orderErrors.uploadNotFound());
-
-    const metadata = (objectInfo.metadata ?? {}) as StorageMetadata;
-    const actualSize = Number(metadata.size ?? upload.sizeBytes);
-    const actualMime = String(metadata.mimetype ?? upload.mimeType).toLowerCase();
-      if (actualSize <= 0 || actualSize > 10 * 1024 * 1024) return orderResult.failure(orderErrors.invalidUpload());
-      if (actualSize !== upload.sizeBytes) return orderResult.failure(orderErrors.invalidUpload());
-      if (actualMime && actualMime !== upload.mimeType.toLowerCase()) {
-        return orderResult.failure(orderErrors.invalidUpload());
-      }
-
-      verifiedUploads.push({
-      ...upload,
-      sizeBytes: actualSize,
-      mimeType: upload.mimeType,
-      });
-    }
-
   if (data.submitPaymentForApproval) {
     if (data.version === undefined) return orderResult.failure(orderErrors.versionConflict());
-    if (verifiedUploads.some((upload) => upload.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT)) {
+    if (data.uploads.some((upload) => upload.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT)) {
       return orderResult.failure(orderErrors.paymentProofRequired());
     }
   }
 
     const committedResult = await prisma.$transaction(async (tx) => {
-    const current = await tx.order.findUnique({ where: { id: data.orderId } });
+    const current = await lockOrderForMutation(tx, data.orderId);
     if (!current) return orderResult.failure(orderErrors.notFound());
-    for (const upload of verifiedUploads) {
+    await lockPhotoUploadPaths(tx, data.uploads.map(({ path }) => path));
+
+    for (const upload of data.uploads) {
       const authorization = checkPhotoMutationAllowed(actor, current, upload.photoType as PhotoType);
       if (!authorization.success) return authorization;
+    }
+
+    // Verify while holding both the order row and per-path locks. Otherwise a
+    // concurrent discard may delete an object after verification but before the
+    // proof row is committed.
+    const objectResults = await Promise.all(data.uploads.map(async (upload) => ({
+      upload,
+      result: await supabaseAdmin.storage.from("photos").info(upload.path),
+    })));
+    const verifiedUploads: Array<(typeof data.uploads)[number]> = [];
+    for (const { upload, result: { data: objectInfo, error } } of objectResults) {
+      if (error || !objectInfo) return orderResult.failure(orderErrors.uploadNotFound());
+      const metadata = (objectInfo.metadata ?? {}) as StorageMetadata;
+      const actualSize = Number(metadata.size ?? upload.sizeBytes);
+      const actualMime = String(metadata.mimetype ?? upload.mimeType).toLowerCase();
+      if (actualSize <= 0 || actualSize > 10 * 1024 * 1024) return orderResult.failure(orderErrors.invalidUpload());
+      if (actualSize !== upload.sizeBytes || (actualMime && actualMime !== upload.mimeType.toLowerCase())) {
+        return orderResult.failure(orderErrors.invalidUpload());
+      }
+      verifiedUploads.push({ ...upload, sizeBytes: actualSize, mimeType: upload.mimeType });
     }
 
     let nextVersion = current.version;
@@ -178,7 +176,7 @@ export async function finalizeUploadsCommand(input: unknown) {
         version: nextVersion,
       },
     });
-  });
+  }, { maxWait: 5_000, timeout: 15_000 });
 
     if (!committedResult.success) return committedResult;
     const committed = committedResult.data;

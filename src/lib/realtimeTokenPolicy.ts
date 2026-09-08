@@ -7,7 +7,20 @@
 export const REALTIME_TOKEN_TTL_SECONDS = 30 * 60;
 
 /**
- * time để refresh realtime token trước khi nó hết hạn
- * time này nhỏ hơn 
+ * Làm mới token trước khi hết hạn 5 phút. Với TTL 30 phút, client sẽ giữ
+ * token khoảng 25 phút thay vì đóng/mở channel mỗi 5 phút.
  */
-export const REALTIME_TOKEN_REFRESH_MARGIN_MS = 25 * 60 * 1000;
+export const REALTIME_TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+/** Chặn vòng lặp refresh quá nhanh khi đồng hồ client lệch so với server. */
+export const REALTIME_TOKEN_REFRESH_MIN_DELAY_MS = 30 * 1000;
+
+export function getRealtimeTokenRefreshDelay(
+  expiresAt: number,
+  now = Date.now(),
+): number {
+  return Math.max(
+    REALTIME_TOKEN_REFRESH_MIN_DELAY_MS,
+    expiresAt - now - REALTIME_TOKEN_REFRESH_MARGIN_MS,
+  );
+}

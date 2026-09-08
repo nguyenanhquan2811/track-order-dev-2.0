@@ -5,7 +5,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { AuthorizationError, requireActor } from "@/modules/authz";
-import { authorizeOrderStatusTransition } from "@/modules/authz/policies/orderCommands";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import {
@@ -106,9 +107,12 @@ export async function transitionOrderStatusCommand(
       if (!order) return orderResult.failure(orderErrors.notFound());
 
       // kiểm tra quyền
-      const authorization = authorizeOrderStatusTransition(actor, order, data.toStatus);
+      const action = order.orderStatus === OrderStatus.CANCELLED && data.toStatus === OrderStatus.CREATED
+        ? BUSINESS_ACTIONS.ORDER.STATUS_REOPEN
+        : BUSINESS_ACTIONS.ORDER.STATUS_TRANSITION;
+      const authorization = authorizeBusinessAction(actor, action, { ...order, toStatus: data.toStatus });
       if (!authorization.allowed) {
-        return orderResult.failure(orderErrors.forbidden(authorization.reason));
+        return orderResult.failure(orderErrors.forbidden());
       }
 
       // kiểm tra phiên bản hiện tại của đơn hàng với phiên bản client gửi lên
@@ -148,9 +152,6 @@ export async function transitionOrderStatusCommand(
         && data.toStatus === OrderStatus.CREATED
         && order.paymentStatus !== PaymentStatus.CASH
         && order.paymentStatus !== PaymentStatus.PAID;
-      if (reactivatingTransferPayment && order.totalAmount === null) {
-        return orderResult.failure(orderErrors.paymentAmountRequired());
-      }
 
       // trạng thái thanh toán
       const nextPaymentStatus = reactivatingTransferPayment

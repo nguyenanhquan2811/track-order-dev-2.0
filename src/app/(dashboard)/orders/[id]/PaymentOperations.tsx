@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import {
   approvePaymentManuallyAction,
   reconcileBankTransactionAction,
@@ -69,6 +69,7 @@ interface PaymentOperationsData {
     canApprove: boolean;
     canReconcile: boolean;
     canViewRaw: boolean;
+    canRetryProviderRequest: boolean;
   };
 }
 
@@ -158,7 +159,7 @@ export function PaymentOperations({
     .reduce((sum, transaction) => sum + BigInt(transaction.amount), BigInt(0)) ?? BigInt(0), [intent, selected]);
 
   if (!intent) {
-    return <div className={styles.empty}>Đơn hàng cũ chưa có yêu cầu thanh toán chuyển khoản mới.</div>;
+    return <div className={styles.empty}>Chưa có yêu cầu thanh toán chuyển khoản. Có thể bổ sung số tiền sau để tạo yêu cầu.</div>;
   }
   const intentId = intent.id;
 
@@ -305,7 +306,7 @@ export function PaymentOperations({
         {intent.providerRequest?.lastError && (
           <div className={styles.feedbackError} role="alert">
             {intent.providerRequest.lastError}
-            {intent.providerRequest.status === "FAILED" && !intent.providerRequest.providerPaymentId && (
+            {data.permissions.canRetryProviderRequest && intent.providerRequest.status === "FAILED" && !intent.providerRequest.providerPaymentId && (
               <button type="button" className={styles.secondaryButton} disabled={isSubmitting} onClick={() => void retryQr()}>
                 Thử tạo lại QR
               </button>

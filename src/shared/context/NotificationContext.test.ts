@@ -12,6 +12,7 @@ function notification(id: number, isRead = false): NotificationItem {
     creatorName: "System",
     orderId: id,
     orderCode: `ORDER-${id}`,
+    targetUrl: `/orders/${id}`,
     toStatus: null,
     toPayment: null,
     oldDeliveryPersonName: undefined,

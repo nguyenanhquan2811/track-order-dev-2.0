@@ -21,11 +21,12 @@ vi.mock("@/infrastructure/db", () => ({
 }));
 
 import { editProfileAction } from "./editProfile";
+import { PERMISSIONS } from "@/permissions/registry";
 
 describe("editProfileAction session revocation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireActor.mockResolvedValue({ id: 2, permissions: [] });
+    mocks.requireActor.mockResolvedValue({ id: 2, isActive: true, roleSlug: "user", permissions: [PERMISSIONS.USER.UPDATE] });
     mocks.userFindFirst.mockResolvedValue(null);
     mocks.userUpdate.mockResolvedValue({});
   });

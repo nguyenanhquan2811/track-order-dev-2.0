@@ -142,7 +142,8 @@ export async function mapWithConcurrency<T>(
 
 export function classifyPushFailure(error: unknown): FailureDisposition {
     if (error instanceof PushConfigurationError) {
-        return { kind: "dead", code: "CONFIGURATION_ERROR" };
+        // Cấu hình là lỗi hạ tầng có thể sửa được, không phải lỗi vĩnh viễn của delivery.
+        return { kind: "retry", code: "CONFIGURATION_ERROR" };
     }
 
     const statusCode = typeof error === "object" && error !== null && "statusCode" in error
@@ -253,27 +254,6 @@ async function processClaimedDelivery(
         return;
     }
 
-    try {
-        dependencies.assertConfiguration();
-    } catch (error) {
-        const disposition = classifyPushFailure(error);
-        await dependencies.db.pushDelivery.updateMany({
-            where: { id: delivery.id, status: PushDeliveryStatus.PROCESSING },
-            data: {
-                status: PushDeliveryStatus.DEAD,
-                lockedAt: null,
-                lastError: disposition.code,
-            },
-        });
-        counts.dead += 1;
-        logger.error("Web Push delivery configuration rejected", {
-            deliveryId: delivery.id,
-            notificationId: delivery.notificationId,
-            code: disposition.code,
-        });
-        return;
-    }
-
     const remainingTimeMs = deadlineAt - Date.now();
     if (remainingTimeMs <= 0) {
         await dependencies.db.pushDelivery.updateMany({
@@ -380,7 +360,9 @@ async function updateWorkerAttempt(
     await db.pushWorkerState.upsert({
         where: { id: 1 },
         create: { id: 1, [timestampField]: now },
-        update: { [timestampField]: now, lastError: null },
+        // Chỉ một lần drain hoàn tất mới được xóa lastError. Nếu worker chết giữa
+        // chừng, health endpoint vẫn phải giữ được nguyên nhân gần nhất.
+        update: { [timestampField]: now },
     });
 }
 
@@ -418,12 +400,13 @@ async function updateWorkerFailure(
     source: DrainPushOutboxOptions["source"],
     now: Date,
     db: typeof prisma,
+    code: "CONFIGURATION_ERROR" | "DRAIN_FAILED",
 ): Promise<void> {
     const attemptField = source === "cron" ? "lastCronAttemptAt" : "lastImmediateAttemptAt";
     await db.pushWorkerState.upsert({
         where: { id: 1 },
-        create: { id: 1, [attemptField]: now, lastError: "DRAIN_FAILED" },
-        update: { [attemptField]: now, lastError: "DRAIN_FAILED" },
+        create: { id: 1, [attemptField]: now, lastError: code },
+        update: { [attemptField]: now, lastError: code },
     });
 }
 
@@ -449,6 +432,12 @@ export async function drainPushOutbox(
     await updateWorkerAttempt(options.source, dependencies.now(), dependencies.db);
 
     try {
+        // Kiểm tra VAPID trước khi claim để lỗi cấu hình không đầu độc từng delivery
+        // thành DEAD. Explicit empty target là no-op nên không cần cấu hình push.
+        if (!hasEmptyTargetSet && options.maxDeliveries > 0) {
+            dependencies.assertConfiguration();
+        }
+
         while (
             !hasEmptyTargetSet
             && claimed < options.maxDeliveries
@@ -502,11 +491,19 @@ export async function drainPushOutbox(
             durationMs: Date.now() - startedAt,
         };
     } catch (error) {
-        await updateWorkerFailure(options.source, dependencies.now(), dependencies.db).catch(() => undefined);
+        const code = error instanceof PushConfigurationError
+            ? "CONFIGURATION_ERROR"
+            : "DRAIN_FAILED";
+        await updateWorkerFailure(
+            options.source,
+            dependencies.now(),
+            dependencies.db,
+            code,
+        ).catch(() => undefined);
         logger.error("Web Push outbox drain failed", {
             source: options.source,
             claimed,
-            code: "DRAIN_FAILED",
+            code,
         });
         throw error;
     }

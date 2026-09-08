@@ -4,10 +4,10 @@ import { OrderStatus, PaymentStatus, Prisma, TypeNotification } from "@prisma/cl
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { buildOrderCreatedEvent } from "@/modules/notifications/events/orderLifecycleEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { PERMISSIONS } from "@/permissions/registry";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { publishCommittedOrderMutation } from "./mutationSupport";
@@ -56,7 +56,7 @@ export async function createOrderCommand(input: unknown) {
     const parsedResult = CreateOrderCommandSchema.safeParse(input);
     if (!parsedResult.success) return orderResult.failure(orderErrors.invalidInput());
     const parsed = parsedResult.data;
-    const actor = await requirePermissionV2(PERMISSIONS.ORDER.CREATE);
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.CREATE, undefined);
     const orderCode = normalizeOrderCode(parsed.orderCode);
 
   // Validate order code

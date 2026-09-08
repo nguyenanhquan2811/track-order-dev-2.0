@@ -3,8 +3,8 @@ import "server-only";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { parseVndAmount, serializeVndAmount, vndAmountStringSchema } from "../domain/amount";
 import { readActivePaymentProvider, readPaymentEnvironmentFlags, resolvePaymentFeatures } from "../config";
 
@@ -28,7 +28,7 @@ const updateSettingsSchema = z.object({
 const bankAccountIdSchema = z.number().int().positive();
 
 export async function getPaymentSettings() {
-  await requirePermissionV2(PERMISSIONS.PAYMENT.SETTINGS_VIEW);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.SETTINGS_VIEW, undefined);
   const [settings, accounts] = await Promise.all([
     prisma.paymentSettings.findUnique({ where: { id: 1 } }),
     prisma.companyBankAccount.findMany({ orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }] }),
@@ -72,7 +72,7 @@ export async function getPaymentSettings() {
 }
 
 export async function createCompanyBankAccount(input: unknown) {
-  await requirePermissionV2(PERMISSIONS.PAYMENT.SETTINGS_UPDATE);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.SETTINGS_UPDATE, undefined);
   const data = createBankAccountSchema.parse(input);
   const activeProvider = readActivePaymentProvider();
   const account = await prisma.$transaction(async (tx) => {
@@ -105,7 +105,7 @@ export async function createCompanyBankAccount(input: unknown) {
 }
 
 export async function setDefaultCompanyBankAccount(input: unknown) {
-  await requirePermissionV2(PERMISSIONS.PAYMENT.SETTINGS_UPDATE);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.SETTINGS_UPDATE, undefined);
   const accountId = bankAccountIdSchema.parse(input);
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('payment-settings-default-account'))::text`;
@@ -127,7 +127,7 @@ export async function setDefaultCompanyBankAccount(input: unknown) {
 }
 
 export async function updatePaymentSettings(input: unknown) {
-  const actor = await requirePermissionV2(PERMISSIONS.PAYMENT.SETTINGS_UPDATE);
+  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.SETTINGS_UPDATE, undefined);
   const data = updateSettingsSchema.parse(input);
   await prisma.paymentSettings.upsert({
     where: { id: 1 },
@@ -154,7 +154,7 @@ export async function updatePaymentSettings(input: unknown) {
 }
 
 export async function setCompanyBankAccountActive(input: unknown) {
-  await requirePermissionV2(PERMISSIONS.PAYMENT.SETTINGS_UPDATE);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.PAYMENT.SETTINGS_UPDATE, undefined);
   const data = z.object({ accountId: bankAccountIdSchema, isActive: z.boolean() }).parse(input);
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('payment-settings-default-account'))::text`;

@@ -1,8 +1,6 @@
-import { TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { NOTIFICATION_EVENT_CATALOG } from "../catalog";
 import type {
-    NotificationEventSnapshot,
     PreparedNotificationRecipient,
     WebPushPayloadV1,
 } from "../types";
@@ -13,6 +11,7 @@ import {
     NOTIFICATION_TITLE_MAX_CODE_POINTS,
     truncateNotificationText,
 } from "../presentation";
+import { buildNotificationTargetUrl } from "../target";
 
 export const WEB_PUSH_TITLE_MAX_CODE_POINTS = NOTIFICATION_TITLE_MAX_CODE_POINTS;
 export const WEB_PUSH_BODY_MAX_CODE_POINTS = NOTIFICATION_BODY_MAX_CODE_POINTS;
@@ -42,8 +41,13 @@ export function truncateWebPushText(value: string, maxCodePoints: number): strin
 }
 
 // lấy url an toàn
-function getSafeRelativeUrl(snapshot: NotificationEventSnapshot, isDeleted: boolean): string {
-    const url = isDeleted ? "/orders" : `/orders/${snapshot.orderId}`;
+function getSafeRelativeUrl(recipient: PreparedNotificationRecipient): string {
+    const url = buildNotificationTargetUrl({
+        eventCode: recipient.eventCode,
+        typeNotification: recipient.typeNotification,
+        orderId: recipient.snapshot.orderId,
+        orderCode: recipient.snapshot.orderCode,
+    });
     return truncateWebPushText(url, WEB_PUSH_URL_MAX_CODE_POINTS);
 }
 
@@ -70,8 +74,6 @@ export function buildWebPushPayload(recipient: PreparedNotificationRecipient): W
         recipient.snapshot,
         recipient.viewerPermissions,
     );
-    const isDeleted = recipient.typeNotification === TypeNotification.DELETE_ORDER;
-
     // thông tin base của payload
     const base = {
         version: 1 as const,
@@ -83,7 +85,7 @@ export function buildWebPushPayload(recipient: PreparedNotificationRecipient): W
             buildNotificationBody(presentation),
             WEB_PUSH_BODY_MAX_CODE_POINTS,
         ),
-        url: getSafeRelativeUrl(recipient.snapshot, isDeleted),
+        url: getSafeRelativeUrl(recipient),
         tag: `order-${recipient.snapshot.orderId}`,
         createdAt: recipient.createdAt.toISOString(),
     } satisfies WebPushPayloadV1;

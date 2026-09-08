@@ -1,8 +1,8 @@
 // page danh sach don hang
 
-import { hasPermission } from "@/permissions/guards";
-import { PERMISSIONS } from "@/permissions/registry";
-import { requirePermissionV2 } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getOrderList } from "@/modules/orders/queries";
 import Link from "next/link";
 import styles from "./page.module.css";
@@ -39,7 +39,7 @@ export default async function OrdersPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const actor = await requirePermissionV2(PERMISSIONS.ORDER.VIEW);
+  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined);
 
   const params = await searchParams;
 
@@ -56,22 +56,19 @@ export default async function OrdersPage({
     ? orderListResult.data
     : { orders: [], hasMore: false, nextCursor: null };
 
-  const hasViewEntir = hasPermission(actor.permissions, PERMISSIONS.ORDER.VIEW_ENTIRE);
-  const hasCreate = hasPermission(actor.permissions, PERMISSIONS.ORDER.CREATE);
-  const hasUpdateInfor = hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_INFOR);
-  const hasUpdateStatus = hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
-  const hasViewPayment = hasPermission(actor.permissions, PERMISSIONS.PAYMENT.VIEW);
-
   // Check permissions hiển thị các thông tin liên quan
   const viewSearch = true;
-  const viewOrderDelivery = hasViewEntir || hasCreate;
-  const viewOrderStatus = hasViewEntir || hasCreate || hasUpdateStatus;
-  const viewPaymentStatus = hasViewEntir || hasViewPayment;
+  const viewOrderDelivery = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DELIVERY_INFO_VIEW, undefined).allowed;
+  const viewOrderStatus = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_STATUS_VIEW, undefined).allowed;
+  const viewPaymentStatus = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_PAYMENT_STATUS_VIEW, undefined).allowed;
   const viewOrderType = true;
   const viewOrderSLA = true;
-  const viewCreateBy = hasViewEntir;
-  const viewDeliveryPerson = hasCreate || hasUpdateInfor || hasViewEntir;
-  const viewCreateAt = hasViewEntir || hasCreate;
+  const viewDispatchNote = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed;
+  const viewCreateBy = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATOR_VIEW, undefined).allowed;
+  const viewDeliveryPerson = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DELIVERY_PERSON_VIEW, undefined).allowed;
+  const viewCreateAt = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATED_AT_VIEW, undefined).allowed;
+  const canReceiptOrder = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_CLAIM, { createdById: actor.id, deliveryPersonId: null }).allowed;
+  const canCreate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined).allowed;
 
   // Text mô tả theo quyền sở hữu
   const ownByMe =
@@ -109,7 +106,7 @@ export default async function OrdersPage({
           </p>
         </div>
 
-        {hasCreate && (
+        {canCreate && (
           <Link href="/orders/create" className={styles.createBtn} prefetch={false}>
             <PlusCircle size={18} />
             Tạo đơn mới
@@ -376,10 +373,11 @@ export default async function OrdersPage({
             viewPaymentStatus={viewPaymentStatus}
             viewOrderType={viewOrderType}
             viewOrderSLA={viewOrderSLA}
+            viewDispatchNote={viewDispatchNote}
             viewCreateBy={viewCreateBy}
             viewDeliveryPerson={viewDeliveryPerson}
             viewCreateAt={viewCreateAt}
-            canReceiptOrder={hasPermission(actor.permissions, PERMISSIONS.ORDER.UPDATE_DELIVERY)}
+            canReceiptOrder={canReceiptOrder}
           />
         )}
       </div>

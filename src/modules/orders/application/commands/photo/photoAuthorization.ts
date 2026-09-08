@@ -2,8 +2,8 @@ import "server-only";
 
 import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
 import type { Actor } from "@/modules/authz";
-import { canActorAccessOrder, hasPermission } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import {
   orderErrors,
   orderResult,
@@ -23,15 +23,8 @@ export function checkPhotoMutationAllowed(
   order: PhotoOrderContext,
   photoType: PhotoType,
 ): OrderOperationResult<null> {
-  if (!canActorAccessOrder(actor, order)) {
-    return orderResult.failure(orderErrors.forbidden());
-  }
-
   if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
-    if (!hasPermission(actor, PERMISSIONS.PAYMENT.UPDATE)) {
-      return orderResult.failure(orderErrors.forbidden());
-    }
-    if (order.createdById !== actor.id && !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) && !hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.PAYMENT_PHOTO_UPLOAD, { ...order, photoKind: photoType }).allowed) {
       return orderResult.failure(orderErrors.forbidden());
     }
     if (order.paymentStatus === PaymentStatus.PAID) {
@@ -40,10 +33,7 @@ export function checkPhotoMutationAllowed(
     return orderResult.success(null, "Được phép thay đổi ảnh thanh toán.");
   }
 
-  if (!hasPermission(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
-    return orderResult.failure(orderErrors.forbidden());
-  }
-  if (order.deliveryPersonId !== actor.id) {
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_PHOTO_UPLOAD, { ...order, photoKind: photoType }).allowed) {
     return orderResult.failure(orderErrors.forbidden());
   }
 

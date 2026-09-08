@@ -1,8 +1,6 @@
 import "server-only";
 
 import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
-import { PERMISSIONS } from "@/permissions/registry";
-import { hasPermission } from "@/permissions/guards";
 import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import styles from "@/shared/components/order/orderDetail.module.css";
 import { DeliveryActions, type ShipperOption } from "./DeliveryActions";
@@ -34,9 +32,9 @@ interface ActionPanelProps {
   initialDispatchNote?: string | null;
   photos?: OrderPhotoView[];
   actorId: number;
-  permissions: string[];
   deliveryCapabilities: OrderDeliveryCapabilities;
   paymentOperations?: React.ComponentProps<typeof PaymentOperations>["data"] | null;
+  paymentCapabilities: { canUpdate: boolean; canApprove: boolean; canView: boolean };
 }
 
 export default function OrderActionPanel({
@@ -56,9 +54,9 @@ export default function OrderActionPanel({
   initialDispatchNote,
   photos,
   actorId,
-  permissions,
   deliveryCapabilities,
   paymentOperations,
+  paymentCapabilities,
 }: ActionPanelProps) {
   const serverDeliverySnapshot: DeliverySnapshot = {
     deliveryAddress: initialAddress?.trim() || null,
@@ -66,16 +64,11 @@ export default function OrderActionPanel({
     deliveryPersonId: initialShipperId ?? null,
     dispatchNote: initialDispatchNote?.trim() || null,
   };
-  const canUpdatePayment = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE);
-  const canApprovePayment = hasPermission(permissions, PERMISSIONS.PAYMENT.APPROVE);
-  const canViewPayment = hasPermission(permissions, PERMISSIONS.PAYMENT.VIEW)
-    || hasPermission(permissions, PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
-  const canUpdateStatus = hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_STATUS);
   const showDelivery = canEditAnyOrderDeliveryField(deliveryCapabilities) &&
     currentStatus !== OrderStatus.DELIVERED &&
     currentStatus !== OrderStatus.CANCELLED;
-  const showPayment = canViewPayment;
-  const showStatus = canUpdateStatus && allowedTransitions.length > 0;
+  const showPayment = paymentCapabilities.canView || paymentCapabilities.canUpdate || paymentCapabilities.canApprove;
+  const showStatus = allowedTransitions.length > 0;
 
   if (!showDelivery && !showPayment && !showStatus) {
     return (
@@ -125,8 +118,8 @@ export default function OrderActionPanel({
                 createById={createById}
                 actorId={actorId}
                 currentPaymentStatus={currentPaymentStatus}
-                canUpdate={canUpdatePayment}
-                canApprove={canApprovePayment}
+                canUpdate={paymentCapabilities.canUpdate}
+                canApprove={paymentCapabilities.canApprove}
                 photos={photos}
               />
             )

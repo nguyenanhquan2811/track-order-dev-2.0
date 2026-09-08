@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requirePermission: vi.fn(),
+  requireActor: vi.fn(),
   revalidatePath: vi.fn(),
   loggerError: vi.fn(),
   permissionFindFirst: vi.fn(),
@@ -10,9 +10,10 @@ const mocks = vi.hoisted(() => ({
   rolePermissionDeleteMany: vi.fn(),
   rolePermissionCreateMany: vi.fn(),
   userUpdateMany: vi.fn(),
+  userCount: vi.fn(),
 }));
 
-vi.mock("@/modules/authz", () => ({ requirePermissionV2: mocks.requirePermission }));
+vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor, requireBusinessActionV1: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/infrastructure/logger", () => ({ logger: { error: mocks.loggerError } }));
 vi.mock("@/infrastructure/db", () => ({
@@ -21,12 +22,12 @@ vi.mock("@/infrastructure/db", () => ({
     role: { findUnique: mocks.roleFindUnique },
     user: { updateMany: mocks.userUpdateMany },
     $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({
-      role: { update: mocks.roleUpdate },
+      role: { update: mocks.roleUpdate, findUnique: mocks.roleFindUnique },
       rolePermission: {
         deleteMany: mocks.rolePermissionDeleteMany,
         createMany: mocks.rolePermissionCreateMany,
       },
-      user: { updateMany: mocks.userUpdateMany },
+      user: { updateMany: mocks.userUpdateMany, count: mocks.userCount },
     })),
   },
 }));
@@ -39,11 +40,12 @@ import {
 describe("role authorization claim rotation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requirePermission.mockResolvedValue({ id: 1, roleId: 99 });
+    mocks.requireActor.mockResolvedValue({ id: 1, roleId: 99, isActive: true, roleSlug: "admin", permissions: ["role:update", "role:delete"] });
     mocks.roleFindUnique.mockResolvedValue({ slug: "sales" });
     mocks.rolePermissionDeleteMany.mockResolvedValue({ count: 1 });
     mocks.rolePermissionCreateMany.mockResolvedValue({ count: 1 });
     mocks.userUpdateMany.mockResolvedValue({ count: 2 });
+    mocks.userCount.mockResolvedValue(0);
   });
 
   it("rotate authorization claims của mọi user khi bộ quyền của role thay đổi", async () => {
@@ -67,11 +69,21 @@ describe("role authorization claim rotation", () => {
       });
 
     expect(mocks.userUpdateMany).toHaveBeenCalledWith({
-      where: { roleId: 2 },
+      where: { roleId: 2, isActive: false },
       data: {
         roleId: null,
         authorizationVersion: { increment: 1 },
       },
     });
+  });
+
+  it("không gỡ role hàng loạt khi còn user đang hoạt động", async () => {
+    mocks.userCount.mockResolvedValue(1);
+
+    await expect(unassignAllUsersFromRoleAction({ roleId: 2 })).resolves.toEqual({
+      success: false,
+      error: "Không thể gỡ vai trò: còn 1 người dùng đang hoạt động.",
+    });
+    expect(mocks.userUpdateMany).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,7 @@ import {
   pickSafePayOsHeaders,
   processWebhookInboxItem,
 } from "@/modules/payments/webhooks";
-import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
+import { apiError } from "@/infrastructure/apiResponse";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

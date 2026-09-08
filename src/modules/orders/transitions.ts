@@ -145,6 +145,15 @@ export function getAllowedTransitions(currentStatus: OrderStatus, orderDelivery:
     return deduplicated;
 }
 
+/** Structural candidates only; authorization is resolved by the server policy. */
+export function getPotentialTransitions(currentStatus: OrderStatus, orderDelivery: OrderDelivery): OrderStatus[] {
+    const candidates = [...new Set((TRANSITION_PERMISSION[currentStatus] ?? []).flatMap((rule) => rule.allowedStatuses))];
+    if (currentStatus === OrderStatus.PREPARED && orderDelivery === OrderDelivery.SELF_PICKUP) {
+        return [...new Set(candidates.map((status) => status === OrderStatus.DELIVERING ? OrderStatus.DELIVERED : status))];
+    }
+    return candidates;
+}
+
 /**
  * Kiểm tra xem một bước chuyển trạng thái có hợp lệ hay không
  * 

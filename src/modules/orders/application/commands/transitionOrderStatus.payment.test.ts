@@ -37,6 +37,7 @@ vi.mock("@/modules/authz", () => ({
   },
 }));
 vi.mock("@/modules/authz/policies/orderCommands", () => ({ authorizeOrderStatusTransition: mocks.authorize }));
+vi.mock("@/lib/authorization/authorize-business-action.server", () => ({ authorizeBusinessAction: mocks.authorize }));
 vi.mock("@/modules/notifications/events/orderEvents", () => ({ deriveOrderNotificationEvents: mocks.deriveEvents }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: mocks.prepare }));
 vi.mock("./orderMutationConcurrency", () => ({
@@ -76,7 +77,7 @@ const order = {
 describe("transitionOrderStatusCommand", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireActor.mockResolvedValue({ id: 7, name: "Quản trị viên" });
+    mocks.requireActor.mockResolvedValue({ id: 7, name: "Quản trị viên", isActive: true, roleSlug: "admin", permissions: ["order:create", "order:update:status", "order:update:infor", "order:update:delivery", "order:view:entire"] });
     mocks.authorize.mockReturnValue({ allowed: true });
     mocks.lockOrder.mockResolvedValue(order);
     mocks.transaction.mockImplementation(async (callback) => callback(mocks.tx));
@@ -140,6 +141,31 @@ describe("transitionOrderStatusCommand", () => {
         paymentStatus: PaymentStatus.NOT_CONFIRMED,
       }),
     }));
+    expect(mocks.publishPayment).not.toHaveBeenCalled();
+  });
+
+  it("mở lại đơn chưa có số tiền mà không bắt buộc tạo payment intent", async () => {
+    mocks.lockOrder.mockResolvedValue({ ...order, totalAmount: null });
+
+    await expect(transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.CREATED,
+      version: 4,
+      expectedOrderStatus: OrderStatus.CANCELLED,
+    })).resolves.toEqual({
+      success: true,
+      message: "Cập nhật trạng thái đơn hàng thành công.",
+      data: { version: 5 },
+    });
+
+    expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        orderStatus: OrderStatus.CREATED,
+        paymentStatus: PaymentStatus.NOT_CONFIRMED,
+      }),
+    }));
+    expect(mocks.createIntent).not.toHaveBeenCalled();
+    expect(mocks.tx.paymentIntent.findFirst).not.toHaveBeenCalled();
     expect(mocks.publishPayment).not.toHaveBeenCalled();
   });
 

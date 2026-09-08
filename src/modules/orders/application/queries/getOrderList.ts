@@ -14,6 +14,8 @@ import { orderErrors, orderResult } from "../../domain/types";
 import { prisma } from "@/infrastructure/db";
 import { isValidVietnamDate, startOfVietnamDate } from "@/shared/utils/timezone";
 import { runOrderOperation } from "../runOrderOperation";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 const DateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isValidVietnamDate, "Ngày không hợp lệ");
 
@@ -78,6 +80,9 @@ export function buildOrderListWhere(
   rawInput: unknown,
   now = new Date(),
 ){
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined).allowed) {
+    return orderResult.failure(orderErrors.forbidden());
+  }
   const parsed = OrderListSchema.safeParse(rawInput);
   if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
   const input = parsed.data;

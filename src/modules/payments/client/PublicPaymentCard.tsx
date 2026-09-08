@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowserClient";
+import { getRealtimeTokenRetryDelay } from "@/modules/realtime/context/retryPolicy";
 import type { PublicPaymentSnapshot } from "../publicTypes";
 import styles from "./PublicPaymentCard.module.css";
 import { PublicPaymentEvidenceForm } from "./PublicPaymentEvidenceForm";
@@ -30,6 +31,8 @@ export function PublicPaymentCard({
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [failedQrUrl, setFailedQrUrl] = useState<string | null>(null);
+  const refreshRealtimeCredentialsRef = useRef<(() => void) | null>(null);
+  const lastRealtimeSnapshotKeyRef = useRef(`${initialSnapshot.status}:${initialSnapshot.updatedAt}`);
   const qrLoadFailed = snapshot.qrUrl !== null && failedQrUrl === snapshot.qrUrl;
 
   const refreshSnapshot = useCallback(async () => {
@@ -84,65 +87,144 @@ export function PublicPaymentCard({
     const supabase = getSupabaseBrowser();
     let cancelled = false;
     let channel: RealtimeChannel | null = null;
+    let currentTopicToken: string | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let connectInFlight = false;
+    let connectPending = false;
+    let retryAttempt = 0;
+    let retryPending = false;
+    let currentAccessTokenExpiresAt = 0;
 
     async function removeChannel() {
       if (!channel) return;
       const current = channel;
       channel = null;
+      currentTopicToken = null;
       await supabase.removeChannel(current).catch(() => undefined);
+    }
+
+    function scheduleConnect(delay: number) {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        void connect();
+      }, delay);
+    }
+
+    function scheduleRetry() {
+      if (cancelled || document.visibilityState !== "visible" || !navigator.onLine) return;
+      retryPending = true;
+      scheduleConnect(getRealtimeTokenRetryDelay(retryAttempt));
+      retryAttempt += 1;
+    }
+
+    function scheduleTokenRefresh(expiresAt: number) {
+      currentAccessTokenExpiresAt = expiresAt;
+      retryPending = false;
+      scheduleConnect(Math.max(30_000, expiresAt - Date.now() - 60_000));
     }
 
     async function connect() {
       if (cancelled || document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (connectInFlight) {
+        connectPending = true;
+        return;
+      }
+      connectInFlight = true;
       try {
         const response = await fetch("/api/public/payments/realtime-token", {
           headers: { Authorization: `Bearer ${trackingToken}` },
           cache: "no-store",
         });
-        if (!response.ok) return;
+        if (!response.ok) {
+          if (response.status !== 401 && response.status !== 403 && response.status !== 404) {
+            scheduleRetry();
+          } else {
+            retryPending = false;
+          }
+          return;
+        }
         const credentials = await response.json() as {
           accessToken: string;
           accessTokenExpiresAt: number;
           topicToken: string;
         };
-        await removeChannel();
+
+        if (channel && currentTopicToken !== credentials.topicToken) {
+          await removeChannel();
+        }
         await supabase.realtime.setAuth(credentials.accessToken);
         if (cancelled) return;
-        channel = supabase
-          .channel(`public_payment_${credentials.topicToken}`, { config: { private: true } })
-          .on("broadcast", { event: "public_payment_update" }, () => {
-            void refreshSnapshot();
-          })
-          .subscribe((status) => {
-            if (status === "SUBSCRIBED") {
+
+        if (!channel) {
+          const nextChannel = supabase
+            .channel(`public_payment_${credentials.topicToken}`, { config: { private: true } })
+            .on("broadcast", { event: "public_payment_update" }, () => {
               void refreshSnapshot();
-            }
-          });
-        const delay = Math.max(30_000, credentials.accessTokenExpiresAt - Date.now() - 60_000);
-        refreshTimer = setTimeout(() => void connect(), delay);
+            })
+            .subscribe((status, error) => {
+              if (status === "SUBSCRIBED") {
+                retryAttempt = 0;
+                if (retryPending) {
+                  scheduleTokenRefresh(currentAccessTokenExpiresAt);
+                }
+                void refreshSnapshot();
+              } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+                console.warn("Kênh cập nhật thanh toán trực tiếp gặp lỗi.", status, error);
+                scheduleRetry();
+              } else if (status === "CLOSED" && channel === nextChannel && !cancelled) {
+                channel = null;
+                currentTopicToken = null;
+                scheduleRetry();
+              }
+            });
+          channel = nextChannel;
+          currentTopicToken = credentials.topicToken;
+        }
+
+        retryAttempt = 0;
+        scheduleTokenRefresh(credentials.accessTokenExpiresAt);
       } catch (error) {
         console.warn(
           "Không thể kết nối cập nhật thanh toán trực tiếp; hệ thống sẽ tiếp tục kiểm tra định kỳ.",
           error,
         );
+        scheduleRetry();
+      } finally {
+        connectInFlight = false;
+        if (connectPending && !cancelled) {
+          connectPending = false;
+          void connect();
+        }
       }
     }
 
     const resume = () => {
-      if (document.visibilityState === "visible" && navigator.onLine && !channel) void connect();
+      if (document.visibilityState === "visible" && navigator.onLine) void connect();
     };
+    const requestCredentialsRefresh = () => void connect();
+    refreshRealtimeCredentialsRef.current = requestCredentialsRefresh;
     void connect();
     window.addEventListener("online", resume);
     document.addEventListener("visibilitychange", resume);
     return () => {
       cancelled = true;
+      if (refreshRealtimeCredentialsRef.current === requestCredentialsRefresh) {
+        refreshRealtimeCredentialsRef.current = null;
+      }
       if (refreshTimer) clearTimeout(refreshTimer);
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
       void removeChannel();
     };
-  }, [refreshSnapshot, snapshot.available, snapshot.status, snapshot.updatedAt, snapshot.updatesComplete, trackingToken]);
+  }, [refreshSnapshot, snapshot.available, snapshot.updatesComplete, trackingToken]);
+
+  useEffect(() => {
+    const snapshotKey = `${snapshot.status}:${snapshot.updatedAt}`;
+    if (lastRealtimeSnapshotKeyRef.current === snapshotKey) return;
+    lastRealtimeSnapshotKeyRef.current = snapshotKey;
+    refreshRealtimeCredentialsRef.current?.();
+  }, [snapshot.status, snapshot.updatedAt]);
 
   async function copyValue(value: string, label: string) {
     try {

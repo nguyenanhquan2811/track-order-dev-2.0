@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { updateBasicInfoCommand } from "@/modules/orders/actions";
 import { OrderDelivery, OrderType, PaymentStatus } from "@prisma/client";
 import { ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
-import { PERMISSIONS } from "@/permissions/registry";
-import { hasPermission } from "@/permissions/guards";
-import { Pencil } from "lucide-react";
+import { Pencil, Save, Loader2, AlertCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import { Modal } from "@/shared/components/Modal";
+import styles from "./OrderBasicInforEdit.module.css";
 
 type orderProps = {
     orderId: number;
@@ -23,7 +23,6 @@ type orderProps = {
     salesNote: string | null;
     totalAmount: string | null;
     paymentStatus: PaymentStatus;
-    permissions: string[];
 };
 
 interface BasicSnapshot {
@@ -72,7 +71,6 @@ export default function OrderBasicInforEdit({
     salesNote,
     totalAmount,
     paymentStatus,
-    permissions,
 }: orderProps) {
     const [isEditing, setIsEditing] = useState(false);
     const { feedback, setError, clearFeedback } = useFeedback();
@@ -172,6 +170,7 @@ export default function OrderBasicInforEdit({
     }
 
     function cancelEditing() {
+        if (isLoading) return;
         setLocalCustomerName(acknowledged.customerName);
         setLocalOrderType(acknowledged.orderType);
         setLocalOrderDelivery(acknowledged.orderDelivery);
@@ -181,11 +180,6 @@ export default function OrderBasicInforEdit({
         setPendingRemote(null);
         clearFeedback();
         setIsEditing(false);
-    }
-
-    // Kiểm tra quyền chỉnh sửa đơn hàng
-    if (!hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_BASIC)) {
-        return null;
     }
 
     async function handleUpdate() {
@@ -237,6 +231,8 @@ export default function OrderBasicInforEdit({
 
     return (
         <div>
+            <ActionFeedback value={feedback} onDismiss={clearFeedback} />
+
             {pendingRemote && (
                 <ConfirmDialog
                     variant="warning"
@@ -248,132 +244,210 @@ export default function OrderBasicInforEdit({
                     onCancel={continueEditing}
                 />
             )}
+
             {isEditing ? (
-                <div style={editableInfor}>
-                    <ActionFeedback value={feedback} onDismiss={clearFeedback} />
+                <Modal
+                    isOpen={isEditing}
+                    onClose={cancelEditing}
+                    closeOnBackdropClick={!isLoading && !isDirty}
+                    showCloseButton={!isLoading}
+                    title={
+                        <div className={styles.modalHeaderTitle}>
+                            <div className={styles.titleIcon}>
+                                <Pencil size={18} />
+                            </div>
+                            <span>Chỉnh sửa thông tin cơ bản</span>
+                            {isDirty && (
+                                <span className={styles.dirtyBadge}>• Có thay đổi chưa lưu</span>
+                            )}
+                        </div>
+                    }
+                    subtitle={
+                        <span className={styles.modalSubtitleText}>
+                            Mã đơn hàng: <strong className={styles.orderCodeBadge}>{localOrderCode}</strong>
+                        </span>
+                    }
+                    size="md"
+                >
+                    <div className={styles.form}>
+                        {/* Số chứng từ */}
+                        <div className={styles.fieldGroup}>
+                            <label className={styles.label} htmlFor="edit-order-code">
+                                <span>Số chứng từ</span>
+                                <span className={styles.readOnlyTag}>Chỉ đọc</span>
+                            </label>
+                            <input
+                                id="edit-order-code"
+                                type="text"
+                                value={localOrderCode}
+                                disabled
+                                className={`${styles.input} ${styles.disabledInput}`}
+                            />
+                        </div>
 
-                    {/* Số chứng từ  */}
-                    <div style={editableField}>
-                        <label>Số chứng từ</label> <br />
-                        <input
-                            type="text"
-                            value={localOrderCode} // SỬA: Dùng State thay vì Props
-                            disabled
-                        // style={disabledInput}
-                        />
-                    </div>
+                        {/* Tên khách hàng */}
+                        <div className={styles.fieldGroup}>
+                            <label className={styles.label} htmlFor="edit-customer-name">
+                                <span>
+                                    Tên khách hàng <span className={styles.requiredStar}>*</span>
+                                </span>
+                            </label>
+                            <input
+                                id="edit-customer-name"
+                                type="text"
+                                value={localCustomerName}
+                                onChange={(e) => {
+                                    const value = e.target.value;
+                                    setLocalCustomerName(value);
+                                    setDirtyFields((current) => ({
+                                        ...current,
+                                        customerName: value.trim() !== acknowledged.customerName,
+                                    }));
+                                }}
+                                placeholder="Nhập tên khách hàng"
+                                required
+                                className={styles.input}
+                            />
+                        </div>
 
-                    {/* Tên khách hàng */}
-                    <div style={editableField}>
-                        <label>Tên khách hàng</label> <br />
-                        <input
-                            type="text"
-                            value={localCustomerName} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => {
-                                const value = e.target.value;
-                                setLocalCustomerName(value);
-                                setDirtyFields((current) => ({
-                                    ...current,
-                                    customerName: value.trim() !== acknowledged.customerName,
-                                }));
-                            }}
-                            placeholder="Nhập tên khách hàng"
-                            required
-                        />
-                    </div>
+                        {/* Grid: Loại đơn hàng & Phương thức nhận hàng */}
+                        <div className={styles.gridRow}>
+                            {/* Loại đơn hàng */}
+                            <div className={styles.fieldGroup}>
+                                <label className={styles.label} htmlFor="edit-order-type">
+                                    <span>Loại đơn hàng</span>
+                                </label>
+                                <select
+                                    id="edit-order-type"
+                                    value={localOrderType}
+                                    onChange={(e) => {
+                                        const value = e.target.value as OrderType;
+                                        setLocalOrderType(value);
+                                        setDirtyFields((current) => ({ ...current, orderType: value !== acknowledged.orderType }));
+                                    }}
+                                    className={styles.select}
+                                >
+                                    <option value="NORMAL4">{ORDER_TYPE_DETAIL_LABELS.NORMAL4}</option>
+                                    <option value="NORMAL6">{ORDER_TYPE_DETAIL_LABELS.NORMAL6}</option>
+                                    <option value="NORMAL8">{ORDER_TYPE_DETAIL_LABELS.NORMAL8}</option>
+                                    <option value="URGENT">{ORDER_TYPE_DETAIL_LABELS.URGENT}</option>
+                                </select>
+                            </div>
 
-                    {/* Loại đơn hàng */}
-                    <div style={editableField}>
-                        <label>Loại đơn hàng</label> <br />
-                        <select
-                            value={localOrderType} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => {
-                                const value = e.target.value as OrderType;
-                                setLocalOrderType(value);
-                                setDirtyFields((current) => ({ ...current, orderType: value !== acknowledged.orderType }));
-                            }}
-                        >
-                            <option value="NORMAL4">{ORDER_TYPE_DETAIL_LABELS.NORMAL4}</option>
-                            <option value="NORMAL6">{ORDER_TYPE_DETAIL_LABELS.NORMAL6}</option>
-                            <option value="NORMAL8">{ORDER_TYPE_DETAIL_LABELS.NORMAL8}</option>
-                            <option value="URGENT">{ORDER_TYPE_DETAIL_LABELS.URGENT}</option>
-                        </select>
-                    </div>
+                            {/* Phương thức nhận hàng */}
+                            <div className={styles.fieldGroup}>
+                                <label className={styles.label} htmlFor="edit-order-delivery">
+                                    <span>Phương thức nhận hàng</span>
+                                </label>
+                                <select
+                                    id="edit-order-delivery"
+                                    value={localOrderDelivery}
+                                    onChange={(e) => {
+                                        const value = e.target.value as OrderDelivery;
+                                        setLocalOrderDelivery(value);
+                                        setDirtyFields((current) => ({ ...current, orderDelivery: value !== acknowledged.orderDelivery }));
+                                    }}
+                                    className={styles.select}
+                                >
+                                    <option value="DELIVERY">🚚 Nhà máy vận chuyển</option>
+                                    <option value="SELF_PICKUP">🏠 Khách tự đến lấy</option>
+                                </select>
+                            </div>
+                        </div>
 
-                    {/* Phương thức nhận hàng */}
-                    <div style={editableField}>
-                        <label>Phương thức nhận hàng</label> <br />
-                        <select
-                            value={localOrderDelivery} // SỬA: Dùng State thay vì Props
-                            onChange={(e) => {
-                                const value = e.target.value as OrderDelivery;
-                                setLocalOrderDelivery(value);
-                                setDirtyFields((current) => ({ ...current, orderDelivery: value !== acknowledged.orderDelivery }));
-                            }}
-                        >
-                            <option value="DELIVERY">🚚 Nhà máy vận chuyển</option>
-                            <option value="SELF_PICKUP">🏠 Khách tự đến lấy</option>
-                        </select>
-                    </div>
+                        {/* Ghi chú bán hàng */}
+                        <div className={styles.fieldGroup}>
+                            <label className={styles.label} htmlFor="edit-sales-note">
+                                <span>Ghi chú bán hàng</span>
+                            </label>
+                            <textarea
+                                id="edit-sales-note"
+                                value={localSalesNote}
+                                onChange={(e) => {
+                                    const value = e.target.value;
+                                    setLocalSalesNote(value);
+                                    setDirtyFields((current) => ({
+                                        ...current,
+                                        salesNote: normalizeNote(value) !== acknowledged.salesNote,
+                                    }));
+                                }}
+                                placeholder="Nhập ghi chú của Sales (nếu có)..."
+                                rows={3}
+                                className={styles.textarea}
+                            />
+                        </div>
 
-                    {/* Ghi chú bán hàng */}
-                    <div style={editableField}>
-                        <label>Ghi chú bán hàng</label> <br />
-                        <textarea
-                            value={localSalesNote}
-                            onChange={(e) => {
-                                const value = e.target.value;
-                                setLocalSalesNote(value);
-                                setDirtyFields((current) => ({
-                                    ...current,
-                                    salesNote: normalizeNote(value) !== acknowledged.salesNote,
-                                }));
-                            }}
-                            placeholder="Ghi chú của Sales"
-                            rows={3}
-                        />
-                    </div>
+                        {/* Số tiền cần thanh toán */}
+                        <div className={styles.fieldGroup}>
+                            <label className={styles.label} htmlFor="edit-total-amount">
+                                <span>
+                                    Số tiền cần thanh toán (VND) — Không bắt buộc
+                                </span>
+                            </label>
+                            <input
+                                id="edit-total-amount"
+                                value={localTotalAmount}
+                                inputMode="numeric"
+                                onChange={(event) => {
+                                    const value = event.target.value.replace(/\D/g, "").slice(0, 13);
+                                    setLocalTotalAmount(value);
+                                    setDirtyFields((current) => ({
+                                        ...current,
+                                        totalAmount: (value || null) !== acknowledged.totalAmount,
+                                    }));
+                                }}
+                                placeholder="0"
+                                disabled={paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL}
+                                className={`${styles.input} ${(paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL) ? styles.disabledInput : ""}`}
+                            />
+                            {localTotalAmount ? (
+                                <div className={styles.amountPreview}>
+                                    <span>Tương đương:</span>
+                                    <strong>{new Intl.NumberFormat("vi-VN").format(Number(localTotalAmount))} ₫</strong>
+                                </div>
+                            ) : null}
+                            {!localTotalAmount && paymentStatus !== PaymentStatus.PAID && paymentStatus !== PaymentStatus.AWAIT_APPROVAL ? (
+                                <small>Có thể để trống và bổ sung số tiền sau.</small>
+                            ) : null}
+                            {(paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
+                                <div className={styles.lockedNotice}>
+                                    <AlertCircle size={15} />
+                                    <span>Không thể sửa số tiền khi thanh toán đang chờ duyệt hoặc đã xác nhận.</span>
+                                </div>
+                            )}
+                        </div>
 
-                    <div style={editableField}>
-                        <label>Số tiền cần thanh toán (VND)</label> <br />
-                        <input
-                            value={localTotalAmount}
-                            inputMode="numeric"
-                            onChange={(event) => {
-                                const value = event.target.value.replace(/\D/g, "").slice(0, 13);
-                                setLocalTotalAmount(value);
-                                setDirtyFields((current) => ({
-                                    ...current,
-                                    totalAmount: (value || null) !== acknowledged.totalAmount,
-                                }));
-                            }}
-                            required={paymentStatus !== PaymentStatus.CASH}
-                            disabled={paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL}
-                        />
-                        {localTotalAmount && <small>{new Intl.NumberFormat("vi-VN").format(Number(localTotalAmount))} ₫</small>}
-                        {(paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
-                            <small>Không thể sửa số tiền khi thanh toán đang chờ duyệt hoặc đã xác nhận.</small>
-                        )}
+                        {/* Nút lưu và hủy */}
+                        <div className={styles.buttonGroup}>
+                            <button
+                                type="button"
+                                className={styles.cancelButton}
+                                onClick={cancelEditing}
+                                disabled={isLoading}
+                            >
+                                Hủy
+                            </button>
+                            <button
+                                type="button"
+                                className={styles.saveButton}
+                                onClick={handleUpdate}
+                                disabled={isLoading || !isDirty || pendingRemote !== null}
+                            >
+                                {isLoading ? (
+                                    <>
+                                        <Loader2 size={16} className={styles.spinner} />
+                                        <span>Đang lưu...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Save size={16} />
+                                        <span>Lưu thay đổi</span>
+                                    </>
+                                )}
+                            </button>
+                        </div>
                     </div>
-
-                    {/* Nút lưu và hủy */}
-                    <div style={buttonGroup}>
-                        <button
-                            style={saveButton}
-                            onClick={handleUpdate}
-                            disabled={isLoading || !isDirty || pendingRemote !== null} // Chặn bấm liên tục khi đang lưu
-                        >
-                            {isLoading ? "Đang lưu..." : "Lưu thay đổi"}
-                        </button>
-                        <button
-                            style={cancelButton}
-                            onClick={cancelEditing}
-                            disabled={isLoading}
-                        >
-                            Hủy
-                        </button>
-                    </div>
-                </div>
+                </Modal>
             ) : (
                 <button style={editButton} onClick={() => { setIsEditing(true); clearFeedback(); }}>
                     <Pencil size={16} />
@@ -382,58 +456,6 @@ export default function OrderBasicInforEdit({
             )}
         </div>
     );
-}
-
-/* New styles for OrderBasicInforEdit */
-/* css tại đây để đóng gói dễ quản lý component*/
-const editableInfor: React.CSSProperties = {
-    position: "fixed", zIndex: "100",
-    top: "80px",
-    transform: "translateX(-50%)",
-    left: "50%",
-    minWidth: "20rem",
-
-    background: "rgba(255, 255, 255, 0.2)",
-    backdropFilter: "blur(12px)",
-    borderRadius: "0.75rem",
-    padding: "1.5rem",
-    boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "1rem",
-};
-
-const editableField: React.CSSProperties = {
-    fontWeight: "600",
-    marginBottom: "0.3rem",
-    display: "block",
-};
-
-// chung
-const cancelButtonVssaveButton: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    padding: "0.75rem 1.5rem",
-    border: "none",
-    borderRadius: "0.4rem",
-
-    fontWeight: "600",
-    cursor: "pointer",
-    transition: "transform 0.2s, background-color 0.2s",
-    color: "var(--color-surface)",
-
-};
-
-// button save
-const saveButton: React.CSSProperties = {
-    ...cancelButtonVssaveButton,
-    background: "var(--color-primary)",
-};
-
-// button cancel
-const cancelButton: React.CSSProperties = {
-    ...cancelButtonVssaveButton,
-    background: "var(--color-danger)",
 }
 
 // button edit
@@ -450,11 +472,4 @@ const editButton: React.CSSProperties = {
     transition: "background 0.2s, color 0.2s",
     fontSize: "calc(0.5vw + 1.2vh)",
     width: "100%"
-}
-
-const buttonGroup: React.CSSProperties = {
-    display: "flex",
-    flexWrap: "nowrap",
-    gap: "0.5rem",
-    justifyContent: "space-between",
-}
+};

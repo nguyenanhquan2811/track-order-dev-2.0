@@ -101,6 +101,8 @@ export interface NotificationItem {
     orderId: number | null;
     orderCode: string | null;
     typeNotification?: TypeNotification;
+    /** URL đích đã được server chọn theo audience scope của event. */
+    targetUrl: string;
 
     toStatus: OrderStatus | null;
     toPayment: PaymentStatus | null;

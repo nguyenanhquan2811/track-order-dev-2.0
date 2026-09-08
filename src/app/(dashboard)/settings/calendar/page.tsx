@@ -1,6 +1,6 @@
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { CalendarDays } from "lucide-react";
-import { PERMISSIONS } from "@/permissions/registry";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getCalendarSettings, getHolidays } from "@/modules/calendar/queries";
 import { CalendarClient } from "./CalendarClient";
 import styles from "./page.module.css";
@@ -11,7 +11,7 @@ export const metadata = {
 };
 
 export default async function CalendarSettingsPage() {
-    await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.CALENDAR.MANAGE_PAGE_VIEW, undefined);
 
     // 3. Truy vấn dữ liệu từ database
     const settings = await getCalendarSettings();

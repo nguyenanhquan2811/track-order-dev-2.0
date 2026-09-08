@@ -38,7 +38,14 @@
 
 @media (max-width: 600px) {
     .gridInfo {
+        gap: 0.75rem 1rem;
+    }
+}
+
+@media (max-width: 400px) {
+    .gridInfo {
         grid-template-columns: 1fr;
+        gap: 0.75rem;
     }
 }
 
@@ -47,6 +54,10 @@
     flex-direction: column;
     gap: 0.25rem;
     padding-top: 0.3rem;
+}
+
+.fullWidth {
+    grid-column: 1 / -1;
 }
 
 .label {

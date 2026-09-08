@@ -5,12 +5,12 @@ import styles from "./page.module.css";
 import {
     createUserCommand,
     deleteUserCommand,
+    editProfileAction,
+    assignRoleAction,
+    resetPasswordAction,
     toggleActiveAction,
-    updateUserFromEditorAction,
 } from "@/modules/users/actions";
 import type { UserWithRole, RoleOption } from "@/modules/users/types";
-import { hasPermission } from "@/permissions/guards";
-import { PERMISSIONS } from "@/permissions/registry";
 import { TrashIcon } from "lucide-react";
 import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
 import { Portal } from "@/shared/components/Portal";
@@ -19,21 +19,17 @@ import { Modal } from "@/shared/components/Modal";
 
 // Edit detail info user
 export function EditUserDetails({
-    actorId,
-    permissions,
     user,
     roles,
+    capabilities,
 }: {
-    actorId: number;
-    permissions: string[];
     user: UserWithRole;
     roles: RoleOption[];
+    capabilities: { canEditProfile: boolean; canAssignRole: boolean; assignableRoleIds: Array<number | null>; canResetPassword: boolean; canUpdateActive: boolean; canDelete: boolean };
 }) {
-    // check permision
-    const isSelf = actorId === user.id;
-    const canUpdate = hasPermission(permissions, PERMISSIONS.USER.UPDATE);
-    const canDelete = !isSelf && hasPermission(permissions, PERMISSIONS.USER.DELETE);
-    const canResetPassword = hasPermission(permissions, PERMISSIONS.USER.RESET_PASSWORD);
+    const canUpdate = capabilities.canEditProfile;
+    const canDelete = capabilities.canDelete;
+    const canResetPassword = capabilities.canResetPassword;
 
     const [open, setOpen] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -50,19 +46,13 @@ export function EditUserDetails({
 
         startTransition(async () => {
             try {
-                const roleValue = formData.get("roleId");
-                const roleId = roleValue === "" || roleValue === null ? null : Number(roleValue);
-                const password = String(formData.get("password") ?? "");
-                const roleChanged = roleValue !== null && roleId !== (user.role?.id ?? null);
-                const result = await updateUserFromEditorAction({
+                const result = await editProfileAction({
                     userId: user.id,
                     name: String(formData.get("name") ?? ""),
                     phone: String(formData.get("phone_number") ?? ""),
-                    ...(roleChanged ? { roleId } : {}),
-                    ...(password ? { newPassword: password } : {}),
                 });
                 if (!result.success) {
-                    setError("error" in result ? result.error : "Không thể cập nhật người dùng. Vui lòng thử lại.");
+                    setError(("error" in result ? result.error : undefined) ?? "Không thể cập nhật người dùng. Vui lòng thử lại.");
                     return;
                 }
 
@@ -71,6 +61,30 @@ export function EditUserDetails({
             } catch (cause) {
                 setError(cause instanceof Error ? cause.message : "Không thể cập nhật người dùng. Vui lòng thử lại.");
             }
+        });
+    }
+
+    function handleRoleSave() {
+        if (!formRef.current) return;
+        const formData = new FormData(formRef.current);
+        const value = formData.get("roleId");
+        startTransition(async () => {
+            setError(""); setSuccess(false);
+            const result = await assignRoleAction({ userId: user.id, roleId: value === "" || value === null ? null : Number(value) });
+            if (!result.success) setError(result.error ?? "Không thể cập nhật vai trò.");
+            else setSuccess(true);
+        });
+    }
+
+    function handlePasswordReset() {
+        if (!formRef.current) return;
+        const password = String(new FormData(formRef.current).get("password") ?? "");
+        if (!password) { setError("Vui lòng nhập mật khẩu mới."); return; }
+        startTransition(async () => {
+            setError(""); setSuccess(false);
+            const result = await resetPasswordAction({ userId: user.id, newPassword: password });
+            if (!result.success) setError(result.error ?? "Không thể đặt lại mật khẩu.");
+            else setSuccess(true);
         });
     }
 
@@ -166,19 +180,22 @@ export function EditUserDetails({
                                     name="roleId"
                                     defaultValue={user.role?.id?.toString() ?? ""}
                                     className={styles.formSelect}
-                                    disabled={!canUpdate || pending}
+                                    disabled={!capabilities.canAssignRole || pending}
                                 >
-                                    {user.role?.slug !== "admin" && (<>
-
+                                    {(user.role === null || capabilities.assignableRoleIds.includes(null)) && (
                                         <option value="">— Chưa gán role —</option>
-
-                                        {roles?.map((r) => (
+                                    )}
+                                    {roles
+                                        .filter((role) => role.id === user.role?.id || capabilities.assignableRoleIds.includes(role.id))
+                                        .map((r) => (
                                             <option key={r.id} value={r.id}>
                                                 {r.name}
                                             </option>
                                         ))}
-                                    </>)}
                                 </select>
+                                {capabilities.canAssignRole && (
+                                    <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={handleRoleSave} disabled={pending}>Lưu vai trò</button>
+                                )}
                             </div>
 
                             <div className={styles.formGroup}>
@@ -191,13 +208,16 @@ export function EditUserDetails({
                                     minLength={PASSWORD_MIN_LENGTH}
                                     disabled={!canResetPassword || pending}
                                 />
+                                {canResetPassword && (
+                                    <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={handlePasswordReset} disabled={pending}>Đặt lại mật khẩu</button>
+                                )}
                             </div>
 
                             {error && <p className={styles.errorMsg}>{error}</p>}
                             {success && <p className={styles.successMsg}>✓ Đã cập nhật thành công!</p>}
 
                             <div className={styles.modalActions} style={{ marginTop: "2rem", width: "100%", justifyContent: "center" }}>
-                                {canUpdate && !isSelf && user.role?.slug !== "admin" && (
+                                {capabilities.canUpdateActive && (
                                     <button
                                         type="button"
                                         className={`${styles.btn} ${user.isActive ? styles.btnSecondary : styles.btnPrimary}`}
@@ -228,7 +248,7 @@ export function EditUserDetails({
                                         disabled={pending}
                                         style={{ flex: 1 }}
                                     >
-                                        {pending ? "Đang lưu..." : "Lưu thay đổi"}
+                                        {pending ? "Đang lưu..." : "Lưu thông tin"}
                                     </button>
                                 )}
                             </div>

@@ -6,6 +6,10 @@ import { prisma } from "@/infrastructure/db";
 import type { NotificationItem } from "@/modules/orders/types";
 import type { NotificationEventSnapshot } from "../types";
 import { buildNotificationPresentation } from "../presentation";
+import type { Actor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { buildNotificationTargetUrl } from "../target";
 
 const NotificationPageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -19,14 +23,16 @@ export interface NotificationPageResult {
 }
 
 export async function getNotificationPage(
-  userId: number,
+  actor: Actor,
   input: { limit?: number; cursor?: number } = {},
-  viewerPermissions: readonly string[] = [],
 ): Promise<NotificationPageResult> {
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.NOTIFICATION.INBOX_VIEW, undefined).allowed) {
+    throw new Error("Bạn không có quyền xem thông báo.");
+  }
   const query = NotificationPageSchema.parse(input);
   const [rows, totalUnread] = await Promise.all([
     prisma.userNotification.findMany({
-      where: { userId },
+      where: { userId: actor.id },
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       orderBy: { id: "desc" },
@@ -56,7 +62,7 @@ export async function getNotificationPage(
         },
       },
     }),
-    prisma.userNotification.count({ where: { userId, isRead: false } }),
+    prisma.userNotification.count({ where: { userId: actor.id, isRead: false } }),
   ]);
 
   const pageRows = rows.slice(0, query.limit);
@@ -90,6 +96,9 @@ export async function getNotificationPage(
       oldDeliveryPersonName: snapshot?.oldDeliveryPersonName ?? notification.log?.oldDeliveryPerson?.name ?? null,
       newDeliveryPersonName: snapshot?.newDeliveryPersonName ?? notification.log?.newDeliveryPerson?.name ?? null,
     };
+    const typeNotification = (
+      notification.event?.typeNotification ?? notification.log?.typeNotification ?? notification.snapshotType
+    ) as TypeNotification | undefined;
     return {
       notificationId: notification.id,
       userId: notification.userId,
@@ -101,9 +110,13 @@ export async function getNotificationPage(
       creatorName: presentationSnapshot.actorName,
       orderId: orderId || null,
       orderCode,
-      typeNotification: (
-        notification.event?.typeNotification ?? notification.log?.typeNotification ?? notification.snapshotType
-      ) as TypeNotification | undefined,
+      typeNotification,
+      targetUrl: buildNotificationTargetUrl({
+        eventCode: notification.event?.eventCode,
+        typeNotification,
+        orderId: orderId || null,
+        orderCode,
+      }),
       toStatus: presentationSnapshot.toStatus,
       toPayment: presentationSnapshot.toPayment,
       oldDeliveryPersonName: presentationSnapshot.oldDeliveryPersonName ?? undefined,
@@ -112,7 +125,7 @@ export async function getNotificationPage(
       presentation: buildNotificationPresentation(
         notification.event?.eventCode,
         presentationSnapshot,
-        viewerPermissions,
+        actor.permissions,
       ),
     };
   });

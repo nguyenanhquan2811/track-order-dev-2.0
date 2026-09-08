@@ -1,6 +1,6 @@
 "use server";
 
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireActor, requireBusinessActionV1 } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
 import { PERMISSIONS } from "@/permissions/registry";
 import { revalidatePath } from "next/cache";
@@ -13,6 +13,8 @@ import {
 import { Prisma } from "@prisma/client";
 import { logger } from "@/infrastructure/logger";
 import { withSuccessMessage } from "@/shared/types/actionResult";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 // ─── Create Role ──────────────────────────────────────────────────────────────
 
@@ -26,7 +28,7 @@ async function createRole(data: {
     description?: string | null;
     permissionIds: number[];
 }) {
-    await requirePermissionV2(PERMISSIONS.ROLE.CREATE);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.ROLE.CREATE, undefined);
 
     const parsed = createRoleSchema.safeParse(data);
     if (!parsed.success) {
@@ -78,7 +80,7 @@ async function updateRolePermissions(data: {
     name?: string;
     description?: string | null;
 }) {
-    const actor = await requirePermissionV2(PERMISSIONS.ROLE.UPDATE);
+    const actor = await requireActor();
 
     const parsed = updateRolePermissionsSchema.safeParse(data);
     if (!parsed.success) {
@@ -86,6 +88,12 @@ async function updateRolePermissions(data: {
     }
 
     const { roleId, permissionIds, name, description } = parsed.data;
+
+    const targetRole = await prisma.role.findUnique({ where: { id: roleId }, select: { slug: true } });
+    if (!targetRole) return { success: false, error: "Vai trò không tồn tại." };
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ROLE.UPDATE, { targetRoleSlug: targetRole.slug, isActorsRole: actor.roleId === roleId }).allowed) {
+        return { success: false, error: "Không thể chỉnh sửa vai trò quản trị hệ thống." };
+    }
 
     if (actor.roleId === roleId) {
         const retainedPermission = await prisma.permission.findFirst({
@@ -149,7 +157,7 @@ async function updateRolePermissions(data: {
  * Yêu cầu quyền ROLE.DELETE.
  */
 async function unassignAllUsersFromRole(data: { roleId: number }) {
-    const actor = await requirePermissionV2(PERMISSIONS.ROLE.DELETE);
+    const actor = await requireActor();
 
     const parsed = unassignAllUsersFromRoleSchema.safeParse(data);
     if (!parsed.success) {
@@ -162,24 +170,41 @@ async function unassignAllUsersFromRole(data: { roleId: number }) {
     }
 
     try {
-        const role = await prisma.role.findUnique({ where: { id: roleId }, select: { slug: true } });
-        if (!role) return { success: false, error: "Vai trò không tồn tại." };
-        if (role.slug === "admin") {
-            return { success: false, error: "Không thể gỡ vai trò quản trị hệ thống." };
-        }
-        const { count } = await prisma.user.updateMany({
-            where: { roleId },
-            data: { 
-                roleId: null,
-                authorizationVersion: { increment: 1 },
-            },
-        });
+        const result = await prisma.$transaction(async (tx) => {
+            const role = await tx.role.findUnique({ where: { id: roleId }, select: { slug: true } });
+            if (!role) return { success: false as const, error: "Vai trò không tồn tại." };
+            const assignedActiveUserCount = await tx.user.count({ where: { roleId, isActive: true } });
+            if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ROLE.USERS_UNASSIGN_ALL, {
+                targetRoleSlug: role.slug,
+                isActorsRole: actor.roleId === roleId,
+                assignedActiveUserCount,
+            }).allowed) {
+                return {
+                    success: false as const,
+                    error: assignedActiveUserCount > 0
+                        ? `Không thể gỡ vai trò: còn ${assignedActiveUserCount} người dùng đang hoạt động.`
+                        : "Không thể gỡ vai trò quản trị hệ thống.",
+                };
+            }
+            const { count } = await tx.user.updateMany({
+                where: { roleId, isActive: false },
+                data: {
+                    roleId: null,
+                    authorizationVersion: { increment: 1 },
+                },
+            });
+            return { success: true as const, unassignedCount: count };
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        if (!result.success) return result;
 
         revalidatePath("/roles");
         revalidatePath("/users");
-        return { success: true as const, unassignedCount: count };
+        return result;
     } catch (err) {
         logger.error("Không thể gỡ vai trò khỏi người dùng", { errorType: err instanceof Error ? err.name : "UnknownError" });
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2034") {
+            return { success: false, error: "Dữ liệu vai trò vừa thay đổi. Vui lòng thử lại." };
+        }
         return { success: false, error: "Không thể gỡ vai trò. Vui lòng thử lại." };
     }
 }
@@ -192,7 +217,7 @@ async function unassignAllUsersFromRole(data: { roleId: number }) {
  * Yêu cầu quyền ROLE.DELETE.
  */
 async function deleteRole(data: { roleId: number }) {
-    await requirePermissionV2(PERMISSIONS.ROLE.DELETE);
+    const actor = await requireActor();
 
     const parsed = deleteRoleSchema.safeParse(data);
     if (!parsed.success) {
@@ -209,6 +234,9 @@ async function deleteRole(data: { roleId: number }) {
         }
         // Kiểm tra còn user nào đang dùng role này không
         const userCount = await prisma.user.count({ where: { roleId } });
+        if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ROLE.DELETE, { targetRoleSlug: role.slug, isActorsRole: actor.roleId === roleId, assignedUserCount: userCount }).allowed) {
+            return { success: false, error: "Không thể xóa vai trò này." };
+        }
         if (userCount > 0) {
             return {
                 success: false,

@@ -61,15 +61,15 @@ describe("order visibility policy", () => {
     expect(buildOrderVisibilityWhere(admin)).toEqual({});
   });
 
-  it("scopes sales strictly to orders they created", () => {
-    expect(buildOrderVisibilityWhere(sales)).toEqual({ createdById: sales.id });
+  it("unions every compatible list grant for sales", () => {
+    expect(buildOrderVisibilityWhere(sales)).toEqual({ OR: [{ createdById: sales.id }, { deliveryPersonId: sales.id }] });
     expect(canActorAccessOrder(sales, ownOrder)).toBe(true);
     expect(canActorAccessOrder(sales, unassignedOrder)).toBe(false);
   });
 
   it("lets delivery actors see assigned and claimable unassigned orders", () => {
     expect(buildOrderVisibilityWhere(driver)).toEqual({
-      OR: [{ deliveryPersonId: driver.id }, { deliveryPersonId: null }],
+      OR: [{ createdById: driver.id }, { deliveryPersonId: driver.id }, { deliveryPersonId: null }],
     });
     expect(canActorAccessOrder(driver, assignedOrder)).toBe(true);
     expect(canActorAccessOrder(driver, unassignedOrder)).toBe(true);

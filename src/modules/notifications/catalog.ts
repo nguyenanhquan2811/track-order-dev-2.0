@@ -47,7 +47,7 @@ export interface NotificationCatalogItem {
  * Nội dung notification có dữ liệu thực tế được dựng riêng trong presentation.ts.
  */
 export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
-    // group order
+    // ============================================== group order ==============================================
     {
         code: NOTIFICATION_EVENT_CODES.ORDER_CREATED,
         group: "order",
@@ -113,7 +113,7 @@ export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS
     },
 
-    // group delivery
+    // ============================================== group delivery ==============================================
     {
         code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING,
         group: "delivery",
@@ -163,7 +163,7 @@ export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
         typeNotification: TypeNotification.UPDATE_DELIVERY_PERSON
     },
 
-    // group payment
+    // ============================================== group payment ==============================================
     {
         code: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH,
         group: "payment",
@@ -258,25 +258,114 @@ export interface DefaultNotificationRule {
  * Mỗi tập permission dùng logic OR; actor tạo event được loại trừ theo default của database.
  */
 export const DEFAULT_NOTIFICATION_RULES: DefaultNotificationRule[] = [
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CANCELLED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED, permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL, permissionCodes: [PERMISSIONS.PAYMENT.APPROVE], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID, permissionCodes: [PERMISSIONS.PAYMENT.APPROVE, PERMISSIONS.ORDER.VIEW_DETAIL], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH, permissionCodes: [PERMISSIONS.PAYMENT.APPROVE], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT, permissionCodes: [PERMISSIONS.PAYMENT.VIEW], enabled: false },
-    { eventCode: NOTIFICATION_EVENT_CODES.PAYMENT_ACTIVITY, permissionCodes: [PERMISSIONS.PAYMENT.TRANSACTION_VIEW, PERMISSIONS.PAYMENT.VIEW], enabled: true },
-    { eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELETED, permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR], enabled: true },
+    // ============================================== order ==============================================
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.UPDATE_DELIVERY],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.ORDER.UPDATE_DELIVERY],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERED,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CANCELLED,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: false
+    },
+
+    // ============================================== delivery ==============================================
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_UNASSIGNED,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_REASSIGNED,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+
+    // ============================================== payment ==============================================
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_AWAIT_APPROVAL,
+        permissionCodes: [PERMISSIONS.PAYMENT.APPROVE],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAID,
+        permissionCodes: [PERMISSIONS.PAYMENT.APPROVE, PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_CASH,
+        permissionCodes: [PERMISSIONS.PAYMENT.APPROVE],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_PAY_LATER,
+        permissionCodes: [PERMISSIONS.PAYMENT.VIEW],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_NOT_CONFIRMED,
+        permissionCodes: [PERMISSIONS.PAYMENT.VIEW],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PAYMENT_DEBT,
+        permissionCodes: [PERMISSIONS.PAYMENT.VIEW],
+        enabled: false
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.PAYMENT_ACTIVITY,
+        permissionCodes: [PERMISSIONS.PAYMENT.TRANSACTION_VIEW, PERMISSIONS.PAYMENT.VIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELETED,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR],
+        enabled: true
+    },
 ];

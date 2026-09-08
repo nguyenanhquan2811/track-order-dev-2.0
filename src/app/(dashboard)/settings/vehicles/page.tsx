@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Search, Truck } from "lucide-react";
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { getVehicles } from "@/modules/vehicles/queries";
-import { PERMISSIONS } from "@/permissions/registry";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { CreateVehicleButton, EditVehicleButton } from "./VehicleActionsClient";
 import styles from "./page.module.css";
@@ -17,7 +17,7 @@ export default async function VehicleSettingsPage({
 }: {
   searchParams: Promise<{ search?: string }>;
 }) {
-  await requirePermissionV2(PERMISSIONS.ORDER.UPDATE_INFOR);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.VEHICLE.CATALOG_MANAGE_PAGE_VIEW, undefined);
   const params = await searchParams;
   const search = params.search?.trim() ?? "";
   const vehicles = await getVehicles(search);

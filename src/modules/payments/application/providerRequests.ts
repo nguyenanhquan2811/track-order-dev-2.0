@@ -2,8 +2,9 @@ import "server-only";
 
 import { prisma } from "@/infrastructure/db";
 import { readActivePaymentProvider, readPaymentEnvironmentFlags } from "../config";
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireActor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { z } from "zod";
 import {
   getPayOsGateway,
@@ -336,17 +337,20 @@ export function buildProviderRequestClaimSqlForContractTest(): string {
 }
 
 export async function retryPaymentProviderRequest(input: unknown) {
-  await requirePermissionV2(PERMISSIONS.PAYMENT.UPDATE);
+  const actor = await requireActor();
   const paymentIntentId = z.number().int().positive().parse(input);
   const request = await prisma.paymentProviderRequest.findUnique({
     where: { paymentIntentId },
-    include: { paymentIntent: { select: { status: true } } },
+    include: { paymentIntent: { select: { status: true, order: { select: { createdById: true, deliveryPersonId: true } } } } },
   });
   if (!request || request.paymentIntent.status !== "ACTIVE") {
     throw new Error("Yêu cầu thanh toán không còn khả dụng.");
   }
   if (request.providerPaymentId) {
     throw new Error("Yêu cầu đã có mã payOS và cần được kiểm tra trước khi tạo lại.");
+  }
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.PROVIDER_REQUEST_RETRY, request.paymentIntent.order).allowed) {
+    throw new Error("Bạn không có quyền thử lại yêu cầu thanh toán này.");
   }
   await prisma.paymentProviderRequest.update({
     where: { id: request.id },

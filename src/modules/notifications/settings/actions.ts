@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireActor, requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
-import { PERMISSIONS } from "@/permissions/registry";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import {
     updateNotificationRulesSchema,
     updateOwnNotificationPreferencesSchema,
@@ -16,7 +16,7 @@ import { withSuccessMessage } from "@/shared/types/actionResult";
  */
 async function updateNotificationRules(input: unknown) {
     // 1. Chỉ actor có role:update được thay đổi điều kiện nhận notification của toàn hệ thống.
-    const actor = await requirePermissionV2(PERMISSIONS.ROLE.UPDATE);
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.NOTIFICATION.RULES_UPDATE, undefined);
 
     // 2. Validate payload trước khi có bất kỳ database write nào.
     const parsed = updateNotificationRulesSchema.safeParse(input);
@@ -168,7 +168,7 @@ async function updateNotificationRules(input: unknown) {
  */
 async function updateOwnNotificationPreferences(input: unknown) {
     // 1. Mọi user active có thể điều chỉnh preference của chính mình.
-    const actor = await requireActor();
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.NOTIFICATION.PREFERENCES_UPDATE, undefined);
 
     // 2. Validate event code và trạng thái bật/tắt.
     const parsed = updateOwnNotificationPreferencesSchema.safeParse(input);

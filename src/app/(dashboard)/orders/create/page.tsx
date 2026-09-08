@@ -1,11 +1,11 @@
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import CreateOrderForm from "./CreateOrderForm";
 import styles from "./create.module.css";
 import { getPaymentCreationReadiness } from "@/modules/payments/queries";
 
 export default async function CreateOrderPage() {
-    await requirePermissionV2(PERMISSIONS.ORDER.CREATE);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined);
     const readiness = await getPaymentCreationReadiness();
 
     return (

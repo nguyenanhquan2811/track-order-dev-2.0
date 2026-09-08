@@ -4,11 +4,9 @@ import { OrderStatus, TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
-import { hasPermission, requireActor } from "@/modules/authz";
-import {
-  authorizeOrderCommand,
-  authorizeOrderDeliveryInfoPatch,
-} from "@/modules/authz/policies/orderCommands";
+import { requireActor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { PERMISSIONS } from "@/permissions/registry";
@@ -56,26 +54,23 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
 
-    const infoAuthorization = authorizeOrderDeliveryInfoPatch(actor, order, data);
-    if (!infoAuthorization.allowed) {
-      return orderResult.failure(orderErrors.forbidden(infoAuthorization.reason));
+    const requestedActions = [
+      data.deliveryAddress !== undefined ? BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE : null,
+      data.dispatchNote !== undefined ? BUSINESS_ACTIONS.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE : null,
+      data.vehicleInfo !== undefined ? BUSINESS_ACTIONS.ORDER.DELIVERY_VEHICLE_UPDATE : null,
+    ].filter((action): action is NonNullable<typeof action> => action !== null);
+    if (requestedActions.some((action) => !authorizeBusinessAction(actor, action, order).allowed)) {
+      return orderResult.failure(orderErrors.forbidden());
     }
 
     if (data.deliveryPersonId !== undefined) {
-      const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
-      if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden(authorization.reason));
-
-      const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR);
-
-      // nếu không có quyền giao hàng thì không cho phép đổi người giao hàng thành chính mình hoặc hủy giao hàng
-      if (!canAssignAny) {
-        if (data.deliveryPersonId !== null && data.deliveryPersonId !== actor.id) {
-          return orderResult.failure(orderErrors.forbidden());
-        }
-        if (data.deliveryPersonId === null && order.deliveryPersonId !== actor.id) {
-          return orderResult.failure(orderErrors.forbidden("Bạn không có quyền giao hàng"));
-        }
-      }
+      const deliveryAction = data.deliveryPersonId === null
+        ? BUSINESS_ACTIONS.ORDER.DELIVERY_UNCLAIM
+        : data.deliveryPersonId === actor.id && order.deliveryPersonId === null
+          ? BUSINESS_ACTIONS.ORDER.DELIVERY_CLAIM
+          : BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN;
+      const authorization = authorizeBusinessAction(actor, deliveryAction, { ...order, targetDeliveryPersonId: data.deliveryPersonId });
+      if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
       // không cho phép đổi người giao hàng khi đơn đang giao
       if (data.deliveryPersonId !== order.deliveryPersonId && order.orderStatus === OrderStatus.DELIVERING) {

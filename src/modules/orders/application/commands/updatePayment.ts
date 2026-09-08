@@ -5,13 +5,13 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { requireActor } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { classifyPaymentTransition } from "@/lib/authorization/policies/payment-transition-policy";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { orderErrors, orderResult } from "../../domain/types";
 import { isValidPaymentTransition } from "../../domain/paymentStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
-import { PERMISSIONS } from "@/permissions/registry";
 import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 import {
   closeActivePaymentIntent,
@@ -39,13 +39,8 @@ export async function updatePaymentCommand(input: unknown) {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
 
-    const approvalFlow = order.paymentStatus === PaymentStatus.AWAIT_APPROVAL &&
-      (data.toPayment === PaymentStatus.PAID || data.toPayment === PaymentStatus.NOT_CONFIRMED);
-    const authorization = authorizeOrderCommand(
-      actor,
-      approvalFlow ? PERMISSIONS.PAYMENT.APPROVE : PERMISSIONS.PAYMENT.UPDATE,
-      order,
-    );
+    const businessAction = classifyPaymentTransition(order.paymentStatus, data.toPayment);
+    const authorization = authorizeBusinessAction(actor, businessAction, order);
     if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
     if (order.paymentStatus === data.toPayment) {
       return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
@@ -85,10 +80,6 @@ export async function updatePaymentCommand(input: unknown) {
       if (!proof) return orderResult.failure(orderErrors.paymentProofRequired());
     }
 
-    if (order.paymentStatus === PaymentStatus.CASH && data.toPayment !== PaymentStatus.CASH && order.totalAmount === null) {
-      return orderResult.failure(orderErrors.paymentAmountRequired());
-    }
-
     // Mutation đầu tiên để conflict không commit thay đổi payment intent.
     const update = await tx.order.updateMany({
       where: { id: order.id, version: effectiveVersion },
@@ -97,8 +88,11 @@ export async function updatePaymentCommand(input: unknown) {
     if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
 
     const publicPaymentSignals: PublicPaymentSignal[] = [];
-    if (order.paymentStatus === PaymentStatus.CASH && data.toPayment !== PaymentStatus.CASH) {
-      if (order.totalAmount === null) return orderResult.failure(orderErrors.paymentAmountRequired());
+    if (
+      order.paymentStatus === PaymentStatus.CASH
+      && data.toPayment !== PaymentStatus.CASH
+      && order.totalAmount !== null
+    ) {
       const previousIntent = await tx.paymentIntent.findFirst({
         where: { orderId: order.id },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],

@@ -4,6 +4,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
 import { formatVehicleInfo } from "./presentation";
 import type { VehicleListItem, VehicleOption } from "./types";
+import type { Actor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 export async function getVehicles(search?: string): Promise<VehicleListItem[]> {
   const term = search?.trim();
@@ -24,7 +27,8 @@ export async function getVehicles(search?: string): Promise<VehicleListItem[]> {
   });
 }
 
-export async function getActiveVehicleOptions(): Promise<VehicleOption[]> {
+export async function getActiveVehicleOptions(actor: Actor): Promise<VehicleOption[]> {
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.VEHICLE.OPTIONS_VIEW, undefined).allowed) return [];
   const vehicles = await prisma.vehicle.findMany({
     where: { isActive: true },
     select: {

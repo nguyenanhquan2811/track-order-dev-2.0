@@ -1,4 +1,5 @@
-import { requireActor } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { Bell } from "lucide-react";
 import { getPersonalNotificationSettings } from "@/modules/notifications/settings/queries";
 import { PersonalNotificationSettingsClient } from "./PersonalNotificationSettingsClient";
@@ -15,7 +16,7 @@ export const metadata = {
  */
 export default async function NotificationSettingsPage() {
     // 1. Xác thực actor và đọc permission hiện tại trực tiếp từ database.
-    const actor = await requireActor();
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.NOTIFICATION.PREFERENCES_VIEW, undefined);
 
     // 2. Resolve những event actor có thể nhận theo policy permission OR.
     const settings = await getPersonalNotificationSettings(actor);

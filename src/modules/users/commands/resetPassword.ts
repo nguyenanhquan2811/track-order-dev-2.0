@@ -1,10 +1,11 @@
 import "server-only";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireActor } from "@/modules/authz";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { passwordSchema } from "../passwordSchema";
 
 const ResetPasswordSchema = z.object({
@@ -14,8 +15,11 @@ const ResetPasswordSchema = z.object({
 
 export async function resetPasswordAction(input: unknown) {
   // Use the specific reset password permission
-  await requirePermissionV2(PERMISSIONS.USER.RESET_PASSWORD);
   const data = ResetPasswordSchema.parse(input);
+  const actor = await requireActor();
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.PASSWORD_RESET, { targetUserId: data.userId }).allowed) {
+    return { success: false as const, error: "Bạn không có quyền đặt lại mật khẩu." };
+  }
 
   const hashedPassword = await bcrypt.hash(data.newPassword, 12);
 

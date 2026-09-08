@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
-import { PERMISSIONS } from "@/permissions/registry";
 import type { NotificationEventDraft } from "../types";
+import { canReceiveNotificationEvent } from "./audiencePolicy";
 
 interface NotificationRuleForResolution {
     excludeActor: boolean;
@@ -16,9 +16,8 @@ export interface ResolvedNotificationRecipient {
 
 /**
  * Resolve người nhận từ một policy event duy nhất.
- * User active có ít nhất một permission trong policy sẽ nhận khi họ được xem order:
- * có quyền xem toàn bộ, hoặc là người tạo/người giao hiện tại của order.
- * Preference cá nhân và cấu hình loại actor được áp dụng sau cùng.
+ * User active có ít nhất một permission trong rule và nằm trong audience scope
+ * của event sẽ nhận. Preference cá nhân và excludeActor được áp dụng sau cùng.
  */
 export async function resolveNotificationRecipients(
     tx: Prisma.TransactionClient,
@@ -32,42 +31,23 @@ export async function resolveNotificationRecipients(
 
     if (permissionCodes.length === 0) return [];
 
-    // 2. User không có quyền xem toàn bộ chỉ được nhận notification của order do mình tạo/giao.
-    const relatedUserIds = Array.from(new Set([
-        event.orderCreatorId,
-        event.currentDeliveryPersonId,
-    ].filter((id): id is number => typeof id === "number")));
-
-    // 3. Lọc đồng thời permission của event và phạm vi xem order ngay tại database.
-    const users = await tx.user.findMany({
+    // 2. Lấy candidate bằng một query set-based; audience scope được đánh giá bằng
+    // authorization kernel dùng chung để không nhân bản logic ALL/RELATED/UNASSIGNED.
+    const candidates = await tx.user.findMany({
         where: {
             isActive: true,
-            AND: [
-                {
-                    role: {
-                        rolePermissions: {
-                            some: { permission: { code: { in: permissionCodes } } },
-                        },
-                    },
+            role: {
+                rolePermissions: {
+                    some: { permission: { code: { in: permissionCodes } } },
                 },
-                {
-                    OR: [
-                        {
-                            role: {
-                                rolePermissions: {
-                                    some: { permission: { code: { in: [PERMISSIONS.ORDER.VIEW_ENTIRE, PERMISSIONS.ORDER.UPDATE_INFOR] } } },
-                                },
-                            },
-                        },
-                        { id: { in: relatedUserIds } },
-                    ],
-                },
-            ],
+            },
         },
         select: {
             id: true,
+            isActive: true,
             role: {
                 select: {
+                    slug: true,
                     rolePermissions: {
                         select: {
                             permission: { select: { code: true } },
@@ -78,7 +58,20 @@ export async function resolveNotificationRecipients(
         },
     });
 
-    // 4. User có thể tự tắt event được phép nhận; không có preference nghĩa là bật mặc định.
+    const users = candidates
+        .map((user) => ({
+            ...user,
+            permissions: (user.role?.rolePermissions ?? [])
+                .map(({ permission }) => permission.code),
+        }))
+        .filter((user) => canReceiveNotificationEvent({
+            id: user.id,
+            isActive: user.isActive,
+            roleSlug: user.role?.slug ?? null,
+            permissions: user.permissions,
+        }, event, permissionCodes));
+
+    // 3. User có thể tự tắt event được phép nhận; không có preference nghĩa là bật mặc định.
     const mutedPreferences = await tx.userNotificationPreference.findMany({
         where: {
             eventCode: event.eventCode,
@@ -89,7 +82,7 @@ export async function resolveNotificationRecipients(
     });
     const mutedUserIds = new Set(mutedPreferences.map((preference) => preference.userId));
 
-    // 5. Loại user đã tắt event và actor để không gửi lại notification do chính họ tạo.
+    // 4. Loại user đã tắt event và actor để không gửi lại notification do chính họ tạo.
     return users
         .filter((user) => !mutedUserIds.has(user.id))
         .filter((user) => !rule.excludeActor || event.actor.id === null || user.id !== event.actor.id)
@@ -97,7 +90,6 @@ export async function resolveNotificationRecipients(
             userId: user.id,
             // Presentation phải dựa trên toàn bộ quyền hiện tại của chính người nhận;
             // permission của event rule chỉ quyết định user có được nhận event hay không.
-            viewerPermissions: (user.role?.rolePermissions ?? [])
-                .map(({ permission }) => permission.code),
+            viewerPermissions: user.permissions,
         }));
 }

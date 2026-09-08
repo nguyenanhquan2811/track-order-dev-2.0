@@ -63,14 +63,9 @@ export function getInformationNotification(
 
     // Nội dung đã được server dựng từ viewerPermissions; mọi bề mặt chỉ render cùng một nguồn.
     const { title, label, description } = item.presentation;
-    const isDeleteOrder = item.typeNotification === TypeNotification.DELETE_ORDER;
-    const href = isDeleteOrder
-        ? "/orders"
-        : (item.orderId ? `/orders/${item.orderId}?returnTo=/notifications` : "/orders");
-
     return (
         <Link
-            href={href}
+            href={item.targetUrl}
             style={{ textDecoration: "none", color: "inherit", display: "block" }}
             prefetch={false}
         >

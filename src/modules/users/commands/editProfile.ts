@@ -3,8 +3,9 @@ import { prisma } from "@/infrastructure/db";
 import { requireActor } from "@/modules/authz";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { PERMISSIONS } from "@/permissions/registry";
 import { Prisma } from "@prisma/client";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 const EditProfileSchema = z.object({
   userId: z.number().int().positive(),
@@ -16,8 +17,7 @@ export async function editProfileAction(input: unknown) {
   const actor = await requireActor();
   const data = EditProfileSchema.parse(input);
 
-  // Only self-edit or admin with user:update:infor
-  if (data.userId !== actor.id && !actor.permissions.includes(PERMISSIONS.USER.UPDATE)) {
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.PROFILE_EDIT, { targetUserId: data.userId }).allowed) {
     return { success: false, error: 'Bạn không có quyền chỉnh sửa thông tin người dùng này.' };
   }
 

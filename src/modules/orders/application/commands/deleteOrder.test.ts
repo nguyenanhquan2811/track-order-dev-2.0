@@ -68,7 +68,7 @@ const actor = {
   phone: "",
   roleId: 1,
   roleSlug: "admin",
-  permissions: ["order:delete"],
+  permissions: ["order:delete", "order:view:entire"],
   isActive: true,
 };
 

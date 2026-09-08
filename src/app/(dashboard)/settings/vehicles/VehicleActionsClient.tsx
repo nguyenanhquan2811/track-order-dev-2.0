@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Plus, Power, PowerOff, X } from "lucide-react";
+import { Plus, Power, PowerOff } from "lucide-react";
 import {
   createVehicleAction,
   toggleVehicleActiveAction,

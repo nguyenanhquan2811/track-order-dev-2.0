@@ -1,7 +1,7 @@
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
-import { hasPermission } from "@/permissions/guards";
-import { getUsers, getAllRolesForSelect } from "@/modules/users/queries";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { getUsers, getAllRolesForSelect, getActiveAdminCount } from "@/modules/users/queries";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import styles from "./page.module.css";
 import { Search, Users } from "lucide-react";
@@ -17,17 +17,56 @@ export default async function UsersPage({
 }: {
     searchParams: Promise<{ search?: string }>;
 }) {
-    const actor = await requirePermissionV2(PERMISSIONS.USER.VIEW_LIST);
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.USER.LIST_VIEW, undefined);
 
     const params = await searchParams;
     const search = params.search || "";
 
-    const users = await getUsers(search);
-    const roles = await getAllRolesForSelect();
+    const [users, roles, activeAdminCount] = await Promise.all([
+        getUsers(actor, search),
+        getAllRolesForSelect(actor),
+        getActiveAdminCount(actor),
+    ]);
 
-    const canUpdate = hasPermission(actor.permissions, PERMISSIONS.USER.UPDATE);
-    // const canDelete = hasPermission(session?.user?.permissions, PERMISSIONS.USER.DELETE);
-    // const canReset = hasPermission(session?.user?.permissions, PERMISSIONS.USER.RESET_PASSWORD);
+    const canCreate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.CREATE, undefined).allowed;
+    const usersWithCapabilities = users.map((user) => {
+        const roleCandidates = [
+            { id: null, slug: null },
+            ...roles.map((role) => ({ id: role.id, slug: role.slug })),
+        ];
+        const assignableRoleIds = roleCandidates
+            .filter((candidate) => candidate.id !== user.role?.id)
+            .filter((candidate) => authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.ROLE_ASSIGN, {
+                targetUserId: user.id,
+                targetRoleSlug: user.role?.slug ?? null,
+                targetIsActive: user.isActive,
+                nextRoleSlug: candidate.slug,
+                activeAdminCount,
+            }).allowed)
+            .map((candidate) => candidate.id);
+        return {
+            user,
+            capabilities: {
+                canEditProfile: authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.PROFILE_EDIT, { targetUserId: user.id }).allowed,
+                canAssignRole: assignableRoleIds.length > 0,
+                assignableRoleIds,
+                canResetPassword: authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.PASSWORD_RESET, { targetUserId: user.id }).allowed,
+                canUpdateActive: authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.ACTIVE_STATUS_UPDATE, {
+                    targetUserId: user.id,
+                    targetRoleSlug: user.role?.slug ?? null,
+                    targetIsActive: user.isActive,
+                    nextIsActive: !user.isActive,
+                    activeAdminCount,
+                }).allowed,
+                canDelete: authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.DELETE, {
+                    targetUserId: user.id,
+                    targetRoleSlug: user.role?.slug ?? null,
+                    targetIsActive: user.isActive,
+                    activeAdminCount,
+                }).allowed,
+            },
+        };
+    });
 
     return (
         <section className={styles.container}>
@@ -41,7 +80,7 @@ export default async function UsersPage({
                     <p className={styles.description}>Danh sách tài khoản và phân quyền truy cập hệ thống.</p>
                 </div>
 
-                {canUpdate && (
+                {canCreate && (
                     <CreateUserButton roles={roles} />
                 )}
             </div>
@@ -91,7 +130,7 @@ export default async function UsersPage({
                                 </tr>
                             </thead>
                             <tbody>
-                                {users.map(user => (
+                                {usersWithCapabilities.map(({ user, capabilities }) => (
                                     <tr key={user.id}>
                                         {/* THÔNG TIN */}
                                         <td>
@@ -129,10 +168,9 @@ export default async function UsersPage({
                                         <td>
 
                                             <EditUserDetails
-                                                actorId={actor.id}
-                                                permissions={actor.permissions}
                                                 user={user}
                                                 roles={roles}
+                                                capabilities={capabilities}
                                             />
 
                                         </td>

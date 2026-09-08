@@ -7,7 +7,13 @@ export function getSupabaseBrowser() {
   if (!_client) {
     _client = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        realtime: {
+          // Giữ heartbeat ổn định hơn khi tab chạy nền và timer main thread bị throttle.
+          worker: true,
+        },
+      },
     );
   }
   return _client;

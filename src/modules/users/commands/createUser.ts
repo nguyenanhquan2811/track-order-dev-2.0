@@ -4,8 +4,8 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { Prisma } from "@prisma/client";
 import { passwordSchema } from "../passwordSchema";
 
@@ -17,7 +17,7 @@ const CreateUserSchema = z.object({
 });
 
 export async function createUserCommand(input: unknown) {
-  const actor = await requirePermissionV2(PERMISSIONS.USER.UPDATE);
+  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.USER.CREATE, undefined);
   const data = CreateUserSchema.parse(input);
   const existing = await prisma.user.findUnique({ where: { phone_number: data.phone }, select: { id: true } });
   if (existing) return { success: false as const, error: "Số điện thoại đã được sử dụng." };

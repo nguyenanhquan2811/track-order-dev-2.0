@@ -3,8 +3,9 @@ import "server-only";
 import { headers } from "next/headers";
 import { OrderStatus } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
-import { AuthorizationError, buildOrderVisibilityWhere, requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { AuthorizationError, buildOrderVisibilityWhere, requireActor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { TRACKING_EXPIRY_DAYS } from "../constants";
 import { createOpaqueTrackingToken } from "../server/token";
 import { expiryAfterDelivery } from "../domain/expiry";
@@ -31,7 +32,7 @@ async function applicationOrigin(): Promise<string> {
 
 export async function generateTrackingLinkCommand(orderCodeInput: string): Promise<GenerateTrackingLinkResult> {
   try {
-    const actor = await requirePermissionV2(PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+    const actor = await requireActor();
     const orderCode = orderCodeInput.trim().toUpperCase();
     if (!/^BH\d+$/.test(orderCode)) return { success: false, error: "Mã đơn hàng không hợp lệ." };
 
@@ -39,12 +40,15 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
       where: {
         AND: [
           { orderCode },
-          buildOrderVisibilityWhere(actor),
+          buildOrderVisibilityWhere(actor, "detail"),
         ],
       },
-      select: { id: true, orderCode: true, orderStatus: true, deliveredAt: true, updatedAt: true },
+      select: { id: true, orderCode: true, orderStatus: true, deliveredAt: true, updatedAt: true, createdById: true, deliveryPersonId: true },
     });
     if (!order) return { success: false, error: `Không tìm thấy đơn hàng "${orderCode}".` };
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, order).allowed) {
+      throw new AuthorizationError("Unauthorized", "UNAUTHORIZED", actor);
+    }
 
     const deliveryTime = order.deliveredAt ?? (order.orderStatus === OrderStatus.DELIVERED ? order.updatedAt : null);
     const expiresAt = deliveryTime ? expiryAfterDelivery(deliveryTime) : null;
@@ -86,18 +90,21 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
 
 export async function revokeTrackingLinksCommand(orderCodeInput: string) {
   try {
-    const actor = await requirePermissionV2(PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC);
+    const actor = await requireActor();
     const orderCode = orderCodeInput.trim().toUpperCase();
     const order = await prisma.order.findFirst({
       where: {
         AND: [
           { orderCode },
-          buildOrderVisibilityWhere(actor),
+          buildOrderVisibilityWhere(actor, "detail"),
         ],
       },
-      select: { id: true },
+      select: { id: true, createdById: true, deliveryPersonId: true },
     });
     if (!order) return { success: false as const, error: `Không tìm thấy đơn hàng “${orderCode}”.` };
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_REVOKE, order).allowed) {
+      throw new AuthorizationError("Unauthorized", "UNAUTHORIZED", actor);
+    }
     const result = await prisma.trackingToken.updateMany({
       where: { orderId: order.id, revokedAt: null },
       data: { revokedAt: new Date() },

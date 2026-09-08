@@ -103,7 +103,7 @@ describe("push outbox claim and worker policy", () => {
         expect(classifyPushFailure({ statusCode: 401 })).toEqual({ kind: "dead", code: "HTTP_401" });
         expect(classifyPushFailure(new Error("socket"))).toEqual({ kind: "retry", code: "NETWORK_ERROR" });
         expect(classifyPushFailure(new PushConfigurationError())).toEqual({
-            kind: "dead",
+            kind: "retry",
             code: "CONFIGURATION_ERROR",
         });
     });
@@ -275,22 +275,22 @@ describe("drainPushOutbox preflight and delivery", () => {
         }));
     });
 
-    it("VAPID config lỗi thành DEAD mà không tăng attempt hoặc gọi network", async () => {
+    it("VAPID config lỗi dừng worker trước claim và giữ delivery trong queue", async () => {
         const { db, pushDeliveryUpdateMany } = createDatabase();
         const sendNotification = vi.fn();
 
-        const result = await drainPushOutbox(drainOptions(), {
+        await expect(drainPushOutbox(drainOptions(), {
             db: db as never,
             sendNotification,
             assertConfiguration: () => { throw new PushConfigurationError(); },
             now: () => fixedNow,
-        });
+        })).rejects.toBeInstanceOf(PushConfigurationError);
 
-        expect(result.dead).toBe(1);
         expect(sendNotification).not.toHaveBeenCalled();
-        expect(pushDeliveryUpdateMany).toHaveBeenCalledTimes(1);
-        expect(pushDeliveryUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
-            data: expect.objectContaining({ lastError: "CONFIGURATION_ERROR" }),
+        expect(db.$queryRaw).not.toHaveBeenCalled();
+        expect(pushDeliveryUpdateMany).not.toHaveBeenCalled();
+        expect(db.pushWorkerState.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+            update: expect.objectContaining({ lastError: "CONFIGURATION_ERROR" }),
         }));
     });
 

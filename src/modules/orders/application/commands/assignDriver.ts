@@ -4,13 +4,14 @@ import { OrderStatus, TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
-import { hasPermission, requireActor } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import { requireActor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { PERMISSIONS } from "@/permissions/registry";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
-import { PERMISSIONS } from "@/permissions/registry";
 import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 import { runOrderOperation } from "../runOrderOperation";
 
@@ -32,18 +33,13 @@ export async function assignDriverCommand(input: unknown) {
     const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
-    const authorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_DELIVERY, order);
+    const deliveryAction = data.driverIdOrNull === null
+      ? BUSINESS_ACTIONS.ORDER.DELIVERY_UNCLAIM
+      : data.driverIdOrNull === actor.id && order.deliveryPersonId === null
+        ? BUSINESS_ACTIONS.ORDER.DELIVERY_CLAIM
+        : BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN;
+    const authorization = authorizeBusinessAction(actor, deliveryAction, { ...order, targetDeliveryPersonId: data.driverIdOrNull });
     if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
-
-    const canAssignAny = hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR);
-    if (!canAssignAny) {
-      if (data.driverIdOrNull !== null && data.driverIdOrNull !== actor.id) {
-        return orderResult.failure(orderErrors.forbidden());
-      }
-      if (data.driverIdOrNull === null && order.deliveryPersonId !== actor.id) {
-        return orderResult.failure(orderErrors.forbidden());
-      }
-    }
 
     if (order.deliveryPersonId === data.driverIdOrNull) {
       return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
@@ -59,7 +55,7 @@ export async function assignDriverCommand(input: unknown) {
           isActive: true,
           role: {
             rolePermissions: {
-              some: { permission: { code: "order:update:delivery" } },
+              some: { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
             },
           },
         },

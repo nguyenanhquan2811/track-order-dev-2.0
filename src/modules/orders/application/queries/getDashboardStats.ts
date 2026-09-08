@@ -5,6 +5,8 @@ import type { Actor } from "@/modules/authz";
 import { AUTHZ_PERMISSIONS, buildOrderVisibilityWhere, hasPermission } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
 import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 interface AggregateRow {
   totalOrders: bigint;
@@ -37,6 +39,10 @@ export async function getDashboardStats(
   endExclusive: Date,
   recentLimit = 100,
 ) {
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.ORDER_METRICS_READ, undefined).allowed ||
+      !authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.RECENT_ORDERS_READ, undefined).allowed) {
+    throw new Error("Bạn không có quyền xem dữ liệu dashboard.");
+  }
   const scope = rawVisibility(actor);
   const now = new Date();
   const boundedLimit = Math.max(1, Math.min(recentLimit, 100));

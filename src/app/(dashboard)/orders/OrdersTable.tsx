@@ -4,6 +4,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, useTransition, useCallback } from "react";
 import Link from "next/link";
+import { StickyNote } from "lucide-react";
 import styles from "./page.module.css";
 import {
   STATUS_LABELS,
@@ -33,8 +34,17 @@ type Order = {
   paymentStatus: PaymentStatus;
   slaDeadline: Date | null;
   createdAt: Date;
-  createdBy: { id: number; name: string; phone_number: string };
-  deliveryPerson: { id: number; name: string; phone_number: string } | null;
+  dispatchNote: string | null;
+  createdBy: {
+    id: number;
+    name: string;
+    phone_number: string
+  };
+  deliveryPerson: {
+    id: number;
+    name: string;
+    phone_number: string
+  } | null;
 };
 
 interface OrdersTableProps {
@@ -50,6 +60,7 @@ interface OrdersTableProps {
   viewPaymentStatus: boolean;
   viewOrderType: boolean;
   viewOrderSLA: boolean;
+  viewDispatchNote: boolean;
   viewCreateBy: boolean;
   viewDeliveryPerson: boolean;
   viewCreateAt: boolean;
@@ -66,6 +77,7 @@ interface OrderRowProps {
   viewPaymentStatus: boolean;
   viewOrderType: boolean;
   viewOrderSLA: boolean;
+  viewDispatchNote: boolean;
   viewCreateBy: boolean;
   viewDeliveryPerson: boolean;
   viewCreateAt: boolean;
@@ -91,6 +103,7 @@ const OrderRow = React.memo(function OrderRow({
   viewCreateBy,
   viewDeliveryPerson,
   viewCreateAt,
+  viewDispatchNote,
   canReceiptOrder,
 }: OrderRowProps) {
   const sla = order.slaDeadline
@@ -116,16 +129,15 @@ const OrderRow = React.memo(function OrderRow({
             >
               {order.orderCode}
             </Link>
-            {/* hiển thị nút nhận khi đơn hàng chưa có tài xế */}
-            {canReceiptOrder ? (
+            {/* hiển thị nút nhận khi đơn hàng chưa có tài xế và đơn chưa được giao */}
+            {canReceiptOrder && order.orderStatus !== OrderStatus.CANCELLED && order.orderStatus !== OrderStatus.DELIVERED ? (
               !order.deliveryPerson ? (
                 <ReceiptOrder
                   orderId={order.id}
                   userId={sessionUserId}
                   version={order.version}
                 />
-              ) : order.deliveryPerson?.id === sessionUserId &&
-                order.orderStatus !== OrderStatus.DELIVERED ? (
+              ) : order.deliveryPerson?.id === sessionUserId ? (
                 <UnReciptOrder orderId={order.id} version={order.version} />
               ) : null
             ) : null}
@@ -202,6 +214,20 @@ const OrderRow = React.memo(function OrderRow({
         </td>
       )}
 
+      {/* ghi chú điều phối */}
+      {viewDispatchNote && (
+        <td className={styles.colDispatchNote}>
+          {order.dispatchNote ? (
+            <div className={styles.dispatchNoteCard} title={order.dispatchNote}>
+              <StickyNote size={13} className={styles.dispatchNoteIcon} aria-hidden="true" />
+              <span className={styles.dispatchNoteText}>{order.dispatchNote}</span>
+            </div>
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
+        </td>
+      )}
+
       {/* Loại đơn */}
       {viewOrderType && (
         <td className={styles.colType}>
@@ -266,6 +292,7 @@ export default function OrdersTable({
   viewPaymentStatus,
   viewOrderType,
   viewOrderSLA,
+  viewDispatchNote,
   viewCreateBy,
   viewDeliveryPerson,
   viewCreateAt,
@@ -306,6 +333,10 @@ export default function OrdersTable({
       desktopWidth += 140;
       mobileWidth += 100;
     }
+    if (viewDispatchNote) {
+      desktopWidth += 200;
+      mobileWidth += 140;
+    }
     if (viewOrderType) {
       desktopWidth += 105;
       mobileWidth += 75;
@@ -341,6 +372,7 @@ export default function OrdersTable({
     viewPaymentStatus,
     viewCreateBy,
     viewCreateAt,
+    viewDispatchNote,
   ]);
 
   // Stable state ref để IntersectionObserver không bị hủy và tạo mới liên tục
@@ -385,14 +417,14 @@ export default function OrdersTable({
       const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
       const payload = (await response.json()) as
         | {
-            success: true;
-            message: string;
-            data: {
-              orders: Array<Order & { createdAt: string; slaDeadline: string | null }>;
-              hasMore: boolean;
-              nextCursor: string | null;
-            };
-          }
+          success: true;
+          message: string;
+          data: {
+            orders: Array<Order & { createdAt: string; slaDeadline: string | null }>;
+            hasMore: boolean;
+            nextCursor: string | null;
+          };
+        }
         | { success: false; error: string };
       if (!response.ok || !payload.success) {
         setLoadError(true);
@@ -456,6 +488,7 @@ export default function OrdersTable({
               {viewOrderStatus && <th className={styles.colStatus}>Trạng thái</th>}
               {viewDeliveryPerson && <th className={styles.colDeliveryPerson}>Người giao</th>}
               {viewOrderSLA && <th className={styles.colSla}>Hạn SLA</th>}
+              {viewDispatchNote && <th className={styles.colDispatchNote}>Ghi chú điều phối</th>}
               {viewOrderType && <th className={styles.colType}>Loại đơn</th>}
               {viewOrderDelivery && <th className={styles.colDelivery}>Nhận hàng</th>}
               {viewPaymentStatus && <th className={styles.colPayment}>Thanh toán</th>}
@@ -479,6 +512,7 @@ export default function OrdersTable({
                 viewCreateBy={viewCreateBy}
                 viewDeliveryPerson={viewDeliveryPerson}
                 viewCreateAt={viewCreateAt}
+                viewDispatchNote={viewDispatchNote}
                 canReceiptOrder={canReceiptOrder}
               />
             ))}

@@ -1,9 +1,10 @@
 import "server-only";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireActor } from "@/modules/authz";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { Prisma } from "@prisma/client";
 
 const ToggleActiveSchema = z.object({
@@ -12,7 +13,7 @@ const ToggleActiveSchema = z.object({
 });
 
 export async function toggleActiveAction(input: unknown) {
-  const actor = await requirePermissionV2(PERMISSIONS.USER.UPDATE);
+  const actor = await requireActor();
   const data = ToggleActiveSchema.parse(input);
 
   // Cannot deactivate self
@@ -28,11 +29,19 @@ export async function toggleActiveAction(input: unknown) {
       });
       if (!targetUser) return { success: false as const, error: "Không tìm thấy người dùng" };
 
+      const activeAdminCount = targetUser.role?.slug === "admin"
+        ? await tx.user.count({ where: { isActive: true, role: { slug: "admin" } } })
+        : 0;
+      if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.ACTIVE_STATUS_UPDATE, {
+        targetUserId: targetUser.id,
+        targetRoleSlug: targetUser.role?.slug ?? null,
+        targetIsActive: targetUser.isActive,
+        nextIsActive: data.isActive,
+        activeAdminCount,
+      }).allowed) return { success: false as const, error: "Bạn không có quyền cập nhật trạng thái người dùng này." };
+
       if (!data.isActive && targetUser.isActive && targetUser.role?.slug === "admin") {
-        const otherActiveAdmins = await tx.user.count({
-          where: { isActive: true, role: { slug: "admin" }, id: { not: data.userId } },
-        });
-        if (otherActiveAdmins === 0) {
+        if ((activeAdminCount ?? 0) <= 1) {
           return { success: false as const, error: "Không thể vô hiệu hóa admin cuối cùng" };
         }
       }

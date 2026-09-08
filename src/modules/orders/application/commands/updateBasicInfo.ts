@@ -5,16 +5,16 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { requireActor } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { buildOrderBasicInfoUpdatedEvent } from "@/modules/notifications/events/orderLifecycleEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
-import { PERMISSIONS } from "@/permissions/registry";
 import { hasOwn, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
 import { parseVndAmount, vndAmountStringSchema } from "@/modules/payments/domain/amount";
-import { rotatePaymentIntent } from "@/modules/payments/application/intentLifecycle";
+import { closeActivePaymentIntent, rotatePaymentIntent } from "@/modules/payments/application/intentLifecycle";
 import { publishCommittedPublicPaymentSignal, type PublicPaymentSignal } from "@/modules/payments/publicRealtime";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "../../transitions";
 import { runOrderOperation } from "../runOrderOperation";
@@ -50,7 +50,7 @@ export async function updateBasicInfoCommand(input: unknown) {
     const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
-    const freshAuthorization = authorizeOrderCommand(actor, PERMISSIONS.ORDER.UPDATE_BASIC, order);
+    const freshAuthorization = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.BASIC_INFO_UPDATE, order);
     if (!freshAuthorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
     const requestedTotalAmount = data.totalAmount === undefined
@@ -101,9 +101,6 @@ export async function updateBasicInfoCommand(input: unknown) {
       ) {
         return orderResult.failure(orderErrors.paymentAmountLocked());
       }
-      if (order.paymentStatus !== PaymentStatus.CASH && requestedTotalAmount === null) {
-        return orderResult.failure(orderErrors.paymentAmountRequired());
-      }
     }
 
     // Mutation đầu tiên để conflict có thể trả failure mà không commit side effect thanh toán.
@@ -141,6 +138,21 @@ export async function updateBasicInfoCommand(input: unknown) {
           publicPaymentSignals.push({
             publicPaymentId,
             publicStatus: "NOT_CONFIRMED",
+            updatedAt: new Date().toISOString(),
+            evidenceSubmitted: false,
+          });
+        }
+      } else if (order.paymentStatus !== PaymentStatus.CASH && requestedTotalAmount === null) {
+        const closedIntent = await closeActivePaymentIntent(tx, {
+          orderId: order.id,
+          status: "CANCELLED",
+          actor: { id: actor.id, name: actor.name },
+          eventType: "INTENT_CANCELLED_AMOUNT_REMOVED",
+        });
+        if (closedIntent) {
+          publicPaymentSignals.push({
+            publicPaymentId: closedIntent.publicId,
+            publicStatus: "CANCELLED",
             updatedAt: new Date().toISOString(),
             evidenceSubmitted: false,
           });

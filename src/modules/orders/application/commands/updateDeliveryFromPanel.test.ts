@@ -64,7 +64,7 @@ const order = {
 describe("updateDeliveryFromPanelCommand", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireActor.mockResolvedValue({ id: 10, name: "Tester", permissions: [] });
+    mocks.requireActor.mockResolvedValue({ id: 10, name: "Tester", isActive: true, roleSlug: "coordinator", permissions: ["order:update:infor", "order:update:delivery"] });
     mocks.hasPermission.mockReturnValue(true);
     mocks.authorize.mockReturnValue({ allowed: true });
     mocks.tx.$queryRaw.mockResolvedValue([{ id: 1 }]);

@@ -4,39 +4,25 @@ import styles from "@/shared/components/order/detail.module.css";
 import { ImageIcon } from "lucide-react";
 import { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import { PhotoType } from "@prisma/client";
-import { hasPermission } from "@/permissions/guards";
-import { PERMISSIONS } from "@/permissions/registry";
 
 type Props = {
-    createById: number;
     deliveryAddress: string | null;
     vehicleInfo: string | null;
     deliveryPerson: {
         name: string;
         phone_number: string;
     } | null;
-    deliveryPersonId: number | null;
     dispatchNote: string | null;
     photos: OrderPhotoView[];
-    permissions?: string[];
-    userId?: number;
 };
 
 export default function DeliveryInfo({
-    createById,
     deliveryAddress,
     vehicleInfo,
     deliveryPerson,
-    deliveryPersonId,
     dispatchNote,
     photos = [],
-    permissions,
-    userId,
 }: Props) {
-
-    // check xem user có quyền xóa ảnh giao hàng hay không
-    const hasDeleteDeliveryPhoto = hasPermission(permissions, PERMISSIONS.ORDER.DELETE) && userId === deliveryPersonId;
-    const hasDeletePaymentPhoto = hasPermission(permissions, PERMISSIONS.PAYMENT.UPDATE) && userId === createById;
 
     return (
         <div className={styles.card}>
@@ -72,19 +58,15 @@ export default function DeliveryInfo({
                     </span>
                 </div>
             </div>
-            <DisplayPhotos photos={photos} hasDeleteDeliveryPermission={hasDeleteDeliveryPhoto} hasDeletePaymentPermission={hasDeletePaymentPhoto} />
+            <DisplayPhotos photos={photos} />
         </div>
     );
 }
 
 function DisplayPhotos({
     photos,
-    hasDeleteDeliveryPermission,
-    hasDeletePaymentPermission,
 }: {
     photos: OrderPhotoView[],
-    hasDeleteDeliveryPermission: boolean,
-    hasDeletePaymentPermission: boolean,
 }) {
     const deliveryPhotos = photos.filter((photo) =>
         photo.photoType === PhotoType.BEFORE_DELIVERY ||
@@ -116,7 +98,7 @@ function DisplayPhotos({
                     <ViewImageMulti
                         filePaths={deliveryPhotos.map((photo) => photo.filePath)}
                         photoIds={deliveryPhotoIds}
-                        deletePermission={hasDeleteDeliveryPermission}
+                        deletePermissions={deliveryPhotos.map((photo) => photo.canDelete ?? false)}
                     />
                 ) : (
                     <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
@@ -133,7 +115,7 @@ function DisplayPhotos({
                     <ViewImageMulti
                         filePaths={paymentPhotos.map((photo) => photo.filePath)}
                         photoIds={paymentPhotoIds}
-                        deletePermission={hasDeletePaymentPermission}
+                        deletePermissions={paymentPhotos.map((photo) => photo.canDelete ?? false)}
                     />
                 ) : (
                     <div className={styles.noPhotos} style={{ color: "var(--color-muted)", fontSize: "0.9rem", marginTop: "0.5rem" }}>

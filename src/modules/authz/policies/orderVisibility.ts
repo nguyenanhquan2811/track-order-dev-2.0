@@ -3,59 +3,45 @@ import type { Actor } from "../domain/actor";
 import { hasPermission } from "../domain/actor";
 import { AUTHZ_PERMISSIONS } from "../domain/permissions";
 import { PERMISSIONS } from "@/permissions/registry";
+import { resolveOrderScope, compileOrderScopeWhere } from "@/lib/authorization/scopes/order-scope.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 /**
- * Builds a Prisma `where` clause that restricts order visibility based on the actor's permissions.
- * 
- * This is the SINGLE SOURCE OF TRUTH for order visibility.
- * Use this in: list, detail, dashboard, audit, realtime, and all commands.
+ * Compatibility adapter cho các query order đang cần Prisma `where` hoặc boolean
+ * row-access theo API cũ.
+ *
+ * `buildOrderVisibilityWhere()` đã delegate sang scope resolver mới. Ngược lại,
+ * `canActorAccessOrder()` vẫn giữ branch theo `roleSlug` để bảo toàn behavior cũ;
+ * không dùng hàm boolean này để định nghĩa policy mới.
+ */
+
+/**
+ * Tạo Prisma `where` giới hạn order theo semantics list hoặc detail.
+ *
+ * List cho phép grant `UNASSIGNED` phục vụ delivery queue; detail cố ý không cho
+ * grant đó để người giao không mở trực tiếp order chưa nhận. Hàm chọn action tương
+ * ứng, resolve scope từ permission actor rồi compile scope thành predicate DB.
+ *
+ * @param actor Actor mới nhất của request.
+ * @param view `detail` dùng scope detail; bỏ trống hoặc `list` dùng scope list.
  */
 export function buildOrderVisibilityWhere(
   actor: Actor,
   view?: 'list' | 'detail'
 ): Record<string, unknown> {
-  // Users with VIEW_ENTIRE see everything
-  if (
-    hasPermission(actor, AUTHZ_PERMISSIONS.ORDER.VIEW_ENTIRE) ||
-    hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
-  ) {
-    return {};
-  }
-
-  // User has CREATE permission
-  if (actor.permissions.includes(PERMISSIONS.ORDER.CREATE)) {
-    return { createdById: actor.id };
-  }
-
-  // User has UPDATE_DELIVERY permission (deliveryPerson)
-  if (actor.permissions.includes(PERMISSIONS.ORDER.UPDATE_DELIVERY)) {
-    if (view === 'detail') {
-      return {
-        OR: [
-          { deliveryPersonId: actor.id }
-        ]
-      }
-    } else {
-      return {
-        OR: [
-          { deliveryPersonId: actor.id },
-          { deliveryPersonId: null }
-        ],
-      };
-    }
-  }
-
-  return {
-    OR: [
-      { createdById: actor.id },
-      { deliveryPersonId: actor.id },
-    ],
-  };
+  const compatible = view === "detail"
+    ? ["ALL", "CREATED_BY_ACTOR", "ASSIGNED_TO_ACTOR"] as const
+    : ["ALL", "CREATED_BY_ACTOR", "ASSIGNED_TO_ACTOR", "UNASSIGNED"] as const;
+  const action = view === "detail" ? BUSINESS_ACTIONS.ORDER.DETAIL_VIEW : BUSINESS_ACTIONS.ORDER.LIST_VIEW;
+  return compileOrderScopeWhere(actor, resolveOrderScope(actor, compatible, action));
 }
 
 /**
- * Checks if an actor can access a specific order.
- * Used for detail views and command pre-checks.
+ * Legacy boolean check xem actor có quan hệ truy cập một order hay không.
+ *
+ * Hàm giữ behavior theo role `sales`/`delivery` và cho delivery thấy cả order chưa
+ * gán; semantics này không hoàn toàn giống action-scoped detail của kernel mới.
+ * Chỉ giữ cho characterization/adapter cũ, không mở rộng call site mới.
  */
 export function canActorAccessOrder(
   actor: Actor,

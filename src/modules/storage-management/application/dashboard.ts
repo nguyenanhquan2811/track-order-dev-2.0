@@ -2,8 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import {
   DATABASE_LIMIT_BYTES,
   STORAGE_LIMIT_BYTES,
@@ -55,7 +55,7 @@ function serializeRun(run: {
 }
 
 export async function getStorageDashboard(): Promise<StorageDashboardDto> {
-  await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.STORAGE.DASHBOARD_VIEW, undefined);
   const [metrics, state, runs] = await Promise.all([
     measureStorageMetrics(),
     prisma.storageManagementState.findUnique({ where: { id: 1 } }),
@@ -90,7 +90,7 @@ export async function getStorageDashboard(): Promise<StorageDashboardDto> {
 }
 
 export async function getStorageCleanupRun(runId: string): Promise<CleanupRunDetailDto | null> {
-  await requirePermissionV2(PERMISSIONS.SYSTEM_SETTING.VIEW_MANAGE);
+  await requireBusinessActionV1(BUSINESS_ACTIONS.STORAGE.CLEANUP_RUN_VIEW, undefined);
   if (!z.uuid().safeParse(runId).success) return null;
   const run = await prisma.storageCleanupRun.findUnique({
     where: { id: runId },

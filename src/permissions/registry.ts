@@ -1,9 +1,16 @@
 /**
- * Registry chứa toàn bộ các mã quyền (Permission Codes) của hệ thống.
- * Việc tập trung các mã quyền tại đây giúp tăng tính an toàn kiểu dữ liệu (Type-safety),
- * tránh lỗi gõ sai chính tả (typo) khi kiểm tra quyền ở các Component và Server Actions.
+ * Canonical catalog của permission code thấp tầng.
+ *
+ * Các chuỗi này phải khớp dữ liệu bảng `permissions`, seed và các protocol/RLS có
+ * liên quan. File chỉ định danh capability thô, không quyết định business flow,
+ * row scope hay invariant. Quan hệ `BusinessAction → PermissionRequirement` phải
+ * được khai báo tập trung trong `BUSINESS_POLICY_REGISTRY`.
+ *
+ * `as const` giữ từng value là string literal để TypeScript phát hiện typo và để
+ * `PermissionCode` bên dưới trở thành union hữu hạn.
  */
 export const PERMISSIONS = {
+    /** Đọc/tạo/sửa/xóa order và các phần dữ liệu của order. */
     ORDER: {
         VIEW: "order:view",
         VIEW_ENTIRE: "order:view:entire",
@@ -16,6 +23,7 @@ export const PERMISSIONS = {
         VIEW_DETAIL: "order:view:detail",
         VIEW_DETAIL_PUBLIC: "order:view:detail:public",
     },
+    /** Đọc, cập nhật, duyệt và đối soát thanh toán. */
     PAYMENT: {
         VIEW: "payment:view",
         VIEW_DETAIL: "payment:view:detail",
@@ -27,6 +35,7 @@ export const PERMISSIONS = {
         SETTINGS_VIEW: "payment:settings:view",
         SETTINGS_UPDATE: "payment:settings:update",
     },
+    /** Đọc/quản trị tài khoản người dùng. */
     USER: {
         VIEW_LIST: "user:view:list",
         VIEW_DETAIL: "user:view:detail",
@@ -34,6 +43,7 @@ export const PERMISSIONS = {
         DELETE: "user:delete",
         RESET_PASSWORD: "user:reset:password",
     },
+    /** Đọc/quản trị role và quan hệ role-permission. */
     ROLE: {
         VIEW_LIST: "role:view:list",
         VIEW_DETAIL: "role:view:detail",
@@ -41,16 +51,20 @@ export const PERMISSIONS = {
         UPDATE: "role:update",
         DELETE: "role:delete",
     },
+    /** Đọc lịch sử thay đổi trạng thái order. */
     AUDIT: {
         ORDER_STATUS_HISTORY_VIEW: "order_status_history:view",
     },
+    /** Truy cập các màn hình và thao tác cấu hình cấp hệ thống. */
     SYSTEM_SETTING: {
         VIEW_MANAGE: "system_setting:view_manage",
     },
 } as const;
 
 /**
- * Kiểu dữ liệu (type) của một mã quyền hợp lệ trong hệ thống.
+ * Union của mọi permission code chuẩn mà phiên bản ứng dụng hiện tại hiểu.
+ * Dùng type này trong registry/evaluator để không thể khai báo nhầm raw string.
+ * Dữ liệu runtime từ DB vẫn giữ `string[]` và được kernel lọc qua union này.
  */
 export type PermissionCode =
     | typeof PERMISSIONS.ORDER[keyof typeof PERMISSIONS.ORDER]

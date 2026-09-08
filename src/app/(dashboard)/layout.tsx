@@ -11,6 +11,10 @@ import { getNotificationPage } from "@/modules/notifications/queries";
 import { getCurrentActor } from "@/modules/authz";
 import type { RoleSlug } from "@/types/auth";
 import { PushNotificationBridge } from "@/shared/components/notification/PushNotificationBridge";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS as A } from "@/lib/authorization/business-actions";
+import { getHelpContextLinks } from "@/modules/help/queries";
+import { HelpContextLink } from "@/shared/components/HelpContextLink";
 
 export const maxDuration = 60;
 
@@ -37,8 +41,23 @@ export default async function DashboardLayout({
     }
     : null;
   const initialNotifications = session
-    ? await getNotificationPage(actor.id, { limit: 30 }, actor.permissions)
+    ? await getNotificationPage(actor, { limit: 30 })
     : { data: [], totalUnread: 0, nextCursor: null };
+  const navDefinitions = [
+    ["/help", A.HELP.PAGE_VIEW],
+    ["/", A.DASHBOARD.PAGE_VIEW], ["/orders", A.ORDER.LIST_VIEW],
+    ["/orders?tackStatus=action_needed", A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW],
+    ["/orders?taskStatus=action_needed&ownByMe=own", A.NAVIGATION.ORDER_INCOMPLETE_OWN_VIEW],
+    ["/generateLinkTracking", A.TRACKING.MANAGE_PAGE_VIEW], ["/payments/review", A.PAYMENT.REVIEW_QUEUE_VIEW],
+    ["/audit", A.AUDIT.ORDER_HISTORY_VIEW], ["/settings/calendar", A.CALENDAR.MANAGE_PAGE_VIEW],
+    ["/settings/storage", A.STORAGE.MANAGE_VIEW], ["/settings/vehicles", A.VEHICLE.CATALOG_MANAGE_PAGE_VIEW],
+    ["/settings/payments", A.PAYMENT.SETTINGS_VIEW], ["/settings/notifications", A.NOTIFICATION.PREFERENCES_VIEW],
+    ["/settings/notifications/manage", A.NOTIFICATION.RULES_MANAGE], ["/users", A.USER.LIST_VIEW], ["/roles", A.ROLE.LIST_VIEW],
+  ] as const;
+  const actionNeededAllowed = authorizeBusinessAction(actor, A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW, undefined).allowed;
+  const allowedHrefs = actor.isActive ? navDefinitions
+    .filter(([href, action]) => authorizeBusinessAction(actor, action, undefined).allowed && !(href.includes("ownByMe=own") && actionNeededAllowed))
+    .map(([href]) => href) : [];
 
   return (
     <NotificationProvider
@@ -51,13 +70,14 @@ export default async function DashboardLayout({
       <div className={styles.shell}>
         {/* sidebar navigation menu */}
         <div className={styles.sideBarWrapper}> {/* giữ layout cho dashboard nổi */}
-          <Navbar session={session} />
+          <Navbar session={session} allowedHrefs={allowedHrefs} />
         </div>
 
         {/* main content */}
         <div className={styles.main}>
           {/* content of page */}
           <div className={styles.content}>
+            {session && <HelpContextLink links={getHelpContextLinks(actor)} />}
 
             {/* component real-time để lắng nghe sự kiện order_realtime_update từ server broadcast */}
             {session ? (

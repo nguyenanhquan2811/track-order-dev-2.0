@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
-import { getCurrentActor, hasPermission } from "@/modules/authz";
+import { getCurrentActor } from "@/modules/authz";
 import { getOrderList } from "@/modules/orders/queries";
-import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { distributedRateLimitResponse } from "@/infrastructure/httpRateLimit";
 import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
 
@@ -11,7 +12,7 @@ export async function GET(request: NextRequest) {
     if (!actor.isActive) {
       return apiError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", { status: 401 });
     }
-    if (!hasPermission(actor, PERMISSIONS.ORDER.VIEW)) {
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined).allowed) {
       return apiError("Bạn không có quyền xem danh sách đơn hàng.", { status: 403 });
     }
     const rateLimitResponse = await distributedRateLimitResponse({

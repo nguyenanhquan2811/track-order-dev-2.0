@@ -6,7 +6,9 @@ import { prisma } from "@/infrastructure/db";
 import { signPhotoPaths } from "../../server/photoUrls";
 import { orderErrors, orderResult } from "../../domain/types";
 import { runOrderOperation } from "../runOrderOperation";
-import { getOrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { PERMISSIONS } from "@/permissions/registry";
 
 export async function getOrderByIdScoped(actor: Actor, orderId: number) {
   return runOrderOperation("order.getById", async () => {
@@ -17,7 +19,7 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     where: {
       AND: [
         { id: orderId },
-        buildOrderVisibilityWhere(actor),
+        buildOrderVisibilityWhere(actor, "detail"),
       ],
     },
 
@@ -43,6 +45,9 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     },
   });
     if (!order) return orderResult.failure(orderErrors.notFound());
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, order).allowed) {
+      return orderResult.failure(orderErrors.notFound());
+    }
     const photos = await signPhotoPaths(order.photos);
     if (!photos.success) return photos;
     return orderResult.success(
@@ -54,8 +59,7 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
 
 export async function getAssignableDrivers(actor: Actor) {
   return runOrderOperation("order.getAssignableDrivers", async () => {
-    const capabilities = getOrderDeliveryCapabilities(actor.permissions);
-    if (!capabilities.canAssignAnyDriver) {
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGNEE_OPTIONS_VIEW, undefined).allowed) {
       return orderResult.failure(orderErrors.forbidden());
     }
     const drivers = await prisma.user.findMany({
@@ -63,7 +67,7 @@ export async function getAssignableDrivers(actor: Actor) {
         isActive: true,
         role: {
           rolePermissions: {
-            some: { permission: { code: "order:update:delivery" } },
+            some: { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
           },
         },
       },

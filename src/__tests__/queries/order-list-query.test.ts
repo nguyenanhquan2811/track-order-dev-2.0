@@ -29,7 +29,7 @@ describe("order list WHERE composition", () => {
   it("keeps visibility and search in separate AND clauses", () => {
     const result = buildOrderListWhere(actor(), { search: "BH123" });
     expect(filters(result)).toEqual([
-      { createdById: 2 },
+      { OR: [{ createdById: 2 }, { deliveryPersonId: 2 }] },
       {
         OR: [
           { orderCode: { contains: "BH123", mode: "insensitive" } },
@@ -43,7 +43,7 @@ describe("order list WHERE composition", () => {
     const driver = actor({ id: 3, roleSlug: "delivery", permissions: ["order:view", "order:update:delivery"] });
     const result = buildOrderListWhere(driver, { status: OrderStatus.PREPARED, ownByMe: "notassigned" });
     expect(filters(result)[0]).toEqual({
-      OR: [{ deliveryPersonId: 3 }, { deliveryPersonId: null }],
+      OR: [{ createdById: 3 }, { deliveryPersonId: 3 }, { deliveryPersonId: null }],
     });
     expect(filters(result)).toContainEqual({ deliveryPersonId: null });
     expect(filters(result)).toContainEqual({ orderStatus: OrderStatus.PREPARED });
@@ -109,7 +109,7 @@ describe("order list WHERE composition", () => {
 
     expect(result.success && result.data.input).toEqual({ take: 50 });
     expect(filters(result)).toEqual([
-      { createdById: 2 },
+      { OR: [{ createdById: 2 }, { deliveryPersonId: 2 }] },
     ]);
   });
 });

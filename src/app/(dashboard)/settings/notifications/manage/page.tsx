@@ -1,6 +1,6 @@
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { Settings } from "lucide-react";
-import { PERMISSIONS } from "@/permissions/registry";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getNotificationManagementSettings } from "@/modules/notifications/settings/queries";
 import { NotificationSettingsClient } from "../NotificationSettingsClient";
 import styles from "../page.module.css";
@@ -23,11 +23,11 @@ export const metadata = {
 /** Trang quản trị policy notification, yêu cầu role:update ở cả page và server action. */
 export default async function ManageNotificationSettingsPage() {
     // 1. Chặn truy cập trực tiếp khi actor không có role:update.
-    await requirePermissionV2(PERMISSIONS.ROLE.UPDATE);
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.NOTIFICATION.RULES_MANAGE, undefined);
 
     // 2. Nạp rule và danh sách permission để cấu hình.
     const [settings, pushHealth] = await Promise.all([
-        getNotificationManagementSettings(),
+        getNotificationManagementSettings(actor),
         getPushHealthSnapshot(),
     ]);
 
@@ -58,8 +58,10 @@ export default async function ManageNotificationSettingsPage() {
                 </div>
                 {!pushHealth.healthy && (
                     <p className={styles.workerAlert}>
-                        {pushHealth.reasons.includes("CRON_STALE") && "Dịch vụ chưa xử lý trong 3 phút. "}
-                        {pushHealth.reasons.includes("QUEUE_STALE") && "Có thông báo chờ gửi quá 5 phút."}
+                        {pushHealth.reasons.includes("CONFIGURATION_ERROR") && "Cấu hình Web Push/VAPID không hợp lệ. "}
+                        {pushHealth.reasons.includes("CRON_STALE") && "Dịch vụ chưa xử lý thành công trong 12 phút. "}
+                        {pushHealth.reasons.includes("QUEUE_STALE") && "Có thông báo đã đến hạn nhưng chờ gửi quá 5 phút. "}
+                        {pushHealth.reasons.includes("PROCESSING_STALE") && "Có lượt gửi bị khóa xử lý quá 6 phút."}
                     </p>
                 )}
                 <div className={styles.workerMetrics}>
@@ -70,7 +72,10 @@ export default async function ManageNotificationSettingsPage() {
                     <div><strong>{pushHealth.queue.cancelled}</strong><span>Đã hủy</span></div>
                 </div>
                 <p className={styles.workerMeta}>
-                    Thông báo chờ lâu nhất: {formatTimestamp(pushHealth.queue.oldestPendingAt)}
+                    Thông báo quá hạn lâu nhất: {formatTimestamp(pushHealth.queue.oldestOverdueAt)}
+                    {pushHealth.queue.oldestProcessingLockedAt
+                        ? ` · Lượt xử lý bị kẹt từ: ${formatTimestamp(pushHealth.queue.oldestProcessingLockedAt)}`
+                        : ""}
                     {pushHealth.worker?.lastError ? " · Có lỗi gửi thông báo gần đây." : ""}
                 </p>
             </section>

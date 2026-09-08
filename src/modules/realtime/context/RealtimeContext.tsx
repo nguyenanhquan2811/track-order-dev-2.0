@@ -1,11 +1,15 @@
 'use client'
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { getSupabaseBrowser } from '@/lib/supabaseBrowserClient';
 import type { NotificationItem } from '@/modules/orders/types';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getRealtimeTokenRetryDelay } from './retryPolicy';
 import { REALTIME_BROWSER_EVENTS } from '@/modules/realtime/browserEvents';
-import { REALTIME_TOKEN_REFRESH_MARGIN_MS } from '@/lib/realtimeTokenPolicy';
+import {
+  getRealtimeTokenRefreshDelay,
+  REALTIME_TOKEN_REFRESH_MARGIN_MS,
+} from '@/lib/realtimeTokenPolicy';
+import { getRealtimeChannelSyncPlan } from './channelPolicy';
 
 interface RealtimeProps {
   channelToken?: string;
@@ -52,19 +56,25 @@ export function RealtimeBrokerProvider({
   realtimeAccessTokenExpiresAt,
   children,
 }: RealtimeProps) {
+  const credentialsUpdateRef = useRef<((credentials: RealtimeTokenResponse) => void) | null>(null);
+
   useEffect(() => {
     const supabase = getSupabaseBrowser();
-    let activeChannels: RealtimeChannel[] = [];
+    let refreshChannel: RealtimeChannel | null = null;
+    let notificationChannel: RealtimeChannel | null = null;
+    let currentChannelToken: string | undefined;
+    let currentGlobalChannelToken: string | undefined;
     let cancelled = false;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let refreshInFlight = false;
     let refreshPending = false;
     let retryAttempt = 0;
     let retryBlocked = false;
-    let currentAccessTokenExpiresAt = realtimeAccessTokenExpiresAt ?? 0;
+    let currentAccessTokenExpiresAt = 0;
     let globalChannelEverSubscribed = false;
     let personalChannelEverSubscribed = false;
     let notificationSnapshotAppliedForNextSubscription = false;
+    let credentialsUpdateQueue: Promise<void> = Promise.resolve();
     let requestTokenRetry = () => {
       refreshPending = true;
     };
@@ -76,59 +86,54 @@ export function RealtimeBrokerProvider({
     };
 
     const removeActiveChannels = async () => {
-      const channels = activeChannels;
-      activeChannels = [];
+      const channels = [refreshChannel, notificationChannel].filter(
+        (channel): channel is RealtimeChannel => channel !== null,
+      );
+      refreshChannel = null;
+      notificationChannel = null;
       await Promise.allSettled(
         channels.map(channel => supabase.removeChannel(channel))
       );
     };
 
-    const subscribePrivateChannels = async (credentials: RealtimeTokenResponse) => {
-      await removeActiveChannels();
-      await supabase.realtime.setAuth(credentials.accessToken);
-      if (cancelled) return;
-
-      // =========================================================================
-      // 1. KÊNH GLOBAL — refresh danh sách đơn hàng
-      // =========================================================================
-      if (credentials.globalChannelToken) {
-        const refreshChannel = supabase
-          .channel(`order_refresh_${credentials.globalChannelToken}`, {
-            config: { private: true },
-          })
-          .on('broadcast', { event: 'order_update' }, ({ payload }) => {
-            window.dispatchEvent(
-              new CustomEvent(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, { detail: payload })
-            );
-          })
-          .subscribe((status) => {
-            console.log(`📡 Realtime [Refresh Global]:`, status);
-            if (status === 'SUBSCRIBED') {
-              if (globalChannelEverSubscribed) {
-                // Sau reconnect/token rotation, refresh một lần để bù event có thể đã mất.
-                window.dispatchEvent(new CustomEvent(REALTIME_BROWSER_EVENTS.ORDER_REFRESH));
-              }
-              globalChannelEverSubscribed = true;
-            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              requestTokenRetry();
+    const createRefreshChannel = (globalToken: string) => {
+      const channel = supabase
+        .channel(`order_refresh_${globalToken}`, {
+          config: { private: true },
+        })
+        .on('broadcast', { event: 'order_update' }, ({ payload }) => {
+          window.dispatchEvent(
+            new CustomEvent(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, { detail: payload })
+          );
+        })
+        .subscribe((status, error) => {
+          console.log(`📡 Realtime [Refresh Global]:`, status);
+          if (status === 'SUBSCRIBED') {
+            if (globalChannelEverSubscribed) {
+              // Sau reconnect thật, refresh một lần để bù event có thể đã mất.
+              window.dispatchEvent(new CustomEvent(REALTIME_BROWSER_EVENTS.ORDER_REFRESH));
             }
-          });
+            globalChannelEverSubscribed = true;
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.warn('[Realtime] Kênh refresh gặp lỗi:', status, error);
+            requestTokenRetry();
+          } else if (status === 'CLOSED' && refreshChannel === channel && !cancelled) {
+            refreshChannel = null;
+            requestTokenRetry();
+          }
+        });
+      refreshChannel = channel;
+    };
 
-        activeChannels.push(refreshChannel);
-      }
-
-      // =========================================================================
-      // 2. KÊNH CÁ NHÂN — notification badge + toast
-      //    Tên: user_notif_<channelToken>  (HMAC riêng từng user)
-      // =========================================================================
-      const notiChannel = supabase
-        .channel(`user_notif_${credentials.channelToken}`, {
+    const createNotificationChannel = (personalToken: string) => {
+      const channel = supabase
+        .channel(`user_notif_${personalToken}`, {
           config: { private: true },
         })
         .on('broadcast', { event: 'order_update' }, ({ payload }) => {
           dispatchNotification(payload as NotificationItem);
         })
-        .subscribe((status) => {
+        .subscribe((status, error) => {
           console.log('🔔 Realtime [Personal Notification]:', status);
           if (status === 'SUBSCRIBED') {
             if (personalChannelEverSubscribed) {
@@ -140,8 +145,8 @@ export function RealtimeBrokerProvider({
             notificationSnapshotAppliedForNextSubscription = false;
             personalChannelEverSubscribed = true;
 
-            // Supabase tự reconnect thành công trước khi timer retry chạy: hủy request token dư.
-            if (refreshPending && currentAccessTokenExpiresAt > Date.now() + REALTIME_TOKEN_REFRESH_MARGIN_MS) {
+            // Supabase tự reconnect thành công trước khi timer retry chạy: hủy retry dư.
+            if (refreshPending) {
               if (refreshTimer) clearTimeout(refreshTimer);
               refreshTimer = undefined;
               refreshPending = false;
@@ -149,20 +154,75 @@ export function RealtimeBrokerProvider({
               scheduleTokenRefresh(currentAccessTokenExpiresAt);
             }
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.warn('[Realtime] Kênh notification gặp lỗi:', status, error);
+            requestTokenRetry();
+          } else if (status === 'CLOSED' && notificationChannel === channel && !cancelled) {
+            notificationChannel = null;
             requestTokenRetry();
           }
         });
+      notificationChannel = channel;
+    };
 
-      activeChannels.push(notiChannel);
+    const applyRealtimeCredentials = async (credentials: RealtimeTokenResponse) => {
+      const plan = getRealtimeChannelSyncPlan({
+        personalToken: currentChannelToken,
+        globalToken: currentGlobalChannelToken,
+        hasPersonalChannel: notificationChannel !== null,
+        hasGlobalChannel: refreshChannel !== null,
+      }, {
+        personalToken: credentials.channelToken,
+        globalToken: credentials.globalChannelToken,
+      });
+      const channelsToRemove: RealtimeChannel[] = [];
+
+      if (plan.removePersonalChannel && notificationChannel) {
+        channelsToRemove.push(notificationChannel);
+        notificationChannel = null;
+      }
+      if (plan.removeGlobalChannel && refreshChannel) {
+        channelsToRemove.push(refreshChannel);
+        refreshChannel = null;
+      }
+
+      if (channelsToRemove.length > 0) {
+        await Promise.allSettled(
+          channelsToRemove.map(channel => supabase.removeChannel(channel)),
+        );
+      }
+      if (cancelled) return;
+
+      // setAuth gửi access_token mới tới các channel đang mở và cập nhật lại RLS;
+      // không cần leave/join nếu topic không đổi.
+      await supabase.realtime.setAuth(credentials.accessToken);
+      if (cancelled) return;
+
+      if (credentials.notificationSnapshot) {
+        notificationSnapshotAppliedForNextSubscription = plan.createPersonalChannel;
+        window.dispatchEvent(new CustomEvent(
+          REALTIME_BROWSER_EVENTS.NOTIFICATION_RECONCILE,
+          { detail: credentials.notificationSnapshot },
+        ));
+      } else if (!plan.createPersonalChannel) {
+        notificationSnapshotAppliedForNextSubscription = false;
+      }
+
+      if (plan.createGlobalChannel && credentials.globalChannelToken) {
+        createRefreshChannel(credentials.globalChannelToken);
+      }
+      if (plan.createPersonalChannel) {
+        createNotificationChannel(credentials.channelToken);
+      }
+
+      currentChannelToken = credentials.channelToken;
+      currentGlobalChannelToken = credentials.globalChannelToken;
     };
 
     // Lên lịch làm mới token
     const scheduleTokenRefresh = (expiresAt: number) => {
       if (refreshTimer) clearTimeout(refreshTimer);
 
-      // Xin token mới trước khi hết hạn theo margin dùng chung. Tối thiểu chờ 1 giây để
-      // tránh vòng lặp nếu clock client bị lệch.
-      const delay = Math.max(1_000, expiresAt - Date.now() - REALTIME_TOKEN_REFRESH_MARGIN_MS);
+      const delay = getRealtimeTokenRefreshDelay(expiresAt);
       refreshTimer = setTimeout(() => void refreshAccessToken(), delay);
     };
 
@@ -209,16 +269,7 @@ export function RealtimeBrokerProvider({
         const credentials = await response.json() as RealtimeTokenResponse;
         if (cancelled) return;
 
-        if (credentials.notificationSnapshot) {
-          notificationSnapshotAppliedForNextSubscription = true;
-          window.dispatchEvent(new CustomEvent(
-            REALTIME_BROWSER_EVENTS.NOTIFICATION_RECONCILE,
-            { detail: credentials.notificationSnapshot },
-          ));
-        }
-
-        // Rejoin để Supabase chạy lại RLS với claims/permissions mới.
-        await subscribePrivateChannels(credentials);
+        await enqueueCredentialsUpdate(credentials);
         currentAccessTokenExpiresAt = credentials.accessTokenExpiresAt;
         retryAttempt = 0;
         scheduleTokenRefresh(credentials.accessTokenExpiresAt);
@@ -235,36 +286,25 @@ export function RealtimeBrokerProvider({
       }
     };
 
-    // Check điều kiện tiên quyết để subscribe channel
-    if (
-      !realtimeAccessToken ||
-      !realtimeAccessTokenExpiresAt ||
-      !channelToken
-    ) {
-      console.error(
-        '[Realtime] Thiếu JWT/channel token. Kiểm tra SUPABASE_JWT_SECRET và đăng nhập lại.'
-      );
-      return;
-    }
-
-    const initialCredentials: RealtimeTokenResponse = {
-      accessToken: realtimeAccessToken,
-      accessTokenExpiresAt: realtimeAccessTokenExpiresAt,
-      channelToken,
-      globalChannelToken,
+    const enqueueCredentialsUpdate = (credentials: RealtimeTokenResponse) => {
+      const update = credentialsUpdateQueue.then(() => applyRealtimeCredentials(credentials));
+      credentialsUpdateQueue = update.catch(() => undefined);
+      return update;
     };
 
-    //subscribe channel
-    void subscribePrivateChannels(initialCredentials)
-      .then(() => {
-        if (!cancelled) {
-          scheduleTokenRefresh(initialCredentials.accessTokenExpiresAt);
-        }
-      })
-      .catch(error => {
+    const handleCredentialsUpdate = (credentials: RealtimeTokenResponse) => {
+      void enqueueCredentialsUpdate(credentials).then(() => {
+        if (cancelled) return;
+        currentAccessTokenExpiresAt = credentials.accessTokenExpiresAt;
+        retryAttempt = 0;
+        retryBlocked = false;
+        scheduleTokenRefresh(credentials.accessTokenExpiresAt);
+      }).catch(error => {
         console.error('[Realtime] Không thể subscribe private channels:', error);
         scheduleTokenRetry();
       });
+    };
+    credentialsUpdateRef.current = handleCredentialsUpdate;
 
     const resumePendingRefresh = () => {
       if (
@@ -283,15 +323,34 @@ export function RealtimeBrokerProvider({
     document.addEventListener('visibilitychange', resumePendingRefresh);
 
     // =========================================================================
-    // 3. CLEANUP — đóng toàn bộ khi unmount hoặc dependency thay đổi
+    // 3. CLEANUP — đóng toàn bộ khi provider unmount
     // =========================================================================
     return () => {
       cancelled = true;
+      if (credentialsUpdateRef.current === handleCredentialsUpdate) {
+        credentialsUpdateRef.current = null;
+      }
       if (refreshTimer) clearTimeout(refreshTimer);
       window.removeEventListener('online', resumePendingRefresh);
       document.removeEventListener('visibilitychange', resumePendingRefresh);
       void removeActiveChannels();
     };
+  }, []);
+
+  useEffect(() => {
+    if (!realtimeAccessToken || !realtimeAccessTokenExpiresAt || !channelToken) {
+      console.error(
+        '[Realtime] Thiếu JWT/channel token. Kiểm tra SUPABASE_JWT_SECRET và đăng nhập lại.'
+      );
+      return;
+    }
+
+    credentialsUpdateRef.current?.({
+      accessToken: realtimeAccessToken,
+      accessTokenExpiresAt: realtimeAccessTokenExpiresAt,
+      channelToken,
+      globalChannelToken,
+    });
   }, [channelToken, globalChannelToken, realtimeAccessToken, realtimeAccessTokenExpiresAt]);
 
   return <>{children}</>;

@@ -16,10 +16,10 @@ export async function GET(request: NextRequest) {
     });
     if (rateLimitResponse) return rateLimitResponse;
     const params = request.nextUrl.searchParams;
-    const result = await getNotificationPage(actor.id, {
+    const result = await getNotificationPage(actor, {
       limit: params.has("limit") ? Number(params.get("limit")) : undefined,
       cursor: params.has("cursor") ? Number(params.get("cursor")) : undefined,
-    }, actor.permissions);
+    });
     return apiSuccess(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const status = error instanceof AuthorizationError ? 401 : 400;

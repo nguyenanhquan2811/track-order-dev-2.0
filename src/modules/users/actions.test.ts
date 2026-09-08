@@ -16,9 +16,9 @@ vi.mock("@/modules/authz", () => ({
   AuthorizationError: class AuthorizationError extends Error {},
 }));
 
-import { updateUserFromEditorAction } from "./actions";
+import { assignRoleAction, editProfileAction, resetPasswordAction } from "./actions";
 
-describe("updateUserFromEditorAction", () => {
+describe("independent user editor actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.editProfile.mockResolvedValue({ success: true });
@@ -26,28 +26,17 @@ describe("updateUserFromEditorAction", () => {
     mocks.resetPassword.mockResolvedValue({ success: true });
   });
 
-  it("runs profile, role and password changes inside one composite action", async () => {
-    const result = await updateUserFromEditorAction({
-      userId: 7,
-      name: "Nguyen Van A",
-      phone: "0901234567",
-      roleId: 2,
-      newPassword: "a-secure-passphrase",
-    });
-
-    expect(result).toEqual({ success: true, message: "Cập nhật người dùng thành công." });
+  it("runs each sub-action through an independent request", async () => {
+    await editProfileAction({ userId: 7, name: "Nguyen Van A", phone: "0901234567" });
+    await assignRoleAction({ userId: 7, roleId: 2 });
+    await resetPasswordAction({ userId: 7, newPassword: "a-secure-passphrase" });
     expect(mocks.editProfile).toHaveBeenCalledOnce();
     expect(mocks.assignRole).toHaveBeenCalledOnce();
     expect(mocks.resetPassword).toHaveBeenCalledOnce();
   });
 
-  it("skips unchanged optional operations", async () => {
-    await updateUserFromEditorAction({
-      userId: 7,
-      name: "Nguyen Van A",
-      phone: "0901234567",
-    });
-
+  it("does not couple a profile edit to role or password writes", async () => {
+    await editProfileAction({ userId: 7, name: "Nguyen Van A", phone: "0901234567" });
     expect(mocks.editProfile).toHaveBeenCalledOnce();
     expect(mocks.assignRole).not.toHaveBeenCalled();
     expect(mocks.resetPassword).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireBusinessActionV1 } from "@/modules/authz";
 import { Shield } from "lucide-react";
-import { PERMISSIONS } from "@/permissions/registry";
-import { hasPermission } from "@/permissions/guards";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { getRoles, getAllPermissions, groupPermissions } from "@/modules/roles/queries";
 import styles from "./page.module.css";
 import { CreateRoleButton } from "./CreateRoleModal";
@@ -10,17 +10,15 @@ import { EditRoleButton, DeleteRoleButton } from "./RoleEditModal";
 // trang quản lý vai trò
 export default async function RolesPage() {
     // 1. lấy session
-    const actor = await requirePermissionV2(PERMISSIONS.ROLE.VIEW_LIST);
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.ROLE.LIST_VIEW, undefined);
 
     // 3. lấy dữ liệu
-    const roles = await getRoles();
-    const permissions = await getAllPermissions();
+    const roles = await getRoles(actor);
+    const permissions = await getAllPermissions(actor);
     const groupedPermissions = groupPermissions(permissions);
 
     // 4. kiểm tra quyền để hiển thị button
-    const canCreate = hasPermission(actor.permissions, PERMISSIONS.ROLE.CREATE);
-    const canUpdate = hasPermission(actor.permissions, PERMISSIONS.ROLE.UPDATE);
-    const canDelete = hasPermission(actor.permissions, PERMISSIONS.ROLE.DELETE);
+    const canCreate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ROLE.CREATE, undefined).allowed;
 
     // 5. return UI
     return (
@@ -97,13 +95,13 @@ export default async function RolesPage() {
                                 </div>
 
                                 <div className={styles.cardFooter}>
-                                    {canUpdate && (role.slug !== 'admin') && (
+                                    {authorizeBusinessAction(actor, BUSINESS_ACTIONS.ROLE.UPDATE, { targetRoleSlug: role.slug, isActorsRole: actor.roleId === role.id }).allowed && (
                                         <EditRoleButton
                                             role={role}
                                             groupedPermissions={groupedPermissions}
                                         />
                                     )}
-                                    {canDelete && (role.slug !== 'admin') && (
+                                    {authorizeBusinessAction(actor, BUSINESS_ACTIONS.ROLE.DELETE, { targetRoleSlug: role.slug, isActorsRole: actor.roleId === role.id, assignedUserCount: role._count.users }).allowed && (
                                         <DeleteRoleButton role={role} />
                                     )}
                                 </div>

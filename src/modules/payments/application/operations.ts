@@ -6,17 +6,16 @@ import { prisma } from "@/infrastructure/db";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import {
   buildOrderVisibilityWhere,
-  hasPermission,
   requireActor,
 } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
 import { NOTIFICATION_EVENT_CODES } from "@/modules/notifications/catalog";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { publishCommittedOrderMutation } from "@/modules/orders/application/commands/mutationSupport";
-import { PERMISSIONS } from "@/permissions/registry";
 import { validateManualAllocation } from "../domain/manualAllocation";
 import { publishCommittedPublicPaymentSignal } from "../publicRealtime";
 import { PaymentConfigurationError, rotatePaymentIntent } from "./intentLifecycle";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 const decimalId = z.string().regex(/^[1-9][0-9]*$/, "Mã dữ liệu không hợp lệ.");
 const approveSchema = z.object({
@@ -84,11 +83,6 @@ async function signedEvidenceUrls(files: Array<{
 
 export async function getPaymentOperations(orderId: number) {
   const actor = await requireActor();
-  assertAuthorized(
-    hasPermission(actor, PERMISSIONS.PAYMENT.VIEW)
-      || hasPermission(actor, PERMISSIONS.PAYMENT.TRANSACTION_VIEW),
-    "Bạn không có quyền xem thông tin thanh toán.",
-  );
   const order = await prisma.order.findFirst({
     where: { AND: [{ id: orderId }, buildOrderVisibilityWhere(actor, "detail")] },
     select: {
@@ -98,6 +92,8 @@ export async function getPaymentOperations(orderId: number) {
       paymentStatus: true,
       totalAmount: true,
       version: true,
+      createdById: true,
+      deliveryPersonId: true,
       paymentIntents: {
         take: 1,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -120,9 +116,15 @@ export async function getPaymentOperations(orderId: number) {
     },
   });
   if (!order) throw new PaymentOperationError("Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập.");
+  const orderContext = { createdById: order.createdById, deliveryPersonId: order.deliveryPersonId };
+  const canViewOperations = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW, orderContext).allowed;
+  const canApprove = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, orderContext).allowed;
+  const canReconcile = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.TRANSACTION_RECONCILE, orderContext).allowed;
+  const canRetryProviderRequest = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.PROVIDER_REQUEST_RETRY, orderContext).allowed;
+  assertAuthorized(canViewOperations || canApprove || canReconcile || canRetryProviderRequest, "Bạn không có quyền xem thông tin thanh toán.");
   const intent = order.paymentIntents[0];
-  const canViewTransactions = hasPermission(actor, PERMISSIONS.PAYMENT.TRANSACTION_VIEW);
-  const canViewEvidence = hasPermission(actor, PERMISSIONS.PAYMENT.VIEW_DETAIL);
+  const canViewTransactions = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.TRANSACTION_VIEW, undefined).allowed;
+  const canViewEvidence = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.EVIDENCE_VIEW, undefined).allowed;
   if (!intent) {
     return {
       order: { ...order, totalAmount: order.totalAmount?.toString() ?? null, paymentIntents: undefined },
@@ -131,6 +133,7 @@ export async function getPaymentOperations(orderId: number) {
         canApprove: false,
         canReconcile: false,
         canViewRaw: false,
+        canRetryProviderRequest: false,
       },
     };
   }
@@ -201,9 +204,10 @@ export async function getPaymentOperations(orderId: number) {
       })),
     },
     permissions: {
-      canApprove: hasPermission(actor, PERMISSIONS.PAYMENT.APPROVE),
-      canReconcile: hasPermission(actor, PERMISSIONS.PAYMENT.RECONCILE),
-      canViewRaw: hasPermission(actor, PERMISSIONS.PAYMENT.TRANSACTION_RAW_VIEW),
+      canApprove,
+      canReconcile,
+      canViewRaw: authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.TRANSACTION_RAW_VIEW, undefined).allowed,
+      canRetryProviderRequest,
     },
   };
 }
@@ -243,8 +247,8 @@ export async function approvePaymentManually(input: unknown) {
     }
     const order = await tx.order.findUnique({ where: { id: data.orderId } });
     if (!order) throw new PaymentOperationError("Không tìm thấy đơn hàng.");
-    const authorization = authorizeOrderCommand(actor, PERMISSIONS.PAYMENT.APPROVE, order);
-    assertAuthorized(authorization.allowed, authorization.reason);
+    const authorization = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, order);
+    assertAuthorized(authorization.allowed);
     const intent = await tx.paymentIntent.findUnique({
       where: { id: data.paymentIntentId },
       include: { providerRequest: { select: { status: true } } },
@@ -442,8 +446,8 @@ export async function rejectPaymentReview(input: unknown) {
     await tx.$queryRaw`SELECT "id" FROM "payment_intents" WHERE "id" = ${data.paymentIntentId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: data.orderId } });
     if (!order) throw new PaymentOperationError("Không tìm thấy đơn hàng.");
-    const authorization = authorizeOrderCommand(actor, PERMISSIONS.PAYMENT.APPROVE, order);
-    assertAuthorized(authorization.allowed, authorization.reason);
+    const authorization = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, order);
+    assertAuthorized(authorization.allowed);
     const intent = await tx.paymentIntent.findUnique({ where: { id: data.paymentIntentId } });
     if (!intent || intent.orderId !== order.id) {
       throw new PaymentOperationError("Yêu cầu thanh toán không thuộc đơn hàng này.");
@@ -574,7 +578,6 @@ export async function rejectPaymentReview(input: unknown) {
 export async function reconcileBankTransaction(input: unknown) {
   const data = reconcileSchema.parse(input);
   const actor = await requireActor();
-  assertAuthorized(hasPermission(actor, PERMISSIONS.PAYMENT.RECONCILE));
   const transactionId = BigInt(data.transactionId);
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "bank_transactions" WHERE "id" = ${transactionId} FOR UPDATE`;
@@ -590,8 +593,8 @@ export async function reconcileBankTransaction(input: unknown) {
     if (!transaction) throw new PaymentOperationError("Không tìm thấy giao dịch ngân hàng.");
     const allocation = transaction.allocations[0];
     if (!allocation) throw new PaymentOperationError("Giao dịch chưa được phân bổ cho đơn hàng.");
-    const authorization = authorizeOrderCommand(actor, PERMISSIONS.PAYMENT.RECONCILE, allocation.paymentIntent.order);
-    assertAuthorized(authorization.allowed, authorization.reason);
+    const authorization = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.TRANSACTION_RECONCILE, allocation.paymentIntent.order);
+    assertAuthorized(authorization.allowed);
     if (transaction.reconciliationStatus === data.status) return;
     const now = new Date();
     await tx.bankTransaction.update({
@@ -623,7 +626,6 @@ export async function reconcileBankTransaction(input: unknown) {
 export async function linkReviewCaseToOrder(input: unknown) {
   const data = linkReviewSchema.parse(input);
   const actor = await requireActor();
-  assertAuthorized(hasPermission(actor, PERMISSIONS.PAYMENT.APPROVE));
   const reviewCaseId = BigInt(data.reviewCaseId);
   const committed = await prisma.$transaction(async (tx) => {
     const candidateOrder = await tx.order.findFirst({
@@ -634,8 +636,8 @@ export async function linkReviewCaseToOrder(input: unknown) {
     await tx.$queryRaw`SELECT "id" FROM "orders" WHERE "id" = ${candidateOrder.id} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: candidateOrder.id } });
     if (!order) throw new PaymentOperationError("Không tìm thấy đơn hàng.");
-    const authorization = authorizeOrderCommand(actor, PERMISSIONS.PAYMENT.APPROVE, order);
-    assertAuthorized(authorization.allowed, authorization.reason);
+    const authorization = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.REVIEW_CASE_LINK, order);
+    assertAuthorized(authorization.allowed);
     if (order.orderStatus === "CANCELLED" || order.paymentStatus === "PAID" || order.paymentStatus === "CASH") {
       throw new PaymentOperationError("Đơn hàng này không thể nhận thêm giao dịch để kiểm tra.");
     }

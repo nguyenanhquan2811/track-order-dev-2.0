@@ -15,6 +15,7 @@ import {
     deriveOrderNotificationEvents,
     detectOrderChanges,
 } from "./orderEvents";
+import { PERMISSIONS } from "@/permissions/registry";
 
 /**
  * Tạo order fixture đầy đủ để test pure notification event derivation.
@@ -126,4 +127,22 @@ test("default rules chỉ có một policy cho mỗi eventCode", () => {
 
     // 2. Đảm bảo migration/seed không xung đột unique constraint một event một policy.
     expect(new Set(eventCodes).size).toBe(eventCodes.length);
+});
+
+test("order.created mặc định cho phép delivery nhận đơn chưa phân công", () => {
+    const createdRule = DEFAULT_NOTIFICATION_RULES.find(
+        (rule) => rule.eventCode === NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+    );
+
+    expect(createdRule?.enabled).toBe(true);
+    expect(createdRule?.permissionCodes).toContain(PERMISSIONS.ORDER.UPDATE_DELIVERY);
+});
+
+test("order.status.created mặc định bật và cho phép delivery nhận đơn mở lại", () => {
+    const reopenedRule = DEFAULT_NOTIFICATION_RULES.find(
+        (rule) => rule.eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
+    );
+
+    expect(reopenedRule?.enabled).toBe(true);
+    expect(reopenedRule?.permissionCodes).toContain(PERMISSIONS.ORDER.UPDATE_DELIVERY);
 });

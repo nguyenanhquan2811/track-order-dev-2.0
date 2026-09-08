@@ -56,7 +56,7 @@ interface PaymentSettingsData {
 
 type Feedback = { type: "success" | "error"; text: string } | null;
 
-export function PaymentSettingsClient({ initialData }: { initialData: PaymentSettingsData }) {
+export function PaymentSettingsClient({ initialData, canUpdate }: { initialData: PaymentSettingsData; canUpdate: boolean }) {
   const router = useRouter();
   const [allowOrderCreationWithoutPaymentAccount, setAllowOrderCreationWithoutPaymentAccount] = useState(
     initialData.settings.allowOrderCreationWithoutPaymentAccount,
@@ -243,6 +243,7 @@ export function PaymentSettingsClient({ initialData }: { initialData: PaymentSet
         </div>
       </div>
       <form className={styles.card} onSubmit={saveSettings}>
+        <fieldset disabled={!canUpdate} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <h2>Chính sách</h2>
 
         <div className={styles.switchRow}>
@@ -317,9 +318,10 @@ export function PaymentSettingsClient({ initialData }: { initialData: PaymentSet
           <input type="number" min={0} max={10080} value={evidenceDelayMinutes} onChange={(event) => setEvidenceDelayMinutes(event.target.value)} required />
         </label>
         <button disabled={isSaving}>{isSaving ? "Đang lưu..." : "Lưu chính sách"}</button>
+        </fieldset>
       </form>
 
-      <form className={styles.card} onSubmit={createAccount}>
+      {canUpdate && <form className={styles.card} onSubmit={createAccount}>
         <h2>Thêm tài khoản nhận tiền</h2>
         <label>
           BIN ngân hàng
@@ -356,7 +358,7 @@ export function PaymentSettingsClient({ initialData }: { initialData: PaymentSet
           </label>
         </div>
         <button disabled={isCreating}>{isCreating ? "Đang thêm..." : "Thêm tài khoản"}</button>
-      </form>
+      </form>}
 
       <div className={`${styles.card} ${styles.accounts}`}>
         <h2>Tài khoản công ty</h2>
@@ -375,12 +377,12 @@ export function PaymentSettingsClient({ initialData }: { initialData: PaymentSet
             </div>
             {account.isDefault ? (
               <span className={styles.badge}>Mặc định</span>
-            ) : account.isActive ? (
+            ) : account.isActive && canUpdate ? (
               <button type="button" onClick={() => void makeDefault(account.id)} disabled={defaultingId !== null}>
                 {defaultingId === account.id ? "Đang đổi..." : "Đặt mặc định"}
               </button>
             ) : null}
-            {!account.isDefault && (
+            {canUpdate && !account.isDefault && (
               <button
                 type="button"
                 onClick={() => void changeActive(account.id, !account.isActive)}

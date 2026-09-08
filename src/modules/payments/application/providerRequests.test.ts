@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   currentRequestFind: vi.fn(),
   queryRaw: vi.fn(),
   transaction: vi.fn(),
+  requireActor: vi.fn(),
 }));
 
 vi.mock("@/infrastructure/db", () => ({
@@ -19,9 +20,9 @@ vi.mock("@/infrastructure/db", () => ({
     paymentIntent: { findUnique: mocks.intentFind },
   },
 }));
-vi.mock("@/modules/authz", () => ({ requirePermissionV2: vi.fn() }));
+vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor }));
 
-import { processPaymentProviderRequest } from "./providerRequests";
+import { processPaymentProviderRequest, retryPaymentProviderRequest } from "./providerRequests";
 
 const request = {
   id: BigInt(1),
@@ -70,6 +71,24 @@ describe("payOS provider request lifecycle", () => {
         update: mocks.requestUpdate,
       },
     }));
+    mocks.requireActor.mockResolvedValue({ id: 7, isActive: true, roleSlug: "sales", permissions: ["payment:update"] });
+  });
+
+  it("denies retry when the payment intent order is outside the actor scope", async () => {
+    mocks.requestFind.mockResolvedValue({
+      id: BigInt(1), providerPaymentId: null,
+      paymentIntent: { status: "ACTIVE", order: { createdById: 99, deliveryPersonId: 88 } },
+    });
+    await expect(retryPaymentProviderRequest(11)).rejects.toThrow("không có quyền");
+    expect(mocks.requestUpdate).not.toHaveBeenCalled();
+  });
+
+  it("allows retry for an order created by the actor", async () => {
+    mocks.requestFind.mockResolvedValue({
+      id: BigInt(1), providerPaymentId: null,
+      paymentIntent: { status: "ACTIVE", order: { createdById: 7, deliveryPersonId: null } },
+    });
+    await expect(retryPaymentProviderRequest(11)).resolves.toEqual({ success: true });
   });
 
   it("persists the exact payOS QR and destination only after validating the response", async () => {

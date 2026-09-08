@@ -15,8 +15,8 @@ import {
   Layers,
 } from "lucide-react";
 import { getDashboardStats } from "@/modules/orders/queries";
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import DashboardDateFilter from "./DashboardDateFilter";
 import { STATUS_LABELS, STATUS_COLORS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
@@ -27,7 +27,7 @@ export default async function DashboardHomePage({
 }: {
   searchParams: Promise<{ startDate?: string; endDate?: string }>;
 }) {
-  const actor = await requirePermissionV2(PERMISSIONS.ORDER.VIEW);
+  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined);
   const params = await searchParams;
 
   const {

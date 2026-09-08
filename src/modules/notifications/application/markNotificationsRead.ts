@@ -3,6 +3,8 @@ import "server-only";
 import { z } from "zod";
 import type { Actor } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 const MarkNotificationsReadSchema = z.object({
   notificationId: z.number().int().positive().optional(),
@@ -12,6 +14,9 @@ const MarkNotificationsReadSchema = z.object({
 });
 
 export async function markNotificationsRead(actor: Actor, input: unknown) {
+  if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.NOTIFICATION.INBOX_MARK_READ, undefined).allowed) {
+    throw new Error("Bạn không có quyền cập nhật thông báo.");
+  }
   const command = MarkNotificationsReadSchema.parse(input);
   const result = command.markAll
     ? await prisma.userNotification.updateMany({

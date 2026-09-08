@@ -2,8 +2,6 @@ import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@prisma/cl
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import OrderBasicInforEdit from "@/shared/components/order/OrderBasicInforEdit";
-import { hasPermission } from "@/permissions/guards";
-import { PERMISSIONS } from "@/permissions/registry";
 import { CopyButton } from "@/shared/components/CopyButton";
 import GenerateTrackingLinkButton from "@/modules/tracking/client/GenerateTrackingLinkButton";
 
@@ -23,7 +21,8 @@ type orderProps = {
     salesNote: string | null;
     totalAmount: string | null;
     // Permissions array from session – used to conditionally show edit buttons
-    permissions: string[];
+    canEdit: boolean;
+    canManageTracking: boolean;
 };
 
 export default function OrderBasicInfor({
@@ -39,7 +38,8 @@ export default function OrderBasicInfor({
     paymentStatus,
     salesNote,
     totalAmount,
-    permissions,
+    canEdit,
+    canManageTracking,
 }: orderProps) {
     return (
         <div className={styles.card}>
@@ -55,7 +55,7 @@ export default function OrderBasicInfor({
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", flexWrap: "wrap" }}>
 
-                    {hasPermission(permissions, PERMISSIONS.ORDER.UPDATE_BASIC) &&
+                    {canEdit &&
                         (
                             // nút edit thông tin cơ bản
                             <OrderBasicInforEdit
@@ -69,12 +69,11 @@ export default function OrderBasicInfor({
                                 salesNote={salesNote || null}
                                 totalAmount={totalAmount}
                                 paymentStatus={paymentStatus}
-                                permissions={permissions}
                             />
                         )
                     }
 
-                    {hasPermission(permissions, PERMISSIONS.ORDER.VIEW_DETAIL_PUBLIC) &&
+                    {canManageTracking &&
                         (
                             // lấy link tra cứu đơn hàng công khai cho khách hàng
                             <GenerateTrackingLinkButton orderCode={orderCode} />
@@ -90,13 +89,6 @@ export default function OrderBasicInfor({
                     <span className={styles.label}>Khách hàng</span>
                     <span className={styles.value} style={{ fontSize: "1.1rem", color: "var(--color-primary)" }}>
                         {customerName}
-                    </span>
-                </div>
-
-                <div className={styles.infoGroup}>
-                    <span className={styles.label}>Ghi chú bán hàng</span>
-                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: 800, backgroundColor: "var(--color-note)", color: "var(--color-primary)" }}>
-                        {salesNote || "(Không có)"}
                     </span>
                 </div>
 
@@ -126,7 +118,7 @@ export default function OrderBasicInfor({
                     <span className={styles.label}>Số tiền cần thanh toán</span>
                     <span className={styles.value}>
                         {totalAmount === null
-                            ? "Chưa có (đơn legacy/tiền mặt)"
+                            ? "Chưa nhập"
                             : `${new Intl.NumberFormat("vi-VN").format(Number(totalAmount))} ₫`}
                     </span>
                 </div>
@@ -149,6 +141,13 @@ export default function OrderBasicInfor({
                         }
                     >
                         {STATUS_LABELS[orderStatus]}
+                    </span>
+                </div>
+
+                <div className={`${styles.infoGroup} ${styles.fullWidth}`}>
+                    <span className={styles.label}>Ghi chú bán hàng</span>
+                    <span className={styles.value} style={{ fontStyle: "italic", fontWeight: 800, backgroundColor: "var(--color-note)", color: "var(--color-primary)" }}>
+                        {salesNote || "(Không có)"}
                     </span>
                 </div>
             </div>

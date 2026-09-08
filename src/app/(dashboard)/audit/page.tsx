@@ -1,5 +1,5 @@
-import { requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getAuditLogs } from "@/modules/audit/queries";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
@@ -13,7 +13,7 @@ export default async function AuditLogPage({
 }: {
     searchParams: Promise<{ search?: string }>;
 }) {
-    await requirePermissionV2(PERMISSIONS.AUDIT.ORDER_STATUS_HISTORY_VIEW);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.AUDIT.ORDER_HISTORY_VIEW, undefined);
 
     const params = await searchParams;
     const logs = await getAuditLogs(params.search);

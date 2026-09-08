@@ -84,7 +84,8 @@ function describeActorAndPreviousValue(
 }
 
 /**
- * Build presentation label for notification.
+ * Tạo nhãn ngắn (ví dụ: "Đơn hàng mới", "Thông tin giao hàng", "Người giao thay đổi"...).
+ * Dùng cho phần `label` của notification, xuất hiện bên cạnh icon và dòng tiêu đề.
  */
 function buildPresentationLabel(
     eventCode: string | null | undefined,
@@ -113,7 +114,11 @@ function buildPresentationLabel(
     }
 }
 
-/** Dựng câu tóm tắt để người vận hành biết ngay thay đổi gì mà không phải mở đơn. */
+/**
+ * Dựng nội dung chi tiết (rich description) cho notification:
+ * - Đảm bảo luôn có dòng mở đầu tóm tắt (mục tiêu: ai + làm gì + kết quả).
+ * - Ưu tiên hiển thị thông tin quan trọng nhất (trạng thái thay đổi / giao hàng / doanh thu / giảm giá) ngay đầu.
+ */
 function buildRichDescription(
     eventCode: string | null | undefined,
     snapshot: NotificationEventSnapshot,
@@ -262,7 +267,8 @@ export function buildNotificationPresentation(
     const canApprovePayment = viewerPermissions.includes(PERMISSIONS.PAYMENT.APPROVE);
     const canUpdateInfor = viewerPermissions.includes(PERMISSIONS.ORDER.UPDATE_INFOR);
     const canUpdateDelivery = viewerPermissions.includes(PERMISSIONS.ORDER.UPDATE_DELIVERY);
-    const addressShownInLabel = !canCreateOrder
+    const addressShownInLabel = eventCode === NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED
+        && !canCreateOrder
         && !canApprovePayment
         && !canUpdateInfor
         && canUpdateDelivery;
@@ -298,7 +304,7 @@ export function buildNotificationPresentation(
         };
     }
 
-    if (canUpdateDelivery) {
+    if (canUpdateDelivery && eventCode === NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED) {
         // Snapshot cũ dùng catalog label thay vì khẳng định sai rằng đơn chưa có địa chỉ.
         const addressLabel = snapshot.deliveryAddress === undefined
             ? presentationLabel

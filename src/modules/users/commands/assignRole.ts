@@ -1,9 +1,10 @@
 import "server-only";
 import { prisma } from "@/infrastructure/db";
-import { requirePermissionV2 } from "@/modules/authz";
+import { requireActor } from "@/modules/authz";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { Prisma } from "@prisma/client";
 
 const AssignRoleSchema = z.object({
@@ -12,7 +13,7 @@ const AssignRoleSchema = z.object({
 });
 
 export async function assignRoleAction(input: unknown) {
-  const actor = await requirePermissionV2(PERMISSIONS.USER.UPDATE);
+  const actor = await requireActor();
   const data = AssignRoleSchema.parse(input);
 
   // Cannot change own role
@@ -22,9 +23,11 @@ export async function assignRoleAction(input: unknown) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      let nextRoleSlug: string | null = null;
       if (data.roleId !== null) {
         const role = await tx.role.findUnique({ where: { id: data.roleId } });
         if (!role) return { success: false as const, error: "Vai trò không tồn tại." };
+        nextRoleSlug = role.slug;
         if (role.slug === "admin" && actor.roleSlug !== "admin") {
           return { success: false as const, error: "Chỉ quản trị viên được gán vai trò quản trị." };
         }
@@ -35,15 +38,22 @@ export async function assignRoleAction(input: unknown) {
         include: { role: true },
       });
       if (!targetUser) return { success: false as const, error: "Không tìm thấy người dùng" };
+      const activeAdminCount = targetUser.role?.slug === "admin"
+        ? await tx.user.count({ where: { isActive: true, role: { slug: "admin" } } })
+        : 0;
+      if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.USER.ROLE_ASSIGN, {
+        targetUserId: targetUser.id,
+        targetRoleSlug: targetUser.role?.slug ?? null,
+        targetIsActive: targetUser.isActive,
+        nextRoleSlug,
+        activeAdminCount,
+      }).allowed) return { success: false as const, error: "Bạn không có quyền gán vai trò này." };
       if (
         targetUser.role?.slug === "admin" &&
         targetUser.isActive &&
         data.roleId !== targetUser.roleId
       ) {
-        const otherActiveAdmins = await tx.user.count({
-          where: { isActive: true, role: { slug: "admin" }, id: { not: data.userId } },
-        });
-        if (otherActiveAdmins === 0) {
+        if ((activeAdminCount ?? 0) <= 1) {
           return { success: false as const, error: "Không thể gỡ vai trò của quản trị viên cuối cùng." };
         }
       }

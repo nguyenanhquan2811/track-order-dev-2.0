@@ -40,7 +40,7 @@ export async function GET() {
 
     // Piggyback snapshot vào request gia hạn token sẵn có để không tạo thêm
     // invocation định kỳ chỉ nhằm reconcile notification.
-    const notificationSnapshot = await getNotificationPage(actor.id, { limit: 30 }, actor.permissions)
+    const notificationSnapshot = await getNotificationPage(actor, { limit: 30 })
       .catch(() => undefined);
 
     return apiSuccess({

@@ -6,11 +6,11 @@ import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
 import { logger } from "@/infrastructure/logger";
 import { requireActor } from "@/modules/authz";
-import { authorizeOrderCommand } from "@/modules/authz/policies/orderCommands";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { buildOrderDeletedEvent } from "@/modules/notifications/events/orderLifecycleEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { PERMISSIONS } from "@/permissions/registry";
 import { orderErrors, orderResult } from "../../domain/types";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { lockOrderForMutation } from "./orderMutationConcurrency";
@@ -43,7 +43,7 @@ export async function deleteOrderCommand(input: unknown) {
       return orderResult.failure(orderErrors.notFound());
     }
 
-    const authResult = authorizeOrderCommand(actor, PERMISSIONS.ORDER.DELETE, {
+    const authResult = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELETE, {
       createdById: order.createdById,
       deliveryPersonId: order.deliveryPersonId,
       orderStatus: order.orderStatus,

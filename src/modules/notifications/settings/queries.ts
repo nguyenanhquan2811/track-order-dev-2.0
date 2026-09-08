@@ -1,12 +1,19 @@
+import "server-only";
+
 import { prisma } from "@/infrastructure/db";
 import type { Actor } from "@/modules/authz";
 import { NOTIFICATION_EVENT_CATALOG } from "../catalog";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 /**
  * Lấy dữ liệu cho trang quản trị notification.
  * Trang này hiển thị event theo card và cho phép role:update sửa tập permission OR của từng event.
  */
-export async function getNotificationManagementSettings() {
+export async function getNotificationManagementSettings(actor: Actor) {
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.NOTIFICATION.RULES_MANAGE, undefined).allowed) {
+        throw new Error("Bạn không có quyền quản lý quy tắc thông báo.");
+    }
     // 1. Lấy toàn bộ rule, permission đang được chọn và permission options cùng lúc.
     const [rules, permissions] = await Promise.all([
         prisma.notificationRule.findMany({
@@ -48,6 +55,9 @@ export async function getNotificationManagementSettings() {
  * Event được hiển thị khi role có ít nhất một permission trong policy đang bật.
  */
 export async function getPersonalNotificationSettings(actor: Actor) {
+    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.NOTIFICATION.PREFERENCES_VIEW, undefined).allowed) {
+        throw new Error("Bạn không có quyền xem thiết lập thông báo.");
+    }
     // 1. Lấy rule đang bật có ít nhất một permission giao với role hiện tại.
     const [eligibleRules, preferences] = await Promise.all([
         prisma.notificationRule.findMany({

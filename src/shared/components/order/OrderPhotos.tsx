@@ -207,7 +207,7 @@ export default function PhotoUploadSection({
             <ViewImageMulti
                 filePaths={existingPhotos.map((photo) => photo.filePath)}
                 photoIds={photoIds}
-                deletePermission={true} // cho phép xóa ảnh vì user tự chụp có quyền xóa
+                deletePermissions={existingPhotos.map((photo) => photo.canDelete ?? false)}
             />
 
             {/* Form upload */}
@@ -330,10 +330,11 @@ type ViewImageMultiProps = {
     filePaths: string[];
     photoIds: number[];
     deletePermission?: boolean;
+    deletePermissions?: readonly boolean[];
 };
 
 // xem nhiều ảnh 
-export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }: ViewImageMultiProps) {
+export function ViewImageMulti({ filePaths, photoIds, deletePermission = false, deletePermissions }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
     const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
     const [deleteConfirmIndex, setDeleteConfirmIndex] = useState<number | null>(null);
@@ -440,7 +441,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                             }}
                         />
 
-                        {deletePermission && (
+                        {(deletePermissions?.[index] ?? deletePermission) && (
                             <button
                                 type="button"
                                 onClick={() => handleDelete(index)}
@@ -484,7 +485,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false }
                     }}
                 >
                     {/* Khu vực nút xóa */}
-                    {deletePermission && (
+                    {(deletePermissions?.[currentIndex] ?? deletePermission) && (
                         <button
                             type="button"
                             className={styles.uploadBtn}
@@ -575,4 +576,5 @@ export type OrderPhotoView = {
     id: number;
     filePath: string;
     photoType: PhotoType;
+    canDelete?: boolean;
 };

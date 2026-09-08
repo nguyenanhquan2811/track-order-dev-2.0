@@ -418,11 +418,7 @@ export default function RealtimeToast() {
       }
     }
 
-    if (item.typeNotification === TypeNotification.DELETE_ORDER) {
-      router.push('/orders');
-    } else if (item.orderId) {
-      router.push(`/orders/${item.orderId}?returnTo=/orders`);
-    }
+    router.push(item.targetUrl);
   };
 
   if (toasts.length === 0) return null;

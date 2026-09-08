@@ -186,6 +186,7 @@ export function NotificationProvider({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notificationId: id }),
+        keepalive: true,
       });
       if (!response.ok) {
         return { success: false as const, error: "Không thể đánh dấu thông báo. Vui lòng thử lại." };

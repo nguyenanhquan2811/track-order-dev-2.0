@@ -32,7 +32,9 @@ function createTransaction(subscriptions: { id: number; userId: number }[]) {
         user: {
             findMany: vi.fn().mockResolvedValue([{
                 id: 2,
+                isActive: true,
                 role: {
+                    slug: "test-role",
                     rolePermissions: [
                         { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
                         { permission: { code: PERMISSIONS.ORDER.VIEW_DETAIL } },
@@ -85,6 +87,89 @@ function createTransaction(subscriptions: { id: number; userId: number }[]) {
 }
 
 describe("prepareOrderNotifications push outbox", () => {
+    it("persist inbox cho delivery khi order.created chưa có người giao", async () => {
+        const tx = createTransaction([]);
+        tx.notificationRule.findUnique.mockResolvedValue({
+            enabled: true,
+            excludeActor: true,
+            permissionRequirements: [
+                { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
+            ],
+        });
+        tx.user.findMany.mockResolvedValue([{
+            id: 20,
+            isActive: true,
+            role: {
+                slug: "delivery",
+                rolePermissions: [
+                    { permission: { code: PERMISSIONS.ORDER.VIEW } },
+                    { permission: { code: PERMISSIONS.ORDER.VIEW_DETAIL } },
+                    { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
+                ],
+            },
+        }]);
+        tx.userNotification.createManyAndReturn.mockResolvedValue([{ id: 100, userId: 20 }]);
+
+        const result = await prepareOrderNotifications(
+            tx as unknown as Prisma.TransactionClient,
+            [{
+                ...event,
+                eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+                typeNotification: TypeNotification.CREATE_ORDER,
+                currentDeliveryPersonId: null,
+            }],
+        );
+
+        expect(result.recipients).toEqual([
+            expect.objectContaining({ userId: 20, eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED }),
+        ]);
+        expect(tx.userNotification.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+            data: [expect.objectContaining({ userId: 20 })],
+        }));
+    });
+
+    it("persist inbox cho delivery khi đơn chưa gán được mở lại từ CANCELLED", async () => {
+        const tx = createTransaction([]);
+        tx.notificationRule.findUnique.mockResolvedValue({
+            enabled: true,
+            excludeActor: true,
+            permissionRequirements: [
+                { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
+            ],
+        });
+        tx.user.findMany.mockResolvedValue([{
+            id: 20,
+            isActive: true,
+            role: {
+                slug: "delivery",
+                rolePermissions: [
+                    { permission: { code: PERMISSIONS.ORDER.VIEW } },
+                    { permission: { code: PERMISSIONS.ORDER.VIEW_DETAIL } },
+                    { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
+                ],
+            },
+        }]);
+        tx.userNotification.createManyAndReturn.mockResolvedValue([{ id: 101, userId: 20 }]);
+
+        const result = await prepareOrderNotifications(
+            tx as unknown as Prisma.TransactionClient,
+            [{
+                ...event,
+                eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
+                typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+                currentDeliveryPersonId: null,
+                toStatus: OrderStatus.CREATED,
+            }],
+        );
+
+        expect(result.recipients).toEqual([
+            expect.objectContaining({
+                userId: 20,
+                eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
+            }),
+        ]);
+    });
+
     it("tạo một delivery cho mỗi thiết bị active trong cùng transaction", async () => {
         const tx = createTransaction([{ id: 201, userId: 2 }, { id: 202, userId: 2 }]);
 

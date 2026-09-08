@@ -4,8 +4,8 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { logger } from "@/infrastructure/logger";
-import { AuthorizationError, requirePermissionV2 } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { AuthorizationError, requireBusinessActionV1 } from "@/modules/authz";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import {
   createVehicleSchema,
   toggleVehicleActiveSchema,
@@ -36,7 +36,7 @@ function revalidateVehicleViews() {
 
 export async function createVehicleAction(input: unknown): Promise<VehicleActionResult> {
   try {
-    await requirePermissionV2(PERMISSIONS.ORDER.UPDATE_INFOR);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.VEHICLE.CREATE, undefined);
     const parsed = createVehicleSchema.safeParse(input);
     if (!parsed.success) {
       return { success: false, error: parsed.error.issues[0]?.message ?? "Thông tin xe chưa hợp lệ." };
@@ -53,7 +53,7 @@ export async function createVehicleAction(input: unknown): Promise<VehicleAction
 
 export async function updateVehicleAction(input: unknown): Promise<VehicleActionResult> {
   try {
-    await requirePermissionV2(PERMISSIONS.ORDER.UPDATE_INFOR);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.VEHICLE.UPDATE, undefined);
     const parsed = updateVehicleSchema.safeParse(input);
     if (!parsed.success) {
       return { success: false, error: parsed.error.issues[0]?.message ?? "Thông tin xe chưa hợp lệ." };
@@ -71,7 +71,7 @@ export async function updateVehicleAction(input: unknown): Promise<VehicleAction
 
 export async function toggleVehicleActiveAction(input: unknown): Promise<VehicleActionResult> {
   try {
-    await requirePermissionV2(PERMISSIONS.ORDER.UPDATE_INFOR);
+    await requireBusinessActionV1(BUSINESS_ACTIONS.VEHICLE.ACTIVE_STATUS_UPDATE, undefined);
     const parsed = toggleVehicleActiveSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: "Thông tin trạng thái xe chưa hợp lệ." };
 

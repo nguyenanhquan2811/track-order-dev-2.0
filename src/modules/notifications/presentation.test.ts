@@ -92,6 +92,18 @@ describe("notification presentation theo viewerPermissions", () => {
         expect(Array.from(body).length).toBeLessThanOrEqual(NOTIFICATION_BODY_MAX_CODE_POINTS);
     });
 
+    it("delivery thấy nhãn tạo đơn thay vì địa chỉ ở event order.created", () => {
+        const presentation = buildNotificationPresentation(
+            NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+            snapshot,
+            [PERMISSIONS.ORDER.UPDATE_DELIVERY],
+        );
+
+        expect(presentation.title).toBe("ORD-10");
+        expect(presentation.label).toBe("Đơn hàng mới");
+        expect(presentation.description).toBe("Người cập nhật tạo đơn · Đã thanh toán.");
+    });
+
     it("phân biệt thiếu dữ liệu thật với snapshot cũ", () => {
         const missingAddress = buildNotificationPresentation(
             NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,

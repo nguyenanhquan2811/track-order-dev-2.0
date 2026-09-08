@@ -5,7 +5,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { requireActor } from "@/modules/authz";
-import { authorizeOrderDeliveryInfoPatch } from "@/modules/authz/policies/orderCommands";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { deriveOrderNotificationEvents } from "@/modules/notifications/events/orderEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { orderErrors, orderResult } from "../../domain/types";
@@ -50,8 +51,12 @@ export async function updateDeliveryInfoCommand(input: unknown) {
     const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
-    const authorization = authorizeOrderDeliveryInfoPatch(actor, order, data);
-    if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
+    const requestedActions = [
+      data.deliveryAddress !== undefined ? BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE : null,
+      data.vehicleInfo !== undefined ? BUSINESS_ACTIONS.ORDER.DELIVERY_VEHICLE_UPDATE : null,
+      data.dispatchNote !== undefined ? BUSINESS_ACTIONS.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE : null,
+    ].filter((action): action is NonNullable<typeof action> => action !== null);
+    if (requestedActions.some((action) => !authorizeBusinessAction(actor, action, order).allowed)) return orderResult.failure(orderErrors.forbidden());
 
     const changed =
       (data.deliveryAddress !== undefined && data.deliveryAddress !== order.deliveryAddress) ||

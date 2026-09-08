@@ -8,6 +8,8 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { checkPhotoMutationAllowed } from "./photoAuthorization";
 import { orderErrors, orderResult } from "../../../domain/types";
 import { runOrderOperation } from "../../runOrderOperation";
+import { lockOrderForMutation } from "../orderMutationConcurrency";
+import { lockPhotoUploadPaths } from "./photoUploadConcurrency";
 
 const DiscardUploadsSchema = z.object({
   orderId: z.number().int().positive(),
@@ -24,34 +26,42 @@ export async function discardUploadsCommand(input: unknown) {
     if (!parsed.success) return orderResult.failure(orderErrors.invalidUpload());
     const data = parsed.data;
     const actor = await requireActor();
-    const order = await prisma.order.findUnique({ where: { id: data.orderId } });
-    if (!order) return orderResult.failure(orderErrors.notFound());
-
   for (const upload of data.uploads) {
-    const authorization = checkPhotoMutationAllowed(actor, order, upload.photoType);
-    if (!authorization.success) return authorization;
-    const expectedPrefix = `orders/${order.id}/${upload.photoType}/${actor.id}-`;
+    const expectedPrefix = `orders/${data.orderId}/${upload.photoType}/${actor.id}-`;
     if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..")) {
       return orderResult.failure(orderErrors.invalidUpload());
     }
   }
 
-  const paths = data.uploads.map(({ path }) => path);
-  const finalized = await prisma.deliveryPhoto.findMany({
-    where: { filePath: { in: paths } },
-    select: { filePath: true },
-  });
-  const finalizedPaths = new Set(finalized.map(({ filePath }) => filePath));
-  const unfinalizedPaths = paths.filter((path) => !finalizedPaths.has(path));
+    return prisma.$transaction(async (tx) => {
+      const order = await lockOrderForMutation(tx, data.orderId);
+      if (!order) return orderResult.failure(orderErrors.notFound());
+      const paths = data.uploads.map(({ path }) => path);
+      await lockPhotoUploadPaths(tx, paths);
+
+      for (const upload of data.uploads) {
+        const authorization = checkPhotoMutationAllowed(actor, order, upload.photoType);
+        if (!authorization.success) return authorization;
+      }
+
+      const finalized = await tx.deliveryPhoto.findMany({
+        where: { filePath: { in: paths } },
+        select: { filePath: true },
+      });
+      const finalizedPaths = new Set(finalized.map(({ filePath }) => filePath));
+      const unfinalizedPaths = paths.filter((path) => !finalizedPaths.has(path));
     if (unfinalizedPaths.length === 0) {
       return orderResult.success({ removed: 0 }, "Không có ảnh tạm cần xóa.");
     }
 
-  const { error } = await supabaseAdmin.storage.from("photos").remove(unfinalizedPaths);
+      // Keep the path locks until storage deletion finishes. A finalize waiting
+      // on the same paths will then re-check storage and fail closed.
+      const { error } = await supabaseAdmin.storage.from("photos").remove(unfinalizedPaths);
     if (error) return orderResult.failure(orderErrors.uploadServiceUnavailable());
     return orderResult.success(
       { removed: unfinalizedPaths.length },
       "Đã xóa ảnh tải lên chưa hoàn tất.",
     );
+    }, { maxWait: 5_000, timeout: 15_000 });
   });
 }

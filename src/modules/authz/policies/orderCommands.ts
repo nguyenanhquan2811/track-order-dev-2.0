@@ -4,48 +4,69 @@ import { hasPermission } from "../domain/actor";
 import { canActorAccessOrder } from "./orderVisibility";
 import { PERMISSIONS, type PermissionCode } from "@/permissions/registry";
 
+/**
+ * Compatibility policy của order command trước business-action kernel.
+ *
+ * Các hàm/types trong file được giữ để test parity và hỗ trợ call site legacy.
+ * Chúng diễn giải permission trực tiếp nên không phải nơi thêm rule mới. Policy
+ * production mới phải được khai báo trong `BUSINESS_POLICY_REGISTRY` và đánh giá
+ * qua `authorizeBusinessAction()`.
+ */
+
+/** Snapshot order tối thiểu theo contract của policy legacy. */
 interface OrderContext {
+  /** User tạo order. */
   createdById: number;
+  /** Người giao hiện tại, hoặc `null` nếu chưa gán. */
   deliveryPersonId: number | null;
+  /** Trạng thái order hiện tại. */
   orderStatus: string;
+  /** Trạng thái thanh toán hiện tại. */
   paymentStatus: string;
 }
 
+/** Kết quả gọn của policy legacy; `reason` là thông báo an toàn cho caller. */
 interface AuthorizationResult {
   allowed: boolean;
   reason?: string;
 }
 
+/** Các field giao hàng có thể xuất hiện trong một patch legacy. */
 interface DeliveryInfoPatch {
+  /** Địa chỉ giao hàng, thuộc quyền điều phối. */
   deliveryAddress?: string | null;
+  /** Thông tin xe, có thể do điều phối hoặc người giao phụ trách. */
   vehicleInfo?: string | null;
+  /** Ghi chú điều phối, thuộc quyền điều phối. */
   dispatchNote?: string | null;
 }
 
 /**
- * Central authorization check for order commands.
- * Checks: permission + row scope + ownership.
+ * Kiểm tra một permission trực tiếp, row access legacy và ownership đặc biệt của
+ * `ORDER.UPDATE_DELIVERY`.
+ *
+ * Đây không phải centralized business-action evaluator: caller phải tự chọn
+ * permission code, vì vậy code mới không nên gọi hàm này.
  */
 export function authorizeOrderCommand(
   actor: Actor,
   requiredPermission: PermissionCode,
   order: OrderContext,
 ): AuthorizationResult {
-  // 1. Check global permission
+  // 1. Actor phải có permission code mà caller yêu cầu.
   if (!hasPermission(actor, requiredPermission)) {
     return { allowed: false, reason: "Bạn không có quyền thực hiện thao tác này." };
   }
 
-  // 2. Check row-level access (can actor see this order?)
+  // 2. Order phải nằm trong phạm vi truy cập legacy của actor.
   if (!canActorAccessOrder(actor, order)) {
     return { allowed: false, reason: "Bạn không có quyền truy cập đơn hàng này." };
   }
 
-  // 3. Command-specific ownership rules
+  // 3. Người giao thường chỉ claim order trống hoặc thao tác order đang gán mình.
   switch (requiredPermission) {
     case PERMISSIONS.ORDER.UPDATE_DELIVERY:
-      // Can only assign to self or reassign if already assigned to self
-      // Unless has VIEW_ENTIRE (admin/coordinator)
+      // Quyền global/điều phối được phép vượt giới hạn assignment legacy này.
       if (
         !hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE) &&
         !hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
@@ -55,16 +76,17 @@ export function authorizeOrderCommand(
         }
       }
       break;
-    // Add more command-specific rules as needed
   }
 
   return { allowed: true };
 }
 
 /**
- * Field-level authorization for delivery information.
- * Address/dispatch note stay coordinator-owned; vehicle information can also
- * be maintained by the delivery actor within the actor's row scope.
+ * Phân loại field trong patch giao hàng rồi dùng legacy order-command check.
+ *
+ * Address/dispatch note cần `UPDATE_INFOR`. Vehicle dùng `UPDATE_INFOR` nếu có,
+ * nếu không thì cho phép `UPDATE_DELIVERY` trong row scope. Patch nhiều field chỉ
+ * allow khi từng nhóm field liên quan đều vượt qua check.
  */
 export function authorizeOrderDeliveryInfoPatch(
   actor: Actor,
@@ -91,8 +113,11 @@ export function authorizeOrderDeliveryInfoPatch(
 }
 
 /**
- * Permission matrix for an order status transition. Structural validity stays
- * in the pure order state machine; this policy owns permission + row scope.
+ * Ma trận permission + row scope legacy cho chuyển trạng thái order.
+ *
+ * Hàm không kiểm tra transition có hợp lệ về state machine hay không; caller phải
+ * làm phần đó riêng. `STATUS_TRANSITION`/`STATUS_REOPEN` của kernel mới là nguồn
+ * quyết định production và giữ parity với các nhánh quan trọng trong hàm này.
  */
 export function authorizeOrderStatusTransition(
   actor: Actor,

@@ -6,17 +6,24 @@ import type { Actor } from "../domain/actor";
 import { ANONYMOUS_ACTOR } from "../domain/actor";
 
 /**
- * Request-memoized actor resolver.
- * Uses React.cache() so multiple calls in the same request return the same object.
- * Re-reads the authorization record from the database so sensitive commands do
- * not trust stale JWT permissions. React.cache keeps this to one DB read per
- * request even when multiple guards are evaluated.
+ * Adapter server biến Auth.js session thành `Actor` mới nhất cho authorization.
+ *
+ * Luồng xử lý:
+ * 1. Dùng `auth()` xác nhận request có session và lấy user ID.
+ * 2. Dùng ID đó đọc lại trạng thái, role và permission trực tiếp từ database.
+ * 3. Trả `ANONYMOUS_ACTOR` nếu mất session, user không tồn tại/inactive/mất role,
+ *    hoặc DB/auth phát sinh lỗi.
+ *
+ * Việc đọc lại DB giúp command nhạy cảm không tin permission JWT có thể đã cũ.
+ * `React.cache()` memoize trong phạm vi một request, nên nhiều page/query/guard gọi
+ * hàm này vẫn chia sẻ cùng một lần đọc và cùng snapshot actor.
  */
 export const getCurrentActor = cache(async (): Promise<Actor> => {
   try {
     const session = await auth();
     if (!session?.user) return ANONYMOUS_ACTOR;
     
+    // Session chỉ cung cấp identity để lookup; permission trả về luôn lấy từ DB.
     const sessionUser = session.user;
     const user = await prisma.user.findUnique({
       where: { id: sessionUser.id },
@@ -39,6 +46,7 @@ export const getCurrentActor = cache(async (): Promise<Actor> => {
       },
     });
 
+    // User không có role không có tập permission hợp lệ nên cũng fail closed.
     if (!user || !user.isActive || !user.role) return ANONYMOUS_ACTOR;
 
     return {

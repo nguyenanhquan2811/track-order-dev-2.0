@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requirePermission: vi.fn(),
+  requireActor: vi.fn(),
   revalidatePath: vi.fn(),
   userFindUnique: vi.fn(),
   userCount: vi.fn(),
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   subscriptionUpdateMany: vi.fn(),
 }));
 
-vi.mock("@/modules/authz", () => ({ requirePermissionV2: mocks.requirePermission }));
+vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/infrastructure/db", () => ({
   prisma: {
@@ -29,7 +29,7 @@ import { toggleActiveAction } from "./toggleActive";
 describe("user deactivation push lifecycle", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requirePermission.mockResolvedValue({ id: 1 });
+    mocks.requireActor.mockResolvedValue({ id: 1, isActive: true, roleSlug: "admin", permissions: ["user:update:infor"] });
     mocks.userFindUnique.mockResolvedValue({ id: 2, isActive: true, role: { slug: "sales" } });
     mocks.userUpdate.mockResolvedValue({});
     mocks.subscriptionUpdateMany.mockResolvedValue({ count: 2 });
