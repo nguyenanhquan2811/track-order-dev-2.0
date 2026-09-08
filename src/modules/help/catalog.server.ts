@@ -11,6 +11,7 @@ type Article = Omit<HelpArticle, "sections" | "links"> & {
 
 /** Editorial content checked against the sources in docs/help-guide-plan.md.
  * Keep the full catalog server-only; even headings and search are filtered.
+ * 
  */
 export const HELP_ARTICLES: readonly Article[] = [
   {
@@ -609,8 +610,8 @@ export const HELP_ARTICLES: readonly Article[] = [
       },
       {
         id: "ios",
-        title: "iPhone và iPad",
-        paragraphs: ["App có hướng dẫn minh họa riêng: mở bằng Safari, thêm vào Màn hình chính, sau đó mở app từ biểu tượng mới để bật thông báo. Dùng liên kết hướng dẫn iPhone/iPad bên dưới."]
+        title: "Cài app trước khi bật thông báo",
+        paragraphs: ["Trên iPhone/iPad, bạn cần cài app từ Safari và mở từ biểu tượng Màn hình chính mới có thể bật thông báo. Android và máy tính cũng có hướng dẫn cài app từ trình duyệt ở liên kết bên dưới."]
       },
       {
         id: "missing",
@@ -624,7 +625,7 @@ export const HELP_ARTICLES: readonly Article[] = [
     ],
     links: [
       { label: "Cài đặt thông báo", href: "/settings/notifications", audience: "notifications" },
-      { label: "Hướng dẫn iPhone/iPad", href: "/settings/notifications/ios-guide", audience: "notifications" }
+      { label: "Hướng dẫn cài đặt App", href: "/settings/notifications/install-guide", audience: "notifications" }
     ],
   },
   {

@@ -8,8 +8,8 @@ create extension if not exists pg_net with schema extensions;
 
 do $$
 declare
-  maintenance_url text := 'https://YOUR_PRODUCTION_DOMAIN/api/internal/storage/maintenance';
-  maintenance_secret text := 'REPLACE_WITH_CRON_SECRET';
+  maintenance_url text := '<https://YOUR_PRODUCTION_DOMAIN/api/internal/storage/maintenance>'; -- chỗ này
+  maintenance_secret text := '<REPLACE_WITH_CRON_SECRET>'; -- chỗ này
   secret_id uuid;
 begin
   if maintenance_url like '%YOUR_PRODUCTION_DOMAIN%'

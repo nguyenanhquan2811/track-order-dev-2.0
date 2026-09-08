@@ -28,6 +28,8 @@ npm ci
 
 ### 2. Tạo file môi trường
 
+#### 2.1 bắt buộc
+
 ```bash
 cp .env.example .env
 ```
@@ -41,13 +43,14 @@ cp .env.example .env
 | `NEXT_PUBLIC_SUPABASE_URL` | URL project Supabase. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Anon key cho Supabase client trong trình duyệt. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service-role key cho Storage và Realtime phía server. Không được đưa xuống client. |
-| `AUTH_URL` | Origin của ứng dụng, local là `http://localhost:3000`. |
+| `SUPABASE_JWT_SECRET` | Legacy JWT secret của Supabase, dùng để cấp token cho private Realtime channel. |
+| `APP_URL` | Origin của ứng dụng (không có dấu / cuối).  local là `http://localhost:3000`. |
+| `AUTH_URL` | Origin của ứng dụng (không có dấu / cuối). local là `http://localhost:3000`. k cần deploy vercel |
 | `AUTH_SECRET` | Secret ký dữ liệu phiên Auth.js. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Site key Cloudflare Turnstile. |
 | `TURNSTILE_SECRET_KEY` | Secret key Cloudflare Turnstile. |
-| `SUPABASE_JWT_SECRET` | Legacy JWT secret của Supabase, dùng để cấp token cho private Realtime channel. |
-| `CHANNEL_SECRET` | Secret HMAC để tạo tên Realtime channel không thể đoán. |
-| `CRON_SECRET` | Bearer secret cho Supabase Cron gọi maintenance endpoint nội bộ. |
+| `CHANNEL_SECRET` | Secret HMAC để tạo tên Realtime channel không thể đoán, chống nghe lén Realtime |
+| `CRON_SECRET` | Bearer secret cho Supabase Cron gọi maintenance endpoint nội bộ (cleanup database, send notification). |
 | `STORAGE_AUTO_CLEANUP_ENABLED` | Kill switch của auto cleanup; luôn để `false` trong lần deploy đầu. |
 
 Sinh các secret local:
@@ -59,7 +62,101 @@ openssl rand -hex 32     # CHANNEL_SECRET
 
 Ở production, có thể khai báo `APP_URL=https://ten-mien-cua-ban` để ghi đè canonical origin. Nếu không có `APP_URL`, ứng dụng lần lượt dùng `AUTH_URL`, `NEXTAUTH_URL`, rồi URL hệ thống do Vercel cung cấp (`VERCEL_PROJECT_PRODUCTION_URL` cho production hoặc `VERCEL_URL` cho preview). Production bắt buộc HTTPS.
 
-Hai biến đang có trong `.env.example` nhưng code hiện tại không đọc là `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` và `TRACKING_ENCRYPTION_KEY`. Tracking hiện dùng opaque token ngẫu nhiên và chỉ lưu SHA-256 hash trong database.
+#### 2.2 web push - payment (option)
+```.env
+# ================================== WEB_PUSH ==================================
+
+# --- npx web-push generate-vapid-keys ---
+# npx web-push generate-vapid-keys
+# trình duyệt dùng khi tạo push subscription
+NEXT_PUBLIC_VAPID_PUBLIC_KEY="<publicKey>"
+# server dùng để ký request gửi push
+VAPID_PRIVATE_KEY="<privateKey>"
+
+# thông tin liên hệ của đơn vị gửi, phải là email còn hoạt động
+VAPID_SUBJECT="mailto:email"
+
+# --- Worker secret, bảo vệ API cron nội bộ ---
+# giống chính xác với biến PUSH_WORKER_SECRET trên supabase.
+# Generate: openssl rand -hex 32
+PUSH_WORKER_SECRET="<output openssl>"
+
+# Cấu hình trên Supabase Vault và Cron, xem chi tiết tại web-push-rollout.md
+# PUSH_WORKER_SECRET=<chuỗi tạo bằng openssl>
+# PUSH_DRAIN_URL=https://domain-production/api/internal/push/drain
+# PUSH_CLEANUP_URL=https://domain-production/api/internal/push/cleanup
+# PUSH_WORKER_SECRET phải giống chính xác giá trị đã cấu hình trên Vercel.
+
+
+
+# ================== Auto-confirm bank transfer (default fail-closed) ==================
+# Đặt cùng một giá trị ở môi trường deploy và Supabase Vault:
+PAYMENT_WORKER_SECRET=""
+
+PAYMENT_FEATURE_ENABLED="false"
+PAYMENT_PROVIDER="payos"
+PAYMENT_PROVIDER_REQUESTS_ENABLED="false"
+PAYMENT_WEBHOOK_INGEST_ENABLED="false"
+PAYMENT_AUTO_APPROVAL_ENABLED="false"
+PAYMENT_SHADOW_MODE="true"
+
+# trang tracking
+PAYMENT_PUBLIC_QR_ENABLED="false"
+PAYMENT_PUBLIC_REALTIME_ENABLED="false"
+
+# anhr xac nhan thanh toán từ khách hàng
+PAYMENT_EVIDENCE_ENABLED="false"
+PAYMENT_EVIDENCE_BUCKET="payment-evidence"
+
+
+# ---------------------- PAYOS ----------------------
+# Không prefix NEXT_PUBLIC_: các credential này chỉ được dùng ở server.
+PAYOS_CLIENT_ID=""
+PAYOS_API_KEY=""
+PAYOS_CHECKSUM_KEY=""
+
+# Prefix số riêng cho từng môi trường dùng chung một kênh payOS (0-999999).
+PAYOS_ORDER_CODE_PREFIX="0"
+# link product
+PAYOS_RETURN_URL="https://example.com/"
+PAYOS_CANCEL_URL="https://example.com/"
+
+
+# ---------------------- SEPAY ----------------------
+# SePay chỉ là adapter dự phòng; không bật đồng thời với payOS.
+SEPAY_WEBHOOK_SECRET=""
+SEPAY_API_TOKEN=""
+
+# Chỉ dùng khi PAYMENT_PROVIDER=sepay; payOS sử dụng QR payload do provider trả về.
+VIETQR_TEMPLATE_ID="compact2"
+```
+
+| Biến | mục đích |
+| --- | --- |
+| NEXT_PUBLIC_VAPID_PUBLIC_KEY | Trình duyệt dùng khi tạo push subscription |
+| VAPID_PRIVATE_KEY | Server dùng để ký request gửi push |
+| VAPID_SUBJECT | Thông tin liên hệ của đơn vị gửi, phải là email còn hoạt động |
+| PUSH_WORKER_SECRET | Bảo vệ API cron nội bộ (cron web push) |
+| PAYMENT_WORKER_SECRET | Bảo vệ API cron nội bộ (cron payment) |
+| PAYMENT_FEATURE_ENABLED | Tắt/bật thanh toán |
+| PAYMENT_PROVIDER | Nhà cung cấp thanh toán |
+| PAYMENT_PROVIDER_REQUESTS_ENABLED | Tắt/bật yêu cầu thanh toán |
+| PAYMENT_WEBHOOK_INGEST_ENABLED | Tắt/bật webhook thanh toán |
+| PAYMENT_AUTO_APPROVAL_ENABLED | Tắt/bật phê duyệt thanh toán |
+| PAYMENT_SHADOW_MODE | Tắt/bật chế độ shadow |
+| PAYMENT_PUBLIC_QR_ENABLED | Tắt/bật thanh toán QR |
+| PAYMENT_PUBLIC_REALTIME_ENABLED | Tắt/bật realtime thanh toán |
+| PAYMENT_EVIDENCE_ENABLED | Tắt/bật ảnh xác nhận thanh toán |
+| PAYMENT_EVIDENCE_BUCKET | Tên bucket storage ảnh xác nhận thanh toán |
+| PAYOS_CLIENT_ID | ID của PayOS |
+| PAYOS_API_KEY | API key của PayOS |
+| PAYOS_CHECKSUM_KEY | Checksum key của PayOS |
+| PAYOS_ORDER_CODE_PREFIX | Prefix số riêng cho từng môi trường |
+| PAYOS_RETURN_URL | URL trả về khi thanh toán thành công |
+| PAYOS_CANCEL_URL | URL trả về khi thanh toán thất bại |
+| SEPAY_WEBHOOK_SECRET | Secret cho webhook của SePay |
+| SEPAY_API_TOKEN | API token của SePay |
+| VIETQR_TEMPLATE_ID | Template ID cho VietQR |
 
 ### 3. Chuẩn bị Supabase Storage
 
@@ -70,7 +167,7 @@ Trong Supabase Dashboard, tạo bucket tên chính xác là `photos` và đặt 
 Trên database mới hoặc môi trường chỉ cần áp các migration đã có:
 
 ```bash
-npm run db:deploy
+npx prisma migrate deploy
 npx prisma generate
 ```
 
@@ -135,7 +232,7 @@ VAPID_SUBJECT="mailto:ops@example.com"
 PUSH_WORKER_SECRET="..."
 ```
 
-`PUSH_WORKER_SECRET` có thể sinh bằng `openssl rand -hex 32`. Trên production, cần cấu hình Supabase Vault/Cron để gọi worker drain và cleanup; xem [docs/web-push-rollout.md](docs/web-push-rollout.md) và [docs/supabase-web-push-cron.sql](docs/supabase-web-push-cron.sql).
+`PUSH_WORKER_SECRET` có thể sinh bằng `openssl rand -hex 32`. Trên production, cần cấu hình Supabase Vault/Cron để gọi worker drain và cleanup; xem [web-push-rollout.md](./docs/notification/web-push-rollout.md) và [supabase-web-push-cron.sql](./docs/notification/supabase-web-push-cron.sql).
 
 ## Bật quản lý dung lượng và auto cleanup
 
@@ -154,16 +251,17 @@ curl -i -X POST \
   https://YOUR_PRODUCTION_DOMAIN/api/internal/storage/maintenance
 ```
 
-Response phải là HTTP 200 với `autoCleanupEnabled: false`; không có Order nào bị xóa. Sau đó thay URL và secret trong [docs/storage-management-supabase-cron.sql](docs/storage-management-supabase-cron.sql), chạy file bằng Supabase SQL Editor và kiểm tra job `storage-maintenance-hourly`.
+Response phải là HTTP 200 với `autoCleanupEnabled: false`; không có Order nào bị xóa. Sau đó thay URL và secret trong [storage-management-supabase-cron.sql](./docs/storageManagement/storage-management-supabase-cron.sql), chạy file bằng Supabase SQL Editor và kiểm tra job `storage-maintenance-hourly`.
 
-Chỉ đổi `STORAGE_AUTO_CLEANUP_ENABLED=true` rồi redeploy sau khi đã:
+Chỉ đổi flag `STORAGE_AUTO_CLEANUP_ENABLED="true"` rồi redeploy sau khi đã:
 
 1. Dump logical database và xuất/backup các Storage object cần giữ.
 2. Smoke-test dashboard bằng user có quyền `system_setting:view_manage`.
 3. Kiểm tra cron gọi endpoint thành công khi flag đang tắt.
 4. Thử cleanup có kiểm soát trên staging.
 
-Khi flag được tắt lại, cron vẫn cập nhật dashboard nhưng tạm dừng cả việc tạo run mới lẫn xử lý tiếp run đang dở.
+Khi flag `STORAGE_AUTO_CLEANUP_ENABLED="false"`, cron vẫn cập nhật dashboard nhưng tạm dừng cả việc tạo run mới lẫn xử lý tiếp run đang dở.
+
 
 ## Các lệnh thường dùng
 
@@ -193,12 +291,12 @@ npm run ci
 1. Tạo backup database và review SQL trong `prisma/migrations/`.
 2. Cấu hình đầy đủ secret trên nền tảng triển khai; không commit `.env`.
 3. Xác nhận bucket `photos` là private và cùng project với các Supabase key.
-4. Chạy `npm run db:deploy` trước khi đưa phiên bản ứng dụng mới nhận traffic.
+4. Chạy `npx prisma migrate deploy` trước khi đưa phiên bản ứng dụng mới nhận traffic.
 5. Chạy `npm run build`, deploy output Next.js và smoke-test bằng các role thực tế.
 6. Nếu bật Web Push, cấu hình Vault/Cron sau khi các internal endpoint đã được deploy.
-7. Với storage cleanup, giữ feature flag tắt trong lần deploy đầu và làm theo mục “Bật quản lý dung lượng và auto cleanup”.
+7. Với storage cleanup, giữ feature flag tắt trong lần deploy đầu và làm theo mục “Bật quản lý dung lượng và auto cleanup”. 
 
-Không dùng `prisma db push` cho production vì lệnh này bỏ qua lịch sử migration của dự án.
+**Lưu ý:** Không dùng `prisma db push` cho production vì lệnh này bỏ qua lịch sử migration của dự án.
 
 ## Xử lý lỗi thường gặp
 

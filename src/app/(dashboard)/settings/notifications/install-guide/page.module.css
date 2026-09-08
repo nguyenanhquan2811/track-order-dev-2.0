@@ -1,0 +1,39 @@
+.page { width: min(1040px, 100%); margin: 0 auto; padding: 1rem 0 3rem; color: var(--color-text); }
+.backLink { display: inline-flex; align-items: center; gap: .45rem; color: var(--color-primary); font-size: .9rem; font-weight: 700; text-decoration: none; }
+.header { margin: 1.5rem 0 2rem; padding: clamp(1.35rem, 4vw, 2.3rem); border: 1px solid #cbe1ed; border-radius: var(--radius-xl); background: linear-gradient(120deg, #edf8fc, #f4fbf8); }
+.eyebrow { display: inline-flex; align-items: center; gap: .45rem; margin: 0; color: #075985; font-size: .75rem; font-weight: 800; letter-spacing: .1em; }
+.header h1 { margin: .8rem 0 .65rem; font-size: clamp(1.8rem, 4.2vw, 2.65rem); letter-spacing: -.035em; line-height: 1.15; }
+.header > p { max-width: 640px; margin: 0; color: #475569; line-height: 1.7; }
+.jumpLinks { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.4rem; }
+.jumpLinks a { display: inline-flex; align-items: center; gap: .4rem; padding: .6rem .8rem; border: 1px solid #b9d5e3; border-radius: 999px; background: #fff; color: #075985; font-size: .84rem; font-weight: 700; text-decoration: none; }
+.guideSection { scroll-margin-top: 1rem; margin-top: 1.5rem; padding: clamp(1.1rem, 3vw, 1.65rem); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-1); }
+.sectionHeading { display: flex; align-items: center; gap: .8rem; margin-bottom: 1.2rem; }
+.deviceIcon { display: inline-grid; width: 2.65rem; height: 2.65rem; place-items: center; border-radius: .8rem; background: #e4f1f8; color: #075985; flex: 0 0 auto; }
+.sectionHeading p { margin: 0 0 .15rem; color: #64748b; font-size: .7rem; font-weight: 800; letter-spacing: .1em; }
+.sectionHeading h2, .checkSection h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.02em; }
+.guideGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .58fr); gap: 1.1rem; align-items: start; }
+.steps { display: grid; gap: .6rem; padding: 0; margin: 0; list-style: none; }
+.step { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .7rem; align-items: start; padding: .72rem; border: 1px solid #e2ebf0; border-radius: .65rem; background: #fbfdfe; font-size: .93rem; line-height: 1.65; }
+.stepNumber { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 999px; background: #e2f0f7; color: #075985; font-weight: 800; }
+.step strong, .compactSteps strong, .platformNote strong { color: #0c4a6e; font-weight: 800; }
+.step svg, .compactSteps svg { display: inline; vertical-align: -.2em; margin-inline: .1rem; color: #075985; }
+.platformNote { display: flex; gap: .7rem; padding: 1rem; border-left: 3px solid #76adc9; border-radius: .25rem .65rem .65rem .25rem; background: #f0f8fb; color: #334e60; font-size: .88rem; line-height: 1.65; }
+.platformNote > svg { flex: 0 0 auto; margin-top: .08rem; color: #075985; }
+.platformNote p { margin: .25rem 0 0; }
+.desktopGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; }
+.browserCard { padding: 1rem; border: 1px solid #dde8ee; border-radius: .7rem; background: #fbfdfe; }
+.browserPill { display: inline-flex; padding: .25rem .5rem; border-radius: 999px; background: #e4f1f8; color: #075985; font-size: .7rem; font-weight: 800; }
+.browserCard h3 { margin: .65rem 0 .7rem; font-size: 1rem; }
+.compactSteps { display: grid; gap: .65rem; padding-left: 1.15rem; margin: 0; color: #475569; font-size: .88rem; line-height: 1.6; }
+.compactSteps li::marker { color: #075985; font-weight: 800; }
+.guideSection > .platformNote { margin-top: 1.1rem; }
+.checkSection { margin-top: 1.5rem; padding: clamp(1.1rem, 3vw, 1.65rem); border: 1px solid #b8ddd0; border-radius: var(--radius-lg); background: #f0faf6; }
+.checkSection > div { display: flex; align-items: center; gap: .75rem; }
+.checkSection > div .deviceIcon { background: #dff3e9; color: #16835d; }
+.checkSection ul { display: grid; gap: .6rem; padding: 0; margin: 1.15rem 0; list-style: none; }
+.checkSection li { display: flex; align-items: flex-start; gap: .6rem; color: #315647; font-size: .92rem; line-height: 1.55; }
+.checkSection li svg { flex: 0 0 auto; margin-top: .1rem; color: #16835d; }
+.notificationLink { display: inline-flex; align-items: center; gap: .5rem; padding: .7rem .9rem; border-radius: var(--radius-md); background: var(--color-primary); color: #fff; font-size: .88rem; font-weight: 700; text-decoration: none; }
+.page a:focus-visible { outline: 3px solid #0284c7; outline-offset: 3px; }
+@media (max-width: 760px) { .guideGrid { grid-template-columns: 1fr; } .desktopGrid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .page { padding: 1rem 0 2.5rem; } .header { border-radius: var(--radius-lg); } .jumpLinks { display: grid; grid-template-columns: 1fr; } .jumpLinks a { justify-content: center; } .guideSection { padding: 1rem; } .step { padding: .65rem; font-size: .9rem; } }

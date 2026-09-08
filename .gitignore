@@ -5,10 +5,6 @@
 /.pnp
 .pnp.*
 .yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
 
 
 # testing
@@ -46,19 +42,12 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# md
+# docs files vs md
 *.md
 !README.md
 !agent.md
-!docs/storage-management-plan.md
-!docs/refactor/multi-role-refactor-obstacles.md
-!docs/refactor/authorization-business-actions-plan-v1.md
-!docs/refactor-plan.md
-!docs/refactor-architecture-and-flows.md
-!docs/web-push-rollout.md
-!docs/auto-confirm-payment.md
-!docs/adr/*.md
-!docs/payments/*.md
+!docs/ban-giao/
 
+ 
 # note module
 node_modules

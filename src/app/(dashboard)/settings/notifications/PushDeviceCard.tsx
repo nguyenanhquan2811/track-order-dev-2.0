@@ -129,11 +129,17 @@ export function PushDeviceCard() {
         <p className={state === "error" ? styles.errorMessage : styles.eventDescription}>
           {error || STATE_COPY[state]}
         </p>
-        {state === "ios-not-installed" && (
-          <Link className={styles.pushGuideLink} href="/settings/notifications/ios-guide" prefetch={false}>
-            Xem hướng dẫn trên iPhone/iPad
-          </Link>
-        )}
+        <Link
+          className={styles.pushGuideLink}
+          href={state === "ios-not-installed"
+            ? "/settings/notifications/install-guide#iphone-ipad"
+            : "/settings/notifications/install-guide"}
+          prefetch={false}
+        >
+          {state === "ios-not-installed"
+            ? "Cài app trên iPhone/iPad"
+            : "Hướng dẫn cài app trên điện thoại hoặc máy tính"}
+        </Link>
       </div>
       {actionable && (
         <button
