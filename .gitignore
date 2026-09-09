@@ -2,9 +2,6 @@
 
 # dependencies
 /node_modules
-/.pnp
-.pnp.*
-.yarn/*
 
 
 # testing
@@ -51,3 +48,4 @@ next-env.d.ts
  
 # note module
 node_modules
+

@@ -1,0 +1,75 @@
+# ==============================================================================
+# .vercelignore - Cấu hình tối ưu cho dự án Next.js & Prisma
+# Chỉ giữ lại mã nguồn và tài nguyên cần thiết để build & run trên Vercel
+# ==============================================================================
+
+# 1. Dependencies & Package Managers
+# (Vercel tự cài đặt qua package.json & package-lock.json)
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# 2. Local Build Outputs & Caches
+.next
+out
+build
+dist
+.cache
+tmp
+Library
+.vercel
+*.tsbuildinfo
+
+# 3. Git & Backups (tránh tải lên các folder backup nặng hàng chục MB)
+.git
+.git_bak
+.gitignore
+.gitattributes
+.github
+
+# 4. Environment Variables & Secrets
+# (Cấu hình trực tiếp trên Vercel Dashboard, tuyệt đối không upload file env/script chứa token)
+.env
+.env.*
+*.local
+import-env.js
+*.pem
+*.key
+*.crt
+
+# 5. Documentation, Specifications & Planning
+# (Tài liệu hướng dẫn, bàn giao, file markdown nội bộ)
+docs
+*.md
+LICENSE
+
+# 6. Tests, Mocks & Coverage
+# (Không chạy test trong bước production build)
+coverage
+__tests__
+**/*.test.*
+**/*.spec.*
+vitest.config.*
+
+# 7. Linting, Formatting & CI Scripts
+# (Không cần thiết cho lệnh build: "prisma generate && next build")
+eslint.config.*
+.eslintrc*
+.prettierrc*
+.editorconfig
+scripts
+
+# 8. Prisma Development Scripts
+# (Chỉ giữ schema.prisma, prisma.config.ts & migrations; bỏ seed dev)
+prisma/seed.ts
+
+# 9. OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode
+.idea

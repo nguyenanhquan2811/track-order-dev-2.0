@@ -59,16 +59,18 @@ export async function createOrderCommand(input: unknown) {
     const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.CREATE, undefined);
     const orderCode = normalizeOrderCode(parsed.orderCode);
 
-  // Validate order code
-    if (!/^BH\d{3,5}$/.test(orderCode)) {
+    // Validate order code
+    // chỉ cho phép order code có đủ 5 số sau chữ BH 
+    if (!/^BH\d{5}$/.test(orderCode)) {
       return orderResult.failure(orderErrors.invalidOrderCode());
     }
-  // Validate payment status
+
+    // Validate payment status
     if (parsed.paymentStatus === PaymentStatus.PAID) {
       return orderResult.failure(orderErrors.paidOrderCreation());
     }
 
-  // Idempotency key to prevent duplicate mutations
+    // Idempotency key to prevent duplicate mutations
     const idempotencyKey = `create-order:${actor.id}:${parsed.mutationId}`;
     const previous = await prisma.mutationIdempotency.findUnique({ where: { mutationId: idempotencyKey } });
     if (previous && previous.expiresAt > new Date() && previous.resultHash) {
@@ -81,123 +83,123 @@ export async function createOrderCommand(input: unknown) {
       await prisma.mutationIdempotency.deleteMany({ where: { id: previous.id } });
     }
 
-  // Calculate SLA deadline
+    // Calculate SLA deadline
     const createdAt = new Date();
     const slaDeadline = await calculateSlaDeadline(createdAt, parsed.orderType);
     const needsPaymentProof = parsed.paymentStatus === PaymentStatus.AWAIT_APPROVAL;
     const initialPaymentStatus = needsPaymentProof ? PaymentStatus.NOT_CONFIRMED : parsed.paymentStatus;
     const totalAmount = parsed.totalAmount ? parseVndAmount(parsed.totalAmount) : null;
 
-  try {
-    const committed = await prisma.$transaction(async (tx) => {
-      const order = await tx.order.create({
-        data: {
-          orderCode,
-          customerName: parsed.customerName,
-          orderType: parsed.orderType,
-          orderDelivery: parsed.orderDelivery,
-          salesNote: parsed.salesNote,
-          orderStatus: OrderStatus.CREATED,
-          paymentStatus: initialPaymentStatus,
-          totalAmount,
-          slaDeadline,
-          createdById: actor.id,
-          createdAt,
-        },
-      });
-      if (initialPaymentStatus !== PaymentStatus.CASH && totalAmount !== null) {
-        await createPaymentIntent(tx, {
-          orderId: order.id,
-          orderCode: order.orderCode,
-          amount: totalAmount,
-          actor: { id: actor.id, name: actor.name },
-          now: createdAt,
-        }, { allowUnavailableForOrderCreation: true });
-      }
-      const log = await tx.orderStatusLog.create({
-        data: {
-          orderId: order.id,
-          fromStatus: null,
-          toStatus: OrderStatus.CREATED,
-          fromPayment: null,
-          toPayment: initialPaymentStatus,
-          note: needsPaymentProof
-            ? "Khởi tạo đơn; chờ tải chứng từ thanh toán"
-            : "Khởi tạo đơn hàng từ hệ thống",
-          changedById: actor.id,
-          createdAt,
-          typeNotification: TypeNotification.CREATE_ORDER,
-        },
-        select: { id: true },
-      });
-      const event = buildOrderCreatedEvent({
-        orderId: order.id,
-        orderCode: order.orderCode,
-        orderCreatorId: actor.id,
-        currentDeliveryPersonId: null,
-        actor: { id: actor.id, name: actor.name },
-        logId: log.id,
-        toStatus: order.orderStatus,
-        toPayment: initialPaymentStatus,
-      });
-      const notificationBatch = await prepareOrderNotifications(tx, [event]);
-      const result: CreateOrderData = {
-        orderId: order.id,
-        orderCode: order.orderCode,
-        version: order.version,
-        needsPaymentProof,
-      };
-      await tx.mutationIdempotency.create({
-        data: {
-          mutationId: idempotencyKey,
-          resultHash: JSON.stringify(result),
-          expiresAt: new Date(createdAt.getTime() + 24 * 60 * 60 * 1000),
-        },
-      });
-      return {
-        result,
-        mutation: {
-          orderId: order.id,
-          orderCode: order.orderCode,
-          createdById: actor.id,
-          logId: log.id,
-          typeNotification: TypeNotification.CREATE_ORDER,
-          recipients: notificationBatch.recipients,
-          pushDeliveryIds: notificationBatch.pushDeliveryIds,
-          version: order.version,
-        },
-      };
-    });
-
-    publishCommittedOrderMutation(actor, committed.mutation);
-    revalidatePath("/");
-    revalidatePath("/orders");
-    return orderResult.success(committed.result, "Tạo đơn hàng thành công.");
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const concurrentResult = await prisma.mutationIdempotency.findUnique({
-        where: { mutationId: idempotencyKey },
-        select: { resultHash: true, expiresAt: true },
-      });
-      if (concurrentResult?.resultHash && concurrentResult.expiresAt > new Date()) {
-        const concurrentData = parseStoredCreateOrderData(concurrentResult.resultHash);
-        if (concurrentData) {
-          return orderResult.success(concurrentData, "Đơn hàng đã được tạo trước đó.");
+    try {
+      const committed = await prisma.$transaction(async (tx) => {
+        const order = await tx.order.create({
+          data: {
+            orderCode,
+            customerName: parsed.customerName,
+            orderType: parsed.orderType,
+            orderDelivery: parsed.orderDelivery,
+            salesNote: parsed.salesNote,
+            orderStatus: OrderStatus.CREATED,
+            paymentStatus: initialPaymentStatus,
+            totalAmount,
+            slaDeadline,
+            createdById: actor.id,
+            createdAt,
+          },
+        });
+        if (initialPaymentStatus !== PaymentStatus.CASH && totalAmount !== null) {
+          await createPaymentIntent(tx, {
+            orderId: order.id,
+            orderCode: order.orderCode,
+            amount: totalAmount,
+            actor: { id: actor.id, name: actor.name },
+            now: createdAt,
+          }, { allowUnavailableForOrderCreation: true });
         }
+        const log = await tx.orderStatusLog.create({
+          data: {
+            orderId: order.id,
+            fromStatus: null,
+            toStatus: OrderStatus.CREATED,
+            fromPayment: null,
+            toPayment: initialPaymentStatus,
+            note: needsPaymentProof
+              ? "Khởi tạo đơn; chờ tải chứng từ thanh toán"
+              : "Khởi tạo đơn hàng từ hệ thống",
+            changedById: actor.id,
+            createdAt,
+            typeNotification: TypeNotification.CREATE_ORDER,
+          },
+          select: { id: true },
+        });
+        const event = buildOrderCreatedEvent({
+          orderId: order.id,
+          orderCode: order.orderCode,
+          orderCreatorId: actor.id,
+          currentDeliveryPersonId: null,
+          actor: { id: actor.id, name: actor.name },
+          logId: log.id,
+          toStatus: order.orderStatus,
+          toPayment: initialPaymentStatus,
+        });
+        const notificationBatch = await prepareOrderNotifications(tx, [event]);
+        const result: CreateOrderData = {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          version: order.version,
+          needsPaymentProof,
+        };
+        await tx.mutationIdempotency.create({
+          data: {
+            mutationId: idempotencyKey,
+            resultHash: JSON.stringify(result),
+            expiresAt: new Date(createdAt.getTime() + 24 * 60 * 60 * 1000),
+          },
+        });
+        return {
+          result,
+          mutation: {
+            orderId: order.id,
+            orderCode: order.orderCode,
+            createdById: actor.id,
+            logId: log.id,
+            typeNotification: TypeNotification.CREATE_ORDER,
+            recipients: notificationBatch.recipients,
+            pushDeliveryIds: notificationBatch.pushDeliveryIds,
+            version: order.version,
+          },
+        };
+      });
+
+      publishCommittedOrderMutation(actor, committed.mutation);
+      revalidatePath("/");
+      revalidatePath("/orders");
+      return orderResult.success(committed.result, "Tạo đơn hàng thành công.");
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const concurrentResult = await prisma.mutationIdempotency.findUnique({
+          where: { mutationId: idempotencyKey },
+          select: { resultHash: true, expiresAt: true },
+        });
+        if (concurrentResult?.resultHash && concurrentResult.expiresAt > new Date()) {
+          const concurrentData = parseStoredCreateOrderData(concurrentResult.resultHash);
+          if (concurrentData) {
+            return orderResult.success(concurrentData, "Đơn hàng đã được tạo trước đó.");
+          }
+        }
+        return orderResult.failure(orderErrors.duplicateOrderCode(orderCode));
       }
-      return orderResult.failure(orderErrors.duplicateOrderCode(orderCode));
+      if (error instanceof PaymentConfigurationError) {
+        return orderResult.failure(orderErrors.defaultBankAccountRequired());
+      }
+      logger.error("Unexpected create-order transaction failure", {
+        command: "order.create",
+        actorId: actor.id,
+        orderCode,
+        errorType: error instanceof Error ? error.name : "UnknownError",
+        errorCode: error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,
+      });
+      return orderResult.failure(orderErrors.createFailed());
     }
-    if (error instanceof PaymentConfigurationError) {
-      return orderResult.failure(orderErrors.defaultBankAccountRequired());
-    }
-    logger.error("Unexpected create-order transaction failure", {
-      command: "order.create",
-      actorId: actor.id,
-      orderCode,
-      errorType: error instanceof Error ? error.name : "UnknownError",
-      errorCode: error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,
-    });
-    return orderResult.failure(orderErrors.createFailed());
-  }
   }, { inputType: typeof input });
 }
