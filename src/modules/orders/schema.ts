@@ -10,7 +10,7 @@ export const createOrderSchema = z.object({
         .string()
         .trim()
         .regex(/^BH[0-9]{5}$/, "Mã đơn hàng phải có định dạng BH và 5 chữ số")
-        .length(8, "Mã đơn hàng phải có 8 ký tự"),
+        .length(7, "Mã đơn hàng phải có 7 ký tự"),
     customerName: z
         .string()
         .min(2, "Tên khách hàng phải từ 2 ký tự trở lên")
