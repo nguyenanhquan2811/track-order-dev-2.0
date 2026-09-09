@@ -207,8 +207,7 @@ export default function CreateOrderForm({
 
         // 1. Validate phía Client bằng Zod schema
         const code = orderCode.trim().toUpperCase().startsWith('BH') ?
-            orderCode.trim().toUpperCase() :
-            'BH' + orderCode.trim().toUpperCase();
+            orderCode.trim().toUpperCase() : 'BH' + orderCode.trim();
         const name = customerName.trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
 
         const formDataForZod = {

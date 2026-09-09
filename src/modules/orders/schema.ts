@@ -8,10 +8,9 @@ import { vndAmountStringSchema } from "@/modules/payments/domain/amount";
 export const createOrderSchema = z.object({
     orderCode: z
         .string()
-        .min(5, "Mã đơn hàng phải từ 5 ký tự trở lên")
-        .max(7, "Mã đơn hàng tối đa 7 ký tự")
+        .length(8, "Mã đơn hàng phải có 8 ký tự")
         .trim()
-        .regex(/^BH[0-9]{3,5}$/, "Mã đơn hàng phải có định dạng BH và 3–5 chữ số"),
+        .regex(/^BH[0-9]{5}$/, "Mã đơn hàng phải có định dạng BH và 5 chữ số"),
     customerName: z
         .string()
         .min(2, "Tên khách hàng phải từ 2 ký tự trở lên")
