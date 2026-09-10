@@ -22,11 +22,11 @@ describe("storage cleanup policy", () => {
     expect(usageLevel(BigInt(400_000_000), DATABASE_LIMIT_BYTES)).toBe("warning");
   });
 
-  it("CANCELLED đủ 30 ngày và mọi trạng thái khác đủ 90 ngày", () => {
-    expect(isOrderCleanupEligible({ orderStatus: OrderStatus.CANCELLED, createdAt: new Date("2026-08-03T05:00:00Z") }, now)).toBe(true);
-    expect(isOrderCleanupEligible({ orderStatus: OrderStatus.CANCELLED, createdAt: new Date("2026-08-04T05:00:00Z") }, now)).toBe(false);
-    expect(isOrderCleanupEligible({ orderStatus: OrderStatus.DELIVERING, createdAt: new Date("2026-06-04T05:00:00Z") }, now)).toBe(true);
-    expect(isOrderCleanupEligible({ orderStatus: OrderStatus.DELIVERED, createdAt: new Date("2026-06-05T05:00:00Z") }, now)).toBe(false);
+  it("mọi trạng thái đủ đúng 30 ngày mới được chọn cleanup", () => {
+    for (const orderStatus of Object.values(OrderStatus)) {
+      expect(isOrderCleanupEligible({ orderStatus, createdAt: new Date("2026-08-03T05:00:00.000Z") }, now)).toBe(true);
+      expect(isOrderCleanupEligible({ orderStatus, createdAt: new Date("2026-08-03T05:00:00.001Z") }, now)).toBe(false);
+    }
   });
 
   it("gom mọi thời điểm trong cùng ngày Việt Nam về một runDate", () => {

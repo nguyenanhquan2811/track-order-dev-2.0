@@ -16,14 +16,14 @@ export function ScrollToTopButton({
   thresholdY = 300,
   className,
 }: ScrollToTopButtonProps) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+  return <ScrollToTopControl key={`${pathname}:${targetId}:${thresholdY}`} targetId={targetId} thresholdY={thresholdY} className={className} />;
+}
+
+function ScrollToTopControl({ targetId, thresholdY = 300, className }: ScrollToTopButtonProps) {
+  const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    // Reset khi chuyển trang
-    setIsVisible(false);
-
     const targetElement = targetId ? document.getElementById(targetId) : null;
 
     if (targetElement && typeof IntersectionObserver !== "undefined") {
@@ -51,22 +51,13 @@ export function ScrollToTopButton({
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
+    const frame = requestAnimationFrame(handleScroll);
 
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [pathname, targetId, thresholdY]);
-
-  // Điều khiển unmount sau animation thoát
-  useEffect(() => {
-    if (isVisible) {
-      setMounted(true);
-    } else {
-      const timer = setTimeout(() => {
-        setMounted(false);
-      }, 250);
-      return () => clearTimeout(timer);
-    }
-  }, [isVisible]);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [targetId, thresholdY]);
 
   const scrollToTop = () => {
     window.scrollTo({
@@ -74,10 +65,6 @@ export function ScrollToTopButton({
       behavior: "smooth",
     });
   };
-
-  if (!mounted && !isVisible) {
-    return null;
-  }
 
   const combinedClassName = [
     styles.button,
@@ -92,6 +79,8 @@ export function ScrollToTopButton({
       type="button"
       className={combinedClassName}
       onClick={scrollToTop}
+      aria-hidden={!isVisible}
+      tabIndex={isVisible ? 0 : -1}
       aria-label="Quay lại đầu trang"
       title="Quay lại đầu trang"
     >

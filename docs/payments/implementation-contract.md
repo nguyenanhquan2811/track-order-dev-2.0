@@ -1,12 +1,11 @@
 # Auto-confirm payment — implementation contract
 
-Ngày hiệu lực: 2026-08-28. Đây là contract hiện hành. `auto-confirm-payment.md` và
-`phase-4-handover.md` chỉ là tài liệu lịch sử khi có mâu thuẫn.
+Contract nền tảng ngày 28/08/2026. Khi có thay đổi sau ngày này, ưu tiên mã nguồn, migration và [hướng dẫn bảo trì](../../agent.md). Cấu hình triển khai theo [deploy-instructions.md](deploy-instructions.md).
 
 ## Contract nghiệp vụ
 
 - VND nguyên dương, tối đa 13 chữ số; database dùng `BigInt`, boundary dùng decimal string.
-- Order mới khác `CASH` bắt buộc có amount, một active `PaymentIntent` và một provider request khi provider là payOS.
+- Điều kiện amount, tài khoản nhận tiền và tạo intent/request phụ thuộc cấu hình thanh toán hiện tại; xem `src/modules/orders/application/commands/createOrder.ts` và migration `20260829100000_allow_order_creation_without_payment_account`. Không áp yêu cầu payment cho mọi đơn khi tính năng đang tắt.
 - State matrix Order payment giữ nguyên: mọi trường hợp thiếu/thừa/chia nhiều lần hoặc không xác định chuyển `AWAIT_APPROVAL`; `PAID` terminal.
 - Auto path chỉ nhận đúng một inbound transaction khớp amount, destination account, currency, active intent và chưa được allocate.
 - Manual path có thể allocate nhiều transaction vào một intent; một transaction không thể có hai active allocations.
@@ -16,7 +15,7 @@ Ngày hiệu lực: 2026-08-28. Đây là contract hiện hành. `auto-confirm-p
 ## Contract provider
 
 - Provider mặc định là **payOS**. SePay chỉ là adapter dự phòng, không được chạy đồng thời với payOS.
-- `Order.orderCode`/`PaymentIntent.paymentCode` vẫn là mã nghiệp vụ `BH` + 3–5 chữ số.
+- Đơn mới bắt buộc `Order.orderCode` có dạng `BH` + đúng 5 chữ số (7 ký tự). Bộ đối soát vẫn nhận `PaymentIntent.paymentCode` dạng `BH` + 3–5 chữ số để xử lý mã cũ; không dùng quy tắc tương thích này để tạo đơn mới.
 - `PaymentProviderRequest.providerOrderCode` là số duy nhất gửi payOS; không dùng trực tiếp chuỗi `BH...`.
 - Tạo/sửa Order không gọi network trong DB transaction. Transaction chỉ tạo `PaymentProviderRequest(PENDING)`; worker provision sau commit.
 - QR công khai phải render đúng `qrPayload` payOS trả về. Không tái tạo một QR khác cho payOS.
@@ -26,7 +25,7 @@ Ngày hiệu lực: 2026-08-28. Đây là contract hiện hành. `auto-confirm-p
 - Webhook registration probe `VQRIO123` được acknowledge nhưng không ghi thành giao dịch kế toán.
 - Provider response phải khớp order code, amount, description, BIN và account allowlist trước khi trạng thái `READY`.
 - Khi intent bị supersede/cancel, việc hủy payment link chạy retry bất đồng bộ. Thanh toán vào intent cũ luôn vào manual review.
-- Hard-delete Order chỉ được phép khi chưa có hoạt động tài chính và mọi provider request liên quan đã được payOS xác nhận `CANCELLED`; sau đó request phải được xóa trước intent.
+- Xóa Order thủ công chỉ được phép khi chưa có hoạt động tài chính và mọi provider request liên quan đã được payOS xác nhận `CANCELLED`; sau đó request phải được xóa trước intent.
 
 ## Lifecycle provider request
 
@@ -70,6 +69,4 @@ PAYMENT_PUBLIC_REALTIME_ENABLED=false
 PAYMENT_EVIDENCE_ENABLED=false
 ```
 
-## Baseline sau refactor
-
-Ngày 2026-08-29, local gate đạt 74 test files với 299 tests; payment regression suite đạt 84 tests và Prisma schema hợp lệ. Production acceptance vẫn phải theo `production-rollout.md`, không được suy diễn từ kết quả local này.
+Auto cleanup Storage có chính sách riêng và có thể xóa dữ liệu thanh toán liên quan; xem mục 11 trong [hướng dẫn bảo trì](../../agent.md) trước khi bật.

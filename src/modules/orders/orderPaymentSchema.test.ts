@@ -25,9 +25,12 @@ describe("order amount contract", () => {
     expect(createOrderSchema.safeParse({ ...base, paymentStatus: PaymentStatus.CASH, totalAmount: "100000" }).success).toBe(true);
   });
 
-  it("locks payment codes to BH plus 3–5 digits", () => {
-    expect(createOrderSchema.safeParse({ ...base, orderCode: "BH123", totalAmount: "1" }).success).toBe(true);
-    expect(createOrderSchema.safeParse({ ...base, orderCode: "BH12", totalAmount: "1" }).success).toBe(false);
-    expect(createOrderSchema.safeParse({ ...base, orderCode: "BH123456", totalAmount: "1" }).success).toBe(false);
+  it("requires BH plus exactly 5 digits for new orders", () => {
+    for (const orderCode of ["BH00000", "BH12345", "BH99999", " BH12345 "]) {
+      expect(createOrderSchema.safeParse({ ...base, orderCode, totalAmount: "1" }).success).toBe(true);
+    }
+    for (const orderCode of ["BH12", "BH123", "BH1234", "BH123456", "bh12345", "BH12A45"]) {
+      expect(createOrderSchema.safeParse({ ...base, orderCode, totalAmount: "1" }).success).toBe(false);
+    }
   });
 });

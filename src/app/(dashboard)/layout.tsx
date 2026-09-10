@@ -47,7 +47,7 @@ export default async function DashboardLayout({
   const navDefinitions = [
     ["/help", A.HELP.PAGE_VIEW],
     ["/", A.DASHBOARD.PAGE_VIEW], ["/orders", A.ORDER.LIST_VIEW],
-    ["/orders?tackStatus=action_needed", A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW],
+    ["/orders?taskStatus=action_needed", A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW],
     ["/orders?taskStatus=action_needed&ownByMe=own", A.NAVIGATION.ORDER_INCOMPLETE_OWN_VIEW],
     ["/generateLinkTracking", A.TRACKING.MANAGE_PAGE_VIEW], ["/payments/review", A.PAYMENT.REVIEW_QUEUE_VIEW],
     ["/audit", A.AUDIT.ORDER_HISTORY_VIEW], ["/settings/calendar", A.CALENDAR.MANAGE_PAGE_VIEW],

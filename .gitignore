@@ -1,8 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
-
+node_modules/
 
 # testing
 /coverage
@@ -39,13 +38,27 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# docs files vs md
+# Local notes are excluded; keep the customer documentation explicitly.
 *.md
-!README.md
-!agent.md
-!/docs/
+!/README.md
+!/agent.md
 
- 
-# note module
-node_modules
-
+# Documentation allowlist (handover packages and drafts stay local).
+/docs/**
+!/docs/README.md
+!/docs/technical-guide.md
+!/docs/notification/
+!/docs/notification/web-push-rollout.md
+!/docs/notification/supabase-web-push-cron.sql
+!/docs/payments/
+!/docs/payments/deploy-instructions.md
+!/docs/payments/implementation-contract.md
+!/docs/payments/supabase-payment-cron.sql
+!/docs/payments/adr/
+!/docs/payments/adr/0001-payment-boundary-and-source-of-truth.md
+!/docs/payments/adr/0002-provider-identity-and-idempotency.md
+!/docs/payments/adr/0003-financial-retention-and-order-deletion.md
+!/docs/payments/adr/0004-public-payment-realtime.md
+!/docs/storageManagement/
+!/docs/storageManagement/auto-clean-rollout.md
+!/docs/storageManagement/storage-management-supabase-cron.sql

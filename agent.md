@@ -1,4 +1,8 @@
-# Bàn giao kiến trúc dự án
+# Track Order Status App — Hướng dẫn kỹ thuật và bảo trì
+
+**Ngày rà soát tài liệu:** 10/09/2026. **Đối tượng:** lập trình viên và người bảo trì tiếp nhận dự án.
+
+Hướng dẫn cài đặt, biến môi trường, triển khai nằm trong [README.md](README.md). Tài liệu này không thay thế biên bản nghiệm thu; chưa xác nhận CI hoặc production đã hoạt động.
 
 Tài liệu này mô tả trạng thái source code hiện tại để developer hoặc coding agent tiếp tục bảo trì an toàn. Khi tài liệu cũ mâu thuẫn với code, ưu tiên `prisma/schema.prisma`, migration mới nhất, state machine và implementation hiện tại.
 
@@ -12,7 +16,9 @@ Tài liệu này mô tả trạng thái source code hiện tại để developer
 - Audit log và notification inbox bền vững.
 - Supabase Realtime cho tín hiệu cập nhật nhanh và Web Push qua durable outbox.
 - Link tracking công khai có thể thu hồi, giới hạn tốc độ và tự hết hạn.
-- Quản lý user, role, lịch nghỉ và cấu hình ngày/giờ làm việc.
+- Quản lý user, role, phương tiện, lịch nghỉ và cấu hình ngày/giờ làm việc.
+- Thanh toán tự động qua provider, đối soát, hàng chờ duyệt và ảnh xác nhận thanh toán.
+- Dashboard dung lượng và worker dọn dữ liệu; hướng dẫn sử dụng theo nhóm người dùng.
 
 Stack hiện tại: Next.js 16, React 19, TypeScript, Prisma 6, PostgreSQL/Supabase, Auth.js/NextAuth 5 beta, Zod, Vitest và ESLint.
 
@@ -25,9 +31,8 @@ public module adapter (actions.ts, queries.ts)
     ↓
 application command/query
     ↓
-domain rule + authorization policy
-    ↓
-infrastructure (Prisma, Auth, Supabase, logging, rate limit)
+application sử dụng domain rule và authorization policy
+application gọi infrastructure (Prisma, Auth, Supabase, logging, rate limit)
 ```
 
 Các quy tắc bắt buộc:
@@ -39,7 +44,8 @@ Các quy tắc bắt buộc:
 5. `src/shared/` không import ngược từ `src/app/`.
 6. Client Component không được import Prisma, Supabase admin hoặc utility server-only.
 7. Ẩn nút trên UI không phải kiểm tra bảo mật. Mọi read/mutation phải áp actor, permission và row visibility phía server.
-8. Chạy `npm run lint:boundaries` sau khi thay đổi import. Script cũng phát hiện cycle.
+8. Dùng `authorizeBusinessAction` và registry tại `src/lib/authorization/` cho chính sách nghiệp vụ mới; không rải kiểm tra permission/role trực tiếp ở UI hoặc command.
+9. Chạy `npm run lint:boundaries` sau khi thay đổi import hoặc phân quyền. Script kiểm tra cycle và giới hạn nơi truy cập permission; các ngoại lệ đang có trong script không phải khuôn mẫu để mở rộng logic cũ.
 
 ## 3. Cấu trúc thư mục
 
@@ -62,12 +68,17 @@ src/
     roles/                   # Role/permission management
     calendar/                # Ngày nghỉ và giờ làm việc
     audit/                   # Truy vấn lịch sử thao tác
+    payments/                # Intent, provider, webhook, đối soát, evidence và worker
+    storage-management/      # Metrics, cleanup run/item và worker
+    vehicles/                # Quản lý phương tiện
+    help/                    # Nội dung hướng dẫn theo đối tượng
   infrastructure/            # DB, Auth, request context, logger, CSP, rate limit
-  lib/                       # Supabase client và crypto helper
+  lib/                       # Supabase client, crypto và authorization kernel
+    authorization/           # Business action, policy registry, scope, capability
   permissions/               # Registry mã quyền dùng thống nhất
   shared/                    # Component, context, hook và utility dùng chung
   __tests__/                 # Test domain, security, authorization và query
-docs/                        # Tài liệu refactor và rollout Web Push
+docs/                        # Hướng dẫn kỹ thuật, cấu hình và SQL cron
 public/sw.js                 # Service worker Web Push
 ```
 
@@ -85,10 +96,11 @@ public/sw.js                 # Service worker Web Push
 
 ### Order read và row visibility
 
-- `src/modules/authz/policies/orderVisibility.ts` là nguồn rule chính cho scope đơn hàng.
-- List, detail, dashboard, audit, tracking generation và command phải dùng cùng policy tương ứng.
-- Query danh sách dùng cursor ổn định theo `(createdAt, id)`; filter phải chạy trong Prisma trước `take`.
-- `order:view:entire` cho phép nhìn toàn bộ. Sales chủ yếu thấy đơn do mình tạo; delivery thấy đơn được giao cho mình và, ở list, đơn chưa có người giao.
+- Nguồn chính sách hiện tại là `src/lib/authorization/business-actions.ts`, `business-policy-registry.server.ts`, `authorize-business-action.server.ts` và `scopes/order-scope.server.ts`.
+- `src/modules/authz/policies/orderVisibility.ts` là adapter tương thích: `buildOrderVisibilityWhere` chuyển sang scope resolver mới. `canActorAccessOrder` còn giữ nhánh theo role để bảo toàn hành vi cũ; không dùng để định nghĩa policy mới.
+- Scope được giải theo hành động. List có thể cho thấy đơn chưa gán để phục vụ hàng chờ giao hàng; quyền thấy ở list không mặc nhiên cấp quyền mở detail.
+- UI lấy capability để hiển thị thao tác, nhưng command vẫn phải kiểm tra lại actor và context từ database.
+- Query danh sách dùng cursor ổn định theo `(createdAt, id)`; áp scope và filter trong Prisma trước phân trang. Khi sửa dashboard/audit/tracking, kiểm tra policy và các test tương ứng, không suy diễn chỉ từ tên role.
 
 ### Order mutation
 
@@ -104,7 +116,8 @@ public/sw.js                 # Service worker Web Push
 - Hệ thống hiện tại **hard-delete** order bằng optimistic concurrency.
 - `OrderStatusLog`, `DeliveryPhoto` và `TrackingToken` bị cascade theo order. `NotificationEvent`/`UserNotification` giữ snapshot và FK nullable để notification xóa đơn vẫn đọc được.
 - Sau khi database commit, server cố xóa object trong bucket `photos`; lỗi Storage chỉ được log và không khôi phục dữ liệu database.
-- Một số đoạn trong `docs/refactor-architecture-and-flows.md` vẫn mô tả soft delete của giai đoạn refactor trước. Migration `20260824150000_hard_delete_order_logs` và `20260824163000_remove_order_soft_delete` cùng code hiện tại mới là nguồn đúng.
+- Xóa thủ công bị chặn nếu có allocation, evidence, review hoặc quyết định tài chính được kiểm tra trong `deleteOrder.ts`; provider request phải ở trạng thái `CANCELLED`. Không bỏ các chặn này khi sửa giao diện hoặc xử lý lỗi FK.
+- Auto cleanup dùng quy trình riêng, xem mục quản lý dung lượng bên dưới; không suy ra rằng các chặn xóa thủ công cũng áp dụng cho cleanup.
 
 ### Upload ảnh
 
@@ -113,7 +126,7 @@ public/sw.js                 # Service worker Web Push
 - MIME được chấp nhận: JPEG, PNG, WebP và HEIC. Giới hạn ticket hiện tại là 5 MB mỗi ảnh; tối đa 10 ảnh trong một lần finalize.
 - Storage path do server tạo theo `orders/{orderId}/{photoType}/{actorId}-{uuid}.{ext}`. Không cho client tự chọn path.
 - `DeliveryPhoto.filePath` là storage key unique, không phải public URL.
-- Khi upload/finalize lỗi, client gọi discard theo best effort. Nên cấu hình Storage lifecycle để dọn upload dở dang khi browser đóng giữa luồng.
+- Khi upload/finalize lỗi, client gọi discard theo best effort. Nếu browser đóng giữa luồng, cần theo dõi object mồ côi; không coi discard là bảo đảm mọi object đều được dọn.
 
 ### Notification, Realtime và Web Push
 
@@ -173,23 +186,20 @@ Không chạy `prisma db push` để thay thế migration.
 3. Chỉ select field cần dùng; public DTO không được lộ internal field.
 4. Pagination phải deterministic và không filter sau `take`.
 
-## 7. Biến môi trường và dịch vụ ngoài
+## 7. Cấu hình và dịch vụ ngoài
 
-Nhóm bắt buộc để chạy đầy đủ:
+Danh sách biến và lệnh cài đặt được duy trì tại [README.md](README.md) và [.env.example](.env.example), không lưu giá trị secret thật trong tài liệu.
 
-- Database: `DATABASE_URL`, `DIRECT_URL`.
-- Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
-- Auth/origin: `AUTH_SECRET`, `AUTH_URL`; production nên có `APP_URL`.
-- Turnstile: `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`.
-- Realtime: `SUPABASE_JWT_SECRET`, `CHANNEL_SECRET`.
-- Web Push: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `PUSH_WORKER_SECRET`.
+Các điểm cần giữ khi bảo trì:
 
-Lưu ý drift hiện tại của `.env.example`:
-
-- `APP_URL` được code hỗ trợ nhưng chưa có sẵn trong example.
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` chưa được code đọc; browser client đang dùng `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-- `TRACKING_ENCRYPTION_KEY` chưa được code đọc sau khi tracking chuyển sang opaque token.
-- `SEED_DEMO_DATA` và `SEED_DEMO_PASSWORD` chỉ dành cho seed local và không nên để lại ở production.
+- Next.js có thể ưu tiên `.env.local`; Prisma CLI hiện nạp `dotenv/config`. Tránh để runtime và migration trỏ khác database.
+- `.env.product` và các file đặt tên riêng không được npm scripts tự chọn.
+- `APP_URL` đã có trong `.env.example`. Origin production bắt buộc HTTPS; xem `src/infrastructure/appOrigin.ts`.
+- Browser đọc `NEXT_PUBLIC_SUPABASE_ANON_KEY`. `SUPABASE_SERVICE_ROLE_KEY` và `SUPABASE_JWT_SECRET` chỉ ở server; không đổi tên thành biến public.
+- `TRACKING_ENCRYPTION_KEY` không được luồng tracking hiện tại dùng.
+- Web Push, thanh toán và auto cleanup là tích hợp có cấu hình riêng, không phải điều kiện để seed demo.
+- `SEED_DEMO_DATA`/`SEED_DEMO_PASSWORD` chỉ dành cho local/test. Seed bị chặn ở production và không reset mật khẩu tài khoản đã tồn tại.
+- Chưa có script bootstrap production chuyên biệt: khi bàn giao database mới, phải giải quyết dữ liệu nền và admin trước nghiệm thu, không bỏ chặn seed để tạo demo.
 
 Không log secret, raw tracking token, password, Supabase service-role key, Web Push endpoint/key hoặc dữ liệu nhạy cảm của khách hàng.
 
@@ -222,5 +232,46 @@ Khi lỗi tích hợp:
 - `next.config.ts` đặt Server Action body limit 4 MB, nhưng luồng ảnh chính upload trực tiếp lên Storage nên không đưa buffer ảnh qua Server Action.
 - Output build là `standalone`; vẫn cần chạy migration riêng, build không tự apply migration.
 - Realtime/Push là eventual side effect sau commit. Database inbox và dữ liệu order mới là nguồn phục hồi.
-- Cần backup và smoke-test đủ các role `admin`, `sales`, `coordinator`, `delivery`, `accountant` trước rollout thay đổi authorization hoặc migration.
-- Tài liệu rollout Web Push chi tiết nằm ở `docs/web-push-rollout.md`; tài liệu refactor dài nằm ở `docs/refactor-architecture-and-flows.md`, nhưng phải đối chiếu các migration mới hơn ngày tài liệu đó.
+- Cần backup và kiểm tra thực tế đủ các role `admin`, `sales`, `coordinator`, `delivery`, `accountant` trước rollout thay đổi authorization hoặc migration.
+- SQL cron được duy trì tại [Web Push](docs/notification/supabase-web-push-cron.sql), [thanh toán](docs/payments/supabase-payment-cron.sql) và [Storage](docs/storageManagement/storage-management-supabase-cron.sql). Kiểm tra URL, secret và lịch đã tồn tại trước khi áp dụng.
+
+## 10. Thanh toán tự động
+
+Điểm vào công khai của module nằm tại `src/modules/payments/`; nghiệp vụ trong `application/`, quy tắc trong `domain/`, adapter bên ngoài trong `providers/`.
+
+- `PaymentIntent` biểu diễn yêu cầu thanh toán; `PaymentProviderRequest` theo dõi yêu cầu với provider.
+- `WebhookInbox`, `BankTransaction` và `ProviderTransactionIdentifier` lưu dữ liệu nhận/định danh giao dịch; giữ cơ chế chống xử lý trùng khi sửa webhook hoặc worker.
+- `PaymentAllocation` lưu phân bổ; `PaymentReviewCase` phục vụ hàng chờ; `PaymentAuditEvent` lưu vết. Không chỉ sửa `Order.paymentStatus` rồi bỏ qua các bản ghi liên quan.
+- Evidence gồm submission, file và upload ticket; token công khai và scope phải được xác minh trước khi đọc/ghi.
+- payOS là provider mặc định, SePay là adapter dự phòng. Credential và xác minh webhook nằm phía server.
+- `resolvePaymentFeatures` trong `config.ts` kết hợp flag môi trường và database: tự duyệt cần bật feature, webhook ingest, auto approval ở cả hai nơi và tắt shadow mode. Evidence cũng cần bật ở cả hai nơi.
+- Không bật tất cả flag chỉ để xử lý một lỗi cấu hình. Test thay đổi bằng fixture/provider mock trước, rồi nghiệm thu tích hợp ở staging.
+
+Worker API nằm dưới `/api/internal/payments/`: `process`, `provision`, `reconcile`, `retention` và `health`. Dùng Bearer `PAYMENT_WORKER_SECRET`. Health trả trạng thái qua GET; cron cấu hình theo SQL đã liên kết ở mục 9.
+
+Khi sửa thanh toán, chạy các test liên quan trong module, test route webhook, test chuyển trạng thái đơn/thanh toán và `npm run ci` trước khi bàn giao thay đổi.
+
+## 11. Quản lý dung lượng và auto cleanup
+
+Nguồn triển khai: `src/modules/storage-management/`; dữ liệu theo dõi gồm `StorageManagementState`, `StorageCleanupRun`, `StorageCleanupItem`. Dashboard yêu cầu quyền `system_setting:view_manage`; endpoint `/api/internal/storage/maintenance` dùng Bearer `CRON_SECRET`.
+
+Các hằng số hiện tại trong `constants.ts`:
+
+- Mốc dung lượng dùng trong tính toán: database 500.000.000 byte, Storage 1.000.000.000 byte. Đây là cấu hình trong source, không phải xác nhận hạn mức dịch vụ thực tế của tài khoản.
+- Cảnh báo từ 80%, ngưỡng kích hoạt cleanup từ 90%.
+- Chọn tối đa 200 đơn cho một run; mốc giữ đơn hiện là 30 ngày tính theo `createdAt` cho cả đơn hủy và đơn khác.
+- Ngày run tính theo `Asia/Ho_Chi_Minh`; có lease và retry thao tác Storage.
+
+**Điểm phải xác nhận trước khi bật:** bộ chọn hiện không giới hạn chỉ đơn đã giao; đơn đủ tuổi có thể được chọn dù còn đang xử lý. Cleanup có thể xóa allocation, evidence, review, provider request và intent liên quan, đồng thời tách tham chiếu audit. Đây là luồng khác với xóa thủ công có chặn hoạt động tài chính.
+
+Giữ `STORAGE_AUTO_CLEANUP_ENABLED=false` đến khi đơn vị tiếp nhận xác nhận chính sách lưu giữ, backup và kết quả thử trên staging. Khi tắt, worker dừng tạo/xử lý cleanup nhưng vẫn có thể cập nhật metrics. Khi sửa cleanup, kiểm tra cả trạng thái database lẫn object Storage và khả năng tiếp tục sau lỗi.
+
+## 12. Quy trình tiếp nhận và cập nhật tài liệu
+
+1. Ghi commit SHA thực giao, môi trường và các thay đổi chưa commit; không coi tên thư mục hoặc version package là bằng chứng phiên bản triển khai.
+2. Thực hiện cài đặt theo README trên môi trường riêng. Ghi kết quả CI và kiểm tra tích hợp, không đánh dấu đạt chỉ vì đọc source.
+3. Xác nhận admin, biến môi trường, cron, feature flag và backup theo [README](README.md) và [tài liệu kỹ thuật](docs/technical-guide.md).
+4. Với mỗi thay đổi schema/phân quyền/thanh toán/cleanup, cập nhật mục tương ứng trong tài liệu cùng thay đổi code.
+5. Nếu triển khai gặp lỗi, chỉ quay lại bản ứng dụng khi tương thích schema hiện tại. Migration không tự rollback cùng ứng dụng; phục hồi database phải theo phương án đã kiểm thử.
+
+Phạm vi lần rà soát tài liệu này: đối chiếu source, đường dẫn và lệnh được mô tả. Chưa chạy CI, triển khai production, thử khôi phục hoặc chuyển quyền tài sản trong lần rà soát này. Các kết quả đó phải được ghi nhận riêng trong biên bản bàn giao.
