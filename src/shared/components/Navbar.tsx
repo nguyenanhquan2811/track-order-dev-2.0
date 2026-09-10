@@ -259,8 +259,8 @@ export function Navbar(
             <div className={styles.dashboard}>
                 {/* brand dashboard */}
                 <div className={styles.brand}>
-                    <p className={styles.brandEyebrow}>DEMO</p>
-                    <h1 className={styles.brandTitle}>Track Order Status App</h1>
+                    <p className={styles.brandEyebrow}>Thuận Phúc</p>
+                    <h1 className={styles.brandTitle}>Track Order</h1>
                 </div>
 
                 {/* header dashboard */}

@@ -298,6 +298,16 @@
   justify-items: center;
   gap: 0.25rem;
   min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: transform 150ms ease;
+}
+
+.trendDay:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .trendTrack {
@@ -334,9 +344,10 @@
   border-radius: 2px 2px 0 0;
 }
 
+.trendDay:hover .trendStack,
 .trendTrack:hover .trendStack {
-  filter: brightness(1.15);
-  transform: scaleY(1.02);
+  filter: brightness(1.18);
+  transform: scaleY(1.03);
   transform-origin: bottom;
 }
 
@@ -373,6 +384,11 @@
   line-height: 1.1;
   text-align: center;
   white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.trendDay:hover time {
+  color: var(--color-text);
 }
 
 .trendBars.trendCompact .trendDay time {

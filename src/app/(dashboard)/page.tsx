@@ -328,12 +328,20 @@ export default async function DashboardHomePage({
                       .map((status) => `${STATUS_LABELS[status]}: ${day.statusCounts[status]}`)
                       .join(", ");
 
+                    const dayDateStr = day.date;
+                    const dayQuery = `startDate=${dayDateStr}&endDate=${dayDateStr}`;
+
                     return (
-                      <div className={styles.trendDay} key={day.date}>
+                      <Link
+                        key={dayDateStr}
+                        href={`/orders?${dayQuery}`}
+                        className={styles.trendDay}
+                        prefetch={false}
+                        title={`Ngày ${displayDate(dayDateStr)}: ${day.totalOrders} đơn${detail ? ` (${detail})` : ""}. Bấm để xem trên bảng đơn hàng.`}
+                        aria-label={`Ngày ${displayDate(dayDateStr)}: ${day.totalOrders} đơn. Xem trên bảng đơn hàng.`}
+                      >
                         <div
                           className={styles.trendTrack}
-                          title={`${displayDate(day.date)} — ${day.totalOrders} đơn. ${detail}`}
-                          aria-label={`${displayDate(day.date)}: ${day.totalOrders} đơn. ${detail}`}
                         >
                           <div className={styles.trendStack} style={{ height: `${barHeight}%` }}>
                             {STATUS_ORDER.map((status) => day.statusCounts[status] > 0 && (
@@ -346,8 +354,8 @@ export default async function DashboardHomePage({
                           </div>
                         </div>
                         <strong>{day.totalOrders}</strong>
-                        <time dateTime={day.date}>{displayShortDate(day.date)}</time>
-                      </div>
+                        <time dateTime={dayDateStr}>{displayShortDate(dayDateStr)}</time>
+                      </Link>
                     );
                   })}
                 </div>
