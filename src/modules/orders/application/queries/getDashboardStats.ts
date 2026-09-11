@@ -94,7 +94,7 @@ export async function getDashboardStats(
     }),
     prisma.$queryRaw<DailyStatusRow[]>(Prisma.sql`
       SELECT
-        TO_CHAR("createdAt" AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "date",
+        TO_CHAR("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "date",
         "orderStatus",
         COUNT(*) AS "totalOrders"
       FROM "orders"

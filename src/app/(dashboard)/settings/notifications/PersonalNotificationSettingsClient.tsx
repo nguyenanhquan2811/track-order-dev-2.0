@@ -92,10 +92,10 @@ export function PersonalNotificationSettingsClient({ initialSettings }: Personal
             })}
 
             <div className={styles.saveBar}>
-                {message && <p className={isError ? styles.errorMessage : styles.successMessage}>{message}</p>}
                 <button type="button" className={styles.saveButton} onClick={handleSave} disabled={isPending}>
                     {isPending ? "Đang lưu..." : "Lưu"}
                 </button>
+                {message && <p className={isError ? styles.errorMessage : styles.successMessage}>{message}</p>}
             </div>
         </div>
     );

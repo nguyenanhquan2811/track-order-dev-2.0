@@ -2,7 +2,7 @@
 
 **Ngày rà soát tài liệu:** 10/09/2026. **Đối tượng:** người tiếp nhận triển khai và vận hành.
 
-Tài liệu mô tả mã nguồn trong workspace tại thời điểm rà soát; không xác nhận trạng thái production hoặc kết quả nghiệm thu. Quy tắc kỹ thuật và bảo trì nằm trong [agent.md](agent.md). Phiên bản triển khai phải được ghi nhận bằng commit SHA, không suy ra từ tên thư mục.
+Tài liệu mô tả mã nguồn trong workspace tại thời điểm rà soát. Quy tắc kỹ thuật và bảo trì nằm trong [agent.md](agent.md).
 
 Ứng dụng quản lý và theo dõi đơn hàng: phân quyền nhân viên, điều phối giao hàng, quản lý thanh toán, lưu ảnh minh chứng, chia sẻ link tra cứu công khai và gửi thông báo.
 
@@ -364,12 +364,11 @@ Với source và dependencies đầy đủ trên server:
 npm ci
 npm run db:deploy
 npm run build
-npm run start
 ```
 
-Đặt reverse proxy HTTPS phía trước ứng dụng và cấu hình origin tương ứng. Dùng trình quản lý tiến trình của máy chủ để giữ ứng dụng chạy sau khi đóng terminal.
+Đặt reverse proxy HTTPS phía trước ứng dụng và cấu hình origin tương ứng, gồm header `X-Forwarded-Host` và `X-Forwarded-Proto: https`. Dùng trình quản lý tiến trình của máy chủ để giữ ứng dụng chạy sau khi đóng terminal.
 
-Ngoài Vercel, `next.config.ts` bật output `standalone`. Nếu đóng gói theo cách này, sau build cần đưa tài nguyên tĩnh vào gói:
+Ngoài Vercel, `next.config.ts` bật output `standalone`. Chạy server bằng entrypoint standalone dưới đây; `npm run start` gọi `next start` và Next.js cảnh báo không hỗ trợ output này. Sau build, đưa tài nguyên tĩnh vào gói và khởi động:
 
 ```bash
 cp -R public .next/standalone/
@@ -438,7 +437,7 @@ Giữ flag `false` để kiểm tra endpoint và dashboard trước. Chỉ bật
 
 - `npm run dev`: chạy development server.
 - `npm run build`: sinh Prisma Client và build production.
-- `npm run start`: chạy production server sau build.
+- `npm run start`: gọi `next start`, chỉ dùng với build không bật standalone; cấu hình máy chủ hiện tại dùng lệnh tại mục 9.4.
 - `npm run lint`: chạy ESLint.
 - `npm run lint:check`: chạy ESLint, không chấp nhận warning.
 - `npm run lint:boundaries`: kiểm tra ranh giới import và import cycle.
@@ -494,7 +493,7 @@ Kiểm tra đủ bộ VAPID key hợp lệ, quyền thông báo của trình duy
 
 ### `npm run start` báo chưa có production build
 
-Chạy `npm run build` thành công trước. Nếu chỉ cần phát triển local, dùng `npm run dev`.
+Chạy `npm run build` thành công trước. Với output standalone mặc định ngoài Vercel, chạy server theo mục 9.4. Nếu chỉ cần phát triển local, dùng `npm run dev`.
 
 ## 13. Tài liệu và vị trí mã nguồn
 
