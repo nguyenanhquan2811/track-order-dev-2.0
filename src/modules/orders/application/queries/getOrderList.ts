@@ -172,20 +172,34 @@ export function buildOrderListWhere(
   );
 }
 
+const ORDER_LIST_SELECT = {
+  id: true,
+  version: true,
+  orderCode: true,
+  customerName: true,
+  deliveryAddress: true,
+  orderType: true,
+  orderDelivery: true,
+  orderStatus: true,
+  paymentStatus: true,
+  slaDeadline: true,
+  createdAt: true,
+  dispatchNote: true,
+  createdBy: { select: { name: true } },
+  deliveryPerson: { select: { id: true, name: true } },
+} satisfies Prisma.OrderSelect;
+
 export async function getOrderList(actor: Actor, rawInput: unknown) {
   return runOrderOperation("order.list", async () => {
     const plan = buildOrderListWhere(actor, rawInput);
     if (!plan.success) return plan;
     const { where, input } = plan.data;
     const rows = await prisma.order.findMany({
-    where,
-    take: input.take + 1,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    include: {
-      createdBy: { select: { id: true, name: true, phone_number: true } },
-      deliveryPerson: { select: { id: true, name: true, phone_number: true } },
-    },
-  });
+      where,
+      take: input.take + 1,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: ORDER_LIST_SELECT,
+    });
 
     const hasMore = rows.length > input.take;
     const orders = hasMore ? rows.slice(0, input.take) : rows;
@@ -197,4 +211,22 @@ export async function getOrderList(actor: Actor, rawInput: unknown) {
       nextCursor: hasMore && last ? encodeOrderCursor(last) : null,
     }, "Tải danh sách đơn hàng thành công.");
   }, { inputType: typeof rawInput });
+}
+
+/** Recheck visibility AND current filters; missing IDs tell the client to remove rows. */
+export async function getOrderListUpdates(actor: Actor, rawInput: unknown, rawIds: unknown) {
+  return runOrderOperation("order.listUpdates", async () => {
+    const ids = z.array(z.coerce.number().int().positive()).min(1).max(100).safeParse(rawIds);
+    const filters = OrderListSchema.safeParse(rawInput);
+    if (!ids.success || !filters.success) return orderResult.failure(orderErrors.invalidInput());
+    const plan = buildOrderListWhere(actor, { ...filters.data, cursor: undefined });
+    if (!plan.success) return plan;
+    const changedIds = [...new Set(ids.data)];
+    const orders = await prisma.order.findMany({
+      where: { AND: [plan.data.where, { id: { in: changedIds } }] },
+      select: ORDER_LIST_SELECT,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return orderResult.success({ orders, changedIds });
+  });
 }

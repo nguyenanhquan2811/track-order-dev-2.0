@@ -1,110 +1,89 @@
 "use client";
-import { useEffect, useCallback, useRef, useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { REALTIME_BROWSER_EVENTS } from "@/modules/realtime/browserEvents";
 
-/**
- * Subscribes to the realtime refresh event with optional orderId filter.
- * When orderId is provided, only refreshes when the event matches that order.
- * Supports dirty form guard to prevent clobbering unsaved data.
- * 
- * Fixes P1.2: Scoped refresh instead of global router.refresh() for all mutations
- * Fixes P1.8: Guard prevents clobbering form state
- */
+/** null means reconnect/overflow: reconcile a complete snapshot. */
+export type RealtimeRefresh = (orderIds: number[] | null) => Promise<void>;
+
 export function useRealtimeRefresh({
-  orderId,
-  currentVersion,
-  isDirty = false,
-  debounceMs = 800,
-  minIntervalMs = 5_000,
+  orderId, currentVersion, isDirty = false, debounceMs = 800, minIntervalMs = 5_000, onRefresh,
 }: {
   orderId?: number;
   currentVersion?: number;
   isDirty?: boolean;
   debounceMs?: number;
   minIntervalMs?: number;
+  onRefresh?: RealtimeRefresh;
 }) {
   const router = useRouter();
-  const pendingRefreshRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastRefreshAtRef = useRef(0);
-  const currentVersionRef = useRef(currentVersion);
   const [isPending, startTransition] = useTransition();
+  const config = useRef({ currentVersion, isDirty, onRefresh });
+  useEffect(() => { config.current = { currentVersion, isDirty, onRefresh }; }, [currentVersion, isDirty, onRefresh]);
+  const resume = useRef<(() => void) | null>(null);
+  useEffect(() => { if (!isDirty) resume.current?.(); }, [isDirty]);
 
   useEffect(() => {
-    currentVersionRef.current = currentVersion;
-  }, [currentVersion]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastRefreshAt = 0;
+    let inFlight = false;
+    let disposed = false;
+    let pending = false;
+    let fullSnapshot = false;
+    const ids = new Set<number>();
+    const available = () => !config.current.isDirty && document.visibilityState === "visible" && navigator.onLine;
 
-  const doRefresh = useCallback(() => {
-    timerRef.current = undefined;
-
-    if (isDirty || document.visibilityState !== "visible") {
-      pendingRefreshRef.current = true;
-      return;
-    }
-
-    pendingRefreshRef.current = false;
-    lastRefreshAtRef.current = Date.now();
-    startTransition(() => router.refresh());
-  }, [isDirty, router]);
-
-  const scheduleRefresh = useCallback(() => {
-    if (isDirty || document.visibilityState !== "visible") {
-      pendingRefreshRef.current = true;
-      return;
-    }
-
-    // Một timer đang chờ đã đủ để lấy trạng thái mới nhất của mọi event trong burst.
-    if (timerRef.current) return;
-
-    const elapsed = Date.now() - lastRefreshAtRef.current;
-    const delay = Math.max(debounceMs, minIntervalMs - elapsed, 0);
-    timerRef.current = setTimeout(doRefresh, delay);
-  }, [debounceMs, doRefresh, isDirty, minIntervalMs]);
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ orderId?: number; version?: number }>).detail;
-
-      // If scoped to an orderId, only refresh when event matches
-      if (orderId !== undefined && detail?.orderId !== undefined) {
-        if (detail.orderId !== orderId) return;
-      }
-      if (
-        detail?.version !== undefined &&
-        currentVersionRef.current !== undefined &&
-        detail.version <= currentVersionRef.current
-      ) {
-        return;
-      }
-
-      scheduleRefresh();
+    const schedule = () => {
+      if (disposed || !pending || timer || inFlight || !available()) return;
+      timer = setTimeout(run, Math.max(debounceMs, minIntervalMs - (Date.now() - lastRefreshAt), 0));
     };
-
+    const run = () => {
+      timer = undefined;
+      if (!available() || disposed) return;
+      const changedIds = fullSnapshot ? null : [...ids];
+      ids.clear();
+      fullSnapshot = false;
+      pending = false;
+      inFlight = true;
+      lastRefreshAt = Date.now();
+      startTransition(async () => {
+        try {
+          if (config.current.onRefresh) await config.current.onRefresh(changedIds);
+          else router.refresh();
+        } catch {
+          // One full reconciliation on failure; no background polling loop.
+          if (!disposed) router.refresh();
+        } finally {
+          inFlight = false;
+          schedule();
+        }
+      });
+    };
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ orderId?: number; version?: number }>).detail;
+      if (orderId !== undefined && detail?.orderId !== undefined && detail.orderId !== orderId) return;
+      const version = config.current.currentVersion;
+      if (detail?.version !== undefined && version !== undefined && detail.version <= version) return;
+      const changedId = detail?.orderId;
+      if (typeof changedId === "number" && Number.isInteger(changedId) && changedId > 0) ids.add(changedId);
+      else fullSnapshot = true;
+      if (ids.size > 100) { fullSnapshot = true; ids.clear(); }
+      pending = true;
+      schedule();
+    };
+    resume.current = schedule;
     window.addEventListener(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, handler);
+    window.addEventListener("online", schedule);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      resume.current = null;
       window.removeEventListener(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, handler);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = undefined;
+      window.removeEventListener("online", schedule);
+      document.removeEventListener("visibilitychange", schedule);
     };
-  }, [orderId, scheduleRefresh]);
-
-  useEffect(() => {
-    if (!isDirty && pendingRefreshRef.current) {
-      scheduleRefresh();
-    }
-  }, [isDirty, scheduleRefresh]);
-
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && pendingRefreshRef.current) {
-        scheduleRefresh();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [scheduleRefresh]);
+  }, [orderId, debounceMs, minIntervalMs, router]);
 
   return { isPending };
 }

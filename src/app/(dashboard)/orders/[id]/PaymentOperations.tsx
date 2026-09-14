@@ -390,6 +390,7 @@ export function PaymentOperations({
           <h4 className={styles.heading}>Ảnh thanh toán do nhân viên tải lên</h4>
           <ViewImageMulti
             filePaths={legacyPaymentPhotos.map((photo) => photo.filePath)}
+            thumbnailPaths={legacyPaymentPhotos.map((photo) => photo.thumbnailPath)}
             photoIds={legacyPaymentPhotos.map((photo) => photo.id)}
             deletePermission={false}
           />

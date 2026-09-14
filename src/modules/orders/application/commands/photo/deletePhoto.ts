@@ -76,13 +76,15 @@ export async function deletePhotoCommand(input: unknown) {
         changedById: actor.id,
       },
     });
-    return orderResult.success({ orderId: photo.orderId, filePath: photo.filePath });
+    return orderResult.success({ orderId: photo.orderId, filePath: photo.filePath, thumbnailPath: photo.thumbnailPath });
   });
     if (!result.success) return result;
 
     const storagePath = storagePathFromStoredValue(result.data.filePath);
   if (storagePath) {
-    const { error } = await supabaseAdmin.storage.from("photos").remove([storagePath]);
+    const { error } = await supabaseAdmin.storage.from("photos").remove([
+      storagePath, ...(result.data.thumbnailPath ? [result.data.thumbnailPath] : []),
+    ]);
     if (error) logger.error("Storage cleanup failed after photo deletion", { photoId, storagePath, error: error.message });
   }
   revalidatePath("/orders");

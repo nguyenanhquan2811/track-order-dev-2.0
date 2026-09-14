@@ -17,35 +17,12 @@ import {
 } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
-import { OrderStatus, PaymentStatus, OrderType, OrderDelivery } from "@/modules/orders/types";
+import { OrderStatus, PaymentStatus } from "@/modules/orders/types";
+import type { OrderListItem as Order, SerializedOrderListItem } from "@/modules/orders/types";
+import { deserializeOrderListItem, mergeOrderListUpdates } from "@/modules/orders/client/orderListUpdates";
 import { useRealtimeRefresh } from "@/shared/hooks/useRealtimeRefresh";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-
-type Order = {
-  id: number;
-  version: number;
-  orderCode: string;
-  customerName: string;
-  deliveryAddress: string | null;
-  orderType: OrderType;
-  orderDelivery: OrderDelivery;
-  orderStatus: OrderStatus;
-  paymentStatus: PaymentStatus;
-  slaDeadline: Date | null;
-  createdAt: Date;
-  dispatchNote: string | null;
-  createdBy: {
-    id: number;
-    name: string;
-    phone_number: string
-  };
-  deliveryPerson: {
-    id: number;
-    name: string;
-    phone_number: string
-  } | null;
-};
 
 interface OrdersTableProps {
   initialOrders: Order[];
@@ -298,19 +275,29 @@ export default function OrdersTable({
   viewCreateAt,
   canReceiptOrder,
 }: OrdersTableProps) {
-  const { isPending } = useRealtimeRefresh({ debounceMs: 1_000, minIntervalMs: 5_000 });
   const [isPendingTransition, startTransition] = useTransition();
 
-  const [additionalOrders, setAdditionalOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [sourceOrders, setSourceOrders] = useState(initialOrders);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
-  const orders = useMemo(() => {
-    const firstPageIds = new Set(initialOrders.map((order) => order.id));
-    return [...initialOrders, ...additionalOrders.filter((order) => !firstPageIds.has(order.id))];
-  }, [additionalOrders, initialOrders]);
+  if (sourceOrders !== initialOrders) {
+    setSourceOrders(initialOrders);
+    setOrders(initialOrders);
+    setNextCursor(initialNextCursor);
+    setHasMore(initialHasMore);
+  }
+
+  // Serialize pagination and event reconciliation so older responses cannot resurrect rows.
+  const requests = useRef<Promise<void>>(Promise.resolve());
+  const enqueue = useCallback((task: () => Promise<void>) => {
+    const next = requests.current.catch(() => undefined).then(task);
+    requests.current = next;
+    return next;
+  }, []);
 
   // Tính tổng min-width dynamic cho desktop & mobile dựa trên các cột thực tế được cấp quyền hiển thị
   const tableMinWidthStyles = useMemo(() => {
@@ -382,6 +369,7 @@ export default function OrdersTable({
     isLoadingMore,
     loadError,
     filters,
+    initialOrders,
   });
 
   useEffect(() => {
@@ -391,10 +379,42 @@ export default function OrdersTable({
       isLoadingMore,
       loadError,
       filters,
+      initialOrders,
     };
-  }, [filters, hasMore, isLoadingMore, loadError, nextCursor]);
+  }, [filters, hasMore, isLoadingMore, loadError, nextCursor, initialOrders]);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const refreshOrders = useCallback((ids: number[] | null) => enqueue(async () => {
+    const source = initialOrders;
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value && !["cursor", "take", "limit", "skip", "ids"].includes(key)) params.set(key, value);
+    });
+    if (ids) params.set("ids", ids.join(","));
+    else params.set("take", String(PAGE_LIMIT));
+    const response = await fetch(`/api/orders?${params}`, { cache: "no-store" });
+    const payload = await response.json() as {
+      success: boolean;
+      data?: { orders: SerializedOrderListItem[]; changedIds?: number[]; hasMore: boolean; nextCursor: string | null };
+    };
+    if (!response.ok || !payload.success || !payload.data) throw new Error("Order reconciliation failed");
+    if (stateRef.current.initialOrders !== source) return;
+    const data = payload.data;
+    const updates = data.orders.map(deserializeOrderListItem);
+    if (ids) {
+      setOrders((current) => mergeOrderListUpdates(current, data.changedIds ?? ids, updates, stateRef.current.hasMore));
+    } else {
+      stateRef.current = { ...stateRef.current, hasMore: data.hasMore, nextCursor: data.nextCursor };
+      setOrders(updates);
+      setHasMore(data.hasMore);
+      setNextCursor(data.nextCursor);
+    }
+  }), [enqueue, filters, initialOrders]);
+
+  const { isPending } = useRealtimeRefresh({
+    debounceMs: 1_000, minIntervalMs: 5_000, onRefresh: refreshOrders,
+  });
 
   const loadMore = useCallback(async (retry = false) => {
     const state = stateRef.current;
@@ -406,45 +426,47 @@ export default function OrdersTable({
     setIsLoadingMore(true);
     setLoadError(false);
 
-    const params = new URLSearchParams();
-    Object.entries(state.filters).forEach(([key, val]) => {
-      if (val && !["limit", "skip", "cursor", "take"].includes(key)) params.set(key, val);
-    });
-    params.set("cursor", state.nextCursor);
-    params.set("take", String(PAGE_LIMIT));
-
     try {
-      const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
-      const payload = (await response.json()) as
-        | {
-          success: true;
-          message: string;
-          data: {
-            orders: Array<Order & { createdAt: string; slaDeadline: string | null }>;
-            hasMore: boolean;
-            nextCursor: string | null;
-          };
-        }
-        | { success: false; error: string };
-      if (!response.ok || !payload.success) {
-        setLoadError(true);
-        return;
-      }
-      const page = payload.data;
-      const normalized = page.orders.map((order) => ({
-        ...order,
-        createdAt: new Date(order.createdAt),
-        slaDeadline: order.slaDeadline ? new Date(order.slaDeadline) : null,
-      }));
-
-      // Render các hàng mới trong background transition để tránh giật lag scroll
-      startTransition(() => {
-        setAdditionalOrders((current) => {
-          const ids = new Set(current.map((order) => order.id));
-          return [...current, ...normalized.filter((order) => !ids.has(order.id))];
+      await enqueue(async () => {
+        if (stateRef.current.initialOrders !== state.initialOrders) return;
+        const current = stateRef.current;
+        if (!current.hasMore || !current.nextCursor) return;
+        const params = new URLSearchParams();
+        Object.entries(current.filters).forEach(([key, val]) => {
+          if (val && !["limit", "skip", "cursor", "take", "ids"].includes(key)) params.set(key, val);
         });
-        setHasMore(page.hasMore);
-        setNextCursor(page.nextCursor);
+        params.set("cursor", current.nextCursor);
+        params.set("take", String(PAGE_LIMIT));
+        const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
+        const payload = (await response.json()) as
+          | {
+            success: true;
+            message: string;
+            data: {
+              orders: SerializedOrderListItem[];
+              hasMore: boolean;
+              nextCursor: string | null;
+            };
+          }
+          | { success: false; error: string };
+        if (!response.ok || !payload.success) {
+          setLoadError(true);
+          return;
+        }
+        const page = payload.data;
+        if (stateRef.current.initialOrders !== state.initialOrders) return;
+        const normalized = page.orders.map(deserializeOrderListItem);
+
+        stateRef.current = { ...stateRef.current, hasMore: page.hasMore, nextCursor: page.nextCursor };
+        // Render các hàng mới trong background transition để tránh giật lag scroll
+        startTransition(() => {
+          setOrders((current) => {
+            const ids = new Set(current.map((order) => order.id));
+            return [...current, ...normalized.filter((order) => !ids.has(order.id))];
+          });
+          setHasMore(page.hasMore);
+          setNextCursor(page.nextCursor);
+        });
       });
     } catch {
       setLoadError(true);
@@ -452,7 +474,7 @@ export default function OrdersTable({
       setIsLoadingMore(false);
       stateRef.current.isLoadingMore = false;
     }
-  }, []);
+  }, [enqueue]);
 
   // IntersectionObserver — theo dõi sentinel ở cuối bảng với buffer 800px mượt mà
   useEffect(() => {
@@ -473,12 +495,13 @@ export default function OrdersTable({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [loadMore]);
+  }, [loadMore, hasMore, nextCursor, orders.length]);
 
   const showLoading = isPending || isLoadingMore || isPendingTransition;
 
   return (
     <>
+      {orders.length === 0 && <p role="status">Không tìm thấy đơn hàng nào phù hợp bộ lọc.</p>}
       <div className={styles.tableContainer}>
         <table className={styles.table} style={tableMinWidthStyles}>
           <thead>

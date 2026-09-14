@@ -1,3 +1,4 @@
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 import { OrderStatus, StorageCleanupTrigger } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StorageMetrics } from "./metrics";

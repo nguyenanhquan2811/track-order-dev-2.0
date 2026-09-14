@@ -3,10 +3,13 @@ import { PhotoType } from "@prisma/client";
 
 const mocks = vi.hoisted(() => ({
   issueUploadUrls: vi.fn(),
+  compress: vi.fn(),
   uploadToSignedUrl: vi.fn(),
   finalizeUploads: vi.fn(),
   discardUploads: vi.fn(),
 }));
+
+vi.mock("@/shared/utils/imageCompression", () => ({ compressImage: mocks.compress }));
 
 vi.mock("../actions", () => ({
   issueUploadUrlsCommand: mocks.issueUploadUrls,
@@ -27,6 +30,7 @@ import { uploadOrderPhotosDirect } from "./uploadOrderPhotos";
 describe("uploadOrderPhotosDirect", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.compress.mockImplementation(async (file: File) => file);
     mocks.issueUploadUrls.mockResolvedValue({
       success: true,
       message: "Đã cấp quyền tải ảnh lên.",
@@ -92,4 +96,29 @@ describe("uploadOrderPhotosDirect", () => {
     expect(mocks.uploadToSignedUrl).not.toHaveBeenCalled();
     expect(mocks.finalizeUploads).not.toHaveBeenCalled();
   });
+  it("uploads a small companion and includes its metadata when finalizing", async () => {
+    const file = { name: "a.jpg", type: "image/jpeg", size: 1000 } as File;
+    mocks.compress.mockResolvedValue({ name: "thumb.jpg", type: "image/jpeg", size: 50 });
+    mocks.issueUploadUrls.mockResolvedValue({ success: true, data: [
+      { path: "orders/1/a.jpg", token: "full", thumbnail: { path: "orders/1/a.jpg.thumb", token: "thumb" } },
+    ] });
+    expect(await uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY, files: [file] })).toMatchObject({ success: true });
+    expect(mocks.uploadToSignedUrl).toHaveBeenCalledTimes(2);
+    expect(mocks.finalizeUploads).toHaveBeenCalledWith(expect.objectContaining({ uploads: [expect.objectContaining({
+      thumbnail: { mimeType: "image/jpeg", sizeBytes: 50 },
+    })] }));
+  });
+  it("cleans up after a companion upload fails and does not finalize a partial pair", async () => {
+    mocks.compress.mockResolvedValue({ name: "thumb.jpg", type: "image/jpeg", size: 50 });
+    mocks.issueUploadUrls.mockResolvedValue({ success: true, data: [
+      { path: "orders/1/a.jpg", token: "full", thumbnail: { path: "orders/1/a.jpg.thumb", token: "thumb" } },
+    ] });
+    mocks.uploadToSignedUrl.mockResolvedValueOnce({ error: null }).mockRejectedValueOnce(new Error("offline"));
+    expect(await uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY, files: [
+      { name: "a.jpg", type: "image/jpeg", size: 1000 } as File,
+    ] })).toMatchObject({ success: false });
+    expect(mocks.discardUploads).toHaveBeenCalledOnce();
+    expect(mocks.finalizeUploads).not.toHaveBeenCalled();
+  });
+
 });

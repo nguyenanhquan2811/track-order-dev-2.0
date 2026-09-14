@@ -1,8 +1,12 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
+import { ORDER_DASHBOARD_CACHE_TAG } from "../../server/dashboardCache";
+
 import { OrderStatus, Prisma } from "@prisma/client";
-import type { Actor } from "@/modules/authz";
-import { AUTHZ_PERMISSIONS, buildOrderVisibilityWhere, hasPermission } from "@/modules/authz";
+import { hasPermission, type Actor } from "@/modules/authz/domain/actor";
+import { AUTHZ_PERMISSIONS } from "@/modules/authz/domain/permissions";
+import { buildOrderVisibilityWhere } from "@/modules/authz/policies/orderVisibility";
 import { prisma } from "@/infrastructure/db";
 import { PERMISSIONS } from "@/permissions/registry";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
@@ -57,6 +61,20 @@ export async function getDashboardStats(
       !authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.RECENT_ORDERS_READ, undefined).allowed) {
     throw new Error("Bạn không có quyền xem dữ liệu dashboard.");
   }
+  const stats = await readCachedDashboardStats(
+    { ...actor, name: "", phone: "", permissions: [...actor.permissions].sort() },
+    startInclusive.toISOString(), endExclusive.toISOString(), Math.max(1, Math.min(recentLimit, 100)),
+  );
+  return { ...stats, recentOrders: stats.recentOrders.map((order) => ({
+    ...order, createdAt: new Date(order.createdAt),
+  })) };
+}
+
+const readCachedDashboardStats = unstable_cache(async (
+  actor: Actor, start: string, end: string, recentLimit: number,
+) => {
+  const startInclusive = new Date(start);
+  const endExclusive = new Date(end);
   const scope = rawVisibility(actor);
   const now = new Date();
   const boundedLimit = Math.max(1, Math.min(recentLimit, 100));
@@ -90,7 +108,14 @@ export async function getDashboardStats(
       },
       take: boundedLimit,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include: { deliveryPerson: { select: { name: true } } },
+      select: {
+        id: true,
+        orderCode: true,
+        customerName: true,
+        orderStatus: true,
+        createdAt: true,
+        deliveryPerson: { select: { name: true } },
+      },
     }),
     prisma.$queryRaw<DailyStatusRow[]>(Prisma.sql`
       SELECT
@@ -140,7 +165,7 @@ export async function getDashboardStats(
     allUnpaidOrders: number(row?.allUnpaidOrders),
     statusDistribution,
     dailyOrderStats: [...dailyStats.values()],
-    recentOrders,
+    recentOrders: recentOrders.map((order) => ({ ...order, createdAt: order.createdAt.toISOString() })),
     hasMore: number(row?.totalOrders) > recentOrders.length,
   };
-}
+}, ["order-dashboard-v1"], { revalidate: 15, tags: [ORDER_DASHBOARD_CACHE_TAG] });

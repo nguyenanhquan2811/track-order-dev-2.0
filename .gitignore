@@ -62,3 +62,7 @@ next-env.d.ts
 !/docs/storageManagement/
 !/docs/storageManagement/auto-clean-rollout.md
 !/docs/storageManagement/storage-management-supabase-cron.sql
+!/docs/update-all-supabase-http-crons.sql
+
+!/docs/performance/
+!/docs/performance/egress-optimization.md

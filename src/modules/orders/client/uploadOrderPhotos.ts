@@ -9,6 +9,8 @@ import {
 } from "../actions";
 import type { OrderActionResult } from "../types";
 import { isOrderOperationFailure, orderErrors } from "../domain/types";
+import { compressImage } from "@/shared/utils/imageCompression";
+import { PHOTO_BROWSER_CACHE_SECONDS, PHOTO_THUMBNAIL_MAX_BYTES } from "../photoPolicy";
 
 interface DirectUploadOptions {
   orderId: number;
@@ -37,38 +39,61 @@ export async function uploadOrderPhotosDirect({
   };
 
   try {
-    const ticketResult = await issueUploadUrlsCommand(files.map((file) => ({
+    // A failed browser conversion must not block an evidence upload.
+    const thumbnails = await Promise.all(files.map(async (file) => {
+      const thumbnail = await compressImage(file, 320, 0.6);
+      return thumbnail !== file && thumbnail.size < file.size &&
+        thumbnail.size <= PHOTO_THUMBNAIL_MAX_BYTES &&
+        ["image/jpeg", "image/png", "image/webp"].includes(thumbnail.type)
+        ? thumbnail : null;
+    }));
+    const thumbnailMeta = (index: number) => {
+      const file = thumbnails[index];
+      return file ? { mimeType: file.type, sizeBytes: file.size } : undefined;
+    };
+    const ticketResult = await issueUploadUrlsCommand(files.map((file, index) => ({
       orderId,
       photoType,
       fileName: file.name,
       mimeType: file.type,
       sizeBytes: file.size,
+      thumbnail: thumbnailMeta(index),
     })));
     if (!ticketResult.success) return ticketResult;
     const tickets = ticketResult.data;
+    cleanupInput = {
+      orderId,
+      uploads: tickets.map((ticket) => ({ path: ticket.path, photoType })),
+    };
 
     const supabase = getSupabaseBrowser();
-    const uploadResults = await Promise.all(tickets.map(async (ticket, index) => {
+    const uploadResults = await Promise.allSettled(tickets.map(async (ticket, index) => {
       const file = files[index];
       const { error } = await supabase.storage.from("photos").uploadToSignedUrl(
         ticket.path,
         ticket.token,
         file,
-        { contentType: file.type, upsert: false },
+        { contentType: file.type, cacheControl: String(PHOTO_BROWSER_CACHE_SECONDS), upsert: false },
       );
+      if (!error && ticket.thumbnail && thumbnails[index]) {
+        const thumb = thumbnails[index];
+        const uploaded = await supabase.storage.from("photos").uploadToSignedUrl(
+          ticket.thumbnail.path, ticket.thumbnail.token, thumb,
+          { contentType: thumb.type, cacheControl: String(PHOTO_BROWSER_CACHE_SECONDS), upsert: false },
+        );
+        if (uploaded.error) return { success: false as const, error: orderErrors.uploadFailed(file.name) };
+      }
       return error
         ? { success: false as const, error: orderErrors.uploadFailed(file.name) }
         : { success: true as const };
     }));
 
-    cleanupInput = {
-      orderId,
-      uploads: tickets.map((ticket) => ({ path: ticket.path, photoType })),
-    };
-    const failedUpload = uploadResults.find((result) => !result.success);
+    const failedUpload = uploadResults.find((result) => result.status === "rejected" || !result.value.success);
     if (failedUpload) {
       await cleanupBestEffort();
-      return { success: false, error: failedUpload.error };
+      const error = failedUpload.status === "fulfilled" && !failedUpload.value.success
+        ? failedUpload.value.error : orderErrors.uploadFailed();
+      return { success: false, error };
     }
 
     const finalized = await finalizeUploadsCommand({
@@ -80,6 +105,7 @@ export async function uploadOrderPhotosDirect({
         photoType,
         mimeType: files[index].type,
         sizeBytes: files[index].size,
+        thumbnail: ticket.thumbnail ? thumbnailMeta(index) : undefined,
       })),
     });
     if (!finalized.success) await cleanupBestEffort();

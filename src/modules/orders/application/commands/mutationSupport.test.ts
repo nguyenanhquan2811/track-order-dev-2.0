@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   loggerError: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+
 vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("@/modules/realtime/actions", () => ({ broadcastOrderUpdate: mocks.broadcast }));
 vi.mock("@/modules/notifications/push/drainPushOutbox", () => ({ drainPushOutbox: mocks.drain }));

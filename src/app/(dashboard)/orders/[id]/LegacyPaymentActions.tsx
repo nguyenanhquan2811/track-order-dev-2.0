@@ -223,6 +223,7 @@ export function LegacyPaymentActions({
               {paymentPhotos.length > 0 ? (
                 <ViewImageMulti
                   filePaths={paymentPhotos.map((photo) => photo.filePath)}
+                  thumbnailPaths={paymentPhotos.map((photo) => photo.thumbnailPath)}
                   photoIds={paymentPhotos.map((photo) => photo.id)}
                   deletePermission={false}
                 />

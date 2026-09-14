@@ -2,21 +2,29 @@
 -- 1) Thay đúng hai placeholder bên dưới.
 -- 2) CRON_SECRET phải trùng với biến môi trường trên Vercel.
 -- 3) Script có thể chạy lại: Vault secret được update và cron job được tạo lại.
+-- 4) Khi cấu hình toàn bộ app, ưu tiên ../update-all-supabase-http-crons.sql.
 
+begin;
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
 do $$
 declare
-  maintenance_url text := '<https://YOUR_PRODUCTION_DOMAIN/api/internal/storage/maintenance>'; -- chỗ này
-  maintenance_secret text := '<REPLACE_WITH_CRON_SECRET>'; -- chỗ này
+  app_origin text := 'https://YOUR_PRODUCTION_DOMAIN';
+  maintenance_secret text := 'REPLACE_WITH_CRON_SECRET';
+  maintenance_url text;
   secret_id uuid;
 begin
-  if maintenance_url like '%YOUR_PRODUCTION_DOMAIN%'
+  app_origin := rtrim(app_origin, '/');
+
+  if app_origin like '%YOUR_PRODUCTION_DOMAIN%'
+     or app_origin !~ '^https://[^/]+$'
      or maintenance_secret = 'REPLACE_WITH_CRON_SECRET'
      or length(maintenance_secret) < 32 then
-    raise exception 'Hãy thay production URL và CRON_SECRET (tối thiểu 32 ký tự) trước khi chạy script.';
+    raise exception 'Hãy thay production origin HTTPS và CRON_SECRET (tối thiểu 32 ký tự) trước khi chạy script.';
   end if;
+
+  maintenance_url := app_origin || '/api/internal/storage/maintenance';
 
   select id into secret_id
   from vault.secrets
@@ -70,7 +78,7 @@ where jobname = 'storage-maintenance-hourly';
 
 select cron.schedule(
   'storage-maintenance-hourly',
-  '0 * * * *',
+  '11 * * * *',
   $cron$
   select net.http_post(
     url := (
@@ -95,6 +103,8 @@ select cron.schedule(
   ) as request_id;
   $cron$
 );
+
+commit;
 
 -- Xác minh sau khi cấu hình:
 -- select jobid, jobname, schedule, active from cron.job

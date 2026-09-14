@@ -400,9 +400,11 @@ PUSH_WORKER_SECRET="SECRET_NGAU_NHIEN_RIENG"
 
 Thay email bằng địa chỉ liên hệ thực tế. Tạo worker secret bằng `openssl rand -hex 32`, sau đó khởi động lại hoặc build/deploy lại ứng dụng.
 
+Khi cài hoặc rotate domain/secret cho toàn bộ hệ thống, ưu tiên chạy một lần [SQL canonical rebuild toàn bộ App Cron](docs/update-all-supabase-http-crons.sql). Cấu hình hiện tại chủ động tắt Payment, gỡ các payment cron cũ và chỉ tạo 4 job cho Web Push, Storage và housekeeping; các SQL riêng từng module chỉ dùng khi cần cấu hình độc lập.
+
 Vào `/settings/notifications` để cấu hình thông báo và cấp quyền trình duyệt. Hướng dẫn cài đặt nằm tại `/settings/notifications/install-guide`.
 
-Trên production, dùng [SQL cấu hình Web Push Cron](docs/notification/supabase-web-push-cron.sql). Điền domain và secret, kiểm tra các secret đã có trong Supabase Vault trước khi chạy để tránh tạo trùng. Secret phải khớp `PUSH_WORKER_SECRET` trên server. Cron gọi drain mỗi 5 phút và cleanup theo lịch trong SQL.
+Trên production, dùng [SQL cấu hình Web Push Cron](docs/notification/supabase-web-push-cron.sql). Điền domain và secret; script cập nhật/tạo Vault secret và có thể chạy lại an toàn. Secret phải khớp `PUSH_WORKER_SECRET` trên server. Cron gọi drain mỗi 5 phút và cleanup theo lịch trong SQL.
 
 ### Thanh toán tự động
 

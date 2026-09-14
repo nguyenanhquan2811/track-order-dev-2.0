@@ -1,10 +1,11 @@
 -- Supabase Free: lịch payment cân bằng giữa độ trễ và tài nguyên.
+-- PAYMENT HIỆN ĐANG TẮT CHO KHÁCH HÀNG NÀY: không chạy file này cho đến khi
+-- tính năng Payment được bật và credential production đã được cấu hình.
 --
 -- process:    mỗi 3 phút, tại phút 0, 3, 6, ...
 -- provision:  mỗi 3 phút, tại phút 1, 4, 7, ...
 -- reconcile:  mỗi 15 phút, tại phút 2, 17, 32, 47
 -- retention:  02:08 sáng giờ Việt Nam (19:08 UTC)
--- log cleanup: 02:23 sáng thứ Hai giờ Việt Nam (19:23 UTC Chủ nhật)
 --
 -- Mỗi phút chỉ có tối đa một HTTP job payment được gọi. Tổng cộng khoảng
 -- 1.057 HTTP request/ngày khi dùng payOS, thấp hơn rất nhiều so với khả năng
@@ -19,7 +20,10 @@
 -- 5. Có thể chạy lại file: secret được cập nhật và job cũ được tạo lại.
 --
 -- Không commit domain/secret production thật vào repository.
+-- Khi cấu hình toàn bộ app, ưu tiên chạy ../update-all-supabase-http-crons.sql.
+-- Cron history được dọn tập trung bởi job weekly-database-housekeeping của file đó.
 
+begin;
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
@@ -212,23 +216,9 @@ select cron.schedule(
   $cron$
 );
 
--- pg_cron không tự dọn lịch sử. Chỉ xóa log quá 14 ngày của các job payment
--- hiện tại để tiết kiệm dung lượng, không tác động log của module khác.
-select cron.schedule(
-  'payment-cron-history-cleanup-weekly',
-  '23 19 * * 0',
-  $cron$
-  delete from cron.job_run_details
-  where end_time < now() - interval '14 days'
-    and jobid in (
-      select jobid
-      from cron.job
-      where jobname like 'payment-%'
-    );
-  $cron$
-);
+commit;
 
--- XÁC MINH JOB
+-- XÁC MINH JOB: mong đợi đúng 4 HTTP jobs payment, tất cả active.
 select jobid, jobname, schedule, active
 from cron.job
 where jobname like 'payment-%'
@@ -250,4 +240,3 @@ order by jobname;
 -- from net._http_response
 -- order by created desc
 -- limit 50;
-

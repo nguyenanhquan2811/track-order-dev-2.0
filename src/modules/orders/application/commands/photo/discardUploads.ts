@@ -10,6 +10,7 @@ import { orderErrors, orderResult } from "../../../domain/types";
 import { runOrderOperation } from "../../runOrderOperation";
 import { lockOrderForMutation } from "../orderMutationConcurrency";
 import { lockPhotoUploadPaths } from "./photoUploadConcurrency";
+import { photoThumbnailPath } from "../../../photoPolicy";
 
 const DiscardUploadsSchema = z.object({
   orderId: z.number().int().positive(),
@@ -28,7 +29,7 @@ export async function discardUploadsCommand(input: unknown) {
     const actor = await requireActor();
   for (const upload of data.uploads) {
     const expectedPrefix = `orders/${data.orderId}/${upload.photoType}/${actor.id}-`;
-    if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..")) {
+    if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..") || upload.path.endsWith(".thumb")) {
       return orderResult.failure(orderErrors.invalidUpload());
     }
   }
@@ -56,7 +57,9 @@ export async function discardUploadsCommand(input: unknown) {
 
       // Keep the path locks until storage deletion finishes. A finalize waiting
       // on the same paths will then re-check storage and fail closed.
-      const { error } = await supabaseAdmin.storage.from("photos").remove(unfinalizedPaths);
+      const { error } = await supabaseAdmin.storage.from("photos").remove(
+        unfinalizedPaths.flatMap((path) => [path, photoThumbnailPath(path)]),
+      );
     if (error) return orderResult.failure(orderErrors.uploadServiceUnavailable());
     return orderResult.success(
       { removed: unfinalizedPaths.length },

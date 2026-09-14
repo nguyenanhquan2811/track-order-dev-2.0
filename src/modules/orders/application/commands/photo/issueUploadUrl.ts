@@ -7,6 +7,7 @@ import { prisma } from "@/infrastructure/db";
 import { checkPhotoMutationAllowed } from "./photoAuthorization";
 import { orderErrors, orderResult } from "@/modules/orders/domain/types";
 import { runOrderOperation } from "../../runOrderOperation";
+import { photoThumbnailPath } from "../../../photoPolicy";
 
 /**
  * Server Action: Issue a signed Supabase Storage upload URL.
@@ -47,7 +48,8 @@ export async function issueUploadUrlCommand(input: unknown) {
 
   // 4. Build safe storage path
   const safeName = sanitizeFileName(meta.fileName);
-  const ext = safeName.split('.').pop() ?? 'jpg';
+  const extension = safeName.split('.').pop()?.toLowerCase();
+  const ext = extension && ['jpg', 'jpeg', 'png', 'webp', 'heic'].includes(extension) ? extension : 'jpg';
   const storagePath = `orders/${meta.orderId}/${meta.photoType}/${actor.id}-${randomUUID()}.${ext}`;
 
   // 5. Issue signed upload URL from Supabase
@@ -60,8 +62,16 @@ export async function issueUploadUrlCommand(input: unknown) {
     return orderResult.failure(orderErrors.uploadServiceUnavailable());
   }
 
+    let thumbnail: { path: string; token: string } | undefined;
+    if (meta.thumbnail) {
+      const path = photoThumbnailPath(storagePath);
+      const result = await supabaseAdmin.storage.from("photos").createSignedUploadUrl(path);
+      if (result.error || !result.data) return orderResult.failure(orderErrors.uploadServiceUnavailable());
+      thumbnail = { path, token: result.data.token };
+    }
+
     return orderResult.success(
-      { uploadUrl: data.signedUrl, token: data.token, path: storagePath },
+      { uploadUrl: data.signedUrl, token: data.token, path: storagePath, thumbnail },
       "Đã chuẩn bị lượt tải ảnh.",
     );
   });

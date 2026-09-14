@@ -5,6 +5,7 @@
 
 import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent } from "react";
 import NextImage from "next/image";
+import { useRouter } from "next/navigation";
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/shared/components/order/orderDetail.module.css"
 import { deletePhotoCommand } from "@/modules/orders/actions";
@@ -206,6 +207,7 @@ export default function PhotoUploadSection({
             {/* view ảnh đã chụp */}
             <ViewImageMulti
                 filePaths={existingPhotos.map((photo) => photo.filePath)}
+                thumbnailPaths={existingPhotos.map((photo) => photo.thumbnailPath)}
                 photoIds={photoIds}
                 deletePermissions={existingPhotos.map((photo) => photo.canDelete ?? false)}
             />
@@ -307,10 +309,22 @@ export default function PhotoUploadSection({
 
 // xem 1 ảnh full screen
 export function ViewImage({ filePath, photoId }: { filePath: string; photoId: number }) {
+    const router = useRouter();
+    const [failed, setFailed] = useState(false);
+    if (failed) return (
+        <button type="button" onClick={(event) => {
+            event.stopPropagation();
+            setFailed(false);
+            router.refresh();
+        }}>
+            Không tải được ảnh. Tải lại
+        </button>
+    );
     return (
         <NextImage
             src={filePath}
             alt={`Photo ${photoId}`}
+            onError={() => setFailed(true)}
             width={1280}
             height={960}
             unoptimized
@@ -328,13 +342,14 @@ export function ViewImage({ filePath, photoId }: { filePath: string; photoId: nu
 
 type ViewImageMultiProps = {
     filePaths: string[];
+    thumbnailPaths?: readonly (string | null | undefined)[];
     photoIds: number[];
     deletePermission?: boolean;
     deletePermissions?: readonly boolean[];
 };
 
 // xem nhiều ảnh 
-export function ViewImageMulti({ filePaths, photoIds, deletePermission = false, deletePermissions }: ViewImageMultiProps) {
+export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
     const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
     const [deleteConfirmIndex, setDeleteConfirmIndex] = useState<number | null>(null);
@@ -416,14 +431,24 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false, 
             <ActionFeedback value={deleteFeedback} onClose={clearDeleteFeedback} />
             {/* 1. Hiển thị danh sách ảnh thu nhỏ (Thumbnails) */}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
-                {filePaths.map((path, index) => (
+                {filePaths.map((_, index) => (
                     <div key={index} style={{ position: "relative" }}>
                         <NextImage
-                            src={path}
-                            alt={`Thumbnail ${index}`}
+                            src={thumbnailPaths?.[index] || "/file.svg"}
+                            alt={thumbnailPaths?.[index] ? `Ảnh thu nhỏ ${index + 1}` : `Mở ảnh ${index + 1}`}
+                            loading="lazy"
                             width={100}
                             height={100}
                             unoptimized
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                    event.preventDefault();
+                                    setCurrentIndex(index);
+                                    setIsOpen(true);
+                                }
+                            }}
                             onClick={() => {
                                 setCurrentIndex(index);
                                 setIsOpen(true);
@@ -468,7 +493,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false, 
             </div>
 
             {/* 2. Trạng thái Full (Modal) */}
-            {isOpen && (
+            {isOpen && filePaths[currentIndex] && (
                 <div
                     onClick={() => setIsOpen(false)}
                     style={{
@@ -542,7 +567,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false, 
 
                     {/* Ảnh Fullscreen */}
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "20px" }}>
-                        <ViewImage filePath={filePaths[currentIndex]} photoId={photoIds[currentIndex]} />
+                        <ViewImage key={filePaths[currentIndex]} filePath={filePaths[currentIndex]} photoId={photoIds[currentIndex]} />
                     </div>
 
                     {/* Nút Next */}
@@ -575,6 +600,7 @@ export function ViewImageMulti({ filePaths, photoIds, deletePermission = false, 
 export type OrderPhotoView = {
     id: number;
     filePath: string;
+    thumbnailPath?: string | null;
     photoType: PhotoType;
     canDelete?: boolean;
 };

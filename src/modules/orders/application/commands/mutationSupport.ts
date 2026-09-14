@@ -1,5 +1,6 @@
 import "server-only";
 
+import { invalidateDashboardCache } from "../../server/dashboardCache";
 import { after } from "next/server";
 import type { TypeNotification } from "@prisma/client";
 import type { PreparedNotificationRecipient } from "@/modules/notifications/types";
@@ -28,6 +29,7 @@ export function publishCommittedOrderMutation(
   actor: PublicationActor,
   mutation: CommittedOrderMutation,
 ): void {
+  invalidateDashboardCache();
   after(async () => {
     const tasks: Promise<unknown>[] = [
       broadcastOrderUpdate({

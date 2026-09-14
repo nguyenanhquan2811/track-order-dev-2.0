@@ -15,11 +15,13 @@ import { UploadMetaSchema } from "./validateUpload";
 import { runOrderOperation } from "../../runOrderOperation";
 import { lockOrderForMutation } from "../orderMutationConcurrency";
 import { lockPhotoUploadPaths } from "./photoUploadConcurrency";
+import { photoThumbnailPath } from "../../../photoPolicy";
 
 const FinalizedUploadSchema = UploadMetaSchema.pick({
   mimeType: true,
   sizeBytes: true,
   photoType: true,
+  thumbnail: true,
 }).extend({
   path: z.string().min(1).max(500),
 });
@@ -44,7 +46,7 @@ export async function finalizeUploadsCommand(input: unknown) {
     const actor = await requireActor();
     for (const upload of data.uploads) {
     const expectedPrefix = `orders/${data.orderId}/${upload.photoType}/${actor.id}-`;
-    if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..")) {
+    if (!upload.path.startsWith(expectedPrefix) || upload.path.includes("..") || upload.path.endsWith(".thumb")) {
       return orderResult.failure(orderErrors.invalidUpload());
     }
   }
@@ -83,6 +85,14 @@ export async function finalizeUploadsCommand(input: unknown) {
       if (actualSize !== upload.sizeBytes || (actualMime && actualMime !== upload.mimeType.toLowerCase())) {
         return orderResult.failure(orderErrors.invalidUpload());
       }
+      if (upload.thumbnail) {
+        const thumb = await supabaseAdmin.storage.from("photos").info(photoThumbnailPath(upload.path));
+        const metadata = thumb.data?.metadata as StorageMetadata | undefined;
+        if (thumb.error || !metadata || Number(metadata.size) !== upload.thumbnail.sizeBytes ||
+            String(metadata.mimetype).toLowerCase() !== upload.thumbnail.mimeType) {
+          return orderResult.failure(orderErrors.invalidUpload());
+        }
+      }
       verifiedUploads.push({ ...upload, sizeBytes: actualSize, mimeType: upload.mimeType });
     }
 
@@ -111,6 +121,8 @@ export async function finalizeUploadsCommand(input: unknown) {
         photoType: upload.photoType as PhotoType,
         filePath: upload.path,
         fileSize: upload.sizeBytes,
+        thumbnailPath: upload.thumbnail ? photoThumbnailPath(upload.path) : null,
+        thumbnailSize: upload.thumbnail?.sizeBytes ?? null,
         mimeType: upload.mimeType,
         uploadedById: actor.id,
       })),

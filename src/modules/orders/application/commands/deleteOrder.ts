@@ -83,7 +83,7 @@ export async function deleteOrderCommand(input: unknown) {
       }),
       tx.deliveryPhoto.findMany({
         where: { orderId: order.id },
-        select: { filePath: true },
+        select: { filePath: true, thumbnailPath: true },
       }),
     ]);
     if (allocationCount + evidenceCount + reviewCount + decisionCount > 0) {
@@ -150,7 +150,7 @@ export async function deleteOrderCommand(input: unknown) {
       recipients: notificationBatch.recipients,
       pushDeliveryIds: notificationBatch.pushDeliveryIds,
       storagePaths: photos
-        .map(({ filePath }) => storagePathFromStoredValue(filePath))
+        .flatMap(({ filePath, thumbnailPath }) => [storagePathFromStoredValue(filePath), thumbnailPath])
         .filter((path): path is string => Boolean(path)),
     });
   });

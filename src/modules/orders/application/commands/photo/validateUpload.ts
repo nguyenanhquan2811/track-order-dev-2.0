@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { PHOTO_THUMBNAIL_MAX_BYTES } from "../../../photoPolicy";
 import { orderErrors, orderResult, type OrderOperationResult } from "@/modules/orders/domain/types";
 
 // Allowed MIME types for order photos
@@ -22,6 +23,10 @@ export const UploadMetaSchema = z.object({
   }),
   orderId: z.number().int().positive(),
   photoType: z.enum(['BEFORE_DELIVERY', 'AFTER_DELIVERY', 'RECEIPT', 'CONFIRM_RECEIPT_PAYMENT']),
+  thumbnail: z.object({
+    mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+    sizeBytes: z.number().int().positive().max(PHOTO_THUMBNAIL_MAX_BYTES),
+  }).optional(),
 });
 
 export type UploadMeta = z.infer<typeof UploadMetaSchema>;

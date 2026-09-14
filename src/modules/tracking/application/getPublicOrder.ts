@@ -15,13 +15,15 @@ export async function getPublicOrderByToken(rawToken: string) {
   try {
     const token = await prisma.trackingToken.findUnique({
     where: { tokenHash: hashTrackingToken(rawToken) },
-    include: {
+    select: {
+      revokedAt: true,
       order: {
-        include: {
+        select: {
+          orderCode: true, orderStatus: true, customerName: true, deliveryAddress: true, slaDeadline: true,
           deliveryPerson: { select: { name: true } },
           photos: {
             where: { photoType: { in: [PhotoType.AFTER_DELIVERY, PhotoType.RECEIPT] } },
-            select: { id: true, filePath: true },
+            select: { id: true, filePath: true, thumbnailPath: true },
             orderBy: { createdAt: "asc" },
           },
         },
@@ -32,7 +34,7 @@ export async function getPublicOrderByToken(rawToken: string) {
       return publicResult.failure(404, "Không tìm thấy đơn hàng hoặc link đã bị thu hồi.");
     }
     const photosResult = grant.scopes.includes(TRACKING_SCOPES.ORDER_PHOTOS)
-      ? await signPhotoPaths(token.order.photos)
+      ? await signPhotoPaths(token.order.photos, grant.expiresAt)
       : null;
     if (photosResult && !photosResult.success) {
       return publicResult.failure(503, photosResult.error.message);

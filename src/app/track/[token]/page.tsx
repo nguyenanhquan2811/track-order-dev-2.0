@@ -111,6 +111,7 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
           {order.photos.length > 0 ? (
             <ViewImageMulti
               filePaths={order.photos.map((photo) => photo.filePath)}
+              thumbnailPaths={order.photos.map((photo) => photo.thumbnailPath)}
               photoIds={order.photos.map((photo) => photo.id)}
             />
           ) : (

@@ -26,7 +26,7 @@ export async function measureStorageMetrics(now = new Date()): Promise<StorageMe
       FROM storage.objects
     `,
     prisma.order.groupBy({ by: ["orderStatus"], _count: { _all: true } }),
-    prisma.deliveryPhoto.aggregate({ _count: { _all: true }, _sum: { fileSize: true } }),
+    prisma.deliveryPhoto.aggregate({ _count: { _all: true }, _sum: { fileSize: true, thumbnailSize: true } }),
     prisma.order.count({
       where: {
         OR: [
@@ -48,7 +48,7 @@ export async function measureStorageMetrics(now = new Date()): Promise<StorageMe
     orderCount: Object.values(ordersByStatus).reduce((sum, count) => sum + count, 0),
     ordersByStatus,
     photoCount: photoAggregate._count._all,
-    photoBytes: BigInt(photoAggregate._sum.fileSize ?? 0),
+    photoBytes: BigInt(photoAggregate._sum.fileSize ?? 0) + BigInt(photoAggregate._sum.thumbnailSize ?? 0),
     eligibleOrderCount,
   };
 }

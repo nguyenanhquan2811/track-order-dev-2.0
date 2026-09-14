@@ -97,6 +97,7 @@ function DisplayPhotos({
                 {deliveryPhotos?.length > 0 ? (
                     <ViewImageMulti
                         filePaths={deliveryPhotos.map((photo) => photo.filePath)}
+                        thumbnailPaths={deliveryPhotos.map((photo) => photo.thumbnailPath)}
                         photoIds={deliveryPhotoIds}
                         deletePermissions={deliveryPhotos.map((photo) => photo.canDelete ?? false)}
                     />
@@ -114,6 +115,7 @@ function DisplayPhotos({
                 {paymentPhotos?.length > 0 ? (
                     <ViewImageMulti
                         filePaths={paymentPhotos.map((photo) => photo.filePath)}
+                        thumbnailPaths={paymentPhotos.map((photo) => photo.thumbnailPath)}
                         photoIds={paymentPhotoIds}
                         deletePermissions={paymentPhotos.map((photo) => photo.canDelete ?? false)}
                     />

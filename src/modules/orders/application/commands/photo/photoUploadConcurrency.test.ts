@@ -160,4 +160,39 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     });
     expect(mocks.photoDelete).not.toHaveBeenCalled();
   });
+  it("rejects a missing thumbnail before committing the main photo", async () => {
+    mocks.storageInfo.mockResolvedValueOnce({ data: { metadata: { size: 100, mimetype: "image/jpeg" } }, error: null })
+      .mockResolvedValueOnce({ data: null, error: new Error("missing") });
+    expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{ ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 } }] }))
+      .toMatchObject({ success: false });
+    expect(mocks.photoCreateMany).not.toHaveBeenCalled();
+  });
+  it("rejects attempts to discard a finalized photo's companion as an original", async () => {
+    expect(await discardUploadsCommand({ ...discardInput, uploads: [{ path: `${path}.thumb`, photoType: PhotoType.AFTER_DELIVERY }] }))
+      .toMatchObject({ success: false });
+    expect(mocks.storageRemove).not.toHaveBeenCalled();
+  });
+  it("discards both temporary objects while holding the original path lock", async () => {
+    await discardUploadsCommand(discardInput);
+    expect(mocks.storageRemove).toHaveBeenCalledWith([path, `${path}.thumb`]);
+  });
+
+  it("persists the verified companion alongside the original", async () => {
+    mocks.storageInfo.mockResolvedValueOnce({ data: { metadata: { size: 100, mimetype: "image/jpeg" } }, error: null })
+      .mockResolvedValueOnce({ data: { metadata: { size: 20, mimetype: "image/jpeg" } }, error: null });
+    expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{ ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 } }] }))
+      .toMatchObject({ success: true });
+    expect(mocks.photoCreateMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({
+      filePath: path, fileSize: 100, thumbnailPath: `${path}.thumb`, thumbnailSize: 20,
+    })] }));
+  });
+  it("deletes the companion when deleting an authorized photo", async () => {
+    mocks.photoFindUnique.mockResolvedValueOnce({ orderId: order.id }).mockResolvedValueOnce({
+      id: 4, orderId: order.id, photoType: PhotoType.AFTER_DELIVERY,
+      uploadedById: actor.id, filePath: path, thumbnailPath: `${path}.thumb`,
+    });
+    expect(await deletePhotoCommand({ photoId: 4 })).toMatchObject({ success: true });
+    expect(mocks.storageRemove).toHaveBeenCalledWith([path, `${path}.thumb`]);
+  });
+
 });

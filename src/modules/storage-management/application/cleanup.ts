@@ -1,4 +1,5 @@
 import "server-only";
+import { invalidateDashboardCache } from "@/modules/orders/server/dashboardCache";
 
 import { randomUUID } from "node:crypto";
 import {
@@ -213,7 +214,7 @@ export async function purgeOrderDatabase(itemId: string, now: Date): Promise<voi
     const [photos, evidenceFiles, uploadTickets, logs, events] = await Promise.all([
       tx.deliveryPhoto.findMany({
         where: { orderId: order.id },
-        select: { filePath: true, fileSize: true },
+        select: { filePath: true, fileSize: true, thumbnailPath: true, thumbnailSize: true },
       }),
       tx.paymentEvidenceFile.findMany({
         where: { submission: { paymentIntent: { orderId: order.id } }, storageKey: { not: null } },
@@ -228,7 +229,10 @@ export async function purgeOrderDatabase(itemId: string, now: Date): Promise<voi
     ]);
 
     const targets = dedupeTargets([
-      ...photos.map((photo) => ({ bucket: "photos", path: photo.filePath, sizeBytes: photo.fileSize })),
+      ...photos.flatMap((photo) => [
+        { bucket: "photos", path: photo.filePath, sizeBytes: photo.fileSize },
+        ...(photo.thumbnailPath ? [{ bucket: "photos", path: photo.thumbnailPath, sizeBytes: photo.thumbnailSize ?? 0 }] : []),
+      ]),
       ...evidenceFiles.flatMap((file) => file.storageKey
         ? [{ bucket: file.storageBucket, path: file.storageKey, sizeBytes: file.sizeBytes }]
         : []),
@@ -307,6 +311,7 @@ export async function purgeOrderDatabase(itemId: string, now: Date): Promise<voi
       },
     });
   }, { timeout: 20_000 });
+  invalidateDashboardCache();
 }
 
 function chunks<T>(items: T[], size: number): T[][] {

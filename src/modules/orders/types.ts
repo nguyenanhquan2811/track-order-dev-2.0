@@ -1,6 +1,16 @@
 import { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType, TypeNotification } from "@prisma/client";
+import type { getOrderList } from "./application/queries/getOrderList";
 
 export { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType, TypeNotification };
+
+/** Inferred from the DB projection so list consumers cannot depend on detail fields. */
+export type OrderListItem = Extract<Awaited<ReturnType<typeof getOrderList>>, { success: true }>["data"]["orders"][number];
+
+/** Dates cross the HTTP pagination boundary as ISO strings. */
+export type SerializedOrderListItem = Omit<OrderListItem, "createdAt" | "slaDeadline"> & {
+    createdAt: string;
+    slaDeadline: string;
+};
 
 /** Lỗi dạng dữ liệu an toàn để trả qua ranh giới Server Action. */
 export interface OrderActionFailure {

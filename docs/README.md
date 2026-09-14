@@ -8,8 +8,9 @@
 
 ## Cấu hình tích hợp
 
-- [Thanh toán payOS/SePay](payments/deploy-instructions.md) và [SQL Payment Cron](payments/supabase-payment-cron.sql).
-- [Web Push](notification/web-push-rollout.md) và [SQL Web Push Cron](notification/supabase-web-push-cron.sql).
+- [SQL canonical rebuild toàn bộ App Cron](update-all-supabase-http-crons.sql): lựa chọn chính khi cài hoặc rotate toàn hệ thống.
+- [Thanh toán payOS/SePay](payments/deploy-instructions.md) và [SQL Payment Cron standalone](payments/supabase-payment-cron.sql).
+- [Web Push](notification/web-push-rollout.md) và [SQL Web Push Cron standalone](notification/supabase-web-push-cron.sql).
 - [Quản lý dung lượng và auto cleanup](storageManagement/auto-clean-rollout.md) và [SQL Storage Cron](storageManagement/storage-management-supabase-cron.sql).
 
 ## Quyết định kỹ thuật Payment
@@ -21,3 +22,5 @@
 - [Realtime thanh toán công khai](payments/adr/0004-public-payment-realtime.md).
 
 Ưu tiên schema, migration và mã nguồn hiện tại khi có khác biệt với quyết định kỹ thuật cũ. Các hướng dẫn không xác nhận trạng thái triển khai thực tế. Điền domain và secret trên môi trường triển khai; không lưu giá trị thật vào repository.
+
+- [Giảm egress: realtime, cache và thumbnail](performance/egress-optimization.md) — hành vi, migration và cách đo sau deploy.

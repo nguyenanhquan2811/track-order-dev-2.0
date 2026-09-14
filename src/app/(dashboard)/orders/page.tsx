@@ -6,7 +6,7 @@ import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getOrderList } from "@/modules/orders/queries";
 import Link from "next/link";
 import styles from "./page.module.css";
-import { Search, Filter, RotateCcw, PlusCircle, Package, Inbox } from "lucide-react";
+import { Search, Filter, RotateCcw, PlusCircle, Package } from "lucide-react";
 import OrdersTable from "./OrdersTable";
 import {
   STATUS_LABELS,
@@ -348,13 +348,6 @@ export default async function OrdersPage({
 
       {/* Table Card */}
       <div className={styles.tableCard}>
-        {orders.length === 0 ? (
-          <div className={styles.emptyState}>
-            <Inbox size={48} style={{ color: "var(--color-border)" }} />
-            <h3 className={styles.emptyTitle}>Không tìm thấy đơn hàng nào</h3>
-            <p>Vui lòng điều chỉnh lại bộ lọc hoặc từ khóa tìm kiếm.</p>
-          </div>
-        ) : (
           <OrdersTable
             key={JSON.stringify(params)}
             initialOrders={orders}
@@ -375,7 +368,6 @@ export default async function OrdersPage({
             viewCreateAt={viewCreateAt}
             canReceiptOrder={canReceiptOrder}
           />
-        )}
       </div>
 
     </section>

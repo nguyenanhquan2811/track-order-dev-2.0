@@ -408,6 +408,8 @@ model DeliveryPhoto {
   photoType    PhotoType
   filePath     String    @unique
   fileSize     Int
+  thumbnailPath String?
+  thumbnailSize Int?
   mimeType     String
   latitude     Float?
   longitude    Float?
@@ -550,6 +552,7 @@ model UserNotification {
   @@index([userId, isRead])
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, id(sort: Desc)]) // tối ưu cursor-based pagination
+  @@index([createdAt])
   @@map("user_notifications")
 }
 
@@ -573,6 +576,7 @@ model NotificationEvent {
   @@index([eventCode, createdAt(sort: Desc)])
   @@index([orderId])
   @@index([logId])
+  @@index([createdAt])
   @@map("notification_events")
 }
 
