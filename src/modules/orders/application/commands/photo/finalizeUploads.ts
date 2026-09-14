@@ -11,7 +11,7 @@ import { prepareOrderNotifications } from "@/modules/notifications/persistence/p
 import { orderErrors, orderResult } from "../../../domain/types";
 import { publishCommittedOrderMutation } from "../mutationSupport";
 import { checkPhotoMutationAllowed } from "./photoAuthorization";
-import { UploadMetaSchema } from "./validateUpload";
+import { MAX_FILE_SIZE_BYTES, UploadMetaSchema } from "./validateUpload";
 import { runOrderOperation } from "../../runOrderOperation";
 import { lockOrderForMutation } from "../orderMutationConcurrency";
 import { lockPhotoUploadPaths } from "./photoUploadConcurrency";
@@ -32,11 +32,6 @@ const FinalizeUploadsSchema = z.object({
   submitPaymentForApproval: z.boolean().optional().default(false),
   version: z.number().int().nonnegative().optional(),
 });
-
-interface StorageMetadata {
-  size?: number;
-  mimetype?: string;
-}
 
 export async function finalizeUploadsCommand(input: unknown) {
   return runOrderOperation("order.finalizeUploads", async () => {
@@ -78,18 +73,19 @@ export async function finalizeUploadsCommand(input: unknown) {
     const verifiedUploads: Array<(typeof data.uploads)[number]> = [];
     for (const { upload, result: { data: objectInfo, error } } of objectResults) {
       if (error || !objectInfo) return orderResult.failure(orderErrors.uploadNotFound());
-      const metadata = (objectInfo.metadata ?? {}) as StorageMetadata;
-      const actualSize = Number(metadata.size ?? upload.sizeBytes);
-      const actualMime = String(metadata.mimetype ?? upload.mimeType).toLowerCase();
-      if (actualSize <= 0 || actualSize > 10 * 1024 * 1024) return orderResult.failure(orderErrors.invalidUpload());
-      if (actualSize !== upload.sizeBytes || (actualMime && actualMime !== upload.mimeType.toLowerCase())) {
+      // info() exposes authoritative attributes at the top level. metadata is
+      // custom object metadata, not the storage attributes returned by list().
+      const actualSize = objectInfo.size;
+      const actualMime = objectInfo.contentType?.toLowerCase();
+      if (actualSize === undefined || !Number.isSafeInteger(actualSize) ||
+          actualSize <= 0 || actualSize > MAX_FILE_SIZE_BYTES ||
+          actualSize !== upload.sizeBytes || actualMime !== upload.mimeType.toLowerCase()) {
         return orderResult.failure(orderErrors.invalidUpload());
       }
       if (upload.thumbnail) {
         const thumb = await supabaseAdmin.storage.from("photos").info(photoThumbnailPath(upload.path));
-        const metadata = thumb.data?.metadata as StorageMetadata | undefined;
-        if (thumb.error || !metadata || Number(metadata.size) !== upload.thumbnail.sizeBytes ||
-            String(metadata.mimetype).toLowerCase() !== upload.thumbnail.mimeType) {
+        if (thumb.error || !thumb.data || thumb.data.size !== upload.thumbnail.sizeBytes ||
+            thumb.data.contentType?.toLowerCase() !== upload.thumbnail.mimeType) {
           return orderResult.failure(orderErrors.invalidUpload());
         }
       }

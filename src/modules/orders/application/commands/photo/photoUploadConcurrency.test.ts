@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
 import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
 import { PERMISSIONS } from "@/permissions/registry";
 
@@ -89,7 +90,7 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     mocks.photoDelete.mockResolvedValue({});
     mocks.logCreate.mockResolvedValue({ id: 1 });
     mocks.storageInfo.mockResolvedValue({
-      data: { metadata: { size: 100, mimetype: "image/jpeg" } },
+      data: { size: 100, contentType: "image/jpeg" },
       error: null,
     });
     mocks.storageRemove.mockResolvedValue({ error: null });
@@ -101,7 +102,7 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     mocks.lockPaths.mockImplementation(async () => { sequence.push("path-lock"); });
     mocks.storageInfo.mockImplementation(async () => {
       sequence.push("storage-info");
-      return { data: { metadata: { size: 100, mimetype: "image/jpeg" } }, error: null };
+      return { data: { size: 100, contentType: "image/jpeg" }, error: null };
     });
     mocks.photoCreateMany.mockImplementation(async () => { sequence.push("photo-create"); return { count: 1 }; });
 
@@ -161,7 +162,7 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     expect(mocks.photoDelete).not.toHaveBeenCalled();
   });
   it("rejects a missing thumbnail before committing the main photo", async () => {
-    mocks.storageInfo.mockResolvedValueOnce({ data: { metadata: { size: 100, mimetype: "image/jpeg" } }, error: null })
+    mocks.storageInfo.mockResolvedValueOnce({ data: { size: 100, contentType: "image/jpeg" }, error: null })
       .mockResolvedValueOnce({ data: null, error: new Error("missing") });
     expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{ ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 } }] }))
       .toMatchObject({ success: false });
@@ -178,8 +179,8 @@ describe("delivery photo finalize/discard concurrency guards", () => {
   });
 
   it("persists the verified companion alongside the original", async () => {
-    mocks.storageInfo.mockResolvedValueOnce({ data: { metadata: { size: 100, mimetype: "image/jpeg" } }, error: null })
-      .mockResolvedValueOnce({ data: { metadata: { size: 20, mimetype: "image/jpeg" } }, error: null });
+    mocks.storageInfo.mockResolvedValueOnce({ data: { size: 100, contentType: "image/jpeg" }, error: null })
+      .mockResolvedValueOnce({ data: { size: 20, contentType: "image/jpeg" }, error: null });
     expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{ ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 } }] }))
       .toMatchObject({ success: true });
     expect(mocks.photoCreateMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({
@@ -193,6 +194,66 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     });
     expect(await deletePhotoCommand({ photoId: 4 })).toMatchObject({ success: true });
     expect(mocks.storageRemove).toHaveBeenCalledWith([path, `${path}.thumb`]);
+  });
+
+  it("finalizes original and thumbnail using the installed SDK info response contract", async () => {
+    const storageFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const isThumbnail = String(input).endsWith(".thumb");
+      return new Response(JSON.stringify({
+        id: isThumbnail ? "thumbnail-id" : "original-id",
+        version: "storage-version",
+        name: isThumbnail ? `${path}.thumb` : path,
+        bucket_id: "photos",
+        created_at: "2026-09-14T00:00:00Z",
+        size: isThumbnail ? 20 : 100,
+        content_type: "image/jpeg",
+        metadata: null,
+      }), { headers: { "Content-Type": "application/json" } });
+    });
+    const client = createClient("https://storage-contract.test", "test-key", {
+      global: { fetch: storageFetch },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    mocks.storageInfo.mockImplementation((key: string) => client.storage.from("photos").info(key));
+
+    const result = await finalizeUploadsCommand({ ...finalizeInput, uploads: [{
+      ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 },
+    }] });
+
+    expect(result).toMatchObject({ success: true });
+    expect(storageFetch).toHaveBeenCalledTimes(2);
+    expect(mocks.photoCreateMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({
+      fileSize: 100, thumbnailPath: `${path}.thumb`, thumbnailSize: 20,
+    })] }));
+  });
+
+  it.each([
+    { size: 101, contentType: "image/jpeg" },
+    { size: 100, contentType: "image/png" },
+    { contentType: "image/jpeg" },
+    { size: 100 },
+    { metadata: { size: 100, mimetype: "image/jpeg" } },
+  ])("rejects mismatched or missing authoritative original attributes: %j", async (data) => {
+    mocks.storageInfo.mockResolvedValue({ data, error: null });
+    expect(await finalizeUploadsCommand(finalizeInput)).toMatchObject({
+      success: false, error: { code: "INVALID_UPLOAD" },
+    });
+    expect(mocks.photoCreateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { size: 21, contentType: "image/jpeg" },
+    { size: 20, contentType: "image/png" },
+    { contentType: "image/jpeg" },
+    { size: 20 },
+    { metadata: { size: 20, mimetype: "image/jpeg" } },
+  ])("rejects mismatched or missing authoritative thumbnail attributes: %j", async (data) => {
+    mocks.storageInfo.mockResolvedValueOnce({ data: { size: 100, contentType: "image/jpeg" }, error: null })
+      .mockResolvedValueOnce({ data, error: null });
+    expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{
+      ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 },
+    }] })).toMatchObject({ success: false, error: { code: "INVALID_UPLOAD" } });
+    expect(mocks.photoCreateMany).not.toHaveBeenCalled();
   });
 
 });
