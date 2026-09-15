@@ -4,6 +4,7 @@ import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-
 import { requireBusinessActionV1 } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getOrderList } from "@/modules/orders/queries";
+import { ORDER_LIST_PAGE_SIZE } from "@/modules/orders/constants";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { Search, Filter, RotateCcw, PlusCircle, Package } from "lucide-react";
@@ -48,7 +49,7 @@ export default async function OrdersPage({
   // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
   const orderListResult = await getOrderList(actor, {
     ...params,
-    take: 100,
+    take: ORDER_LIST_PAGE_SIZE,
   });
   const { orders, hasMore, nextCursor } = orderListResult.success
     ? orderListResult.data

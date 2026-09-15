@@ -16,6 +16,7 @@ import { isValidVietnamDate, startOfVietnamDate } from "@/shared/utils/timezone"
 import { runOrderOperation } from "../runOrderOperation";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { ORDER_LIST_PAGE_SIZE } from "../../constants";
 
 const DateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isValidVietnamDate, "Ngày không hợp lệ");
 
@@ -39,7 +40,7 @@ const OrderListSchema = z.object({
   cursor: optionalQueryFilter(z.string().max(200)),
   take: z.preprocess(
     emptyStringToUndefined,
-    z.coerce.number().int().min(1).max(100).default(50),
+    z.coerce.number().int().min(1).max(100).default(ORDER_LIST_PAGE_SIZE),
   ),
 }).superRefine((value, context) => {
   if (value.startDate && value.endDate && value.startDate > value.endDate) {

@@ -21,6 +21,7 @@ import { OrderStatus, PaymentStatus } from "@/modules/orders/types";
 import type { OrderListItem as Order, SerializedOrderListItem } from "@/modules/orders/types";
 import { deserializeOrderListItem, mergeOrderListUpdates } from "@/modules/orders/client/orderListUpdates";
 import { useRealtimeRefresh } from "@/shared/hooks/useRealtimeRefresh";
+import { ORDER_LIST_PAGE_SIZE } from "@/modules/orders/constants";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -63,7 +64,7 @@ interface OrderRowProps {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const PAGE_LIMIT = 100;
+const PAGE_LIMIT = ORDER_LIST_PAGE_SIZE;
 
 // ─── Memoized Row Component ───────────────────────────────────────────────────
 
