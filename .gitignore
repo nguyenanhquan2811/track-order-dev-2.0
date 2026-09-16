@@ -9,6 +9,7 @@ node_modules/
 # next.js
 /.next/
 /out/
+/dist/
 /Library/
 /.cache/
 /tmp/
@@ -19,6 +20,8 @@ node_modules/
 # misc
 .DS_Store
 *.pem
+*.key
+*.crt
 
 # debug
 npm-debug.log*
@@ -26,6 +29,8 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 *.swp
+.vscode/
+.idea/
 
 # env files (can opt-in for committing if needed)
 .env*
@@ -50,19 +55,11 @@ next-env.d.ts
 !/docs/notification/
 !/docs/notification/web-push-rollout.md
 !/docs/notification/supabase-web-push-cron.sql
-!/docs/payments/
-!/docs/payments/deploy-instructions.md
-!/docs/payments/implementation-contract.md
-!/docs/payments/supabase-payment-cron.sql
-!/docs/payments/adr/
-!/docs/payments/adr/0001-payment-boundary-and-source-of-truth.md
-!/docs/payments/adr/0002-provider-identity-and-idempotency.md
-!/docs/payments/adr/0003-financial-retention-and-order-deletion.md
-!/docs/payments/adr/0004-public-payment-realtime.md
 !/docs/storageManagement/
 !/docs/storageManagement/auto-clean-rollout.md
 !/docs/storageManagement/storage-management-supabase-cron.sql
+!/docs/payments/supabase-payment-cron.sql
 !/docs/update-all-supabase-http-crons.sql
 
-!/docs/performance/
-!/docs/performance/egress-optimization.md
+# Local release archives generated for maintenance/customer handoff.
+/release-packages/
