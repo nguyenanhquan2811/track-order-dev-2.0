@@ -24,7 +24,8 @@ Library
 
 # 3. Git & Backups (tránh tải lên các folder backup nặng hàng chục MB)
 .git
-.git_bak
+.git_log
+.git_handover
 .gitignore
 .gitattributes
 .github
@@ -73,3 +74,6 @@ Thumbs.db
 *~
 .vscode
 .idea
+
+# 10. Release packages
+release-packages

@@ -1,5 +1,5 @@
 // layout dashboard
-import { auth } from "@/infrastructure/auth";
+import { getServerSession } from "@/infrastructure/getServerSession";
 import { Navbar } from "@/shared/components/Navbar";
 import styles from "./layout.module.css";
 import { SpeedInsights } from "@vercel/speed-insights/next"
@@ -25,7 +25,7 @@ export default async function DashboardLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [authSession, actor] = await Promise.all([auth(), getCurrentActor()]);
+  const [authSession, actor] = await Promise.all([getServerSession(), getCurrentActor()]);
   const session = authSession && actor.isActive && actor.roleId !== null && actor.roleSlug !== null
     ? {
       ...authSession,

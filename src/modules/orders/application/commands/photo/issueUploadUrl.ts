@@ -65,9 +65,12 @@ export async function issueUploadUrlCommand(input: unknown) {
     let thumbnail: { path: string; token: string } | undefined;
     if (meta.thumbnail) {
       const path = photoThumbnailPath(storagePath);
-      const result = await supabaseAdmin.storage.from("photos").createSignedUploadUrl(path);
-      if (result.error || !result.data) return orderResult.failure(orderErrors.uploadServiceUnavailable());
-      thumbnail = { path, token: result.data.token };
+      try {
+        const result = await supabaseAdmin.storage.from("photos").createSignedUploadUrl(path);
+        if (!result.error && result.data) thumbnail = { path, token: result.data.token };
+      } catch {
+        // The original ticket remains usable when the optional preview cannot be issued.
+      }
     }
 
     return orderResult.success(

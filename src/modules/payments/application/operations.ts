@@ -81,6 +81,23 @@ async function signedEvidenceUrls(files: Array<{
   }));
 }
 
+// Both review cases and allocations expose the same transaction DTO.
+const operationsTransactionSelect = {
+  id: true,
+  direction: true,
+  amount: true,
+  occurredAt: true,
+  content: true,
+  bankReference: true,
+  providerPaymentId: true,
+  providerOrderCode: true,
+  paymentCode: true,
+  destinationAccount: true,
+  status: true,
+  reconciliationStatus: true,
+  identifiers: true,
+} satisfies Prisma.BankTransactionSelect;
+
 export async function getPaymentOperations(orderId: number) {
   const actor = await requireActor();
   const order = await prisma.order.findFirst({
@@ -97,19 +114,53 @@ export async function getPaymentOperations(orderId: number) {
       paymentIntents: {
         take: 1,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        include: {
-          providerRequest: true,
+        select: {
+          id: true,
+          publicId: true,
+          status: true,
+          expectedAmount: true,
+          currency: true,
+          paymentCode: true,
+          bankNameSnapshot: true,
+          accountNumberSnapshot: true,
+          accountNameSnapshot: true,
+          createdAt: true,
+          paidAt: true,
+          providerRequest: {
+            select: {
+              status: true,
+              providerPaymentId: true,
+              providerOrderCode: true,
+              providerStatus: true,
+              readyAt: true,
+              lastError: true,
+            },
+          },
           allocations: {
             where: { releasedAt: null },
-            include: { bankTransaction: { include: { identifiers: true } } },
+            select: {
+              bankTransactionId: true,
+              bankTransaction: { select: operationsTransactionSelect },
+            },
           },
           reviewCases: {
             where: { status: "OPEN" },
-            include: { bankTransaction: { include: { identifiers: true } } },
+            select: {
+              id: true,
+              bankTransactionId: true,
+              reason: true,
+              createdAt: true,
+              bankTransaction: { select: operationsTransactionSelect },
+            },
             orderBy: { createdAt: "asc" },
           },
           evidenceSubmissions: {
-            include: { files: { orderBy: { createdAt: "asc" } } },
+            select: {
+              publicId: true,
+              customerNote: true,
+              createdAt: true,
+              files: { orderBy: { createdAt: "asc" } },
+            },
           },
         },
       },

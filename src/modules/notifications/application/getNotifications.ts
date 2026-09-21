@@ -36,7 +36,14 @@ export async function getNotificationPage(
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
       orderBy: { id: "desc" },
-      include: {
+      select: {
+        id: true,
+        userId: true,
+        isRead: true,
+        createdAt: true,
+        snapshotType: true,
+        snapshotOrderCode: true,
+        snapshotActorName: true,
         event: { select: { id: true, eventCode: true, typeNotification: true, snapshot: true } },
         log: {
           select: {

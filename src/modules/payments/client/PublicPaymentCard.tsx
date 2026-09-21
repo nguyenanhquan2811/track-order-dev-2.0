@@ -9,6 +9,10 @@ import type { PublicPaymentSnapshot } from "../publicTypes";
 import styles from "./PublicPaymentCard.module.css";
 import { PublicPaymentEvidenceForm } from "./PublicPaymentEvidenceForm";
 
+// Tạm dừng polling trong thời gian chưa triển khai thanh toán công khai.
+// Chỉ bật lại khi triển khai và đã đánh giá tần suất tải snapshot.
+const PUBLIC_PAYMENT_POLLING_ENABLED = false;
+
 function formatAmount(value: string | null): string {
   if (!value) return "—";
   return `${new Intl.NumberFormat("vi-VN").format(Number(value))} ₫`;
@@ -60,7 +64,7 @@ export function PublicPaymentCard({
   }, [trackingToken]);
 
   useEffect(() => {
-    if (!snapshot.available || snapshot.updatesComplete) return;
+    if (!PUBLIC_PAYMENT_POLLING_ENABLED || !snapshot.available || snapshot.updatesComplete) return;
     let cancelled = false;
 
     async function refreshSafely() {
@@ -186,7 +190,7 @@ export function PublicPaymentCard({
         scheduleTokenRefresh(credentials.accessTokenExpiresAt);
       } catch (error) {
         console.warn(
-          "Không thể kết nối cập nhật thanh toán trực tiếp; hệ thống sẽ tiếp tục kiểm tra định kỳ.",
+          "Không thể kết nối cập nhật thanh toán trực tiếp; hệ thống sẽ thử kết nối lại.",
           error,
         );
         scheduleRetry();

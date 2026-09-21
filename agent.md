@@ -121,7 +121,7 @@ public/sw.js                 # Service worker Web Push
 
 ### Upload ảnh
 
-- Bucket Supabase bắt buộc tên `photos` và phải private.
+- Bucket Supabase bắt buộc tên `photos`. Hỗ trợ public (URL cố định dùng CDN) và private (signed URL). Public URL không bị thu hồi cùng tracking token; không áp cấu hình public của `photos` sang bucket chứng từ payment.
 - Flow: client xin signed upload ticket → browser upload trực tiếp → server xác minh object/path/metadata → transaction tạo `DeliveryPhoto`.
 - MIME được chấp nhận: JPEG, PNG, WebP và HEIC. Giới hạn ticket hiện tại là 5 MB mỗi ảnh; tối đa 10 ảnh trong một lần finalize.
 - Storage path do server tạo theo `orders/{orderId}/{photoType}/{actorId}-{uuid}.{ext}`. Không cho client tự chọn path.
@@ -143,7 +143,7 @@ public/sw.js                 # Service worker Web Push
 
 - Tracking dùng 32 byte random opaque token; raw token chỉ xuất hiện trong link trả về, database chỉ lưu SHA-256 hash.
 - Link có scope, có thể revoke và hết hạn 7 ngày sau thời điểm giao hàng.
-- Public projection chỉ trả các field được phép và chỉ ký URL đọc cho ảnh `AFTER_DELIVERY`/`RECEIPT` khi scope cho phép.
+- Public projection chỉ trả các field được phép và chỉ đọc/trả URL ảnh `AFTER_DELIVERY`/`RECEIPT` khi scope cho phép. URL public hoặc signed tùy cấu hình bucket.
 - API/page tracking dùng distributed rate limit trong PostgreSQL.
 - `TRACKING_ENCRYPTION_KEY` là biến legacy, không còn được implementation hiện tại sử dụng.
 

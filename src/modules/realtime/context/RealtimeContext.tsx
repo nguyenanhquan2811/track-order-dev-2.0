@@ -320,6 +320,7 @@ export function RealtimeBrokerProvider({
     };
 
     window.addEventListener('online', resumePendingRefresh);
+    window.addEventListener('pageshow', resumePendingRefresh);
     document.addEventListener('visibilitychange', resumePendingRefresh);
 
     // =========================================================================
@@ -332,6 +333,7 @@ export function RealtimeBrokerProvider({
       }
       if (refreshTimer) clearTimeout(refreshTimer);
       window.removeEventListener('online', resumePendingRefresh);
+      window.removeEventListener('pageshow', resumePendingRefresh);
       document.removeEventListener('visibilitychange', resumePendingRefresh);
       void removeActiveChannels();
     };

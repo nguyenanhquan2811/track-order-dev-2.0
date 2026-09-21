@@ -90,7 +90,7 @@ export async function updateBasicInfoCommand(input: unknown) {
     if (!versionResult.success) return versionResult;
     const effectiveVersion = versionResult.data;
     const slaDeadline = data.orderType !== undefined && data.orderType !== order.orderType
-      ? await calculateSlaDeadline(order.createdAt, data.orderType)
+      ? await calculateSlaDeadline(order.createdAt, data.orderType, tx)
       : order.slaDeadline;
 
     if (amountChanged) {

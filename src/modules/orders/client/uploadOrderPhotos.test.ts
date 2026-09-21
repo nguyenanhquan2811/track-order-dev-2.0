@@ -104,11 +104,14 @@ describe("uploadOrderPhotosDirect", () => {
     ] });
     expect(await uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY, files: [file] })).toMatchObject({ success: true });
     expect(mocks.uploadToSignedUrl).toHaveBeenCalledTimes(2);
+    for (const [, , , options] of mocks.uploadToSignedUrl.mock.calls) {
+      expect(options).toEqual({ contentType: "image/jpeg", cacheControl: "604800", upsert: false });
+    }
     expect(mocks.finalizeUploads).toHaveBeenCalledWith(expect.objectContaining({ uploads: [expect.objectContaining({
       thumbnail: { mimeType: "image/jpeg", sizeBytes: 50 },
     })] }));
   });
-  it("cleans up after a companion upload fails and does not finalize a partial pair", async () => {
+  it("asks the server to reconcile an uncertain thumbnail upload without discarding the original", async () => {
     mocks.compress.mockResolvedValue({ name: "thumb.jpg", type: "image/jpeg", size: 50 });
     mocks.issueUploadUrls.mockResolvedValue({ success: true, data: [
       { path: "orders/1/a.jpg", token: "full", thumbnail: { path: "orders/1/a.jpg.thumb", token: "thumb" } },
@@ -116,9 +119,49 @@ describe("uploadOrderPhotosDirect", () => {
     mocks.uploadToSignedUrl.mockResolvedValueOnce({ error: null }).mockRejectedValueOnce(new Error("offline"));
     expect(await uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY, files: [
       { name: "a.jpg", type: "image/jpeg", size: 1000 } as File,
-    ] })).toMatchObject({ success: false });
+    ] })).toMatchObject({ success: true });
+    expect(mocks.discardUploads).not.toHaveBeenCalled();
+    expect(mocks.finalizeUploads).toHaveBeenCalledWith(expect.objectContaining({ uploads: [expect.objectContaining({
+      thumbnail: { mimeType: "image/jpeg", sizeBytes: 50 },
+    })] }));
+  });
+
+  it("limits active uploads and waits for the current pair before discarding after failure", async () => {
+    const settle: Array<(value: { error: unknown }) => void> = [];
+    mocks.uploadToSignedUrl.mockImplementation(() => new Promise(resolve => settle.push(resolve)));
+    const result = uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY,
+      files: ["a", "b", "c"].map(name => ({ name, type: "image/jpeg", size: 100 })) as File[] });
+    await vi.waitFor(() => expect(settle).toHaveLength(2));
+    settle[0]({ error: new Error("offline") });
+    await Promise.resolve();
+    expect(mocks.discardUploads).not.toHaveBeenCalled();
+    settle[1]({ error: null });
+    expect(await result).toMatchObject({ success: false });
+    expect(mocks.uploadToSignedUrl).toHaveBeenCalledTimes(2);
     expect(mocks.discardUploads).toHaveBeenCalledOnce();
     expect(mocks.finalizeUploads).not.toHaveBeenCalled();
+  });
+
+  it("only decodes one thumbnail at a time", async () => {
+    const settle: Array<(file: File) => void> = [];
+    const files = ["a", "b", "c"].map(name => ({ name, type: "image/jpeg", size: 100 })) as File[];
+    mocks.compress.mockImplementation(() => new Promise(resolve => settle.push(resolve)));
+    const result = uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY, files });
+    expect(settle).toHaveLength(1);
+    settle[0](files[0]);
+    await vi.waitFor(() => expect(settle).toHaveLength(2));
+    settle[1](files[1]);
+    await vi.waitFor(() => expect(settle).toHaveLength(3));
+    settle[2](files[2]);
+    expect(await result).toMatchObject({ success: true });
+  });
+
+  it("reports uncertain confirmation instead of claiming nothing was saved", async () => {
+    mocks.finalizeUploads.mockRejectedValueOnce(new Error("connection lost after commit"));
+    expect(await uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY,
+      files: ["a", "b", "c"].map(name => ({ name, type: "image/jpeg", size: 100 })) as File[],
+    })).toMatchObject({ success: false, error: { code: "UPLOAD_CONFIRMATION_UNKNOWN" } });
+    expect(mocks.finalizeUploads).toHaveBeenCalledOnce();
   });
 
 });

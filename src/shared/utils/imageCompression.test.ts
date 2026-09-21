@@ -39,20 +39,21 @@ describe("canvas image encoding", () => {
     expect(Array.from(new Uint8Array(await blob.arrayBuffer()))).toEqual([0, 255, 16]);
   });
 
-  it("fallback sau timeout nếu WebView không gọi callback toBlob", async () => {
+  it("does not start a second encode after timeout and ignores a late native callback", async () => {
     vi.useFakeTimers();
     const toDataURL = vi.fn(() => "data:image/jpeg;base64,/9g=");
+    let callback: BlobCallback | undefined;
     const canvas = canvasEncoder({
-      toBlob: vi.fn(() => undefined),
+      toBlob: vi.fn((cb) => { callback = cb; }),
       toDataURL,
     });
 
     const result = canvasToBlob(canvas, "image/jpeg", 0.4, 100);
+    const rejected = expect(result).rejects.toThrow("mất quá lâu");
     await vi.advanceTimersByTimeAsync(100);
-    const blob = await result;
-
-    expect(blob.type).toBe("image/jpeg");
-    expect(toDataURL).toHaveBeenCalledOnce();
+    await rejected;
+    callback?.(new Blob(["late"], { type: "image/jpeg" }));
+    expect(toDataURL).not.toHaveBeenCalled();
   });
 
   it("fallback khi browser không có toBlob", async () => {

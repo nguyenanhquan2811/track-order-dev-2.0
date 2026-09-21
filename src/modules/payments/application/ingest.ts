@@ -67,7 +67,7 @@ async function createReviewCase(
     select: { id: true },
   });
   if (!existing) {
-    await tx.paymentReviewCase.create({ data: { bankTransactionId, reason } });
+    await tx.paymentReviewCase.create({ select: { id: true }, data: { bankTransactionId, reason } });
   }
 }
 
@@ -132,6 +132,7 @@ async function ingestCanonicalInTransaction(
   if (exactCandidates.length === 1) {
     const bankTransactionId = exactCandidates[0].id;
     await tx.providerTransactionIdentifier.create({
+      select: { id: true },
       data: {
         bankTransactionId,
         provider: transaction.provider,
@@ -209,7 +210,10 @@ export async function processWebhookInboxItem(inboxId: bigint): Promise<IngestRe
   try {
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "webhook_inbox" WHERE "id" = ${inboxId} FOR UPDATE`;
-      const inbox = await tx.webhookInbox.findUnique({ where: { id: inboxId } });
+      const inbox = await tx.webhookInbox.findUnique({
+        where: { id: inboxId },
+        select: { id: true, provider: true, rawBody: true },
+      });
       if (!inbox?.rawBody) throw new Error("Dữ liệu gốc của webhook không còn khả dụng.");
       const rawPayload: unknown = JSON.parse(inbox.rawBody);
       if (inbox.provider === "PAYOS") {
@@ -226,6 +230,7 @@ export async function processWebhookInboxItem(inboxId: bigint): Promise<IngestRe
     });
     if (result) await processBankTransaction(result.bankTransactionId);
     await prisma.webhookInbox.update({
+      select: { id: true },
       where: { id: inboxId },
       data: { status: "PROCESSED", processedAt: new Date(), lockedAt: null, lastError: null },
     });

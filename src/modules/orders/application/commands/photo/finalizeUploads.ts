@@ -16,6 +16,7 @@ import { runOrderOperation } from "../../runOrderOperation";
 import { lockOrderForMutation } from "../orderMutationConcurrency";
 import { lockPhotoUploadPaths } from "./photoUploadConcurrency";
 import { photoThumbnailPath } from "../../../photoPolicy";
+import { discardUploadsCommand } from "./discardUploads";
 
 const FinalizedUploadSchema = UploadMetaSchema.pick({
   mimeType: true,
@@ -53,6 +54,7 @@ export async function finalizeUploadsCommand(input: unknown) {
     }
   }
 
+    const missingThumbnails: Array<{ path: string; photoType: PhotoType }> = [];
     const committedResult = await prisma.$transaction(async (tx) => {
     const current = await lockOrderForMutation(tx, data.orderId);
     if (!current) return orderResult.failure(orderErrors.notFound());
@@ -82,14 +84,20 @@ export async function finalizeUploadsCommand(input: unknown) {
           actualSize !== upload.sizeBytes || actualMime !== upload.mimeType.toLowerCase()) {
         return orderResult.failure(orderErrors.invalidUpload());
       }
+      let thumbnail: typeof upload.thumbnail;
       if (upload.thumbnail) {
-        const thumb = await supabaseAdmin.storage.from("photos").info(photoThumbnailPath(upload.path));
-        if (thumb.error || !thumb.data || thumb.data.size !== upload.thumbnail.sizeBytes ||
-            thumb.data.contentType?.toLowerCase() !== upload.thumbnail.mimeType) {
-          return orderResult.failure(orderErrors.invalidUpload());
+        try {
+          const thumb = await supabaseAdmin.storage.from("photos").info(photoThumbnailPath(upload.path));
+          if (!thumb.error && thumb.data?.size === upload.thumbnail.sizeBytes &&
+              thumb.data.contentType?.toLowerCase() === upload.thumbnail.mimeType) {
+            thumbnail = upload.thumbnail;
+          }
+        } catch {
+          // Optional preview failures must not reject verified business evidence.
         }
+        if (!thumbnail) missingThumbnails.push({ path: upload.path, photoType: upload.photoType });
       }
-      verifiedUploads.push({ ...upload, sizeBytes: actualSize, mimeType: upload.mimeType });
+      verifiedUploads.push({ ...upload, thumbnail, sizeBytes: actualSize, mimeType: upload.mimeType });
     }
 
     let nextVersion = current.version;
@@ -111,7 +119,7 @@ export async function finalizeUploadsCommand(input: unknown) {
       shouldNotifyPayment = true;
     }
 
-    await tx.deliveryPhoto.createMany({
+    const createdPhotos = await tx.deliveryPhoto.createMany({
       data: verifiedUploads.map((upload) => ({
         orderId: current.id,
         photoType: upload.photoType as PhotoType,
@@ -126,14 +134,14 @@ export async function finalizeUploadsCommand(input: unknown) {
     });
 
     if (!data.submitPaymentForApproval) {
-      await tx.orderStatusLog.create({
+      if (createdPhotos.count > 0) await tx.orderStatusLog.create({
         data: {
           orderId: current.id,
           fromStatus: current.orderStatus,
           toStatus: current.orderStatus,
           fromPayment: current.paymentStatus,
           toPayment: current.paymentStatus,
-          note: `Đã tải ${verifiedUploads.length} ảnh minh chứng`,
+          note: `Đã tải ${createdPhotos.count} ảnh minh chứng`,
           changedById: actor.id,
         },
       });
@@ -191,6 +199,11 @@ export async function finalizeUploadsCommand(input: unknown) {
     if (committed.mutation) publishCommittedOrderMutation(actor, committed.mutation);
     revalidatePath("/orders");
     revalidatePath(`/orders/${data.orderId}`);
+    if (missingThumbnails.length) {
+      // Recheck persisted membership under the usual locks. Never delete an
+      // original or a companion retained by a concurrent successful finalize.
+      await discardUploadsCommand({ orderId: data.orderId, uploads: missingThumbnails }).catch(() => undefined);
+    }
     return orderResult.success(
       { version: committed.version },
       data.submitPaymentForApproval

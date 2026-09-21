@@ -161,12 +161,16 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     });
     expect(mocks.photoDelete).not.toHaveBeenCalled();
   });
-  it("rejects a missing thumbnail before committing the main photo", async () => {
+  it("commits the original without a missing thumbnail and only cleans the unused companion", async () => {
+    mocks.photoFindMany.mockResolvedValue([{ filePath: path, thumbnailPath: null }]);
     mocks.storageInfo.mockResolvedValueOnce({ data: { size: 100, contentType: "image/jpeg" }, error: null })
       .mockResolvedValueOnce({ data: null, error: new Error("missing") });
     expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{ ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 } }] }))
-      .toMatchObject({ success: false });
-    expect(mocks.photoCreateMany).not.toHaveBeenCalled();
+      .toMatchObject({ success: true });
+    expect(mocks.photoCreateMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({
+      filePath: path, thumbnailPath: null, thumbnailSize: null,
+    })] }));
+    expect(mocks.storageRemove).toHaveBeenCalledWith([`${path}.thumb`]);
   });
   it("rejects attempts to discard a finalized photo's companion as an original", async () => {
     expect(await discardUploadsCommand({ ...discardInput, uploads: [{ path: `${path}.thumb`, photoType: PhotoType.AFTER_DELIVERY }] }))
@@ -247,13 +251,39 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     { contentType: "image/jpeg" },
     { size: 20 },
     { metadata: { size: 20, mimetype: "image/jpeg" } },
-  ])("rejects mismatched or missing authoritative thumbnail attributes: %j", async (data) => {
+  ])("omits an invalid optional thumbnail while preserving the original: %j", async (data) => {
+    mocks.photoFindMany.mockResolvedValue([{ filePath: path, thumbnailPath: null }]);
     mocks.storageInfo.mockResolvedValueOnce({ data: { size: 100, contentType: "image/jpeg" }, error: null })
       .mockResolvedValueOnce({ data, error: null });
     expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{
       ...finalizeInput.uploads[0], thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 },
-    }] })).toMatchObject({ success: false, error: { code: "INVALID_UPLOAD" } });
-    expect(mocks.photoCreateMany).not.toHaveBeenCalled();
+    }] })).toMatchObject({ success: true });
+    expect(mocks.photoCreateMany).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({
+      filePath: path, thumbnailPath: null,
+    })] }));
+  });
+
+  it("never deletes the companion retained by a previous successful finalize", async () => {
+    mocks.photoFindMany.mockResolvedValue([{ filePath: path, thumbnailPath: `${path}.thumb` }]);
+    await discardUploadsCommand(discardInput);
+    expect(mocks.storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("does not create another upload audit entry when the same paths are finalized again", async () => {
+    mocks.photoCreateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    expect(await finalizeUploadsCommand(finalizeInput)).toMatchObject({ success: true });
+    expect(await finalizeUploadsCommand(finalizeInput)).toMatchObject({ success: true });
+    expect(mocks.logCreate).toHaveBeenCalledOnce();
+  });
+
+  it("preserves successful evidence when optional thumbnail lookup and cleanup fail", async () => {
+    mocks.storageInfo.mockResolvedValueOnce({ data: { size: 100, contentType: "image/jpeg" }, error: null })
+      .mockRejectedValueOnce(new Error("offline"));
+    mocks.photoFindMany.mockResolvedValue([{ filePath: path, thumbnailPath: null }]);
+    mocks.storageRemove.mockRejectedValueOnce(new Error("offline"));
+    expect(await finalizeUploadsCommand({ ...finalizeInput, uploads: [{ ...finalizeInput.uploads[0],
+      thumbnail: { mimeType: "image/jpeg", sizeBytes: 20 },
+    }] })).toMatchObject({ success: true });
   });
 
 });

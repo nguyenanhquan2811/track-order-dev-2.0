@@ -27,6 +27,7 @@ async function runPayOsRecovery({
     },
     orderBy: [{ lastSyncedAt: "asc" }, { id: "asc" }],
     take: Math.max(1, Math.min(limit, 100)),
+    select: { id: true, providerPaymentId: true, providerOrderCode: true },
   });
   let processed = 0;
   let recovered = 0;
@@ -42,6 +43,7 @@ async function runPayOsRecovery({
         throw new Error("payOS trả về payment request không khớp khóa đối soát.");
       }
       await prisma.paymentProviderRequest.update({
+        select: { id: true },
         where: { id: request.id },
         data: { providerStatus: paymentLink.status, lastSyncedAt: new Date(), lastError: null },
       });
@@ -54,6 +56,7 @@ async function runPayOsRecovery({
     } catch {
       failed += 1;
       await prisma.paymentProviderRequest.update({
+        select: { id: true },
         where: { id: request.id },
         data: {
           lastSyncedAt: new Date(),
@@ -70,6 +73,7 @@ async function runSepayRecovery({ maxPages = 10 }: { maxPages?: number } = {}) {
     where: { id: "reconciliation" },
     update: { lastAttemptAt: new Date() },
     create: { id: "reconciliation", lastAttemptAt: new Date() },
+    select: { apiV2Cursor: true },
   });
   let cursor = worker.apiV2Cursor;
   let processed = 0;
@@ -82,7 +86,7 @@ async function runSepayRecovery({ maxPages = 10 }: { maxPages?: number } = {}) {
       if (ingested.created) recovered += 1;
       processed += 1;
       cursor = providerTransaction.id;
-      await prisma.paymentWorkerState.update({ where: { id: "reconciliation" }, data: { apiV2Cursor: cursor } });
+      await prisma.paymentWorkerState.update({ select: { id: true }, where: { id: "reconciliation" }, data: { apiV2Cursor: cursor } });
     }
     if (!response.meta.pagination.has_more) break;
   }
@@ -102,6 +106,7 @@ export async function runPaymentReconciliation({
   }
   const startedAt = new Date();
   await prisma.paymentWorkerState.upsert({
+    select: { id: true },
     where: { id: "reconciliation" },
     update: { lastAttemptAt: startedAt },
     create: { id: "reconciliation", lastAttemptAt: startedAt },
@@ -111,6 +116,7 @@ export async function runPaymentReconciliation({
       ? await runPayOsRecovery({ gateway: payOsGateway })
       : await runSepayRecovery({ maxPages });
     await prisma.paymentWorkerState.update({
+      select: { id: true },
       where: { id: "reconciliation" },
       data: {
         ...(result.cursor ? { apiV2Cursor: result.cursor } : {}),
@@ -125,6 +131,7 @@ export async function runPaymentReconciliation({
     return { enabled: true as const, ...result };
   } catch (error) {
     await prisma.paymentWorkerState.update({
+      select: { id: true },
       where: { id: "reconciliation" },
       data: {
         health: "FAILED",

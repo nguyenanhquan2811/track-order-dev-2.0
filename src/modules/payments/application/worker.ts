@@ -36,6 +36,7 @@ export async function processPaymentInboxBatch(limit = 25) {
   const safeLimit = Math.max(1, Math.min(limit, 100));
   const startedAt = new Date();
   await prisma.paymentWorkerState.upsert({
+    select: { id: true },
     where: { id: "inbox" },
     update: { lastAttemptAt: startedAt },
     create: { id: "inbox", lastAttemptAt: startedAt },
@@ -55,24 +56,27 @@ export async function processPaymentInboxBatch(limit = 25) {
       });
       if ((inbox?.attemptCount ?? 0) >= MAX_INBOX_ATTEMPTS) {
         await prisma.$transaction(async (tx) => {
-          await tx.webhookInbox.update({ where: { id }, data: { status: "FAILED", lockedAt: null } });
+          await tx.webhookInbox.update({ select: { id: true }, where: { id }, data: { status: "FAILED", lockedAt: null } });
           const transaction = await tx.bankTransaction.findFirst({ where: { webhookInboxId: id }, select: { id: true } });
           if (transaction) {
             const existing = await tx.paymentReviewCase.findFirst({
               where: { bankTransactionId: transaction.id, reason: "PROCESSING_FAILED", status: "OPEN" },
+              select: { id: true },
             });
             if (!existing) {
               await tx.paymentReviewCase.create({
+                select: { id: true },
                 data: { bankTransactionId: transaction.id, reason: "PROCESSING_FAILED" },
               });
             }
-            await tx.bankTransaction.update({ where: { id: transaction.id }, data: { status: "NEEDS_REVIEW" } });
+            await tx.bankTransaction.update({ select: { id: true }, where: { id: transaction.id }, data: { status: "NEEDS_REVIEW" } });
           }
         });
       }
     }
   }
   await prisma.paymentWorkerState.upsert({
+    select: { id: true },
     where: { id: "inbox" },
     update: {
       lastSuccessAt: new Date(),

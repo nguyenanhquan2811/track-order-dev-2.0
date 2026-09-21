@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { auth } from "@/infrastructure/auth";
+import { getServerSession } from "@/infrastructure/getServerSession";
 import { prisma } from "@/infrastructure/db";
 import type { Actor } from "../domain/actor";
 import { ANONYMOUS_ACTOR } from "../domain/actor";
@@ -9,18 +9,18 @@ import { ANONYMOUS_ACTOR } from "../domain/actor";
  * Adapter server biến Auth.js session thành `Actor` mới nhất cho authorization.
  *
  * Luồng xử lý:
- * 1. Dùng `auth()` xác nhận request có session và lấy user ID.
+ * 1. Dùng `getServerSession()` xác nhận request có session và lấy user ID.
  * 2. Dùng ID đó đọc lại trạng thái, role và permission trực tiếp từ database.
  * 3. Trả `ANONYMOUS_ACTOR` nếu mất session, user không tồn tại/inactive/mất role,
  *    hoặc DB/auth phát sinh lỗi.
  *
  * Việc đọc lại DB giúp command nhạy cảm không tin permission JWT có thể đã cũ.
- * `React.cache()` memoize trong phạm vi một request, nên nhiều page/query/guard gọi
- * hàm này vẫn chia sẻ cùng một lần đọc và cùng snapshot actor.
+ * `React.cache()` chia sẻ snapshot trong cùng một RSC render. Ngoài RSC,
+ * mỗi lần gọi vẫn xác minh session và đọc actor từ database như bình thường.
  */
 export const getCurrentActor = cache(async (): Promise<Actor> => {
   try {
-    const session = await auth();
+    const session = await getServerSession();
     if (!session?.user) return ANONYMOUS_ACTOR;
     
     // Session chỉ cung cấp identity để lookup; permission trả về luôn lấy từ DB.

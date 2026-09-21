@@ -49,6 +49,7 @@ async function markRequestFailure(
   const retryable = error instanceof PayOsProviderError ? error.retryable : true;
   const terminal = !retryable || attemptCount >= MAX_PROVIDER_ATTEMPTS;
   await prisma.paymentProviderRequest.update({
+    select: { id: true },
     where: { id: requestId },
     data: {
       status: terminal ? "FAILED" : "RETRY",
@@ -100,7 +101,24 @@ export async function processPaymentProviderRequest(
 ) {
   const request = await prisma.paymentProviderRequest.findUnique({
     where: { id: requestId },
-    include: { paymentIntent: true },
+    select: {
+      id: true,
+      paymentIntentId: true,
+      provider: true,
+      providerOrderCode: true,
+      providerPaymentId: true,
+      status: true,
+      attemptCount: true,
+      paymentIntent: {
+        select: {
+          status: true,
+          expectedAmount: true,
+          paymentCode: true,
+          accountNumberSnapshot: true,
+          bankBinSnapshot: true,
+        },
+      },
+    },
   });
   if (!request) return { status: "MISSING" as const };
   if (request.provider !== "PAYOS") return { status: "SKIPPED" as const };
@@ -112,6 +130,7 @@ export async function processPaymentProviderRequest(
     if (request.status === "CANCEL_PENDING") {
       const attemptCount = request.attemptCount + 1;
       await prisma.paymentProviderRequest.update({
+        select: { id: true },
         where: { id: request.id },
         data: {
           status: "CANCEL_PENDING",
@@ -156,6 +175,7 @@ export async function processPaymentProviderRequest(
       }
       if (remote.status === "PAID") {
         await prisma.paymentProviderRequest.update({
+          select: { id: true },
           where: { id: request.id },
           data: {
             providerPaymentId: remote.id,
@@ -172,6 +192,7 @@ export async function processPaymentProviderRequest(
         throw new PayOsProviderError("Yêu cầu payOS cũ chưa được hủy hoàn toàn.", true);
       }
       await prisma.paymentProviderRequest.update({
+        select: { id: true },
         where: { id: request.id },
         data: {
           status: "CANCELLED",
@@ -187,6 +208,7 @@ export async function processPaymentProviderRequest(
     } catch (error) {
       if (error instanceof PayOsProviderError && error.status === 404 && request.providerPaymentId === null) {
         await prisma.paymentProviderRequest.update({
+          select: { id: true },
           where: { id: request.id },
           data: {
             status: "CANCELLED",
@@ -201,6 +223,7 @@ export async function processPaymentProviderRequest(
       }
       const attemptCount = request.attemptCount + 1;
       await prisma.paymentProviderRequest.update({
+        select: { id: true },
         where: { id: request.id },
         data: {
           status: "CANCEL_PENDING",
@@ -216,6 +239,7 @@ export async function processPaymentProviderRequest(
 
   if (request.paymentIntent.status !== "ACTIVE") {
     await prisma.paymentProviderRequest.update({
+      select: { id: true },
       where: { id: request.id },
       data: request.providerPaymentId
         ? { status: "CANCEL_PENDING", nextAttemptAt: new Date(), lockedAt: null }
@@ -258,6 +282,7 @@ export async function processPaymentProviderRequest(
       if (!currentIntent || !currentRequest) return { status: "ORPHANED" as const };
       const canBecomeReady = currentIntent.status === "ACTIVE" && currentRequest.status === "PROVISIONING";
       await tx.paymentProviderRequest.update({
+        select: { id: true },
         where: { id: request.id },
         data: {
           providerPaymentId: created.paymentLinkId,
@@ -297,6 +322,7 @@ export async function processPaymentProviderRequestBatch(limit = 20) {
   }
   const startedAt = new Date();
   await prisma.paymentWorkerState.upsert({
+    select: { id: true },
     where: { id: "provisioning" },
     update: { lastAttemptAt: startedAt },
     create: { id: "provisioning", lastAttemptAt: startedAt },
@@ -314,6 +340,7 @@ export async function processPaymentProviderRequestBatch(limit = 20) {
     else if (result.status === "RETRY") failed += 1;
   }
   await prisma.paymentWorkerState.upsert({
+    select: { id: true },
     where: { id: "provisioning" },
     update: {
       lastSuccessAt: new Date(),
@@ -341,7 +368,11 @@ export async function retryPaymentProviderRequest(input: unknown) {
   const paymentIntentId = z.number().int().positive().parse(input);
   const request = await prisma.paymentProviderRequest.findUnique({
     where: { paymentIntentId },
-    include: { paymentIntent: { select: { status: true, order: { select: { createdById: true, deliveryPersonId: true } } } } },
+    select: {
+      id: true,
+      providerPaymentId: true,
+      paymentIntent: { select: { status: true, order: { select: { createdById: true, deliveryPersonId: true } } } },
+    },
   });
   if (!request || request.paymentIntent.status !== "ACTIVE") {
     throw new Error("Yêu cầu thanh toán không còn khả dụng.");
@@ -353,6 +384,7 @@ export async function retryPaymentProviderRequest(input: unknown) {
     throw new Error("Bạn không có quyền thử lại yêu cầu thanh toán này.");
   }
   await prisma.paymentProviderRequest.update({
+    select: { id: true },
     where: { id: request.id },
     data: {
       status: "PENDING",

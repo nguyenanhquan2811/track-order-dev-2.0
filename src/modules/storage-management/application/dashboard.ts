@@ -94,7 +94,25 @@ export async function getStorageCleanupRun(runId: string): Promise<CleanupRunDet
   if (!z.uuid().safeParse(runId).success) return null;
   const run = await prisma.storageCleanupRun.findUnique({
     where: { id: runId },
-    include: { items: { orderBy: [{ orderCreatedAt: "asc" }, { orderIdSnapshot: "asc" }] } },
+    include: {
+      items: {
+        orderBy: [{ orderCreatedAt: "asc" }, { orderIdSnapshot: "asc" }],
+        select: {
+          id: true,
+          orderIdSnapshot: true,
+          orderCodeSnapshot: true,
+          orderStatusSnapshot: true,
+          orderCreatedAt: true,
+          status: true,
+          photoCount: true,
+          fileCount: true,
+          estimatedBytes: true,
+          confirmedFreedBytes: true,
+          attemptCount: true,
+          lastError: true,
+        },
+      },
+    },
   });
   if (!run) return null;
 

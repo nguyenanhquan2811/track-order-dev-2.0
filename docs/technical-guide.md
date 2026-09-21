@@ -48,7 +48,35 @@ Seed bị chặn ở production. Demo user/order chỉ được tạo khi bật 
 - Push: cặp VAPID, `VAPID_SUBJECT`, `PUSH_WORKER_SECRET`.
 - Maintenance: `CRON_SECRET`, `STORAGE_AUTO_CLEANUP_ENABLED`; để cleanup `false` ở lần triển khai mới cho đến khi xác nhận chính sách và backup.
 
-Bucket ảnh giao hàng là `photos`, private. Luồng upload dùng signed ticket → upload trực tiếp → finalize; không thay storage key bằng public URL. Tracking dùng token ngẫu nhiên, DB chỉ lưu hash; dữ liệu công khai bị giới hạn theo scope và link có thể thu hồi.
+Bucket ảnh giao hàng là `photos`. Luồng upload dùng signed ticket → upload trực tiếp → finalize; database luôn lưu storage key. App đọc cấu hình bucket qua service-role (cache 5 phút): public dùng URL cố định để các lượt xem chia sẻ CDN cache, private hoặc lỗi đọc cấu hình dùng signed URL dự phòng. Tracking dùng token ngẫu nhiên, DB chỉ lưu hash; dữ liệu trang/API vẫn giới hạn theo scope và link có thể thu hồi. URL ảnh public đã nhận không hết hạn cùng tracking token.
+
+### Cache ảnh và giảm egress
+
+- Ảnh mới và thumbnail gửi `cacheControl: 604800` (7 ngày). Mỗi upload có UUID mới, không ghi đè ảnh cùng key. Ảnh cũ giữ metadata TTL hiện có; không cần tải xuống/upload lại hàng loạt.
+- Bucket private: tái sử dụng signed URL nội bộ tối đa 7 ngày; tracking tối đa 15 phút và không cấp vượt hạn grant. Đây là thời hạn cấp URL, không phải bảo đảm xóa bản cache đã tải. Ảnh đã được browser cache có thể tồn tại hết TTL dù object bị xóa; UI vẫn lấy danh sách ảnh hiện tại từ DB.
+- Cấu hình visibility chỉ phục vụ chọn URL, không cache quyền user hay danh sách ảnh. `ORDER_PHOTO_URL_MODE=auto` (mặc định khi không đặt biến) tự chọn theo bucket. Muốn quay về private: deploy `ORDER_PHOTO_URL_MODE=signed` trước, xác nhận gallery trả signed URL rồi đổi bucket private. Chế độ này bỏ qua metadata cache; chỉ đổi bucket có thể khiến request nhận public URL cũ qua stale-while-revalidate. Thay đổi này không thu hồi bản ảnh browser/CDN đã cache.
+- Shared Pooler: các truy vấn payment, notification và lịch sử cleanup chỉ lấy field dùng cho kết quả; mutation bỏ kết quả chỉ trả `id`. Layout và actor chia sẻ Auth.js trong một RSC render; actor vẫn đọc quyền hiện tại từ DB. Các transaction/lock, điều kiện chọn bản ghi, phân trang và luật nghiệp vụ giữ nguyên.
+- Kiểm chứng ngày 20/09/2026: cả hai project trong `.env`/`.env.product` có `photos.public=true`. Đọc lặp một ảnh nhỏ mỗi project qua URL public trả HTTP 200, `cf-cache-status: MISS` rồi `HIT`, `cache-control: public, max-age=3600`. Đây là kiểm tra CDN, chưa phải đo mức giảm egress của app sau deploy.
+- Sau deploy: mở cùng ảnh ở hai phiên, kiểm tra URL ổn định và header `cf-cache-status`; thử thumbnail, xem ảnh gốc, upload/xóa, tracking còn hạn/thu hồi và các màn hình payment/notification/cleanup. So sánh Storage, Shared Pooler và Cached Egress riêng qua 3–7 ngày có tải tương đương, loại các đợt backup khỏi kết luận. Cache trình duyệt tránh hẳn request nên không tăng chỉ số Cached Egress.
+
+Tham khảo: [Storage CDN](https://supabase.com/docs/guides/storage/cdn/fundamentals), [Smart CDN và signed URL](https://supabase.com/docs/guides/storage/cdn/smart-cdn). Cached Egress chỉ phát sinh khi request thực sự được phục vụ từ cache; không thể chuyển quota Shared Pooler sang CDN chỉ bằng đổi DB client.
+
+### Độ ổn định trên mobile — cập nhật 20/09/2026
+
+- Chọn file: chụp lại danh sách file và reset input trước xử lý để có thể chọn lại cùng ảnh; khóa lượt đang chạy ngay cả khi hai sự kiện tới trước khi React render. Kiểm tra giới hạn 10 ảnh trước khi nén. Input camera nằm trong component, không tạo thêm DOM/listener sau mỗi lần mở/hủy camera.
+- Tài nguyên: nén thumbnail tuần tự, upload tối đa 2 ảnh đồng thời; khi có lỗi, đợi các request trong nhóm kết thúc rồi mới discard. Giải phóng bitmap/canvas sau nén. Timeout `toBlob` không khởi chạy thêm encoder Base64; các nhánh fallback còn lại giữ nguyên chất lượng/giới hạn ảnh hiện tại.
+- Thumbnail là tùy chọn: lỗi ticket/upload/xác minh preview không làm hỏng ảnh chính đã được xác minh. Finalize chỉ lưu metadata thumbnail hợp lệ; dọn companion không được dùng theo best effort sau commit, kiểm tra lại DB dưới khóa để bảo vệ ảnh đã lưu. Lỗi Storage có thể để lại companion tạm; không coi best effort là bảo đảm đã xóa.
+- Không tự lặp lại finalize sau khi mất phản hồi. UI báo trạng thái chưa rõ và hướng dẫn kiểm tra đơn trước khi gửi lại; finalize cùng storage key không tạo thêm ảnh hoặc audit upload khi không có bản ghi mới. Đây không phải cơ chế khôi phục upload sau khi hệ điều hành đóng app.
+- Gallery giữ ID của ảnh được chọn xóa, không dùng vị trí danh sách có thể thay đổi. Preview lỗi dùng biểu tượng có thể bấm mở ảnh chính. Camera không phát ảnh chụp ra sau khi modal đã đóng và không mở lại stream chỉ vì callback cha đổi identity.
+- Sau online hoặc khôi phục trang từ back/forward cache, yêu cầu đồng bộ snapshot có debounce; trì hoãn nếu form đang sửa hoặc upload ảnh đang chạy. Không tạo vòng polling mới. Form chứng từ công khai chặn submit trùng và không báo upload thất bại chỉ vì refresh sau commit lỗi.
+
+Kiểm tra trình duyệt có thể chạy lại bằng `node scripts/mobile-smoke.mjs` khi môi trường test đã cài Playwright cùng Chromium/WebKit. Nếu Playwright nằm ngoài repo, đặt `PLAYWRIGHT_MODULE_PATH` tới file `index.mjs` của package; có thể đặt `PLAYWRIGHT_BROWSERS_PATH` tới thư mục chứa browser. Script dùng Vite hiện có, không đọc `.env`, stub API nghiệp vụ và chặn request ngoài localhost. Không cần thêm dependency production.
+
+Smoke test đã kiểm tra 26 ca trên Chromium cấu hình Pixel 7 và WebKit cấu hình iPhone 13, gồm encode/decode ảnh thật, chọn lại file, gửi trùng, giới hạn batch, trạng thái dirty, danh sách ảnh thay đổi, resume khi đang sửa và đóng camera khi encode còn chờ. Camera và API nghiệp vụ dùng test doubles; đây không phải chứng nhận thiết bị thật.
+
+Trước khi xác nhận rollout trên Android Chrome và iPhone Safari/PWA, thử trên staging với tài khoản test: chụp JPEG/HEIC nhiều lần; chọn 1/5/10 ảnh; hủy camera; tắt/bật mạng lúc upload và finalize; khóa màn hình/chuyển app rồi quay lại; gửi chứng từ và duyệt theo quyền thật. Xác minh số ảnh/audit/trạng thái đơn từ server, không chỉ thông báo UI. Chưa kiểm chứng camera/HEIC native, áp lực RAM thực tế, hệ điều hành đóng tiến trình hoặc độ tin cậy mạng di động ngoài hiện trường.
+
+Tham khảo hành vi browser: [toBlob](https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob), [pageshow](https://developer.mozilla.org/en-US/docs/Web/API/Window/pageshow_event), [cancel của file input](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/cancel_event).
 
 Push dùng inbox/outbox bền vững. Áp [SQL Push](notification/supabase-web-push-cron.sql) sau khi điền đúng URL/secret: drain mỗi 5 phút, cleanup hằng ngày. Kiểm tra Vault đã có secret trước khi chạy lại script. Maintenance dùng [SQL Storage](storageManagement/storage-management-supabase-cron.sql). Kiểm tra lịch, HTTP response và worker health; code có endpoint không chứng minh scheduler đã được cấu hình.
 
@@ -77,7 +105,7 @@ Module `src/modules/payments` hỗ trợ payOS và phương án SePay. Trạng t
 
 - Đăng nhập lỗi: active/role, origin, Turnstile và auth secret.
 - Không đọc/ghi DB: kết nối đúng project, migration status, log deployment.
-- Ảnh lỗi: bucket private, service-role, signed URL và finalize.
+- Ảnh lỗi: visibility bucket, service-role, public/signed URL và finalize.
 - Realtime/Push lỗi: JWT/policy, quyền thiết bị, VAPID, queue và lịch worker. Không đổi VAPID tùy tiện vì thiết bị có thể phải đăng ký lại.
 - Worker trả 401: Bearer secret trên app và Vault; lỗi kết nối: URL/domain và lớp bảo vệ deployment.
 - Xung đột đơn: tải dữ liệu mới; không sửa thẳng DB để né `version`.

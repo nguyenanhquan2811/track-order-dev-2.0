@@ -108,6 +108,7 @@ describe("payOS provider request lifecycle", () => {
       description: "BH12345",
     }));
     expect(mocks.requestUpdate).toHaveBeenCalledWith({
+      select: { id: true },
       where: { id: BigInt(1) },
       data: expect.objectContaining({
         status: "READY",
@@ -130,6 +131,7 @@ describe("payOS provider request lifecycle", () => {
       redirectUrls: { returnUrl: "https://app.test/", cancelUrl: "https://app.test/" },
     })).resolves.toEqual({ status: "RETRY" });
     expect(mocks.requestUpdate).toHaveBeenLastCalledWith({
+      select: { id: true },
       where: { id: BigInt(1) },
       data: expect.objectContaining({ status: "FAILED", attemptCount: 1 }),
     });
@@ -150,6 +152,7 @@ describe("payOS provider request lifecycle", () => {
       redirectUrls: { returnUrl: "https://app.test/", cancelUrl: "https://app.test/" },
     })).resolves.toEqual({ status: "CANCEL_PENDING" });
     expect(mocks.requestUpdate).toHaveBeenCalledWith({
+      select: { id: true },
       where: { id: BigInt(1) },
       data: expect.objectContaining({
         status: "CANCEL_PENDING",
@@ -185,6 +188,7 @@ describe("payOS provider request lifecycle", () => {
     await expect(processPaymentProviderRequest(BigInt(1), { gateway }))
       .resolves.toEqual({ status: "CANCELLED" });
     expect(mocks.requestUpdate).toHaveBeenCalledWith({
+      select: { id: true },
       where: { id: BigInt(1) },
       data: expect.objectContaining({ status: "CANCELLED", providerStatus: "CANCELLED" }),
     });

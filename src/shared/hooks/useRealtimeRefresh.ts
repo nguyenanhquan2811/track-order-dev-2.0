@@ -71,16 +71,27 @@ export function useRealtimeRefresh({
       pending = true;
       schedule();
     };
+    const reconcileAfterGap = () => {
+      fullSnapshot = true;
+      pending = true;
+      schedule();
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      // A page restored from the back/forward cache can have missed all events.
+      if (event.persisted) reconcileAfterGap();
+    };
     resume.current = schedule;
     window.addEventListener(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, handler);
-    window.addEventListener("online", schedule);
+    window.addEventListener("online", reconcileAfterGap);
+    window.addEventListener("pageshow", handlePageShow);
     document.addEventListener("visibilitychange", schedule);
     return () => {
       disposed = true;
       if (timer) clearTimeout(timer);
       resume.current = null;
       window.removeEventListener(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, handler);
-      window.removeEventListener("online", schedule);
+      window.removeEventListener("online", reconcileAfterGap);
+      window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", schedule);
     };
   }, [orderId, debounceMs, minIntervalMs, router]);

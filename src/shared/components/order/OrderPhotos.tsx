@@ -3,7 +3,7 @@
     this component use to upload photos, delete photos, and view photos
 */
 
-import { useState, useEffect, DragEvent, ClipboardEvent, ChangeEvent } from "react";
+import { useState, useEffect, useRef, useId, DragEvent, ClipboardEvent, ChangeEvent, type ComponentProps } from "react";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
@@ -18,6 +18,7 @@ import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import { compressImages } from "@/shared/utils/imageCompression";
 import { isMobileCaptureDevice } from "@/shared/utils/device";
+import { useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
 
 
 
@@ -37,6 +38,15 @@ export default function PhotoUploadSection({
     disabled?: boolean;
 }) {
     const [isUploading, setIsUploading] = useState(false);
+    const uploadInFlight = useRef(false);
+    const cameraInput = useRef<HTMLInputElement>(null);
+    const inputId = useId();
+    const dirtyForms = useDirtyFormsContext();
+    const setFormDirty = dirtyForms?.setFormDirty;
+    useEffect(() => {
+        setFormDirty?.(inputId, isUploading);
+        return () => setFormDirty?.(inputId, false);
+    }, [inputId, isUploading, setFormDirty]);
     const [isOver, setIsOver] = useState(false);
     const { feedback, setFeedback, clearFeedback } = useFeedback();
 
@@ -46,7 +56,7 @@ export default function PhotoUploadSection({
 
     // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
     const uploadFiles = async (files: FileList | File[]) => {
-        if (disabled || !files || files.length === 0) return;
+        if (disabled || uploadInFlight.current || !files || files.length === 0) return;
 
         // Lọc chỉ lấy các file là hình ảnh
         const fileArray = Array.from(files).filter(file => {
@@ -61,7 +71,12 @@ export default function PhotoUploadSection({
             setFeedback({ type: "error", text: "Vui lòng chọn đúng tệp ảnh." });
             return;
         }
+        if (fileArray.length > 10) {
+            setFeedback({ type: "error", text: "Mỗi lần chỉ có thể tải tối đa 10 ảnh." });
+            return;
+        }
 
+        uploadInFlight.current = true;
         setIsUploading(true);
         try {
             const compressedFiles = await compressImages(fileArray, 1280, 0.4);
@@ -79,22 +94,22 @@ export default function PhotoUploadSection({
         } catch {
             setFeedback({ type: "error", text: "Không thể tải ảnh. Vui lòng thử lại." });
         } finally {
+            uploadInFlight.current = false;
             setIsUploading(false);
         }
     };
 
     // 1. Xử lý khi chọn file truyền thống qua nút bấm (input change)
     const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            await uploadFiles(e.target.files);
-            // e.target.value = ""; // Reset input để có thể chọn lại cùng 1 file
-        }
+        const files = Array.from(e.currentTarget.files ?? []);
+        e.currentTarget.value = "";
+        await uploadFiles(files);
     };
 
     // 2. Xử lý KÉO THẢ (Drag & Drop)
     const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
         e.preventDefault();
-        if (!disabled) setIsOver(true);
+        if (!disabled && !uploadInFlight.current) setIsOver(true);
     };
 
     // handle drag leave
@@ -142,43 +157,8 @@ export default function PhotoUploadSection({
         const isMobileDevice = isMobileCaptureDevice(navigator);
 
         if (isMobileDevice) {
-            // Trên Mobile: Mở Native Camera App bằng thẻ input ảo
-            const input = document.createElement("input");
-            input.type = "file";
-            input.accept = "image/*";
-            input.capture = "environment";
-
-            // BẮT BUỘC: append vào DOM để tránh bị garbage collect trên Android
-            input.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;";
-            document.body.appendChild(input);
-
-            const handleChange = (e: Event) => {
-                const target = e.target as HTMLInputElement;
-                if (target.files && target.files.length > 0) {
-                    uploadFiles(target.files);
-                }
-                // Cleanup sau khi xử lý xong
-                input.removeEventListener("change", handleChange);
-                if (document.body.contains(input)) {
-                    document.body.removeChild(input);
-                }
-            };
-
-            const handleCancel = () => {
-                // Cleanup nếu user hủy không chọn file
-                setTimeout(() => {
-                    input.removeEventListener("change", handleChange);
-                    input.removeEventListener("cancel", handleCancel);
-                    if (document.body.contains(input)) {
-                        document.body.removeChild(input);
-                    }
-                }, 300);
-            };
-
-            input.addEventListener("change", handleChange);
-            input.addEventListener("cancel", handleCancel);
-
-            input.click();
+            // Keep the native input mounted; cancel support varies across mobile browsers.
+            cameraInput.current?.click();
         } else {
             // Trên Desktop/Laptop: Mở WebRTC Modal
             setShowWebcam(true);
@@ -220,14 +200,17 @@ export default function PhotoUploadSection({
                     name="file"
                     accept="image/*"
                     multiple
-                    disabled={disabled}
+                    disabled={disabled || isUploading}
                     style={{ display: "none" }}
                     onChange={handleFileChange}
-                    id={`upload-${photoType}`}
+                    id={inputId}
                 />
+                <input ref={cameraInput} type="file" accept="image/*" capture="environment"
+                    disabled={disabled || isUploading} onChange={handleFileChange} tabIndex={-1}
+                    aria-hidden="true" style={{ position: "fixed", top: -9999, left: -9999, opacity: 0, pointerEvents: "none" }} />
                 <label
                     className={styles.button_capture}
-                    htmlFor={`upload-${photoType}`}
+                    htmlFor={inputId}
                     style={{
                         marginRight: "10px",
                         // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
@@ -239,7 +222,7 @@ export default function PhotoUploadSection({
 
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
-                        pointerEvents: disabled ? "none" : "auto",
+                        pointerEvents: disabled || isUploading ? "none" : "auto",
                         boxShadow: disabled ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
                         transform: isOver ? "scale(1.02)" : "none"
                     }}
@@ -348,13 +331,21 @@ type ViewImageMultiProps = {
     deletePermissions?: readonly boolean[];
 };
 
+function ThumbnailImage(props: ComponentProps<typeof NextImage>) {
+    const [failedSrc, setFailedSrc] = useState<ComponentProps<typeof NextImage>["src"] | null>(null);
+    return <NextImage {...props} src={failedSrc === props.src ? "/file.svg" : props.src}
+        onError={() => setFailedSrc(props.src)} />;
+}
+
 // xem nhiều ảnh 
 export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
+    const deletionInFlight = useRef(false);
     const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
-    const [deleteConfirmIndex, setDeleteConfirmIndex] = useState<number | null>(null);
+    const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
     const [isOpen, setIsOpen] = useState(false);
-    const [currentIndex, setCurrentIndex] = useState(0);
+    const [requestedIndex, setCurrentIndex] = useState(0);
+    const currentIndex = Math.max(0, Math.min(requestedIndex, filePaths.length - 1));
 
     const nextImage = () => {
         if (currentIndex < filePaths.length - 1) {
@@ -389,28 +380,33 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
     if (!filePaths || filePaths.length === 0) return null;
 
     const handleDelete = (index: number) => {
-        setDeleteConfirmIndex(index);
+        setDeleteConfirmId(photoIds[index]);
     };
 
     const confirmDelete = async () => {
-        if (deleteConfirmIndex === null) return;
-        const index = deleteConfirmIndex;
-        const currentId = photoIds[index];
-        if (!currentId || isDeletingId !== null) return;
+        if (deleteConfirmId === null) return;
+        const currentId = deleteConfirmId;
+        if (!photoIds.includes(currentId)) {
+            setDeleteConfirmId(null);
+            setDeleteError("Ảnh này không còn trong danh sách. Vui lòng kiểm tra lại.");
+            return;
+        }
+        if (!currentId || deletionInFlight.current) return;
 
         try {
+            deletionInFlight.current = true;
             clearDeleteFeedback();
             setIsDeletingId(currentId);
             const result = await deletePhotoCommand({ photoId: currentId });
             if (!result.success) {
                 setDeleteError(result.error.message);
                 setIsDeletingId(null);
-                setDeleteConfirmIndex(null);
+                setDeleteConfirmId(null);
                 return;
             }
 
             setIsDeletingId(null);
-            setDeleteConfirmIndex(null);
+            setDeleteConfirmId(null);
 
             // Xử lý UX sau khi xóa thành công: nếu ảnh cuối thì lùi lại, không thì giữ nguyên index của ảnh tiếp theo
             if (filePaths.length === 1) {
@@ -422,7 +418,9 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
             console.error("Lỗi khi xóa ảnh:", error);
             setDeleteError("Không thể xóa ảnh. Vui lòng thử lại.");
             setIsDeletingId(null);
-            setDeleteConfirmIndex(null);
+            setDeleteConfirmId(null);
+        } finally {
+            deletionInFlight.current = false;
         }
     };
 
@@ -432,8 +430,8 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
             {/* 1. Hiển thị danh sách ảnh thu nhỏ (Thumbnails) */}
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "10px" }}>
                 {filePaths.map((_, index) => (
-                    <div key={index} style={{ position: "relative" }}>
-                        <NextImage
+                    <div key={photoIds[index]} style={{ position: "relative" }}>
+                        <ThumbnailImage
                             src={thumbnailPaths?.[index] || "/file.svg"}
                             alt={thumbnailPaths?.[index] ? `Ảnh thu nhỏ ${index + 1}` : `Mở ảnh ${index + 1}`}
                             loading="lazy"
@@ -581,9 +579,9 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
                 </div>
             )}
 
-            {deleteConfirmIndex !== null && (
+            {deleteConfirmId !== null && (
                 <ConfirmDialog
-                    isOpen={deleteConfirmIndex !== null}
+                    isOpen={deleteConfirmId !== null}
                     title="Xác nhận xóa ảnh"
                     description="Bạn có chắc chắn muốn xóa ảnh này không? Hành động này không thể hoàn tác."
                     variant="danger"
@@ -591,7 +589,7 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
                     cancelText="Hủy"
                     isSubmitting={isDeletingId !== null}
                     onConfirm={confirmDelete}
-                    onCancel={() => setDeleteConfirmIndex(null)}
+                    onCancel={() => setDeleteConfirmId(null)}
                 />
             )}
         </div >

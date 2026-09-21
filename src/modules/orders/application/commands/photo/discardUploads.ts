@@ -47,18 +47,20 @@ export async function discardUploadsCommand(input: unknown) {
 
       const finalized = await tx.deliveryPhoto.findMany({
         where: { filePath: { in: paths } },
-        select: { filePath: true },
+        select: { filePath: true, thumbnailPath: true },
       });
       const finalizedPaths = new Set(finalized.map(({ filePath }) => filePath));
       const unfinalizedPaths = paths.filter((path) => !finalizedPaths.has(path));
-    if (unfinalizedPaths.length === 0) {
+      const unusedThumbnails = finalized.filter((photo) => photo.thumbnailPath === null)
+        .map((photo) => photoThumbnailPath(photo.filePath));
+    if (unfinalizedPaths.length === 0 && unusedThumbnails.length === 0) {
       return orderResult.success({ removed: 0 }, "Không có ảnh tạm cần xóa.");
     }
 
       // Keep the path locks until storage deletion finishes. A finalize waiting
       // on the same paths will then re-check storage and fail closed.
       const { error } = await supabaseAdmin.storage.from("photos").remove(
-        unfinalizedPaths.flatMap((path) => [path, photoThumbnailPath(path)]),
+        [...unfinalizedPaths.flatMap((path) => [path, photoThumbnailPath(path)]), ...unusedThumbnails],
       );
     if (error) return orderResult.failure(orderErrors.uploadServiceUnavailable());
     return orderResult.success(

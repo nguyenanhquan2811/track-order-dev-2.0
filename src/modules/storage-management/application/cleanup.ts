@@ -26,6 +26,7 @@ import {
 } from "../constants";
 import type { StorageTarget } from "../types";
 import { measureStorageMetrics, persistStorageState, type StorageMetrics } from "./metrics";
+import { normalizeStoragePath, removeStorageObjectsVerified } from "./storageObjects";
 
 const DATABASE_MAX_ATTEMPTS = 5;
 
@@ -34,17 +35,17 @@ function inputJson(value: unknown): Prisma.InputJsonValue {
 }
 
 function parseTargets(value: Prisma.JsonValue): StorageTarget[] {
-  if (!Array.isArray(value)) return [];
+  if (!Array.isArray(value)) throw new Error("INVALID_STORAGE_TARGET");
   return value.flatMap((target) => {
-    if (!target || typeof target !== "object" || Array.isArray(target)) return [];
+    if (!target || typeof target !== "object" || Array.isArray(target)) throw new Error("INVALID_STORAGE_TARGET");
     const record = target as Record<string, unknown>;
-    if (typeof record.bucket !== "string" || typeof record.path !== "string") return [];
+    if (typeof record.bucket !== "string" || typeof record.path !== "string") throw new Error("INVALID_STORAGE_TARGET");
     const sizeBytes = typeof record.sizeBytes === "number" && Number.isFinite(record.sizeBytes)
       ? Math.max(0, Math.trunc(record.sizeBytes))
       : 0;
     return [{
       bucket: record.bucket,
-      path: record.path,
+      path: normalizeStoragePath(record.bucket, record.path, process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""),
       sizeBytes,
       completed: record.completed === true,
     }];
@@ -54,10 +55,10 @@ function parseTargets(value: Prisma.JsonValue): StorageTarget[] {
 function dedupeTargets(targets: StorageTarget[]): StorageTarget[] {
   const unique = new Map<string, StorageTarget>();
   for (const target of targets) {
-    if (!target.bucket || !target.path) continue;
-    const key = `${target.bucket}\u0000${target.path}`;
+    const path = normalizeStoragePath(target.bucket, target.path, process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+    const key = `${target.bucket}\u0000${path}`;
     const current = unique.get(key);
-    if (!current || target.sizeBytes > current.sizeBytes) unique.set(key, target);
+    if (!current || target.sizeBytes > current.sizeBytes) unique.set(key, { ...target, path });
   }
   return [...unique.values()];
 }
@@ -169,6 +170,7 @@ async function claimCleanupItem(workerId: string, now: Date) {
     await tx.storageCleanupRun.update({
       where: { id: item.runId },
       data: { status: StorageCleanupRunStatus.PROCESSING, lockedAt: now, lockedBy: workerId },
+      select: { id: true },
     });
     return item;
   });
@@ -183,8 +185,9 @@ async function skipItem(tx: Prisma.TransactionClient, itemId: string, runId: str
       lockedBy: null,
       lastError: reason,
     },
+    select: { id: true },
   });
-  await tx.storageCleanupRun.update({ where: { id: runId }, data: { lastError: reason } });
+  await tx.storageCleanupRun.update({ where: { id: runId }, data: { lastError: reason }, select: { id: true } });
 }
 
 export async function purgeOrderDatabase(itemId: string, now: Date): Promise<void> {
@@ -290,7 +293,7 @@ export async function purgeOrderDatabase(itemId: string, now: Date): Promise<voi
       await tx.paymentAuditEvent.updateMany({ where: { orderId: order.id }, data: { orderId: null } });
     }
 
-    await tx.order.delete({ where: { id: order.id } });
+    await tx.order.delete({ where: { id: order.id }, select: { id: true } });
     await tx.storageCleanupItem.update({
       where: { id: item.id },
       data: {
@@ -309,6 +312,7 @@ export async function purgeOrderDatabase(itemId: string, now: Date): Promise<voi
         databaseDeletedAt: now,
         lastError: null,
       },
+      select: { id: true },
     });
   }, { timeout: 20_000 });
   invalidateDashboardCache();
@@ -335,20 +339,20 @@ export async function drainItemStorage(itemId: string, now: Date): Promise<void>
         lockedBy: null,
         lastError: null,
       },
+      select: { id: true },
     });
     return;
   }
 
   const attemptCount = item.attemptCount + 1;
-  await prisma.storageCleanupItem.update({ where: { id: item.id }, data: { attemptCount } });
+  await prisma.storageCleanupItem.update({ where: { id: item.id }, data: { attemptCount }, select: { id: true } });
 
   for (const bucket of new Set(remaining.map((target) => target.bucket))) {
     const bucketTargets = remaining.filter((target) => target.bucket === bucket);
     for (const chunk of chunks(bucketTargets, 1000)) {
-      const { data, error } = await supabaseAdmin.storage.from(bucket).remove(chunk.map((target) => target.path));
-      if (error) throw new Error("STORAGE_REMOVE_FAILED");
-      const removedPaths = new Set((data ?? []).flatMap((value) =>
-        typeof value.name === "string" ? [value.name] : []));
+      const removedPaths = await removeStorageObjectsVerified(
+        supabaseAdmin.storage.from(bucket), chunk.map((target) => target.path),
+      );
       const freed = chunk.reduce(
         (sum, target) => sum + (removedPaths.has(target.path) ? BigInt(target.sizeBytes) : BigInt(0)),
         BigInt(0),
@@ -376,6 +380,7 @@ export async function drainItemStorage(itemId: string, now: Date): Promise<void>
       lockedBy: null,
       lastError: null,
     },
+    select: { id: true },
   });
 }
 
@@ -407,10 +412,12 @@ async function markItemFailure(
       lockedBy: null,
       lastError: phase === "storage" ? "STORAGE_REMOVE_FAILED" : "DATABASE_PURGE_FAILED",
     },
+    select: { id: true },
   });
   await prisma.storageCleanupRun.update({
     where: { id: item.runId },
     data: { lastError: phase === "storage" ? "STORAGE_REMOVE_FAILED" : "DATABASE_PURGE_FAILED" },
+    select: { id: true },
   });
 }
 
@@ -482,6 +489,7 @@ export async function finalizeCleanupRuns(metrics?: StorageMetrics, now = new Da
           lockedAt: null,
           lockedBy: null,
         },
+        select: { id: true },
       });
       continue;
     }
@@ -505,6 +513,7 @@ export async function finalizeCleanupRuns(metrics?: StorageMetrics, now = new Da
         lockedAt: null,
         lockedBy: null,
       },
+      select: { id: true },
     });
   }
 }
@@ -564,6 +573,7 @@ export async function runStorageMaintenance(
         lastError: "STORAGE_MAINTENANCE_FAILED",
         autoCleanupEnabled,
       },
+      select: { id: true },
     }).catch(() => undefined);
     logger.error("Storage maintenance failed", {
       errorType: error instanceof Error ? error.name : "UnknownError",

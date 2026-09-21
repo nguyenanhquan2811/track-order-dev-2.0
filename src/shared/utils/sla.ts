@@ -63,13 +63,26 @@ export function isSundayOrHoliday(
  * @param orderType Loại đơn hàng (NORMAL4,NORMAL6,NORMAL8 / URGENT)
  * @returns Date thời điểm hết hạn SLA
  */
-export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType): Promise<Date> {
+type SlaDbClient = {
+    holidayCalendar: {
+        findMany(args?: any): Promise<Array<{ date: Date; isRecurring: boolean }>>;
+    };
+    systemSetting: {
+        findMany(args?: any): Promise<Array<{ key: string; value: string }>>;
+    };
+};
+
+export async function calculateSlaDeadline(
+    createdAt: Date,
+    orderType: OrderType,
+    dbClient: SlaDbClient = prisma
+): Promise<Date> {
     if (orderType === OrderType.URGENT) {
         return new Date(createdAt.getTime() + 2 * 60 * 60 * 1000);
     }
 
     // Lấy holidays
-    const holidays = await prisma.holidayCalendar.findMany({
+    const holidays = await dbClient.holidayCalendar.findMany({
         select: { date: true, isRecurring: true }
     });
     const nonRecurringHolidays = new Set<string>();
@@ -88,7 +101,7 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
     }
 
     // Lấy config ngày hoạt động và giờ làm việc từ database
-    const settings = await prisma.systemSetting.findMany({
+    const settings = await dbClient.systemSetting.findMany({
         where: {
             key: { in: ["work_days", "work_start_time", "work_end_time"] }
         }
@@ -100,11 +113,19 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
     const workEndSetting = settings.find(s => s.key === "work_end_time")?.value ?? "17:00";
 
     // convert sang array number và set
-    const workDays = new Set(workDaysSetting.split(",").map(Number));
+    const rawWorkDays = new Set(workDaysSetting.split(",").map(Number).filter(n => !Number.isNaN(n)));
+    const workDays = rawWorkDays.size > 0 ? rawWorkDays : new Set([1, 2, 3, 4, 5, 6]);
+
     // convert sang array number và set giờ bắt đầu
     const [startHour, startMinute] = workStartSetting.split(":").map(Number);
     // convert sang array number và set giờ kết thúc
-    const [endHour, endMinute] = workEndSetting.split(":").map(Number);
+    const [endHourRaw, endMinuteRaw] = workEndSetting.split(":").map(Number);
+
+    const startMinutes = startHour * 60 + startMinute;
+    const rawEndMinutes = endHourRaw * 60 + endMinuteRaw;
+    const endMinutes = rawEndMinutes > startMinutes ? rawEndMinutes : startMinutes + (9 * 60 + 30);
+    const endHour = Math.floor(endMinutes / 60);
+    const endMinute = endMinutes % 60;
 
     // Chuyển sang local time (UTC+7) để tính toán
     const localCreated = new Date(createdAt.getTime() + 7 * 60 * 60 * 1000);
@@ -114,8 +135,6 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
     const hour = startTime.getUTCHours();
     const minute = startTime.getUTCMinutes();
     const currentMinutes = hour * 60 + minute;
-    const startMinutes = startHour * 60 + startMinute;
-    const endMinutes = endHour * 60 + endMinute;
 
     if (currentMinutes < startMinutes) {
         startTime.setUTCHours(startHour, startMinute, 0, 0);
@@ -125,13 +144,15 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
     }
 
     // 2. Skip ngày nghỉ
-    while (isSundayOrHoliday(startTime, nonRecurringHolidays, recurringHolidays, workDays)) {
+    let initialHolidayGuard = 0;
+    while (isSundayOrHoliday(startTime, nonRecurringHolidays, recurringHolidays, workDays) && initialHolidayGuard < 365) {
+        initialHolidayGuard++;
         startTime.setUTCDate(startTime.getUTCDate() + 1);
         startTime.setUTCHours(startHour, startMinute, 0, 0);
     }
 
     // tính giờ làm việc 1 ngày 
-    const workMinutes = endMinutes - startMinutes;
+    const workMinutes = Math.max(endMinutes - startMinutes, 60);
     const workHours = workMinutes / 60;
 
     // 3. ===== Tính expected = start + 4/8/72 giờ làm việc (4 * 60 * 60 * 1000 ms) ================================================================
@@ -149,14 +170,18 @@ export async function calculateSlaDeadline(createdAt: Date, orderType: OrderType
 
     // 5. Vượt quá giờ kết thúc hành chính -> chuyển sang ngày làm việc tiếp theo
     let overdueMs = expected.getTime() - endOfDay.getTime();
-    const dailyWorkingMs = (endMinutes - startMinutes) * 60 * 1000;
+    const dailyWorkingMs = workMinutes * 60 * 1000;
 
     let nextDay = new Date(startTime);
-    while (overdueMs > 0) {
+    let loopGuard = 0;
+    while (overdueMs > 0 && loopGuard < 365) {
+        loopGuard++;
         nextDay.setUTCDate(nextDay.getUTCDate() + 1);
         nextDay.setUTCHours(startHour, startMinute, 0, 0);
 
-        while (isSundayOrHoliday(nextDay, nonRecurringHolidays, recurringHolidays, workDays)) {
+        let holidayGuard = 0;
+        while (isSundayOrHoliday(nextDay, nonRecurringHolidays, recurringHolidays, workDays) && holidayGuard < 365) {
+            holidayGuard++;
             nextDay.setUTCDate(nextDay.getUTCDate() + 1);
             nextDay.setUTCHours(startHour, startMinute, 0, 0);
         }

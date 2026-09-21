@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   runUpdate: vi.fn(),
   stateUpsert: vi.fn(),
   storageRemove: vi.fn(),
+  storageInfo: vi.fn(),
   measure: vi.fn(),
   persist: vi.fn(),
 }));
@@ -27,7 +28,7 @@ vi.mock("@/infrastructure/db", () => ({ prisma: {
 } }));
 vi.mock("@/infrastructure/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/supabaseServer", () => ({
-  supabaseAdmin: { storage: { from: vi.fn(() => ({ remove: mocks.storageRemove })) } },
+  supabaseAdmin: { storage: { from: vi.fn(() => ({ remove: mocks.storageRemove, info: mocks.storageInfo })) } },
 }));
 vi.mock("./metrics", () => ({
   measureStorageMetrics: mocks.measure,
@@ -166,7 +167,7 @@ describe("createDailyCleanupRun", () => {
       data: { orderId: null, paymentIntentId: null },
     }));
     expect(tx.paymentIntent.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [70] } } });
-    expect(tx.order.delete).toHaveBeenCalledWith({ where: { id: 7 } });
+    expect(tx.order.delete).toHaveBeenCalledWith({ where: { id: 7 }, select: { id: true } });
     expect(tx.storageCleanupItem.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         status: "WAITING_STORAGE",
@@ -187,6 +188,7 @@ describe("createDailyCleanupRun", () => {
     mocks.itemFindUnique.mockResolvedValue(item);
     mocks.itemUpdate.mockImplementation(async ({ data }) => ({ ...item, ...data }));
     mocks.storageRemove.mockResolvedValue({ data: [], error: null });
+    mocks.storageInfo.mockResolvedValue({ data: null, error: { statusCode: "404", message: "Object not found" } });
 
     await drainItemStorage("item-1", new Date("2026-09-02T05:00:00Z"));
 
@@ -197,6 +199,75 @@ describe("createDailyCleanupRun", () => {
     expect(mocks.itemUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: "COMPLETED" }),
     }));
+  });
+
+  it("không hoàn tất nếu remove trả rỗng nhưng object vẫn tồn tại", async () => {
+    mocks.itemFindUnique.mockResolvedValue({ id: "item-1", databaseDeletedAt: new Date(), attemptCount: 0,
+      storageTargets: [{ bucket: "photos", path: "orders/228/photo.jpg", sizeBytes: 500 }] });
+    mocks.storageRemove.mockResolvedValue({ data: [], error: null });
+    mocks.storageInfo.mockResolvedValue({ data: { size: 500 }, error: null });
+    await expect(drainItemStorage("item-1", new Date())).rejects.toThrow("STORAGE_DELETE_NOT_CONFIRMED");
+    expect(mocks.itemUpdate).not.toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: "COMPLETED" }),
+    }));
+  });
+
+  it("giữ snapshot đầy đủ qua nhiều batch dù các update chỉ cần xác nhận trả về id", async () => {
+    const targets = Array.from({ length: 1001 }, (_, index) => ({
+      bucket: "photos",
+      path: `7/photo-${index}.jpg`,
+      sizeBytes: 5,
+    }));
+    let persisted = {
+      id: "item-1",
+      databaseDeletedAt: new Date("2026-09-01T00:00:00Z"),
+      attemptCount: 0,
+      storageTargets: targets,
+      confirmedFreedBytes: BigInt(0),
+      status: "WAITING_STORAGE",
+    };
+    mocks.itemFindUnique.mockResolvedValue(persisted);
+    mocks.itemUpdate.mockImplementation(async ({ data, select }) => {
+      persisted = {
+        ...persisted,
+        ...data,
+        confirmedFreedBytes: persisted.confirmedFreedBytes + (data.confirmedFreedBytes?.increment ?? BigInt(0)),
+      };
+      return select ? { id: persisted.id } : persisted;
+    });
+    mocks.storageRemove.mockImplementation(async (paths: string[]) => ({
+      data: paths.map((name) => ({ name })),
+      error: null,
+    }));
+
+    await drainItemStorage("item-1", new Date("2026-09-02T05:00:00Z"));
+
+    expect(mocks.storageRemove).toHaveBeenCalledTimes(2);
+    expect(mocks.storageRemove.mock.calls.map(([paths]) => paths.length)).toEqual([1000, 1]);
+    expect(persisted).toMatchObject({
+      status: "COMPLETED",
+      attemptCount: 1,
+      confirmedFreedBytes: BigInt(5005),
+      storageTargets: targets.map((target) => ({ ...target, completed: true })),
+    });
+    expect(mocks.itemUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ select: { id: true } }));
+  });
+
+  it("chuẩn hóa URL legacy trong snapshot trước khi xóa và cộng dung lượng", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
+    try {
+      const item = { id: "item-1", databaseDeletedAt: new Date(), attemptCount: 0,
+        storageTargets: [{ bucket: "photos", path: "https://project.supabase.co/storage/v1/object/public/photos/orders/228/photo.jpg", sizeBytes: 500 }] };
+      mocks.itemFindUnique.mockResolvedValue(item);
+      mocks.itemUpdate.mockImplementation(async ({ data }) => ({ ...item, ...data }));
+      mocks.storageRemove.mockResolvedValue({ data: [{ name: "orders/228/photo.jpg" }], error: null });
+      await drainItemStorage("item-1", new Date());
+      expect(mocks.storageRemove).toHaveBeenCalledWith(["orders/228/photo.jpg"]);
+      expect(mocks.itemUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+        confirmedFreedBytes: { increment: BigInt(500) },
+        storageTargets: [{ bucket: "photos", path: "orders/228/photo.jpg", sizeBytes: 500, completed: true }],
+      }) }));
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("flag false vẫn cập nhật metrics nhưng không claim hay xử lý item đang dở", async () => {

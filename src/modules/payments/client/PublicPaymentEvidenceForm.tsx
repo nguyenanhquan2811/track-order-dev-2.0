@@ -40,6 +40,7 @@ export function PublicPaymentEvidenceForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const mutationIdRef = useRef<string | null>(null);
+  const submissionInFlight = useRef(false);
 
   useEffect(() => {
     if (!availableAt || isAvailable) return;
@@ -71,14 +72,16 @@ export function PublicPaymentEvidenceForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionInFlight.current || submitted) return;
     if (files.length === 0) {
       setFeedback({ type: "error", text: "Vui lòng chọn ít nhất một ảnh xác nhận thanh toán." });
       return;
     }
+    submissionInFlight.current = true;
     setIsSubmitting(true);
     setFeedback(null);
-    mutationIdRef.current ??= crypto.randomUUID();
     try {
+      mutationIdRef.current ??= crypto.randomUUID();
       const issueResponse = await fetch("/api/public/payments/evidence/upload-urls", {
         method: "POST",
         headers: {
@@ -143,13 +146,16 @@ export function PublicPaymentEvidenceForm({
       setNote("");
       mutationIdRef.current = null;
       setFeedback({ type: "success", text: "Đã gửi ảnh. Bộ phận kế toán sẽ kiểm tra thanh toán của bạn." });
-      await onCompleted();
+      // The evidence was committed. A failed UI refresh must not report an
+      // upload failure and invite the customer to submit the same proof again.
+      await onCompleted().catch(() => undefined);
     } catch (error) {
       setFeedback({
         type: "error",
         text: error instanceof Error ? error.message : "Chưa thể gửi ảnh thanh toán. Vui lòng thử lại.",
       });
     } finally {
+      submissionInFlight.current = false;
       setIsSubmitting(false);
     }
   }

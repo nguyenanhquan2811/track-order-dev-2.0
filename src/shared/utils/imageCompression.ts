@@ -15,7 +15,7 @@ function tryCanvasToBlob(
   const toBlob = canvas.toBlob;
   if (typeof toBlob !== "function") return Promise.resolve(null);
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (blob: Blob | null) => {
       if (settled) return;
@@ -23,7 +23,11 @@ function tryCanvasToBlob(
       clearTimeout(timeoutId);
       resolve(blob);
     };
-    const timeoutId = setTimeout(() => finish(null), timeoutMs);
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Trình duyệt mất quá lâu để xử lý ảnh."));
+    }, timeoutMs);
 
     try {
       toBlob.call(canvas, finish, outputType, quality);
@@ -68,7 +72,8 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 
 /**
  * Ưu tiên API Blob bất đồng bộ. Một số WebView cũ không gọi callback của
- * toBlob(), nên timeout sẽ chuyển sang Data URL mà không dùng fetch(data:).
+ * toBlob(). Timeout không hủy native encoder, nên không khởi chạy thêm một
+ * lượt Base64 encode khi lượt đầu vẫn có thể đang chiếm bộ nhớ.
  */
 export async function canvasToBlob(
   canvas: CanvasImageEncoder,
@@ -148,8 +153,9 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
     }
 
     const decodedImage = await getDecodedImage(file);
+    let canvas: HTMLCanvasElement | undefined;
     try {
-      const canvas = document.createElement("canvas");
+      canvas = document.createElement("canvas");
       let width = decodedImage.width;
       let height = decodedImage.height;
 
@@ -176,6 +182,10 @@ export async function compressImage(file: File, maxWidth = 1280, quality = 0.8):
         lastModified: Date.now(),
       });
     } finally {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       releaseDecodedImage(decodedImage);
     }
   } catch (error) {

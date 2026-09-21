@@ -63,16 +63,7 @@ Chỉ chạy lệnh sau khi **chưa có `.env`**, tránh ghi đè cấu hình đ
 cp .env.example .env
 ```
 
-Mở `.env` trong trình soạn thảo và thay các giá trị mẫu. Không đưa mật khẩu hoặc secret thật vào README hay commit Git.
-
-**Lưu ý với bản source đang có nhiều file môi trường:**
-
-- Dùng `.env` làm cấu hình chung cho lần chạy local và Prisma CLI.
-- Next.js có thể đọc `.env.local` và các file theo môi trường, với độ ưu tiên cao hơn `.env`. Kiểm tra các biến trùng tên để tránh ứng dụng và migration dùng hai database khác nhau.
-- `prisma.config.ts` nạp `dotenv/config`; không tự nạp `.env.local` theo cơ chế của Next.js.
-- Các tên như `.env.product`, `.env.demo-test`, `.env.test-deploy-cli` **không tự được chọn** bởi các script npm hiện tại.
-- Biến đã export trong terminal cũng có thể ghi đè giá trị trong file.
-- Khởi động lại development server sau khi sửa biến môi trường. Với biến `NEXT_PUBLIC_*`, cần build lại khi triển khai.
+Mở `.env` trong trình soạn thảo và thay các giá trị mẫu. 
 
 ### 3.2. Kết nối database
 
@@ -198,10 +189,10 @@ PUSH_WORKER_SECRET=""
 Trong phần Storage của project Supabase:
 
 1. Tạo bucket có tên chính xác **`photos`**.
-2. Giữ bucket ở chế độ **private**.
+2. Chọn **public** nếu ảnh nội bộ được phép xem bởi bất kỳ ai có URL để tận dụng CDN chung; chọn **private** nếu cần URL đọc có chữ ký.
 3. Đảm bảo giới hạn bucket cho phép các ảnh ứng dụng hỗ trợ: JPEG, PNG, WebP, HEIC; giới hạn upload của ứng dụng là 5 MB/ảnh.
 
-Ứng dụng cấp signed URL để upload và xem ảnh. Không cần chuyển bucket sang public để hiển thị ảnh. Migration database không thay thế bước tạo bucket này.
+Ứng dụng luôn cấp signed ticket để upload. Khi đọc, app tự kiểm tra cấu hình bucket (cache 5 phút): bucket public dùng URL cố định; bucket private hoặc lỗi đọc cấu hình dùng signed URL dự phòng. Quyền xem đơn, upload, finalize và xóa vẫn kiểm tra phía server. Public URL ảnh không hết hạn theo link tracking; thu hồi tracking chỉ chặn trang/API tracking. Ảnh mới và thumbnail có cache trình duyệt 7 ngày, mỗi lần upload dùng storage key mới. Migration database không thay thế bước tạo bucket này.
 
 Bucket `payment-evidence` dành cho tính năng ảnh xác nhận thanh toán tùy chọn; chưa cần để chạy luồng cơ bản.
 
@@ -479,7 +470,7 @@ Kiểm tra Turnstile có hiển thị/xác minh thành công, site key khớp se
 
 ### Upload hoặc xem ảnh lỗi
 
-Kiểm tra bucket `photos` tồn tại và private, các key cùng project, service-role key đúng, kích thước và định dạng ảnh được phép. Không chuyển bucket public để xử lý lỗi signed URL.
+Kiểm tra bucket `photos` tồn tại, các key cùng project, service-role key đúng, kích thước và định dạng ảnh được phép. Bucket public dùng URL `/object/public/photos/`; bucket private dùng signed URL. Khi đổi public thành private, cache cấu hình có thể còn cũ; xem hướng dẫn quay lui trong tài liệu kỹ thuật.
 
 ### Realtime không cập nhật
 

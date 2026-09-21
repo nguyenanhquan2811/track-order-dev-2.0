@@ -28,6 +28,7 @@ export async function uploadOrderPhotosDirect({
   version,
 }: DirectUploadOptions): Promise<OrderActionResult<{ version: number }>> {
   let cleanupInput: { orderId: number; uploads: Array<{ path: string; photoType: PhotoType }> } | null = null;
+  let finalizing = false;
 
   const cleanupBestEffort = async () => {
     if (!cleanupInput) return;
@@ -40,13 +41,15 @@ export async function uploadOrderPhotosDirect({
 
   try {
     // A failed browser conversion must not block an evidence upload.
-    const thumbnails = await Promise.all(files.map(async (file) => {
-      const thumbnail = await compressImage(file, 320, 0.6);
-      return thumbnail !== file && thumbnail.size < file.size &&
+    const thumbnails: Array<File | null> = [];
+    // Decode one image at a time: several canvases/HEIC decoders can exhaust mobile RAM.
+    for (const file of files) {
+      const thumbnail = await compressImage(file, 320, 0.6).catch(() => file);
+      thumbnails.push(thumbnail !== file && thumbnail.size < file.size &&
         thumbnail.size <= PHOTO_THUMBNAIL_MAX_BYTES &&
         ["image/jpeg", "image/png", "image/webp"].includes(thumbnail.type)
-        ? thumbnail : null;
-    }));
+        ? thumbnail : null);
+    }
     const thumbnailMeta = (index: number) => {
       const file = thumbnails[index];
       return file ? { mimeType: file.type, sizeBytes: file.size } : undefined;
@@ -61,13 +64,15 @@ export async function uploadOrderPhotosDirect({
     })));
     if (!ticketResult.success) return ticketResult;
     const tickets = ticketResult.data;
+    if (tickets.length !== files.length) return { success: false, error: orderErrors.uploadServiceUnavailable() };
     cleanupInput = {
       orderId,
       uploads: tickets.map((ticket) => ({ path: ticket.path, photoType })),
     };
 
     const supabase = getSupabaseBrowser();
-    const uploadResults = await Promise.allSettled(tickets.map(async (ticket, index) => {
+    const uploadOne = async (index: number) => {
+      const ticket = tickets[index];
       const file = files[index];
       const { error } = await supabase.storage.from("photos").uploadToSignedUrl(
         ticket.path,
@@ -77,16 +82,25 @@ export async function uploadOrderPhotosDirect({
       );
       if (!error && ticket.thumbnail && thumbnails[index]) {
         const thumb = thumbnails[index];
-        const uploaded = await supabase.storage.from("photos").uploadToSignedUrl(
+        // An uncertain thumbnail response must not discard the main evidence.
+        // Finalize checks whether the companion actually reached Storage.
+        await supabase.storage.from("photos").uploadToSignedUrl(
           ticket.thumbnail.path, ticket.thumbnail.token, thumb,
           { contentType: thumb.type, cacheControl: String(PHOTO_BROWSER_CACHE_SECONDS), upsert: false },
-        );
-        if (uploaded.error) return { success: false as const, error: orderErrors.uploadFailed(file.name) };
+        ).catch(() => undefined);
       }
       return error
         ? { success: false as const, error: orderErrors.uploadFailed(file.name) }
         : { success: true as const };
-    }));
+    };
+
+    // At most two active uploads; wait for both to settle before cleanup.
+    const uploadResults: PromiseSettledResult<Awaited<ReturnType<typeof uploadOne>>>[] = [];
+    for (let start = 0; start < tickets.length; start += 2) {
+      const batch = await Promise.allSettled(tickets.slice(start, start + 2).map((_, offset) => uploadOne(start + offset)));
+      uploadResults.push(...batch);
+      if (batch.some((result) => result.status === "rejected" || !result.value.success)) break;
+    }
 
     const failedUpload = uploadResults.find((result) => result.status === "rejected" || !result.value.success);
     if (failedUpload) {
@@ -96,6 +110,7 @@ export async function uploadOrderPhotosDirect({
       return { success: false, error };
     }
 
+    finalizing = true;
     const finalized = await finalizeUploadsCommand({
       orderId,
       version,
@@ -112,6 +127,10 @@ export async function uploadOrderPhotosDirect({
     return finalized;
   } catch (error) {
     await cleanupBestEffort();
+    if (finalizing) return { success: false, error: {
+      code: "UPLOAD_CONFIRMATION_UNKNOWN",
+      message: "Chưa nhận được xác nhận lưu ảnh. Hãy tải lại đơn để kiểm tra ảnh trước khi gửi lại.",
+    } };
     const failure = isOrderOperationFailure(error) ? error : orderErrors.uploadFailed();
     return { success: false, error: { code: failure.code, message: failure.message } };
   }

@@ -58,8 +58,10 @@ next-env.d.ts
 !/docs/storageManagement/
 !/docs/storageManagement/auto-clean-rollout.md
 !/docs/storageManagement/storage-management-supabase-cron.sql
-!/docs/payments/supabase-payment-cron.sql
 !/docs/update-all-supabase-http-crons.sql
 
 # Local release archives generated for maintenance/customer handoff.
 /release-packages/
+
+# git commit log
+.git_log/

@@ -221,7 +221,7 @@ export default async function OrderDetailPage({
                             )}
 
                         {authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_PHOTO_UPLOAD, { ...orderContext, orderStatus: order.orderStatus, paymentStatus: order.paymentStatus, photoKind: PhotoType.BEFORE_DELIVERY }).allowed
-                            && (order.orderStatus !== OrderStatus.DELIVERED)
+                            && (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERING)
                             && (order.deliveryPersonId === actor.id)
                             && (
                                 <div className={styles.card}>

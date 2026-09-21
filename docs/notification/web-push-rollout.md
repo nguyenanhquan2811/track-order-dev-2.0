@@ -72,4 +72,3 @@ Với từng thiết bị, kiểm tra:
 12. Gỡ hoặc làm sai VAPID secret: health báo `CONFIGURATION_ERROR`, delivery vẫn ở hàng đợi và không bị chuyển `DEAD`.
 13. Khôi phục cron: queue được drain/retry và health trở lại HTTP 200.
 
-Theo dõi trang `/settings/notifications/manage` và structured logs trong 48 giờ trước khi mở toàn bộ nhân viên.
