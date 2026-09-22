@@ -26,8 +26,8 @@
 
 .button:active {
   transform: scale(0.95);
-  filter: brightness(0.95);
-}
+  filter: brightness(0.95);  
+}  
 
 .button:disabled {
   opacity: 0.6;

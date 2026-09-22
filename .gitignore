@@ -65,3 +65,4 @@ next-env.d.ts
 
 # git commit log
 .git_log/
+.git_handover/
