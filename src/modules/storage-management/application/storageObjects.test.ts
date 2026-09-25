@@ -34,10 +34,10 @@ describe("verified deletion with the installed Supabase SDK", () => {
     return { api: client.storage.from("photos"), fetcher };
   }
   it("accepts acknowledged deletion and sends an object key", async () => {
-    const { api, fetcher } = storage(200, [{ name: "orders/1/a.jpg" }]);
+    const { api, fetcher } = storage(404, [{ name: "orders/1/a.jpg" }]);
     expect(await removeStorageObjectsVerified(api, ["orders/1/a.jpg"])).toEqual(new Set(["orders/1/a.jpg"]));
     expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ prefixes: ["orders/1/a.jpg"] });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("accepts empty deletion only when info confirms 404", async () => {
     const { api, fetcher } = storage(404);
@@ -46,6 +46,10 @@ describe("verified deletion with the installed Supabase SDK", () => {
   });
   it.each([200, 403, 500])("does not mark empty deletion complete when info returns %i", async (status) => {
     await expect(removeStorageObjectsVerified(storage(status).api, ["a.jpg"]))
+      .rejects.toThrow("STORAGE_DELETE_NOT_CONFIRMED");
+  });
+  it("does not trust a deletion acknowledgement if a subsequent read still finds the object", async () => {
+    await expect(removeStorageObjectsVerified(storage(200, [{ name: "a.jpg" }]).api, ["a.jpg"]))
       .rejects.toThrow("STORAGE_DELETE_NOT_CONFIRMED");
   });
 });

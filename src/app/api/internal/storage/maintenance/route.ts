@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { apiError, apiSuccess } from "@/infrastructure/apiResponse";
 import { distributedRateLimitResponse } from "@/infrastructure/httpRateLimit";
 import {
@@ -22,7 +22,15 @@ export async function POST(request: NextRequest) {
       windowSecs: 60,
     });
     if (limited) return limited;
-    return apiSuccess(await runStorageMaintenance({ deadlineMs: 47_000 }));
+    const result = await runStorageMaintenance({ deadlineMs: 47_000 });
+    const failed = result.verifications.some(run => run.lastError || run.failedCount > 0 ||
+      run.status === "FAILED" || run.status === "PARTIAL");
+    if (failed) {
+      // Cron transport success must not conceal an unconfirmed deletion.
+      return NextResponse.json({ ...result, success: false, error: result.message }, { status: 500 });
+    }
+    const pending = result.verifications.some(run => !run.complete);
+    return apiSuccess(result, { status: pending ? 202 : 200 });
   } catch {
     return apiError("Không thể thực hiện bảo trì dung lượng.", { status: 500 });
   }

@@ -21,6 +21,7 @@ export interface CleanupRunSummaryDto {
   status: StorageCleanupRunStatus;
   requestedCount: number;
   deletedCount: number;
+  completedCount: number;
   skippedCount: number;
   failedCount: number;
   photoCount: number;
@@ -39,6 +40,8 @@ export interface CleanupItemDto {
   orderStatus: OrderStatus;
   orderCreatedAt: string;
   status: StorageCleanupItemStatus;
+  databaseDeletedAt: string | null;
+  storageCompletedAt: string | null;
   photoCount: number;
   fileCount: number;
   estimatedBytes: string;

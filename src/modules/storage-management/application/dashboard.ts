@@ -18,6 +18,10 @@ import type {
 } from "../types";
 import { measureStorageMetrics } from "./metrics";
 
+const verifiedCount = { select: { items: { where: {
+  status: "COMPLETED" as const, databaseDeletedAt: { not: null }, storageCompletedAt: { not: null },
+} } } };
+
 function serializeRun(run: {
   id: string;
   runDate: Date;
@@ -34,6 +38,7 @@ function serializeRun(run: {
   startedAt: Date;
   finishedAt: Date | null;
   lastError: string | null;
+  _count: { items: number };
 }): CleanupRunSummaryDto {
   return {
     id: run.id,
@@ -42,6 +47,7 @@ function serializeRun(run: {
     status: run.status,
     requestedCount: run.requestedCount,
     deletedCount: run.deletedCount,
+    completedCount: run._count.items,
     skippedCount: run.skippedCount,
     failedCount: run.failedCount,
     photoCount: run.photoCount,
@@ -59,7 +65,7 @@ export async function getStorageDashboard(): Promise<StorageDashboardDto> {
   const [metrics, state, runs] = await Promise.all([
     measureStorageMetrics(),
     prisma.storageManagementState.findUnique({ where: { id: 1 } }),
-    prisma.storageCleanupRun.findMany({ orderBy: { createdAt: "desc" }, take: 20 }),
+    prisma.storageCleanupRun.findMany({ orderBy: { createdAt: "desc" }, take: 20, include: { _count: verifiedCount } }),
   ]);
 
   return {
@@ -95,6 +101,7 @@ export async function getStorageCleanupRun(runId: string): Promise<CleanupRunDet
   const run = await prisma.storageCleanupRun.findUnique({
     where: { id: runId },
     include: {
+      _count: verifiedCount,
       items: {
         orderBy: [{ orderCreatedAt: "asc" }, { orderIdSnapshot: "asc" }],
         select: {
@@ -104,6 +111,8 @@ export async function getStorageCleanupRun(runId: string): Promise<CleanupRunDet
           orderStatusSnapshot: true,
           orderCreatedAt: true,
           status: true,
+          databaseDeletedAt: true,
+          storageCompletedAt: true,
           photoCount: true,
           fileCount: true,
           estimatedBytes: true,
@@ -123,6 +132,8 @@ export async function getStorageCleanupRun(runId: string): Promise<CleanupRunDet
     orderStatus: item.orderStatusSnapshot,
     orderCreatedAt: item.orderCreatedAt.toISOString(),
     status: item.status,
+    databaseDeletedAt: item.databaseDeletedAt?.toISOString() ?? null,
+    storageCompletedAt: item.storageCompletedAt?.toISOString() ?? null,
     photoCount: item.photoCount,
     fileCount: item.fileCount,
     estimatedBytes: item.estimatedBytes.toString(),

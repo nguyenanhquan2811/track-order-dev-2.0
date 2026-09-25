@@ -23,6 +23,7 @@ vi.mock("@/infrastructure/logger", () => ({ logger: { error: vi.fn() } }));
 vi.mock("../orderMutationConcurrency", () => ({ lockOrderForMutation: mocks.lockOrder }));
 vi.mock("./photoUploadConcurrency", () => ({ lockPhotoUploadPaths: mocks.lockPaths }));
 vi.mock("@/infrastructure/db", () => ({ prisma: {
+  deliveryPhoto: { findUnique: vi.fn(async () => null) },
   $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({
     deliveryPhoto: {
       findMany: mocks.photoFindMany,
@@ -36,7 +37,9 @@ vi.mock("@/infrastructure/db", () => ({ prisma: {
 } }));
 vi.mock("@/lib/supabaseServer", () => ({ supabaseAdmin: { storage: {
   from: () => ({ info: mocks.storageInfo, remove: mocks.storageRemove }),
-} } }));
+} }, createSupabaseAdminWithSignal: () => ({ storage: {
+  from: () => ({ info: mocks.storageInfo, remove: mocks.storageRemove }),
+} }) }));
 vi.mock("@/modules/orders/application/commands/mutationSupport", () => ({ publishCommittedOrderMutation: vi.fn() }));
 vi.mock("@/modules/notifications/events/orderLifecycleEvents", () => ({ buildOrderPaymentEvent: vi.fn() }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: vi.fn() }));
@@ -93,7 +96,9 @@ describe("delivery photo finalize/discard concurrency guards", () => {
       data: { size: 100, contentType: "image/jpeg" },
       error: null,
     });
-    mocks.storageRemove.mockResolvedValue({ error: null });
+    mocks.storageRemove.mockImplementation(async (paths: string[]) => ({
+      data: paths.map((name) => ({ name })), error: null,
+    }));
   });
 
   it("locks order and paths before verifying and committing a finalized photo", async () => {
@@ -192,6 +197,7 @@ describe("delivery photo finalize/discard concurrency guards", () => {
     })] }));
   });
   it("deletes the companion when deleting an authorized photo", async () => {
+    mocks.storageInfo.mockResolvedValue({ data: null, error: { statusCode: "404", message: "Not found" } });
     mocks.photoFindUnique.mockResolvedValueOnce({ orderId: order.id }).mockResolvedValueOnce({
       id: 4, orderId: order.id, photoType: PhotoType.AFTER_DELIVERY,
       uploadedById: actor.id, filePath: path, thumbnailPath: `${path}.thumb`,

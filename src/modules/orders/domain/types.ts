@@ -73,6 +73,14 @@ export const orderErrors = {
   uploadNotFound: () => failure("Không tìm thấy ảnh vừa tải lên. Vui lòng tải lại ảnh.", "UPLOAD_NOT_FOUND"),
   uploadServiceUnavailable: () => failure("Không thể xử lý ảnh trên máy chủ. Vui lòng thử lại sau.", "UPLOAD_SERVICE_UNAVAILABLE"),
   photoNotFound: () => failure("Không tìm thấy ảnh minh chứng hoặc ảnh đã bị xoá.", "PHOTO_NOT_FOUND"),
+  photoDeletionUnconfirmed: () => failure(
+    "Chưa xác nhận xóa đầy đủ ảnh gốc và ảnh thu nhỏ. Thao tác chưa hoàn tất; vui lòng thử lại.",
+    "PHOTO_DELETION_UNCONFIRMED",
+  ),
+  photoDeletionSyncFailed: () => failure(
+    "Đã xác nhận xóa tệp ảnh, nhưng chưa xác nhận cập nhật xong danh sách ảnh của đơn. Vui lòng tải lại trang và thử lại nếu ảnh vẫn còn trong danh sách.",
+    "PHOTO_DELETION_SYNC_FAILED",
+  ),
   photoLocked: () => failure("Không thể xoá ảnh giao hàng sau khi đơn đã hoàn tất.", "PHOTO_LOCKED"),
   paymentEvidenceRequired: () => failure("Cần giữ lại ít nhất một ảnh chứng từ thanh toán.", "PAYMENT_EVIDENCE_REQUIRED"),
   paymentEvidenceLocked: () => failure("Thanh toán đã được duyệt nên không thể thay đổi chứng từ.", "PAYMENT_EVIDENCE_LOCKED"),

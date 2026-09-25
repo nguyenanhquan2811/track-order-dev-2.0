@@ -16,3 +16,16 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
  */
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!
 export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey)
+
+/** Bound all Storage requests in a deletion attempt while its order lock is held. */
+export function createSupabaseAdminWithSignal(signal: AbortSignal) {
+  return createClient(supabaseUrl, supabaseServiceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (url, init) => fetch(url, {
+        ...init,
+        signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+      }),
+    },
+  });
+}

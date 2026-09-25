@@ -11,7 +11,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
 import { logger } from "@/infrastructure/logger";
-import { supabaseAdmin } from "@/lib/supabaseServer";
+import { createSupabaseAdminWithSignal } from "@/lib/supabaseServer";
 import {
   CLEANUP_LEASE_MINUTES,
   CLEANUP_ORDER_LIMIT,
@@ -26,7 +26,8 @@ import {
 } from "../constants";
 import type { StorageTarget } from "../types";
 import { measureStorageMetrics, persistStorageState, type StorageMetrics } from "./metrics";
-import { normalizeStoragePath, removeStorageObjectsVerified } from "./storageObjects";
+import { normalizeStoragePath, removeStorageObjectsVerified, verifyStorageObjectsAbsent } from "@/infrastructure/storageObjects";
+import { verifyOrderDatabaseDeleted } from "./verifyDeletion";
 
 const DATABASE_MAX_ATTEMPTS = 5;
 
@@ -190,7 +191,9 @@ async function skipItem(tx: Prisma.TransactionClient, itemId: string, runId: str
   await tx.storageCleanupRun.update({ where: { id: runId }, data: { lastError: reason }, select: { id: true } });
 }
 
-export async function purgeOrderDatabase(itemId: string, now: Date): Promise<void> {
+export async function purgeOrderDatabase(itemId: string, now: Date, deadlineAt = Infinity): Promise<void> {
+  const budget = Math.max(2, deadlineAt - Date.now());
+  const maxWait = Math.min(5_000, Math.floor(budget / 4));
   await prisma.$transaction(async (tx) => {
     const item = await tx.storageCleanupItem.findUnique({ where: { id: itemId } });
     if (!item || item.databaseDeletedAt) return;
@@ -304,17 +307,19 @@ export async function purgeOrderDatabase(itemId: string, now: Date): Promise<voi
         fileCount: targets.length,
         estimatedBytes,
         confirmedFreedBytes: BigInt(0),
-        status: StorageCleanupItemStatus.WAITING_STORAGE,
+        status: StorageCleanupItemStatus.PROCESSING,
         attemptCount: 0,
         nextAttemptAt: now,
-        lockedAt: null,
-        lockedBy: null,
+        // Retain the claim between DB and Storage so another worker cannot
+        // concurrently process the same snapshot before this attempt finishes.
+        lockedAt: now,
+        lockedBy: item.lockedBy,
         databaseDeletedAt: now,
         lastError: null,
       },
       select: { id: true },
     });
-  }, { timeout: 20_000 });
+  }, { maxWait, timeout: Math.min(20_000, budget - maxWait) });
   invalidateDashboardCache();
 }
 
@@ -324,11 +329,23 @@ function chunks<T>(items: T[], size: number): T[][] {
   return result;
 }
 
-export async function drainItemStorage(itemId: string, now: Date): Promise<void> {
+export async function drainItemStorage(itemId: string, now: Date, deadlineAt = Infinity): Promise<void> {
   let item = await prisma.storageCleanupItem.findUnique({ where: { id: itemId } });
   if (!item || !item.databaseDeletedAt) return;
+  const attemptCount = item.attemptCount + 1;
+  await prisma.storageCleanupItem.update({ where: { id: item.id }, data: { attemptCount }, select: { id: true } });
+  await verifyOrderDatabaseDeleted(item.orderIdSnapshot);
   let targets = parseTargets(item.storageTargets);
   const remaining = targets.filter((target) => !target.completed);
+  const storage = createSupabaseAdminWithSignal(AbortSignal.timeout(
+    Math.max(1, Math.min(15_000, deadlineAt - Date.now())),
+  )).storage;
+  // Completed flags may be legacy or left by an interrupted attempt. Recheck
+  // these objects too before trusting the item as a whole.
+  for (const bucket of new Set(targets.map((target) => target.bucket))) {
+    await verifyStorageObjectsAbsent(storage.from(bucket),
+      targets.filter((target) => target.bucket === bucket && target.completed).map((target) => target.path));
+  }
   if (remaining.length === 0) {
     await prisma.storageCleanupItem.update({
       where: { id: item.id },
@@ -344,14 +361,11 @@ export async function drainItemStorage(itemId: string, now: Date): Promise<void>
     return;
   }
 
-  const attemptCount = item.attemptCount + 1;
-  await prisma.storageCleanupItem.update({ where: { id: item.id }, data: { attemptCount }, select: { id: true } });
-
   for (const bucket of new Set(remaining.map((target) => target.bucket))) {
     const bucketTargets = remaining.filter((target) => target.bucket === bucket);
     for (const chunk of chunks(bucketTargets, 1000)) {
       const removedPaths = await removeStorageObjectsVerified(
-        supabaseAdmin.storage.from(bucket), chunk.map((target) => target.path),
+        storage.from(bucket), chunk.map((target) => target.path),
       );
       const freed = chunk.reduce(
         (sum, target) => sum + (removedPaths.has(target.path) ? BigInt(target.sizeBytes) : BigInt(0)),
@@ -388,6 +402,7 @@ async function markItemFailure(
   item: NonNullable<Awaited<ReturnType<typeof claimCleanupItem>>>,
   now: Date,
   phase: "database" | "storage",
+  error: unknown,
 ) {
   if (!item) return;
   // Storage attempts are incremented immediately before the network call so a
@@ -398,6 +413,9 @@ async function markItemFailure(
     : item.attemptCount + 1;
   const maxAttempts = phase === "storage" ? STORAGE_MAX_ATTEMPTS : DATABASE_MAX_ATTEMPTS;
   const terminal = attemptCount >= maxAttempts;
+  const knownErrors = new Set(["STORAGE_REMOVE_FAILED", "STORAGE_DELETE_NOT_CONFIRMED", "INVALID_STORAGE_TARGET", "DATABASE_DELETE_NOT_CONFIRMED"]);
+  const lastError = error instanceof Error && knownErrors.has(error.message)
+    ? error.message : phase === "storage" ? "STORAGE_REMOVE_FAILED" : "DATABASE_PURGE_FAILED";
   await prisma.storageCleanupItem.update({
     where: { id: item.id },
     data: {
@@ -410,30 +428,32 @@ async function markItemFailure(
       nextAttemptAt: storageRetryAt(now, attemptCount),
       lockedAt: null,
       lockedBy: null,
-      lastError: phase === "storage" ? "STORAGE_REMOVE_FAILED" : "DATABASE_PURGE_FAILED",
+      lastError,
     },
     select: { id: true },
   });
   await prisma.storageCleanupRun.update({
     where: { id: item.runId },
-    data: { lastError: phase === "storage" ? "STORAGE_REMOVE_FAILED" : "DATABASE_PURGE_FAILED" },
+    data: { lastError },
     select: { id: true },
   });
 }
 
-async function processClaimedItem(
+export async function processClaimedItem(
   item: NonNullable<Awaited<ReturnType<typeof claimCleanupItem>>>,
   now: Date,
+  deadlineAt = Infinity,
 ) {
   try {
-    if (!item.databaseDeletedAt) await purgeOrderDatabase(item.id, now);
+    if (!item.databaseDeletedAt) await purgeOrderDatabase(item.id, now, deadlineAt);
     const refreshed = await prisma.storageCleanupItem.findUnique({ where: { id: item.id } });
-    if (refreshed?.status === StorageCleanupItemStatus.WAITING_STORAGE) {
-      await drainItemStorage(item.id, now);
+    if (refreshed?.databaseDeletedAt &&
+        (refreshed.status === StorageCleanupItemStatus.PROCESSING || refreshed.status === StorageCleanupItemStatus.WAITING_STORAGE)) {
+      await drainItemStorage(item.id, now, deadlineAt);
     }
   } catch (error) {
     const refreshed = await prisma.storageCleanupItem.findUnique({ where: { id: item.id } });
-    await markItemFailure(refreshed ?? item, now, refreshed?.databaseDeletedAt ? "storage" : "database");
+    await markItemFailure(refreshed ?? item, now, refreshed?.databaseDeletedAt ? "storage" : "database", error);
     logger.warn("Storage cleanup item scheduled for retry", {
       orderId: item.orderIdSnapshot,
       phase: refreshed?.databaseDeletedAt ? "storage" : "database",
@@ -453,6 +473,7 @@ export async function finalizeCleanupRuns(metrics?: StorageMetrics, now = new Da
       select: {
         status: true,
         databaseDeletedAt: true,
+        storageCompletedAt: true,
         photoCount: true,
         fileCount: true,
         estimatedBytes: true,
@@ -462,7 +483,9 @@ export async function finalizeCleanupRuns(metrics?: StorageMetrics, now = new Da
     const active = items.filter((item) => ["PENDING", "PROCESSING", "WAITING_STORAGE"].includes(item.status));
     const deletedCount = items.filter((item) => item.databaseDeletedAt !== null).length;
     const skippedCount = items.filter((item) => item.status === "SKIPPED").length;
-    const failedCount = items.filter((item) => item.status === "FAILED").length;
+    const unverifiedCompleted = items.filter((item) => item.status === "COMPLETED" &&
+      (!item.databaseDeletedAt || !item.storageCompletedAt)).length;
+    const failedCount = items.filter((item) => item.status === "FAILED").length + unverifiedCompleted;
     const totals = items.reduce((sum, item) => ({
       photoCount: sum.photoCount + item.photoCount,
       fileCount: sum.fileCount + item.fileCount,
@@ -510,6 +533,7 @@ export async function finalizeCleanupRuns(metrics?: StorageMetrics, now = new Da
         databaseBytesAfter: metrics?.databaseBytes,
         storageBytesAfter: metrics?.storageBytes,
         finishedAt: now,
+        ...(unverifiedCompleted > 0 ? { lastError: "CLEANUP_VERIFICATION_INCOMPLETE" } : status === StorageCleanupRunStatus.COMPLETED ? { lastError: null } : {}),
         lockedAt: null,
         lockedBy: null,
       },
@@ -518,12 +542,13 @@ export async function finalizeCleanupRuns(metrics?: StorageMetrics, now = new Da
   }
 }
 
-async function processAvailableItems(deadlineAt: number, workerId: string): Promise<number> {
+async function processAvailableItems(deadlineAt: number, workerId: string, runIds: Set<string>): Promise<number> {
   let processed = 0;
   while (Date.now() < deadlineAt - 1_500) {
     const item = await claimCleanupItem(workerId, new Date());
     if (!item) break;
-    await processClaimedItem(item, new Date());
+    runIds.add(item.runId);
+    await processClaimedItem(item, new Date(), deadlineAt);
     processed += 1;
   }
   return processed;
@@ -536,23 +561,53 @@ export async function runStorageMaintenance(
   const deadlineAt = Date.now() + (input.deadlineMs ?? 45_000);
   const workerId = randomUUID();
   const autoCleanupEnabled = process.env.STORAGE_AUTO_CLEANUP_ENABLED === "true";
+  const runIds = new Set<string>();
 
   try {
     // Treat the feature flag as an operational kill switch: cron/metrics keep
     // working while all destructive work (including unfinished runs) pauses.
     let processed = autoCleanupEnabled
-      ? await processAvailableItems(deadlineAt, workerId)
+      ? await processAvailableItems(deadlineAt, workerId, runIds)
       : 0;
     let metrics = await measureStorageMetrics(new Date());
     await finalizeCleanupRuns(metrics, new Date());
     const run = await createDailyCleanupRun(metrics, startedAt);
-    if (autoCleanupEnabled) processed += await processAvailableItems(deadlineAt, workerId);
+    if (run) runIds.add(run.id);
+    if (autoCleanupEnabled) processed += await processAvailableItems(deadlineAt, workerId, runIds);
     if (processed > 0) metrics = await measureStorageMetrics(new Date());
     await finalizeCleanupRuns(metrics, new Date());
-    await persistStorageState(metrics, { now: new Date(), success: true });
+    // Include resumed runs even if their work has brought usage below 90%.
+    const verifiedRuns = runIds.size ? await prisma.storageCleanupRun.findMany({
+      where: { id: { in: [...runIds] } }, select: {
+        id: true, status: true, requestedCount: true, deletedCount: true, failedCount: true, lastError: true,
+        _count: { select: { items: { where: { status: "COMPLETED", databaseDeletedAt: { not: null }, storageCompletedAt: { not: null } } } } },
+      },
+    }) : [];
+    const verifications = verifiedRuns.map(verifiedRun => ({
+      runId: verifiedRun.id,
+      status: verifiedRun.status,
+      requestedCount: verifiedRun.requestedCount,
+      databaseDeletedCount: verifiedRun.deletedCount,
+      fullyVerifiedCount: verifiedRun._count.items,
+      failedCount: verifiedRun.failedCount,
+      complete: verifiedRun.status === "COMPLETED" && verifiedRun._count.items === verifiedRun.requestedCount,
+      lastError: verifiedRun.lastError,
+    }));
+    const verification = verifications.find(result => result.runId === run?.id) ?? verifications[0] ?? null;
+    const maintenanceError = verifications.find(result => result.lastError || result.failedCount);
+    await persistStorageState(metrics, { now: new Date(),
+      success: !maintenanceError,
+      error: maintenanceError?.lastError ?? (maintenanceError ? "CLEANUP_VERIFICATION_INCOMPLETE" : null),
+    });
     return {
+      verificationVersion: "storage-delete-v2",
+      verification,
+      verifications,
+      message: verifications.length
+        ? verifications.every(result => result.complete) ? "Đã xác nhận xóa dữ liệu và tệp của đợt cleanup." : "Cleanup chưa hoàn tất; xem kết quả xác minh và lỗi cần thử lại."
+        : "Đã kiểm tra dung lượng.",
       processed,
-      runId: run?.id ?? null,
+      runId: run?.id ?? verification?.runId ?? null,
       databaseBytes: metrics.databaseBytes.toString(),
       storageBytes: metrics.storageBytes.toString(),
       autoCleanupEnabled,

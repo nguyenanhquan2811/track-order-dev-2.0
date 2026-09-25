@@ -35,7 +35,8 @@ export default async function StorageCleanupRunPage({ params }: { params: Promis
           <div><dt>Kết thúc</dt><dd>{formatHcmDateTime(run.finishedAt)}</dd></div>
           <div><dt>Database trước / sau</dt><dd>{formatBytes(run.databaseBytesBefore)} / {run.databaseBytesAfter ? formatBytes(run.databaseBytesAfter) : "Chưa đo"}</dd></div>
           <div><dt>Storage trước / sau</dt><dd>{formatBytes(run.storageBytesBefore)} / {run.storageBytesAfter ? formatBytes(run.storageBytesAfter) : "Chưa đo"}</dd></div>
-          <div><dt>Đã xóa / bỏ qua / lỗi</dt><dd>{run.deletedCount} / {run.skippedCount} / {run.failedCount}</dd></div>
+          <div><dt>Đã xóa dữ liệu / bỏ qua / lỗi</dt><dd>{run.deletedCount} / {run.skippedCount} / {run.failedCount}</dd></div>
+          <div><dt>Xác nhận cả dữ liệu và tệp</dt><dd>{run.completedCount} / {run.requestedCount}</dd></div>
           <div><dt>Storage xác nhận giải phóng</dt><dd>{formatBytes(run.confirmedFreedBytes)}</dd></div>
         </dl>
         {run.lastError && <p className={styles.error}>Lỗi gần nhất: {run.lastError}</p>}
@@ -44,16 +45,65 @@ export default async function StorageCleanupRunPage({ params }: { params: Promis
       <article className={styles.panel}>
         <h2>Danh sách Order snapshot ({run.items.length})</h2>
         <div className={styles.tableWrap}>
-          <table>
-            <thead><tr><th>Order</th><th>Trạng thái gốc</th><th>Ngày tạo</th><th>Xử lý</th><th>Tệp / ảnh</th><th>Giải phóng</th><th>Retry</th></tr></thead>
-            <tbody>{run.items.map((item) => (
-              <tr key={item.id}>
-                <td><strong>{item.orderCode}</strong><small>#{item.orderId}</small></td>
-                <td>{ORDER_STATUS_LABELS[item.orderStatus]}</td><td>{formatHcmDateTime(item.orderCreatedAt)}</td>
-                <td><span className={styles.badge}>{ITEM_STATUS_LABELS[item.status]}</span>{item.lastError && <small>{item.lastError}</small>}</td>
-                <td>{item.fileCount} / {item.photoCount}</td><td>{formatBytes(item.confirmedFreedBytes)}</td><td>{item.attemptCount}</td>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Trạng thái gốc</th>
+                <th>Ngày tạo</th>
+                <th>Xử lý</th>
+                <th>Tệp / ảnh</th>
+                <th>Giải phóng</th>
+                <th>Retry</th>
               </tr>
-            ))}</tbody>
+            </thead>
+            <tbody>
+              {run.items.map((item) => (
+                <tr key={item.id}>
+                  <td data-label="Order">
+                    <div className={styles.cellContent}>
+                      <strong>{item.orderCode}</strong>
+                      <small>#{item.orderId}</small>
+                    </div>
+                  </td>
+                  <td data-label="Trạng thái gốc">
+                    <span>{ORDER_STATUS_LABELS[item.orderStatus]}</span>
+                  </td>
+                  <td data-label="Ngày tạo">
+                    <span>{formatHcmDateTime(item.orderCreatedAt)}</span>
+                  </td>
+                  <td data-label="Xử lý">
+                    <div className={styles.cellContent}>
+                      <span
+                        className={`${styles.badge} ${
+                          item.status === "COMPLETED"
+                            ? styles.badgeSuccess
+                            : item.status === "FAILED"
+                            ? styles.badgeDanger
+                            : item.status === "PROCESSING" || item.status === "WAITING_STORAGE"
+                            ? styles.badgeWarning
+                            : ""
+                        }`}
+                      >
+                        {ITEM_STATUS_LABELS[item.status]}
+                      </span>
+                      <small>Dữ liệu: {item.databaseDeletedAt ? formatHcmDateTime(item.databaseDeletedAt) : "Chưa xác nhận xóa"}</small>
+                      <small>Tệp: {item.storageCompletedAt ? formatHcmDateTime(item.storageCompletedAt) : "Chưa xác nhận xóa"}</small>
+                      {item.lastError && <small className={styles.itemError}>{item.lastError}</small>}
+                    </div>
+                  </td>
+                  <td data-label="Tệp / ảnh">
+                    <span>{item.fileCount} / {item.photoCount}</span>
+                  </td>
+                  <td data-label="Giải phóng">
+                    <strong className={styles.cellFreed}>{formatBytes(item.confirmedFreedBytes)}</strong>
+                  </td>
+                  <td data-label="Retry">
+                    <span>{item.attemptCount}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       </article>

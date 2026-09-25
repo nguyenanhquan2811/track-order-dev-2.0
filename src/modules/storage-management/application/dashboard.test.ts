@@ -27,6 +27,8 @@ describe("getStorageCleanupRun", () => {
       orderStatusSnapshot: "DELIVERING",
       orderCreatedAt: new Date("2026-01-01T00:00:00Z"),
       status: "WAITING_STORAGE",
+      databaseDeletedAt: new Date("2026-09-02T05:00:00Z"),
+      storageCompletedAt: null,
       photoCount: 2,
       fileCount: 4,
       estimatedBytes: BigInt(700),
@@ -61,6 +63,7 @@ describe("getStorageCleanupRun", () => {
         databaseBytesAfter: null,
         storageBytesAfter: null,
         items: [selectedItem],
+        _count: { items: 0 },
       };
     });
 
@@ -71,6 +74,7 @@ describe("getStorageCleanupRun", () => {
       status: "WAITING_STORAGE",
       requestedCount: 1,
       deletedCount: 1,
+      completedCount: 0,
       skippedCount: 0,
       failedCount: 0,
       photoCount: 2,
@@ -91,6 +95,8 @@ describe("getStorageCleanupRun", () => {
         orderStatus: "DELIVERING",
         orderCreatedAt: "2026-01-01T00:00:00.000Z",
         status: "WAITING_STORAGE",
+        databaseDeletedAt: "2026-09-02T05:00:00.000Z",
+        storageCompletedAt: null,
         photoCount: 2,
         fileCount: 4,
         estimatedBytes: "700",

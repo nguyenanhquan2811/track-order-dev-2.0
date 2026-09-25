@@ -45,7 +45,7 @@ export default async function StorageDashboardPage() {
       <header className={styles.headerCard}>
         <div>
           <h1><HardDrive size={25} /> Quản lý dung lượng</h1>
-          <p>Theo dõi Supabase Free và lịch sử tự động dọn tối đa 200 đơn hàng mỗi ngày.</p>
+          <p>Theo dõi Database, storage và lịch sử cleanup đơn hàng.</p>
         </div>
         <span className={data.autoCleanupEnabled ? styles.enabled : styles.disabled}>
           <ShieldCheck size={17} /> Auto cleanup: {data.autoCleanupEnabled ? "Đang bật" : "Đang tắt"}
@@ -85,17 +85,63 @@ export default async function StorageDashboardPage() {
 
       <article className={styles.panel}>
         <h2>Lịch sử cleanup</h2>
-        {data.runs.length === 0 ? <p className={styles.empty}>Chưa có cleanup run.</p> : (
+        {data.runs.length === 0 ? (
+          <p className={styles.empty}>Chưa có cleanup run.</p>
+        ) : (
           <div className={styles.tableWrap}>
-            <table>
-              <thead><tr><th>Ngày HCM</th><th>Kích hoạt</th><th>Trạng thái</th><th>Đã xóa / yêu cầu</th><th>Storage xác nhận</th><th /></tr></thead>
-              <tbody>{data.runs.map((run) => (
-                <tr key={run.id}>
-                  <td>{run.runDate}</td><td>{TRIGGER_LABELS[run.trigger]}</td><td><span className={styles.badge}>{RUN_STATUS_LABELS[run.status]}</span></td>
-                  <td>{run.deletedCount} / {run.requestedCount}</td><td>{formatBytes(run.confirmedFreedBytes)}</td>
-                  <td><Link href={`/settings/storage/${run.id}`}>Chi tiết</Link></td>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Kích hoạt</th>
+                  <th>Trạng thái</th>
+                  <th>Đã xóa dữ liệu / yêu cầu</th>
+                  <th>Xác nhận cả dữ liệu và tệp</th>
+                  <th>Storage giải phóng</th>
+                  <th><span className={styles.visuallyHidden}>Thao tác</span></th>
                 </tr>
-              ))}</tbody>
+              </thead>
+              <tbody>
+                {data.runs.map((run) => (
+                  <tr key={run.id}>
+                    <td data-label="Ngày">
+                      <span className={styles.cellDate}>{run.runDate}</span>
+                    </td>
+                    <td data-label="Kích hoạt">
+                      <span className={styles.triggerBadge}>{TRIGGER_LABELS[run.trigger]}</span>
+                    </td>
+                    <td data-label="Trạng thái">
+                      <span
+                        className={`${styles.badge} ${
+                          run.status === "COMPLETED"
+                            ? styles.badgeSuccess
+                            : run.status === "FAILED"
+                            ? styles.badgeDanger
+                            : run.status === "PROCESSING" || run.status === "WAITING_STORAGE"
+                            ? styles.badgeWarning
+                            : ""
+                        }`}
+                      >
+                        {RUN_STATUS_LABELS[run.status]}
+                      </span>
+                    </td>
+                    <td data-label="Đã xóa dữ liệu / yêu cầu">
+                      <span>{run.deletedCount} / {run.requestedCount}</span>
+                    </td>
+                    <td data-label="Xác nhận dữ liệu và tệp">
+                      <span>{run.completedCount} / {run.requestedCount}</span>
+                    </td>
+                    <td data-label="Storage giải phóng">
+                      <strong className={styles.cellFreed}>{formatBytes(run.confirmedFreedBytes)}</strong>
+                    </td>
+                    <td data-label="Thao tác" className={styles.cellAction}>
+                      <Link href={`/settings/storage/${run.id}`} className={styles.detailLink}>
+                        Xem chi tiết →
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
         )}

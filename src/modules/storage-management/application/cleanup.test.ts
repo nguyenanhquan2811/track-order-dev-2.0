@@ -1,10 +1,11 @@
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
-import { OrderStatus, StorageCleanupTrigger } from "@prisma/client";
+import { OrderStatus, StorageCleanupTrigger, StorageCleanupItemStatus, type StorageCleanupItem } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StorageMetrics } from "./metrics";
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
+  databaseQuery: vi.fn(),
   itemFindUnique: vi.fn(),
   itemUpdate: vi.fn(),
   itemFindMany: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/infrastructure/db", () => ({ prisma: {
   $transaction: mocks.transaction,
+  $queryRaw: mocks.databaseQuery,
   storageCleanupItem: {
     findUnique: mocks.itemFindUnique,
     findMany: mocks.itemFindMany,
@@ -28,7 +30,7 @@ vi.mock("@/infrastructure/db", () => ({ prisma: {
 } }));
 vi.mock("@/infrastructure/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/supabaseServer", () => ({
-  supabaseAdmin: { storage: { from: vi.fn(() => ({ remove: mocks.storageRemove, info: mocks.storageInfo })) } },
+  createSupabaseAdminWithSignal: () => ({ storage: { from: vi.fn(() => ({ remove: mocks.storageRemove, info: mocks.storageInfo })) } }),
 }));
 vi.mock("./metrics", () => ({
   measureStorageMetrics: mocks.measure,
@@ -40,6 +42,8 @@ import {
   drainItemStorage,
   purgeOrderDatabase,
   runStorageMaintenance,
+  processClaimedItem,
+  finalizeCleanupRuns,
 } from "./cleanup";
 
 function metrics(databaseBytes: bigint, storageBytes: bigint): StorageMetrics {
@@ -61,6 +65,8 @@ describe("createDailyCleanupRun", () => {
     mocks.runFindMany.mockResolvedValue([]);
     mocks.itemFindMany.mockResolvedValue([]);
     mocks.persist.mockResolvedValue(undefined);
+    mocks.databaseQuery.mockResolvedValue([{ remains: false }]);
+    mocks.storageInfo.mockResolvedValue({ data: null, error: { statusCode: "404", message: "Not found" } });
   });
 
   afterEach(() => {
@@ -170,7 +176,7 @@ describe("createDailyCleanupRun", () => {
     expect(tx.order.delete).toHaveBeenCalledWith({ where: { id: 7 }, select: { id: true } });
     expect(tx.storageCleanupItem.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
-        status: "WAITING_STORAGE",
+        status: "PROCESSING",
         photoCount: 1,
         fileCount: 3,
         estimatedBytes: BigInt(240),
@@ -281,9 +287,98 @@ describe("createDailyCleanupRun", () => {
       databaseBytes: "450000000",
       storageBytes: "900000000",
       autoCleanupEnabled: false,
+      verificationVersion: "storage-delete-v2",
+      verification: null,
+      verifications: [],
+      message: "Đã kiểm tra dung lượng.",
     });
 
     expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.persist).toHaveBeenCalledWith(currentMetrics, expect.objectContaining({ success: true }));
+  });
+
+  function claimedStorageItem(attemptCount = 1): StorageCleanupItem {
+    const now = new Date("2026-09-24T00:00:00Z");
+    return { id: "retry-item", runId: "retry-run", orderIdSnapshot: 7, orderCodeSnapshot: "DH007",
+      orderStatusSnapshot: OrderStatus.DELIVERED, orderCreatedAt: now,
+      storageTargets: [{ bucket: "photos", path: "orders/7/a.jpg", sizeBytes: 10 }],
+      photoCount: 1, fileCount: 1, estimatedBytes: BigInt(10), confirmedFreedBytes: BigInt(0),
+      status: StorageCleanupItemStatus.PROCESSING, attemptCount, nextAttemptAt: now,
+      lockedAt: now, lockedBy: "worker", databaseDeletedAt: now, storageCompletedAt: null,
+      lastError: null, createdAt: now, updatedAt: now };
+  }
+
+  function persistItem(item: StorageCleanupItem) {
+    mocks.itemFindUnique.mockImplementation(async () => ({ ...item }));
+    mocks.itemUpdate.mockImplementation(async ({ data, select }) => {
+      const freed = item.confirmedFreedBytes + (data.confirmedFreedBytes?.increment ?? BigInt(0));
+      Object.assign(item, data, { confirmedFreedBytes: freed });
+      return select ? { id: item.id } : { ...item };
+    });
+    mocks.runUpdate.mockResolvedValue({ id: item.runId });
+    mocks.storageRemove.mockResolvedValue({ data: [{ name: "orders/7/a.jpg" }], error: null });
+  }
+
+  it("resumes a storage retry after claim changed WAITING_STORAGE to PROCESSING", async () => {
+    const item = claimedStorageItem();
+    persistItem(item);
+    await processClaimedItem(item, new Date());
+    expect(mocks.databaseQuery).toHaveBeenCalled();
+    expect(mocks.storageRemove).toHaveBeenCalledWith(["orders/7/a.jpg"]);
+    expect(item).toMatchObject({ status: "COMPLETED", attemptCount: 2, confirmedFreedBytes: BigInt(10), lockedBy: null });
+    expect(item.storageCompletedAt).not.toBeNull();
+  });
+
+  it("does not delete Storage or mark complete when a committed DB check finds remaining data", async () => {
+    const item = claimedStorageItem();
+    persistItem(item);
+    mocks.databaseQuery.mockResolvedValue([{ remains: true }]);
+    await processClaimedItem(item, new Date());
+    expect(mocks.storageRemove).not.toHaveBeenCalled();
+    expect(item).toMatchObject({ status: "WAITING_STORAGE", lastError: "DATABASE_DELETE_NOT_CONFIRMED", attemptCount: 2 });
+    expect(item.storageCompletedAt).toBeNull();
+  });
+
+  it("verifies legacy completed flags and terminates after five failed checks", async () => {
+    const item = claimedStorageItem(4);
+    item.storageTargets = [{ bucket: "photos", path: "orders/7/a.jpg", sizeBytes: 10, completed: true }];
+    persistItem(item);
+    mocks.storageInfo.mockResolvedValue({ data: { size: 10 }, error: null });
+    await processClaimedItem(item, new Date());
+    expect(item).toMatchObject({ status: "FAILED", lastError: "STORAGE_DELETE_NOT_CONFIRMED", attemptCount: 5 });
+    expect(item.storageCompletedAt).toBeNull();
+  });
+
+  it("does not finalize a run as complete without both phase confirmations", async () => {
+    mocks.runFindMany.mockResolvedValue([{ id: "run-1" }]);
+    mocks.itemFindMany.mockResolvedValue([{ ...claimedStorageItem(), status: "COMPLETED", storageCompletedAt: null }]);
+    await finalizeCleanupRuns(metrics(BigInt(1), BigInt(1)));
+    expect(mocks.runUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      status: "PARTIAL", failedCount: 1, lastError: "CLEANUP_VERIFICATION_INCOMPLETE",
+    }) }));
+  });
+
+  it("reports a resumed run's Storage failure even after usage falls below 90%", async () => {
+    const item = claimedStorageItem();
+    persistItem(item);
+    mocks.storageInfo.mockResolvedValue({ data: { size: 10 }, error: null });
+    mocks.transaction.mockResolvedValueOnce(item).mockResolvedValue(null);
+    mocks.measure.mockResolvedValue(metrics(BigInt(1), BigInt(700_000_000)));
+    mocks.runFindMany.mockImplementation(async ({ where }) => where.id ? [{
+      id: item.runId, status: "WAITING_STORAGE", requestedCount: 1, deletedCount: 1,
+      failedCount: 0, lastError: "STORAGE_DELETE_NOT_CONFIRMED", _count: { items: 0 },
+    }] : []);
+
+    const result = await runStorageMaintenance();
+
+    expect(result.processed).toBe(1);
+    expect(result.runId).toBe(item.runId);
+    expect(result.verification).toMatchObject({
+      complete: false, fullyVerifiedCount: 0, databaseDeletedCount: 1, lastError: "STORAGE_DELETE_NOT_CONFIRMED",
+    });
+    expect(result.message).toContain("chưa hoàn tất");
+    expect(mocks.persist).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      success: false, error: "STORAGE_DELETE_NOT_CONFIRMED",
+    }));
   });
 });
