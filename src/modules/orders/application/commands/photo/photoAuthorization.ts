@@ -1,7 +1,8 @@
 import "server-only";
 
 import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
-import type { Actor } from "@/modules/authz";
+import { hasPermission, type Actor } from "@/modules/authz";
+import { PERMISSIONS } from "@/permissions/registry";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import {
@@ -35,6 +36,18 @@ export function checkPhotoMutationAllowed(
 
   if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_PHOTO_UPLOAD, { ...order, photoKind: photoType }).allowed) {
     return orderResult.failure(orderErrors.forbidden());
+  }
+
+  if (hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+    const allowedStatuses: OrderStatus[] = [
+      OrderStatus.PREPARED,
+      OrderStatus.DELIVERING,
+      OrderStatus.DELIVERED,
+    ];
+    if (!allowedStatuses.includes(order.orderStatus)) {
+      return orderResult.failure(orderErrors.completionPhotoNotAllowed());
+    }
+    return orderResult.success(null, "Được phép thay đổi ảnh giao hàng.");
   }
 
   if (photoType === PhotoType.BEFORE_DELIVERY && order.orderStatus !== OrderStatus.PREPARED) {

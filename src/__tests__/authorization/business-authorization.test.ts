@@ -154,7 +154,11 @@ describe("business authorization kernel", () => {
     };
     expect(authorizeBusinessAction(uploader, A.ORDER.PHOTO_DELETE, base).allowed).toBe(true);
     expect(authorizeBusinessAction(uploader, A.ORDER.PHOTO_DELETE, { ...base, uploadedById: 99 }).allowed).toBe(false);
+    // uploader (no UPDATE_INFOR) vẫn bị chặn khi đơn DELIVERED
     expect(authorizeBusinessAction(uploader, A.ORDER.PHOTO_DELETE, { ...base, orderStatus: "DELIVERED" }).allowed).toBe(false);
+    // user có UPDATE_INFOR được phép xóa ảnh giao hàng kể cả khi DELIVERED
+    const manager = subject([P.ORDER.UPDATE_INFOR]);
+    expect(authorizeBusinessAction(manager, A.ORDER.PHOTO_DELETE, { ...base, orderStatus: "DELIVERED" }).allowed).toBe(true);
     expect(authorizeBusinessAction(uploader, A.ORDER.PHOTO_DELETE, {
       ...base,
       photoKind: "CONFIRM_RECEIPT_PAYMENT",

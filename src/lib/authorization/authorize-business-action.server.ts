@@ -161,9 +161,9 @@ function contextualInvariant(
   // kiểm tra action xóa ảnh trong đơn hàng (context có order là OrderAuthorizationContext)
   if (action === A.ORDER.PHOTO_DELETE) {
     const order = context as OrderAuthorizationContext;
-    const ownsOrDeletes = order.uploadedById === subject.id || has(subject, PERMISSIONS.ORDER.DELETE);
+    const ownsOrDeletes = order.uploadedById === subject.id || has(subject, PERMISSIONS.ORDER.DELETE) || has(subject, PERMISSIONS.ORDER.UPDATE_INFOR);
     if (!ownsOrDeletes) return false;
-    if (order.photoKind !== "CONFIRM_RECEIPT_PAYMENT" && order.orderStatus === "DELIVERED") return false;
+    if (order.photoKind !== "CONFIRM_RECEIPT_PAYMENT" && order.orderStatus === "DELIVERED" && !has(subject, PERMISSIONS.ORDER.UPDATE_INFOR)) return false;
     if (order.photoKind === "CONFIRM_RECEIPT_PAYMENT" && (order.paymentStatus === "AWAIT_APPROVAL" || order.paymentStatus === "PAID") && (order.paymentEvidenceCount ?? 0) <= 1) return false;
     return true;
   }

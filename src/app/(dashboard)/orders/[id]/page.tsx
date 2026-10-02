@@ -3,7 +3,8 @@
 // ==============================================================
 
 
-import { requireActor } from "@/modules/authz";
+import { requireActor, hasPermission } from "@/modules/authz";
+import { PERMISSIONS } from "@/permissions/registry";
 import { getAssignableDrivers, getOrderByIdScoped } from "@/modules/orders/queries";
 import { getPotentialTransitions } from "@/modules/orders/transitions";
 import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
@@ -22,6 +23,7 @@ import OrderSlaCard from "@/shared/components/order/OrderSlaCard";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import NotFound from "@/shared/components/404Page";
 import PhotoUploadSection from "@/shared/components/order/OrderPhotos"
+import DeliveryPhotoSection from "./DeliveryPhotoSection";
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
 import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
@@ -221,14 +223,15 @@ export default async function OrderDetailPage({
                             )}
 
                         {authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_PHOTO_UPLOAD, { ...orderContext, orderStatus: order.orderStatus, paymentStatus: order.paymentStatus, photoKind: PhotoType.BEFORE_DELIVERY }).allowed
-                            && (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERING)
-                            && (order.deliveryPersonId === actor.id)
                             && (
-                                <div className={styles.card}>
-                                    <h3 style={{ fontSize: "1.1rem", fontWeight: 600, marginBottom: "1rem" }}>Ảnh minh chứng</h3>
-
-                                    {/* BEFORE_DELIVERY: Tự động chỉ hiện khi đơn chuẩn bị chuyển sang ĐANG GIAO (loại trừ SELF_PICKUP) */}
-                                    {allowedTransitions.includes(OrderStatus.DELIVERING) && (
+                                hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
+                                    ? (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERING || order.orderStatus === OrderStatus.DELIVERED)
+                                    : (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERING) && (order.deliveryPersonId === actor.id)
+                            )
+                            && (
+                                <DeliveryPhotoSection isDelivered={order.orderStatus === OrderStatus.DELIVERED}>
+                                    {/* BEFORE_DELIVERY: Hiện khi đơn chuẩn bị chuyển sang ĐANG GIAO (loại trừ SELF_PICKUP) */}
+                                    {(allowedTransitions.includes(OrderStatus.DELIVERING) || (hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR) && (order.orderStatus === OrderStatus.DELIVERING || order.orderStatus === OrderStatus.DELIVERED))) && (
                                         <PhotoUploadSection
                                             orderId={order.id}
                                             photoType={PhotoType.BEFORE_DELIVERY}
@@ -237,8 +240,8 @@ export default async function OrderDetailPage({
                                         />
                                     )}
 
-                                    {/* AFTER_DELIVERY & RECEIPT: Tự động hiện khi đơn chuẩn bị hoàn thành (cả DELIVERY lẫn SELF_PICKUP) */}
-                                    {allowedTransitions.includes(OrderStatus.DELIVERED) && (
+                                    {/* AFTER_DELIVERY & RECEIPT: Hiện khi đơn chuẩn bị hoàn thành hoặc đã hoàn thành (cả DELIVERY lẫn SELF_PICKUP) */}
+                                    {(allowedTransitions.includes(OrderStatus.DELIVERED) || (hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR) && order.orderStatus === OrderStatus.DELIVERED)) && (
                                         <>
                                             <PhotoUploadSection
                                                 orderId={order.id}
@@ -257,7 +260,7 @@ export default async function OrderDetailPage({
                                             )}
                                         </>
                                     )}
-                                </div>
+                                </DeliveryPhotoSection>
                             )}
 
                         {/* Thông tin điều phối vận chuyển */}

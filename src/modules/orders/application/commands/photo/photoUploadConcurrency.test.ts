@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   storageRemove: vi.fn(),
 }));
 
-vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor }));
+vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor, hasPermission: (actor: { permissions: string[] }, permission: string) => actor.permissions.includes(permission) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/infrastructure/logger", () => ({ logger: { error: vi.fn() } }));
 vi.mock("../orderMutationConcurrency", () => ({ lockOrderForMutation: mocks.lockOrder }));

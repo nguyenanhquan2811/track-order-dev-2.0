@@ -21,7 +21,7 @@ vi.mock("@/infrastructure/db", () => ({ prisma: { $transaction: mocks.transactio
   deliveryPhoto: { findUnique: mocks.committedPhoto },
 } }));
 vi.mock("@/infrastructure/logger", () => ({ logger: { error: vi.fn() } }));
-vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor }));
+vi.mock("@/modules/authz", () => ({ requireActor: mocks.requireActor, hasPermission: (actor: { permissions: string[] }, permission: string) => actor.permissions.includes(permission) }));
 vi.mock("@/lib/authorization/authorize-business-action.server", () => ({ authorizeBusinessAction: mocks.authorize }));
 vi.mock("../orderMutationConcurrency", () => ({ lockOrderForMutation: mocks.lockOrder }));
 vi.mock("@/lib/supabaseServer", () => ({ createSupabaseAdminWithSignal: mocks.clientWithSignal }));

@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { logger } from "@/infrastructure/logger";
 import { normalizeStoragePath, removeStorageObjectsVerified } from "@/infrastructure/storageObjects";
-import { requireActor } from "@/modules/authz";
+import { requireActor, hasPermission } from "@/modules/authz";
+import { PERMISSIONS } from "@/permissions/registry";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { createSupabaseAdminWithSignal } from "@/lib/supabaseServer";
@@ -48,7 +49,11 @@ export async function deletePhotoCommand(input: unknown) {
       if (!authorization.allowed) {
         return orderResult.failure(orderErrors.forbidden());
       }
-      if (lockedOrder.orderStatus === OrderStatus.DELIVERED && photo.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT) {
+      if (
+        lockedOrder.orderStatus === OrderStatus.DELIVERED &&
+        photo.photoType !== PhotoType.CONFIRM_RECEIPT_PAYMENT &&
+        !hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)
+      ) {
         return orderResult.failure(orderErrors.photoLocked());
       }
       if (

@@ -397,6 +397,7 @@ describe("drainPushOutbox preflight and delivery", () => {
 
         const result = await drainPushOutbox(drainOptions(), {
             db: db as never,
+            assertConfiguration: () => ({ subject: "mailto:admin@test.com", publicKey: "key", privateKey: "priv" }),
             now: () => fixedNow,
         });
 

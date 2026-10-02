@@ -121,3 +121,49 @@ button,
 input {
   font: inherit;
 }
+
+/* ==========================================================================
+   Nút chỉnh sửa ảnh giao hàng & nút ẩn đi
+   ========================================================================== */
+.btn-edit-delivery-photo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: var(--color-primary, #0369a1);
+  border: 1px solid var(--color-primary, #0369a1);
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+  line-height: 1.25;
+  transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-edit-delivery-photo:hover {
+  opacity: 0.9;
+}
+
+.btn-edit-delivery-photo-hide,
+.btn-edit-delivery-photo.btn-gray {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: var(--color-muted, #6b7280);
+  border: 1px solid var(--color-muted, #6b7280);
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+  line-height: 1.25;
+  transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-edit-delivery-photo-hide:hover,
+.btn-edit-delivery-photo.btn-gray:hover {
+  background-color: #4b5563;
+  border-color: #4b5563;
+}
