@@ -56,9 +56,10 @@ export default async function DashboardLayout({
     ["/settings/notifications/manage", A.NOTIFICATION.RULES_MANAGE], ["/users", A.USER.LIST_VIEW], ["/roles", A.ROLE.LIST_VIEW],
   ] as const;
   const actionNeededAllowed = authorizeBusinessAction(actor, A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW, undefined).allowed;
-  const allowedHrefs = actor.isActive ? navDefinitions
+  const productionNavAllowed = authorizeBusinessAction(actor, A.PRODUCTION.VIEW_QUEUE, { kind: "queue" }).allowed;
+  const allowedHrefs = actor.isActive ? [...navDefinitions
     .filter(([href, action]) => authorizeBusinessAction(actor, action, undefined).allowed && !(href.includes("ownByMe=own") && actionNeededAllowed))
-    .map(([href]) => href) : [];
+    .map(([href]) => href), ...(productionNavAllowed ? ["/orders/production"] : [])] : [];
 
   return (
     <NotificationProvider

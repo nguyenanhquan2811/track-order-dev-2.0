@@ -27,6 +27,7 @@ const primaryNavItems: NavItem[] = [
     { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật" },
     { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành" },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng" },
+    { href: "/orders/production", label: "Hàng chờ sản xuất" },
     { href: "/payments/review", label: "Đối soát thanh toán" },
     { href: "/audit", label: "Lịch sử" },
     { href: "/help", label: "Hướng dẫn sử dụng" },

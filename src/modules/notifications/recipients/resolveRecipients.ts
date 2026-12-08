@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
-import type { NotificationEventDraft } from "../types";
+import { PERMISSIONS } from "@/permissions/registry";
+import { isHardProductionAudience, NOTIFICATION_EVENT_CODES as E } from "../catalog";
+import type { OrderNotificationDraft } from "../events/productionEvents";
 import { canReceiveNotificationEvent } from "./audiencePolicy";
 
 interface NotificationRuleForResolution {
@@ -21,26 +23,28 @@ export interface ResolvedNotificationRecipient {
  */
 export async function resolveNotificationRecipients(
     tx: Prisma.TransactionClient,
-    event: NotificationEventDraft,
+    event: OrderNotificationDraft,
     rule: NotificationRuleForResolution | null,
 ): Promise<ResolvedNotificationRecipient[]> {
     if (!rule) return [];
 
-    // 1. Lấy tập permission OR của event; rule không có permission thì không có người nhận.
+    // Old NO_STOCK rules may still contain UPDATE_INFOR. Configurable permission
+    // requirements neither widen nor replace the two hard business audiences.
     const permissionCodes = rule.permissionRequirements.map(({ permission }) => permission.code);
-
-    if (permissionCodes.length === 0) return [];
+    if (!isHardProductionAudience(event.eventCode) && permissionCodes.length === 0) return [];
+    const roleFilter: Prisma.RoleWhereInput = event.eventCode === E.ORDER_STATUS_NO_STOCK
+        ? { slug: "sales" }
+        : event.eventCode === E.ORDER_PRODUCTION_CUT_ORDER_CREATED
+            ? { slug: "procurement", rolePermissions: { some: { permission: { code: PERMISSIONS.PRODUCTION.VIEW } } } }
+            : { rolePermissions: { some: { permission: { code: { in: permissionCodes } } } } };
 
     // 2. Lấy candidate bằng một query set-based; audience scope được đánh giá bằng
     // authorization kernel dùng chung để không nhân bản logic ALL/RELATED/UNASSIGNED.
     const candidates = await tx.user.findMany({
         where: {
             isActive: true,
-            role: {
-                rolePermissions: {
-                    some: { permission: { code: { in: permissionCodes } } },
-                },
-            },
+            ...(event.eventCode === E.ORDER_STATUS_NO_STOCK ? { id: event.orderCreatorId } : {}),
+            role: roleFilter,
         },
         select: {
             id: true,
@@ -70,6 +74,7 @@ export async function resolveNotificationRecipients(
             roleSlug: user.role?.slug ?? null,
             permissions: user.permissions,
         }, event, permissionCodes));
+    if (users.length === 0) return [];
 
     // 3. User có thể tự tắt event được phép nhận; không có preference nghĩa là bật mặc định.
     const mutedPreferences = await tx.userNotificationPreference.findMany({

@@ -5,6 +5,7 @@ import styles from "@/shared/components/order/detail.module.css";
 
 
 type Props = {
+    statusLabels?: Partial<Record<number, { from?: string; to?: string }>>;
     statusLogs: ({
         changedBy: {
             name: string;
@@ -40,7 +41,7 @@ type Props = {
     })[]
 }
 
-export default function OrderTimeline({ statusLogs }: Props) {
+export default function OrderTimeline({ statusLogs, statusLabels }: Props) {
     return (
         <div className={styles.card} style={{ maxWidth: "300px" }}>
             <h3 className={styles.cardTitle}>Lịch sử cập nhật (Timeline)</h3>
@@ -57,8 +58,8 @@ export default function OrderTimeline({ statusLogs }: Props) {
                             <div className={styles.timelineHeader}>
                                 <span className={styles.timelineTitle}>
                                     {log.fromStatus && log.toStatus && log.fromStatus !== log.toStatus
-                                        ? `${STATUS_LABELS[log.fromStatus]} ➜ ${STATUS_LABELS[log.toStatus]}`
-                                        : log.fromStatus === log.toStatus ? "Thay đổi thông tin đơn hàng" : `${STATUS_LABELS[log.toStatus]}`}
+                                        ? `${statusLabels?.[log.id]?.from ?? STATUS_LABELS[log.fromStatus]} ➜ ${statusLabels?.[log.id]?.to ?? STATUS_LABELS[log.toStatus]}`
+                                        : log.fromStatus === log.toStatus ? "Thay đổi thông tin đơn hàng" : (statusLabels?.[log.id]?.to ?? STATUS_LABELS[log.toStatus])}
                                 </span>
                                 <span className={styles.timelineTime}>
                                     {formatDateTime(log.createdAt)}

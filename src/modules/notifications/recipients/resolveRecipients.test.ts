@@ -2,6 +2,7 @@ import { OrderStatus, PaymentStatus, Prisma, TypeNotification } from "@prisma/cl
 import { describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "@/permissions/registry";
 import { NOTIFICATION_EVENT_CODES } from "../catalog";
+import { deriveCutOrderCreatedEvent } from "../events/productionEvents";
 import type { NotificationEventDraft } from "../types";
 import { resolveNotificationRecipients } from "./resolveRecipients";
 
@@ -28,15 +29,15 @@ const rule = {
     ],
 };
 
-function createTransaction(users: { id: number; permissions?: string[] }[], mutedUserIds: number[] = []) {
+function createTransaction(users: { id: number; permissions?: string[]; slug?: string; active?: boolean }[], mutedUserIds: number[] = []) {
     return {
         tx: {
             user: {
                 findMany: vi.fn().mockResolvedValue(users.map((user) => ({
                     id: user.id,
-                    isActive: true,
+                    isActive: user.active ?? true,
                     role: {
-                        slug: "test-role",
+                        slug: user.slug ?? "test-role",
                         rolePermissions: (user.permissions ?? [PERMISSIONS.ORDER.VIEW_DETAIL])
                             .map((code) => ({ permission: { code } })),
                     },
@@ -50,6 +51,44 @@ function createTransaction(users: { id: number; permissions?: string[] }[], mute
 }
 
 describe("resolveNotificationRecipients", () => {
+    it("NO_STOCK delivers only to active Sales creator with own order detail, even with obsolete UPDATE_INFOR rule", async () => {
+        const oldRule = { ...rule, permissionRequirements: [{ permission: { code: PERMISSIONS.ORDER.UPDATE_INFOR } }] };
+        const sales = { id: 2, slug: "sales", permissions: [PERMISSIONS.ORDER.VIEW_DETAIL] };
+        const draft = { ...event, eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, toStatus: OrderStatus.NO_STOCK };
+        const { tx } = createTransaction([sales, { ...sales, id: 5 }, {
+            id: 3, slug: "coordinator", permissions: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW_DETAIL],
+        }]);
+        await expect(resolveNotificationRecipients(tx, draft, oldRule)).resolves.toEqual([{ userId: 2, viewerPermissions: sales.permissions }]);
+        expect(tx.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 2, isActive: true, role: { slug: "sales" } } }));
+        for (const candidate of [
+            { ...sales, active: false }, { ...sales, permissions: [PERMISSIONS.ORDER.UPDATE_INFOR] }, { ...sales, slug: "coordinator" },
+        ]) {
+            await expect(resolveNotificationRecipients(createTransaction([candidate]).tx, draft, oldRule)).resolves.toEqual([]);
+        }
+        await expect(resolveNotificationRecipients(createTransaction([sales], [sales.id]).tx, draft, oldRule)).resolves.toEqual([]);
+        await expect(resolveNotificationRecipients(createTransaction([sales]).tx, draft, null)).resolves.toEqual([]);
+    });
+
+    it("cut event excludes wrong roles, grants, stage, tuple and user preference even with a permissive rule", async () => {
+        const P = PERMISSIONS.PRODUCTION;
+        const enabledProcurement = { id: 10, slug: "procurement", permissions: [P.VIEW, P.CONFIRM_SUPPLIER_ORDER] };
+        const { tx } = createTransaction([
+            enabledProcurement, { ...enabledProcurement, id: 11, active: false }, { ...enabledProcurement, id: 12 },
+            { ...enabledProcurement, id: 13, slug: "admin" }, { ...enabledProcurement, id: 14, permissions: [P.CONFIRM_SUPPLIER_ORDER] },
+            { ...enabledProcurement, id: 15, permissions: [P.VIEW, PERMISSIONS.ORDER.VIEW_ENTIRE] },
+        ], [12]);
+        const activeCase = { id: `c${"2".repeat(24)}`, orderId: 10, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null } as const;
+        const record = { orderId: 10, orderStatus: "NO_STOCK", createdById: 2, deliveryPersonId: null, activeCase } as const;
+        const create = (rec: Parameters<typeof deriveCutOrderCreatedEvent>[0]) => deriveCutOrderCreatedEvent(rec, "BH0010", event.actor);
+        await expect(resolveNotificationRecipients(tx, create(record), rule)).resolves.toEqual([{ userId: 10, viewerPermissions: enabledProcurement.permissions }]);
+        expect(tx.userNotificationPreference.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
+            eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED, enabled: false, userId: { in: [10, 12] },
+        } }));
+        await expect(resolveNotificationRecipients(tx, create({ ...record, activeCase: { ...activeCase, stage: "SUPPLIER_ORDERED" } }), rule)).resolves.toEqual([]);
+        await expect(resolveNotificationRecipients(tx, create({ ...record, activeCase: { ...activeCase, orderId: 999 } }), rule)).resolves.toEqual([]);
+        await expect(resolveNotificationRecipients(tx, { ...create(record), productionRecord: undefined }, rule)).resolves.toEqual([]);
+    });
+
     it("lọc candidate theo permission của rule rồi áp detail scope chuẩn", async () => {
         const { tx } = createTransaction([{ id: 1 }, { id: 2 }, { id: 3 }]);
 

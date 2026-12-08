@@ -126,7 +126,6 @@ export default function CreateOrderForm({
         }
     };
 
-
     // Xử lý khi thêm ảnh vào form
     const handleAddFiles = async (newFiles: FileList | File[]) => {
         if (isSubmitting || !newFiles || newFiles.length === 0) return;

@@ -19,7 +19,11 @@ import {
 import { isValidStatusTransition } from "../../domain/orderStateMachine";
 import { publishCommittedOrderMutation } from "./mutationSupport";
 import { TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
-import { lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
+import { compareAndSwapOrder, lockOrderForMutation, resolveOrderMutationVersion } from "./orderMutationConcurrency";
+import {
+  openProductionCase, planLegacyProductionTransition, productionRecord, ProductionRollbackError,
+  readActiveProductionCase, recordOrderStatusChange, updateProductionCase,
+} from "./production/lifecycle";
 import {
   closeActivePaymentIntent,
   createPaymentIntent,
@@ -106,29 +110,36 @@ export async function transitionOrderStatusCommand(
       const order = await lockOrderForMutation(tx, data.orderId);
       if (!order) return orderResult.failure(orderErrors.notFound());
 
-      // kiểm tra quyền
-      const action = order.orderStatus === OrderStatus.CANCELLED && data.toStatus === OrderStatus.CREATED
-        ? BUSINESS_ACTIONS.ORDER.STATUS_REOPEN
-        : BUSINESS_ACTIONS.ORDER.STATUS_TRANSITION;
-      const authorization = authorizeBusinessAction(actor, action, { ...order, toStatus: data.toStatus });
+      const marksNoStock = order.orderStatus === OrderStatus.CREATED && data.toStatus === OrderStatus.NO_STOCK;
+      const entryCase = marksNoStock ? await readActiveProductionCase(tx, order.id) : null;
+      const authorization = marksNoStock
+        ? authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.MARK_NO_STOCK, {
+          kind: "record", record: productionRecord(order, entryCase),
+        })
+        : authorizeBusinessAction(actor,
+          order.orderStatus === OrderStatus.CANCELLED && data.toStatus === OrderStatus.CREATED
+            ? BUSINESS_ACTIONS.ORDER.STATUS_REOPEN : BUSINESS_ACTIONS.ORDER.STATUS_TRANSITION,
+          { ...order, toStatus: data.toStatus });
       if (!authorization.allowed) {
         return orderResult.failure(orderErrors.forbidden());
       }
+
+      const activeCase = marksNoStock ? entryCase : await readActiveProductionCase(tx, order.id);
+      const productionPlan = planLegacyProductionTransition(order, activeCase, data.toStatus);
 
       // kiểm tra phiên bản hiện tại của đơn hàng với phiên bản client gửi lên
       const versionResult = resolveOrderMutationVersion({
         currentVersion: order.version,
         requestedVersion: data.version,
         semanticSnapshotMatches:
+          !activeCase && order.orderStatus !== OrderStatus.NO_STOCK && data.toStatus !== OrderStatus.NO_STOCK &&
           data.expectedOrderStatus !== undefined &&
           order.orderStatus === data.expectedOrderStatus,
       });
       if (!versionResult.success) return versionResult;
-      const effectiveVersion = versionResult.data;
 
       // kiểm tra trạng thái chuyển đổi có hợp lệ không
-      if (!isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
-        console.log("trạng thái chuyển đổi không hợp lệ");
+      if (productionPlan === "block" || !isValidStatusTransition(order.orderStatus, data.toStatus, order.orderDelivery)) {
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
 
@@ -164,16 +175,24 @@ export async function transitionOrderStatusCommand(
 
       // Đây là mutation đầu tiên. Mọi lỗi nghiệp vụ phía trên đều đã trả Result,
       // nên conflict có thể trả Result mà không để transaction commit dở dang.
-      const update = await tx.order.updateMany({
-        where: { id: order.id, version: effectiveVersion },
-        data: {
-          orderStatus: data.toStatus,
-          paymentStatus: nextPaymentStatus,
-          deliveredAt,
-          version: { increment: 1 },
-        },
+      const updated = await compareAndSwapOrder(tx, order, {
+        orderStatus: data.toStatus,
+        paymentStatus: nextPaymentStatus,
+        deliveredAt,
       });
-      if (update.count === 0) return orderResult.failure(orderErrors.versionConflict());
+      if (!updated) return orderResult.failure(orderErrors.versionConflict());
+
+      if (productionPlan === "open") {
+        await openProductionCase(tx, { orderId: order.id, stage: "AWAITING_CUT_ORDER" }, {
+          actorId: actor.id, action: "MARK_NO_STOCK", fromStage: null, toStage: "AWAITING_CUT_ORDER",
+        });
+      } else if (productionPlan === "close" && activeCase) {
+        // A reset from PREPARING/PREPARED to NO_STOCK uses the legacy permission.
+        // Do not synthesize a CREATED→NO_STOCK event. The owner can explicitly open the next cycle.
+        await updateProductionCase(tx, activeCase, { closedAt: new Date() }, {
+          actorId: actor.id, action: "CLOSE_CASE", fromStage: activeCase.stage, toStage: null,
+        });
+      }
 
       // xử lý thanh toán chuyển khoản đơn hàng sau khi hủy
       const publicPaymentSignals: PublicPaymentSignal[] = [];
@@ -260,21 +279,7 @@ export async function transitionOrderStatusCommand(
       }
 
       // tạo log theo dõi đơn hàng
-      const log = await tx.orderStatusLog.create({
-        data: {
-          orderId: order.id,
-          fromStatus: order.orderStatus,
-          toStatus: data.toStatus,
-          fromPayment: order.paymentStatus,
-          toPayment: nextPaymentStatus,
-          note: data.note,
-          changedById: actor.id,
-          oldDeliveryPersonId: order.deliveryPersonId,
-          newDeliveryPersonId: order.deliveryPersonId,
-          typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
-        },
-        select: { id: true },
-      });
+      const log = await recordOrderStatusChange(tx, order, data.toStatus, actor.id, nextPaymentStatus, data.note);
 
       // tạo event draft để gửi thông báo
       const eventDrafts = deriveOrderNotificationEvents({
@@ -306,6 +311,8 @@ export async function transitionOrderStatusCommand(
           version: order.version + 1,
         },
         publicPaymentSignals,
+        productionAffected: Boolean(activeCase) || order.orderStatus === OrderStatus.NO_STOCK || data.toStatus === OrderStatus.NO_STOCK,
+        productionCaseId: activeCase?.id,
       });
     });
 
@@ -318,6 +325,8 @@ export async function transitionOrderStatusCommand(
       committed.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
       revalidatePath("/orders");
       revalidatePath(`/orders/${data.orderId}`);
+      if (committed.productionAffected) revalidatePath("/orders/production");
+      if (committed.productionCaseId) revalidatePath(`/orders/production/${committed.productionCaseId}`);
     } catch (error) {
       logger.error("Order status changed but post-commit publication failed", {
         actorId: actor.id,
@@ -345,7 +354,8 @@ export async function transitionOrderStatusCommand(
     }
 
     // xử lý lỗi nghiệp vụ
-    if (isOrderOperationFailure(error)) return orderResult.failure(error);
+    if (error instanceof ProductionRollbackError) return orderResult.failure(error.failure);
+    if (!(error instanceof Error) && isOrderOperationFailure(error)) return orderResult.failure(error);
 
     // xử lý lỗi không mong muốn
     logger.error("Unexpected order status transition failure", {

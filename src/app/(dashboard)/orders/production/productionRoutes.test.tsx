@@ -1,0 +1,137 @@
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  canMarkProductionNoStock,
+  getProductionCapabilities,
+  getProductionCaseDetail,
+  getProductionDetailForOrder,
+  getProductionQueue,
+  getProductionSuppliers,
+  type ProductionDetail,
+} from "@/modules/orders/productionQueries";
+import ProductionCasePage from "./[caseId]/page";
+import ProductionQueuePage from "./page";
+import { loadOrderProduction, loadProductionSupplierCatalog, type ProductionSearchParams } from "./productionPageData";
+
+vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/navigation", () => ({
+  notFound: () => { throw new Error("PRODUCTION_NOT_FOUND"); },
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("@/modules/orders/productionQueries", () => ({
+  canMarkProductionNoStock: vi.fn(),
+  getProductionCapabilities: vi.fn(),
+  getProductionCaseDetail: vi.fn(),
+  getProductionDetailForOrder: vi.fn(),
+  getProductionQueue: vi.fn(),
+  getProductionSuppliers: vi.fn(),
+}));
+vi.mock("@/modules/orders/productionActions", () => ({ advanceProductionAction: vi.fn(), createProductionSupplierAction: vi.fn() }));
+vi.mock("@/modules/orders/actions", () => ({ transitionOrderStatusCommand: vi.fn() }));
+vi.mock("@/modules/orders/productionReceiptActions", () => ({
+  confirmProductionReceiptAction: vi.fn(), discardProductionReceiptAction: vi.fn(), getProductionReceiptStatusAction: vi.fn(),
+}));
+vi.mock("@/modules/orders/client/uploadProductionReceipt", () => ({ uploadProductionReceipt: vi.fn() }));
+
+const caseId = `c${"1".repeat(24)}`;
+const supplierId = `c${"2".repeat(24)}`;
+const nextSupplierId = `c${"3".repeat(24)}`;
+const caps = { canViewQueue: true, canViewSuppliers: true, canCreateSupplier: true };
+const order: ProductionDetail = {
+  orderId: 42,
+  orderCode: "FIXTURE-42",
+  orderVersion: 3,
+  stage: "CUT_ORDER_CREATED",
+  case: { caseId, cycle: 2, caseVersion: 4 },
+  allowedActions: ["CONFIRM_SUPPLIER_ORDER"],
+  salesOrder: null,
+  cutOrderText: "Quy cách fixture",
+  requestedSlaText: null,
+  supplier: null,
+};
+const route = `/orders/production/${caseId}`;
+const queue = async (params: ProductionSearchParams = {}) => renderToStaticMarkup(await ProductionQueuePage({ searchParams: Promise.resolve(params) }));
+const detail = async () => renderToStaticMarkup(await ProductionCasePage({ params: Promise.resolve({ caseId }), searchParams: Promise.resolve({}) }));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getProductionCapabilities).mockResolvedValue(caps);
+  vi.mocked(getProductionQueue).mockResolvedValue({ items: [], nextBeforeOrderId: null });
+  vi.mocked(getProductionSuppliers).mockResolvedValue({ items: [{ id: supplierId, name: "Nhà cung cấp fixture" }], nextAfterSupplierId: null });
+  vi.mocked(getProductionCaseDetail).mockResolvedValue(order);
+  vi.mocked(getProductionDetailForOrder).mockResolvedValue(order);
+  vi.mocked(canMarkProductionNoStock).mockResolvedValue(true);
+});
+
+describe("Production queue", () => {
+  it("stops before reading the queue when the actor lacks production view", async () => {
+    vi.mocked(getProductionCapabilities).mockResolvedValue({ ...caps, canViewQueue: false });
+    expect(await queue()).toContain("Bạn không có quyền xem hàng chờ sản xuất");
+    expect(getProductionQueue).not.toHaveBeenCalled();
+  });
+
+  it("uses the cursor and scoped case IDs without fabricating pagination links", async () => {
+    vi.mocked(getProductionQueue).mockResolvedValue({ items: [order], nextBeforeOrderId: 42 });
+    const html = await queue({ beforeOrderId: "50" });
+    expect(getProductionQueue).toHaveBeenCalledWith({ beforeOrderId: 50 });
+    expect(html).toContain(`href="${route}"`);
+    expect(html).toContain('href="/orders/production?beforeOrderId=42"');
+    expect(html).toContain("Về trang đầu");
+  });
+
+  it("rejects a malformed cursor rather than falling back to page one", async () => {
+    expect(await queue({ beforeOrderId: ["30", "40"] })).toContain("Trang không hợp lệ");
+    expect(getProductionQueue).not.toHaveBeenCalled();
+  });
+
+  it("renders empty and unavailable states differently", async () => {
+    expect(await queue()).toContain("Chưa có hàng chờ xử lý ở trang này");
+    vi.mocked(getProductionQueue).mockRejectedValueOnce(new Error("unavailable fixture"));
+    expect(await queue()).toContain("Không tải được hàng chờ sản xuất");
+  });
+});
+
+describe("Scoped order and supplier catalog UI", () => {
+  it("asks for the mark-no-stock capability independently of case view", async () => {
+    vi.mocked(getProductionCapabilities).mockResolvedValue({ ...caps, canViewQueue: false });
+    expect(await loadOrderProduction(42, true)).toMatchObject({ canMarkNoStock: true, detail: null });
+    expect(canMarkProductionNoStock).toHaveBeenCalledWith(42);
+    expect(getProductionDetailForOrder).not.toHaveBeenCalled();
+  });
+
+  it("does not ask to mark an order that is past the created stage", async () => {
+    expect(await loadOrderProduction(42, false)).toMatchObject({ canMarkNoStock: false, detail: order });
+    expect(canMarkProductionNoStock).not.toHaveBeenCalled();
+  });
+
+  it("does not read the supplier catalog for actors without catalog read", async () => {
+    expect(await loadProductionSupplierCatalog(order, { ...caps, canViewSuppliers: false }, route, {})).toMatchObject({ state: "denied", items: [] });
+    expect(getProductionSuppliers).not.toHaveBeenCalled();
+  });
+
+  it("keeps supplier search across pages and separates create capability", async () => {
+    vi.mocked(getProductionSuppliers).mockResolvedValue({ items: [{ id: supplierId, name: "Thép fixture" }], nextAfterSupplierId: nextSupplierId });
+    const catalog = await loadProductionSupplierCatalog(order, { ...caps, canCreateSupplier: false }, route, { ncc: " Thép ", nccAfter: supplierId });
+    expect(getProductionSuppliers).toHaveBeenCalledWith({ search: "Thép", afterSupplierId: supplierId });
+    expect(catalog).toMatchObject({ state: "ready", canCreate: false, pageChanged: true });
+    const params = new URLSearchParams(catalog?.nextHref?.split("?")[1]);
+    expect(params.get("ncc")).toBe("Thép");
+    expect(params.get("nccAfter")).toBe(nextSupplierId);
+  });
+
+  it("renders a real select with the catalog result on scoped case detail", async () => {
+    const html = await detail();
+    expect(getProductionCaseDetail).toHaveBeenCalledWith(caseId);
+    expect(html).toContain("<select");
+    expect(html).toContain(`<option value="${supplierId}">Nhà cung cấp fixture</option>`);
+    expect(html).toContain("Tạo nhà cung cấp");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Xác nhận đã đặt NCC<\/button>/);
+  });
+
+  it("renders no catalog or case data if scoped detail is not found", async () => {
+    vi.mocked(getProductionCaseDetail).mockResolvedValue(null);
+    await expect(detail()).rejects.toThrow("PRODUCTION_NOT_FOUND");
+    expect(getProductionSuppliers).not.toHaveBeenCalled();
+  });
+});

@@ -1,4 +1,4 @@
-import { NOTIFICATION_EVENT_CATALOG, NOTIFICATION_EVENT_CODES } from "./catalog";
+import { isHardProductionAudience, NOTIFICATION_EVENT_CATALOG, NOTIFICATION_EVENT_CODES } from "./catalog";
 import type { NotificationEventSnapshot, NotificationPresentation } from "./types";
 import { PERMISSIONS } from "@/permissions/registry";
 import { PAYMENT_LABELS, STATUS_LABELS } from "@/modules/orders/transitions";
@@ -149,7 +149,6 @@ function buildRichDescription(
 
         // thay đổi trạng thái đơn hàng
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED:
-        case NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_DELIVERING:
@@ -262,6 +261,13 @@ export function buildNotificationPresentation(
     const catalogLabel = catalogItem?.label ?? FALLBACK_LABEL;
     const presentationLabel = buildPresentationLabel(eventCode, snapshot, catalogLabel);
     const orderCode = snapshot.orderCode || "Đơn hàng";
+    if (isHardProductionAudience(eventCode)) {
+        return {
+            title: truncateNotificationText(orderCode, NOTIFICATION_TITLE_MAX_CODE_POINTS),
+            label: presentationLabel,
+            description: catalogItem?.fallbackDescription ?? FALLBACK_DESCRIPTION,
+        };
+    }
 
     const canCreateOrder = viewerPermissions.includes(PERMISSIONS.ORDER.CREATE);
     const canApprovePayment = viewerPermissions.includes(PERMISSIONS.PAYMENT.APPROVE);

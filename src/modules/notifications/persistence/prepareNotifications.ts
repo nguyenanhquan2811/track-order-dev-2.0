@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { resolveNotificationRecipients } from "../recipients/resolveRecipients";
+import { isHardProductionAudience } from "../catalog";
+import type { OrderNotificationDraft } from "../events/productionEvents";
 import type {
     NotificationEventDraft,
     NotificationEventSnapshot,
@@ -54,6 +56,17 @@ async function buildNotificationSnapshot(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
 ): Promise<NotificationEventSnapshot> {
+    if (isHardProductionAudience(event.eventCode)) {
+        return {
+            orderId: event.orderId,
+            orderCode: event.orderCode,
+            actorName: "Hệ thống",
+            toStatus: event.toStatus,
+            toPayment: null,
+            oldDeliveryPersonName: null,
+            newDeliveryPersonName: null,
+        };
+    }
     // 1. Chụp dữ liệu nghiệp vụ ngay trong transaction để notification xóa đơn vẫn tự đủ.
     const [deliveryPersonNames, order, log] = await Promise.all([
         loadDeliveryPersonNames(tx, event),
@@ -115,7 +128,7 @@ async function buildNotificationSnapshot(
  */
 async function prepareSingleNotificationEvent(
     tx: Prisma.TransactionClient,
-    eventDraft: NotificationEventDraft,
+    eventDraft: OrderNotificationDraft,
 ): Promise<PreparedNotificationBatch> {
     // 1. Đọc policy duy nhất của event cùng danh sách permission OR được phép nhận.
     const rule = await tx.notificationRule.findUnique({
@@ -172,7 +185,7 @@ async function prepareSingleNotificationEvent(
             logId: null,
             snapshotType: eventDraft.typeNotification,
             snapshotOrderCode: eventDraft.orderCode,
-            snapshotActorName: eventDraft.actor.name,
+            snapshotActorName: snapshot.actorName,
         })),
         skipDuplicates: true,
         select: {
@@ -251,7 +264,7 @@ async function prepareSingleNotificationEvent(
  */
 export async function prepareOrderNotifications(
     tx: Prisma.TransactionClient,
-    eventDrafts: NotificationEventDraft[],
+    eventDrafts: readonly OrderNotificationDraft[],
 ): Promise<PreparedNotificationBatch> {
     const preparedRecipients: PreparedNotificationRecipient[] = [];
     const pushDeliveryIds: number[] = [];

@@ -1,5 +1,9 @@
 # Tài liệu kỹ thuật và cấu hình
 
+## Điểm vào cho agent
+
+- [Repo map theo nhiệm vụ](repo-map.md): chọn luồng cần sửa, tìm file quyết định hành vi và test cần chạy; không cần đọc toàn bộ repo.
+
 ## Cài đặt và bảo trì
 
 - [README dự án](../README.md): cài đặt local, biến môi trường, database, triển khai và xử lý lỗi.

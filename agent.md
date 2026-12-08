@@ -6,6 +6,8 @@ Hướng dẫn cài đặt, biến môi trường, triển khai nằm trong [REA
 
 Tài liệu này mô tả trạng thái source code hiện tại để developer hoặc coding agent tiếp tục bảo trì an toàn. Khi tài liệu cũ mâu thuẫn với code, ưu tiên `prisma/schema.prisma`, migration mới nhất, state machine và implementation hiện tại.
 
+**Khi nhận việc:** Mở [bản đồ repo theo nhiệm vụ](docs/repo-map.md), chọn dòng khớp với yêu cầu rồi đọc file xử lý và test được dẫn ở đó. Chỉ mở rộng sang module khác khi thay đổi ảnh hưởng tới module đó.
+
 ## 1. Tổng quan hệ thống
 
 Đây là modular monolith chạy trên Next.js App Router. Chức năng chính:

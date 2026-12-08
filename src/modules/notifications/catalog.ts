@@ -10,6 +10,7 @@ export const NOTIFICATION_EVENT_CODES = {
     ORDER_BASIC_INFO_UPDATED: "order.basic_info.updated",
     ORDER_STATUS_CREATED: "order.status.created",
     ORDER_STATUS_NO_STOCK: "order.status.no_stock",
+    ORDER_PRODUCTION_CUT_ORDER_CREATED: "order.production.cut_order_created",
     ORDER_STATUS_PREPARING: "order.status.preparing",
     ORDER_STATUS_PREPARED: "order.status.prepared",
     ORDER_STATUS_DELIVERING: "order.status.delivering",
@@ -30,6 +31,11 @@ export const NOTIFICATION_EVENT_CODES = {
 } as const;
 
 export type NotificationEventCode = typeof NOTIFICATION_EVENT_CODES[keyof typeof NOTIFICATION_EVENT_CODES];
+
+export function isHardProductionAudience(eventCode: string | null | undefined) {
+    return eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK
+        || eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED;
+}
 
 export interface NotificationCatalogItem {
     code: NotificationEventCode;
@@ -76,8 +82,16 @@ export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
         code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK,
         group: "order",
         label: "Trạng thái: Thiếu hàng",
-        description: "Gửi khi đơn được chuyển sang trạng thái Thiếu hàng.",
+        description: "Gửi khi đơn chuyển sang Thiếu hàng, chỉ cho Sales đã tạo đơn và còn quyền xem đơn. Không thể đổi đối tượng bằng quy tắc quyền.",
         fallbackDescription: "Đơn hàng đang thiếu hàng và cần được xử lý.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED,
+        group: "order",
+        label: "Đã lên lệnh cắt",
+        description: "Gửi khi lập lệnh cắt, chỉ cho Thu Mua có quyền xem và xác nhận đặt nhà cung cấp cho hồ sơ. Không thể đổi đối tượng bằng quy tắc quyền.",
+        fallbackDescription: "Có lệnh cắt mới cần Thu Mua xử lý.",
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS
     },
     {
@@ -276,7 +290,12 @@ export const DEFAULT_NOTIFICATION_RULES: DefaultNotificationRule[] = [
     },
     {
         eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK,
-        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR],
+        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED,
+        permissionCodes: [PERMISSIONS.PRODUCTION.CONFIRM_SUPPLIER_ORDER],
         enabled: true
     },
     {

@@ -24,6 +24,11 @@ interface NotificationTargetInput {
  * scope của order tại thời điểm click.
  */
 export function buildNotificationTargetUrl(input: NotificationTargetInput): string {
+    if (input.eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED) {
+        // Shared inbox/realtime/push consumers carry an event code, not a case ID.
+        // Never fall through to the broader order detail route.
+        return "/orders/production";
+    }
     if (
         input.eventCode === NOTIFICATION_EVENT_CODES.ORDER_DELETED
         || input.typeNotification === TypeNotification.DELETE_ORDER

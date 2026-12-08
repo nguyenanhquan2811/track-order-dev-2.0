@@ -10,6 +10,7 @@ Dự án sử dụng **Next.js 16, React 19, TypeScript, Prisma 6, PostgreSQL/Su
 
 ## Lộ trình sử dụng tài liệu
 
+- **Nhận việc sửa lỗi hoặc phát triển tính năng:** bắt đầu từ [bản đồ repo theo nhiệm vụ](docs/repo-map.md) để tìm đúng module, file xử lý và test liên quan.
 - **Cài mới trên máy phát triển:** thực hiện lần lượt mục 1–7.
 - **Chạy lại hoặc cập nhật source:** xem mục 8.
 - **Triển khai:** xem mục 9; cấu hình tính năng tùy chọn tại mục 10.

@@ -24,6 +24,7 @@ interface ActionPanelProps {
   orderDelivery: OrderDelivery;
   currentPaymentStatus: PaymentStatus;
   allowedTransitions: OrderStatus[];
+  statusLabels?: Partial<Record<OrderStatus, string>>;
   shippers: ShipperOption[];
   vehicleOptions: VehicleOption[];
   initialAddress?: string | null;
@@ -46,6 +47,7 @@ export default function OrderActionPanel({
   orderDelivery,
   currentPaymentStatus,
   allowedTransitions,
+  statusLabels,
   shippers,
   vehicleOptions,
   initialAddress,
@@ -132,6 +134,7 @@ export default function OrderActionPanel({
               currentStatus={currentStatus}
               orderDelivery={orderDelivery}
               allowedTransitions={allowedTransitions}
+              statusLabels={statusLabels}
             />
           )}
         </div>

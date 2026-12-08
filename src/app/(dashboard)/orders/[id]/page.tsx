@@ -31,6 +31,9 @@ import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapab
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { resolveCapabilitiesBatch } from "@/lib/authorization/resolve-capabilities.server";
+import { loadOrderProduction, loadProductionSupplierCatalog } from "../production/productionPageData";
+import { ProductionPanel } from "../production/ProductionPanel";
+import { getProductionOrderPresentation, productionStageLabel } from "../production/productionPresentation";
 
 // 
 export default async function OrderDetailPage({
@@ -64,8 +67,18 @@ export default async function OrderDetailPage({
     const canEditBasic = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.BASIC_INFO_UPDATE, orderContext).allowed;
     const canManageTracking = authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
 
+    const { detail: productionDetail, capabilities: productionCapabilities, canMarkNoStock } = await loadOrderProduction(
+        order.id,
+        order.orderStatus === OrderStatus.CREATED,
+    );
+    const supplierCatalog = await loadProductionSupplierCatalog(productionDetail, productionCapabilities, `/orders/${order.id}`, resolvedSearchParams);
+    const productionPresentation = getProductionOrderPresentation(order, productionDetail, order.statusLogs);
+    const canReturnToCut = productionPresentation.cutStage === "CUT" && order.orderStatus === OrderStatus.DELIVERING;
+
     // 4. Lấy danh sách trạng thái tiếp theo hợp lệ dựa trên State Machine
     const allowedTransitions = getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
+        if (canMarkNoStock && toStatus === OrderStatus.NO_STOCK) return false;
+        if (productionDetail?.case && (toStatus === OrderStatus.PREPARING || (toStatus === OrderStatus.PREPARED && !canReturnToCut))) return false;
         const action = order.orderStatus === OrderStatus.CANCELLED && toStatus === OrderStatus.CREATED
             ? BUSINESS_ACTIONS.ORDER.STATUS_REOPEN
             : BUSINESS_ACTIONS.ORDER.STATUS_TRANSITION;
@@ -174,6 +187,7 @@ export default async function OrderDetailPage({
                                 orderId={order.id}
                                 version={order.version}
                                 orderStatus={order.orderStatus}
+                                statusLabel={productionPresentation.statusLabel}
                                 orderCode={order.orderCode}
                                 createdAt={order.createdAt}
                                 createdBy={order.createdBy}
@@ -188,6 +202,12 @@ export default async function OrderDetailPage({
                             />
                         </div>
 
+
+                        {(productionDetail || canMarkNoStock) && (
+                            <div className={styles.card}>
+                                <ProductionPanel detail={productionDetail} canMarkNoStock={canMarkNoStock} orderId={order.id} orderVersion={order.version} supplierCatalog={supplierCatalog} />
+                            </div>
+                        )}
 
                         {/* === Form xử lý hành động (Action Panel) === */}
                         {(Object.values(deliveryCapabilities).some(Boolean)
@@ -207,6 +227,7 @@ export default async function OrderDetailPage({
                                         orderDelivery={order.orderDelivery}
                                         currentPaymentStatus={order.paymentStatus}
                                         allowedTransitions={allowedTransitions}
+                                        statusLabels={canReturnToCut ? { PREPARED: productionStageLabel.CUT } : undefined}
                                         shippers={shippers}
                                         vehicleOptions={vehicleOptions}
                                         initialAddress={order.deliveryAddress}
@@ -288,7 +309,7 @@ export default async function OrderDetailPage({
 
                         {/* Timeline */}
                         <div className={styles.card}>
-                            <OrderTimeline statusLogs={order.statusLogs} />
+                            <OrderTimeline statusLogs={order.statusLogs} statusLabels={productionPresentation.logLabels} />
                         </div>
 
 

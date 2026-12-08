@@ -3,7 +3,7 @@ import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { isOrderInResolvedScope } from "@/lib/authorization/scopes/order-scope.server";
 import type { AuthorizationSubject } from "@/lib/authorization/subject";
 import { NOTIFICATION_EVENT_CODES } from "../catalog";
-import type { NotificationEventDraft } from "../types";
+import type { OrderNotificationDraft } from "../events/productionEvents";
 
 const DELIVERY_PERSON_EVENTS = new Set<string>([
     NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_PERSON_ASSIGNED,
@@ -28,9 +28,26 @@ const COLLECTION_SCOPE_EVENTS = new Set<string>([
  */
 export function canReceiveNotificationEvent(
     subject: AuthorizationSubject,
-    event: NotificationEventDraft,
+    event: OrderNotificationDraft,
     requiredPermissions: readonly string[],
 ): boolean {
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK) {
+        return event.toStatus === "NO_STOCK"
+            && subject.roleSlug === "sales" && subject.id === event.orderCreatorId
+            && authorizeBusinessAction(subject, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, {
+                createdById: event.orderCreatorId, deliveryPersonId: event.currentDeliveryPersonId,
+            }).allowed;
+    }
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED) {
+        const record = event.productionRecord;
+        if (subject.roleSlug !== "procurement" || !record || record.orderId !== event.orderId
+            || record.createdById !== event.orderCreatorId || record.deliveryPersonId !== event.currentDeliveryPersonId
+            || record.activeCase?.stage !== "CUT_ORDER_CREATED") return false;
+        const context = { kind: "record", record } as const;
+        return authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.VIEW_DETAIL, context).allowed
+            && authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.CONFIRM_SUPPLIER_ORDER, context).allowed;
+    }
+
     const permissionDecision = authorizeBusinessAction(
         subject,
         BUSINESS_ACTIONS.NOTIFICATION.EVENT_RECEIVE,

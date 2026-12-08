@@ -21,6 +21,7 @@ interface OrderStatusActionsProps {
   currentStatus: OrderStatus;
   orderDelivery: OrderDelivery;
   allowedTransitions: OrderStatus[];
+  statusLabels?: Partial<Record<OrderStatus, string>>;
 }
 
 export function OrderStatusActions({
@@ -29,6 +30,7 @@ export function OrderStatusActions({
   currentStatus,
   orderDelivery,
   allowedTransitions,
+  statusLabels,
 }: OrderStatusActionsProps) {
   const {
     version,
@@ -218,7 +220,7 @@ export function OrderStatusActions({
                 (status === OrderStatus.DELIVERING && missingPreparedRequirements.length > 0)
               }
             >
-              {isSubmitting ? "Loading..." : STATUS_LABELS[status]}
+              {isSubmitting ? "Loading..." : (statusLabels?.[status] ?? STATUS_LABELS[status])}
             </button>
           ))}
         </div>

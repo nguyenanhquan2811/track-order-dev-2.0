@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
     deliveryPhoto: { findFirst: vi.fn() },
     paymentIntent: { findFirst: vi.fn() },
     order: { updateMany: vi.fn() },
+    orderProductionCase: { findFirst: vi.fn() },
     orderStatusLog: { create: vi.fn() },
     trackingToken: { updateMany: vi.fn() },
   };
@@ -36,17 +37,13 @@ vi.mock("@/modules/authz", () => ({
     }
   },
 }));
-vi.mock("@/modules/authz/policies/orderCommands", () => ({ authorizeOrderStatusTransition: mocks.authorize }));
+
 vi.mock("@/lib/authorization/authorize-business-action.server", () => ({ authorizeBusinessAction: mocks.authorize }));
 vi.mock("@/modules/notifications/events/orderEvents", () => ({ deriveOrderNotificationEvents: mocks.deriveEvents }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: mocks.prepare }));
-vi.mock("./orderMutationConcurrency", () => ({
+vi.mock("./orderMutationConcurrency", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./orderMutationConcurrency")>(),
   lockOrderForMutation: mocks.lockOrder,
-  resolveOrderMutationVersion: vi.fn(({ currentVersion }: { currentVersion: number }) => ({
-    success: true,
-    message: "Phiên bản đơn hàng hợp lệ.",
-    data: currentVersion,
-  })),
 }));
 vi.mock("./mutationSupport", () => ({ publishCommittedOrderMutation: mocks.publishOrder }));
 vi.mock("@/modules/payments/application/intentLifecycle", () => ({
@@ -82,6 +79,7 @@ describe("transitionOrderStatusCommand", () => {
     mocks.lockOrder.mockResolvedValue(order);
     mocks.transaction.mockImplementation(async (callback) => callback(mocks.tx));
     mocks.tx.paymentIntent.findFirst.mockResolvedValue({ publicId: "intent-cu" });
+    mocks.tx.orderProductionCase.findFirst.mockResolvedValue(null);
     mocks.createIntent.mockResolvedValue({ publicId: "intent-moi" });
     mocks.tx.order.updateMany.mockResolvedValue({ count: 1 });
     mocks.tx.orderStatusLog.create.mockResolvedValue({ id: 30 });

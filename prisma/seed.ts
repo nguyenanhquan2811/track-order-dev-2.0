@@ -68,6 +68,19 @@ const PERMISSIONS = [
 
   //System setting
   { code: "system_setting:view_manage", description: "Cấu hình lịch làm việc, ngày nghỉ và danh mục xe", group: "system" },
+
+  // Production
+  { code: "production:view", description: "Xem hồ sơ sản xuất trong phạm vi được phép", group: "production" },
+  { code: "production:mark_no_stock", description: "Đánh dấu đơn thiếu hàng", group: "production" },
+  { code: "production:create_cut_order", description: "Lập lệnh cắt", group: "production" },
+  { code: "production:view_suppliers", description: "Xem nhà cung cấp sản xuất", group: "production" },
+  { code: "production:create_supplier", description: "Tạo nhà cung cấp sản xuất", group: "production" },
+  { code: "production:confirm_supplier_order", description: "Xác nhận đã đặt nhà cung cấp", group: "production" },
+  { code: "production:start_pulling", description: "Xác nhận bắt đầu kéo hàng", group: "production" },
+  { code: "production:upload_receipt", description: "Tải ảnh chứng từ nhập kho", group: "production" },
+  { code: "production:confirm_warehouse_receipt", description: "Xác nhận nhập kho", group: "production" },
+  { code: "production:start_cutting", description: "Xác nhận bắt đầu cắt", group: "production" },
+  { code: "production:finish_cutting", description: "Xác nhận đã cắt xong", group: "production" },
 ] as const;
 
 const ROLES = [
@@ -96,6 +109,16 @@ const ROLES = [
     slug: "accountant",
     description: "Kế toán — xem thanh toán"
   },
+  {
+    name: "Thu Mua",
+    slug: "procurement",
+    description: "Đặt nhà cung cấp và xác nhận kéo hàng",
+  },
+  {
+    name: "Kho",
+    slug: "warehouse",
+    description: "Tải chứng từ và xác nhận nhập kho",
+  },
 ] as const;
 
 const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
@@ -110,6 +133,8 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "payment:view:detail",
     "payment:update",
     "order_status_history:view",
+    "production:view",
+    "production:create_cut_order",
   ],
   coordinator: [
     "order:view:entire",
@@ -119,6 +144,10 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order:update:infor",
     "order:update:delivery",
     "order_status_history:view",
+    "production:view",
+    "production:mark_no_stock",
+    "production:start_cutting",
+    "production:finish_cutting",
   ],
   delivery: [
     "order:view",
@@ -138,6 +167,18 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "payment:transaction:raw:view",
     "payment:reconcile",
     "order_status_history:view",
+  ],
+  procurement: [
+    "production:view",
+    "production:view_suppliers",
+    "production:create_supplier",
+    "production:confirm_supplier_order",
+    "production:start_pulling",
+  ],
+  warehouse: [
+    "production:view",
+    "production:upload_receipt",
+    "production:confirm_warehouse_receipt",
   ],
 };
 
@@ -220,7 +261,7 @@ async function main() {
   for (const permission of PERMISSIONS) {
     await prisma.permission.upsert({
       where: { code: permission.code },
-      update: {
+      update: permission.group === "production" ? {} : {
         description: permission.description,
         group: permission.group,
       },
@@ -233,7 +274,9 @@ async function main() {
   for (const role of ROLES) {
     const record = await prisma.role.upsert({
       where: { slug: role.slug },
-      update: { name: role.name, description: role.description },
+      update: role.slug === "procurement" || role.slug === "warehouse"
+        ? {}
+        : { name: role.name, description: role.description },
       create: role,
     });
     roleMap.set(role.slug, record.id);
@@ -242,18 +285,27 @@ async function main() {
   console.log("Seeding role permissions...");
   for (const [slug, codes] of Object.entries(ROLE_PERMISSIONS)) {
     const roleId = roleMap.get(slug);
-    if (!roleId) continue;
+    if (roleId === undefined) throw new Error(`Missing seeded role: ${slug}`);
 
-    await prisma.rolePermission.deleteMany({ where: { roleId } });
-
-    for (const code of codes) {
-      const permission = await prisma.permission.findUnique({ where: { code } });
-      if (!permission) continue;
-
-      await prisma.rolePermission.create({
-        data: { roleId, permissionId: permission.id },
+    // Keep existing grants and invalidate authorization only for actual additions.
+    await prisma.$transaction(async (tx) => {
+      const permissions = await tx.permission.findMany({
+        where: { code: { in: codes } },
+        select: { id: true },
       });
-    }
+      if (permissions.length !== codes.length) throw new Error(`Invalid seed permission list: ${slug}`);
+
+      const { count } = await tx.rolePermission.createMany({
+        data: permissions.map(({ id }) => ({ roleId, permissionId: id })),
+        skipDuplicates: true,
+      });
+      if (count > 0) {
+        await tx.user.updateMany({
+          where: { roleId },
+          data: { authorizationVersion: { increment: 1 } },
+        });
+      }
+    });
   }
 
   console.log("Seeding notification rules...");

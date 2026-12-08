@@ -277,7 +277,6 @@ export default function OrdersTable({
   canReceiptOrder,
 }: OrdersTableProps) {
   const [isPendingTransition, startTransition] = useTransition();
-
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [sourceOrders, setSourceOrders] = useState(initialOrders);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);

@@ -22,6 +22,19 @@ export async function lockOrderForMutation(
   return tx.order.findUnique({ where: { id: orderId } });
 }
 
+/** Both legacy status and production use the locked Order snapshot as their first write. */
+export async function compareAndSwapOrder(
+  tx: Prisma.TransactionClient,
+  order: Pick<Order, "id" | "version">,
+  data: Omit<Prisma.OrderUncheckedUpdateManyInput, "id" | "version">,
+): Promise<boolean> {
+  const result = await tx.order.updateMany({
+    where: { id: order.id, version: order.version },
+    data: { ...data, version: { increment: 1 } },
+  });
+  return result.count === 1;
+}
+
 /**
  * Mọi write cuối cùng vẫn dùng id + version. Khi version client đã cũ, command
  * chỉ được rebase lên version mới nếu đúng các field thuộc intent vẫn khớp với

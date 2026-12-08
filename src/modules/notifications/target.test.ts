@@ -26,6 +26,14 @@ describe("buildNotificationTargetUrl", () => {
         })).toBe("/orders/10");
     });
 
+    it("gửi Thu Mua về production queue và Sales về order detail", () => {
+        const orderId = 10;
+        expect(buildNotificationTargetUrl({ eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED, orderId }))
+            .toBe("/orders/production");
+        expect(buildNotificationTargetUrl({ eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, orderId }))
+            .toBe("/orders/10");
+    });
+
     it("đưa đơn đã xóa và dữ liệu legacy thiếu order về danh sách", () => {
         expect(buildNotificationTargetUrl({
             typeNotification: TypeNotification.DELETE_ORDER,

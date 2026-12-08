@@ -11,6 +11,8 @@ import {
 } from "./business-actions";
 import type { AuthorizationDecision, AuthorizationReasonCode, ResolvedScope } from "./decision";
 import { isOrderInResolvedScope, resolveOrderScope } from "./scopes/order-scope.server";
+import { isValidProductionRecord, resolveProductionScope } from "./scopes/production-scope.server";
+import type { ProductionActionContext } from "./business-actions";
 import type { AuthorizationSubject } from "./subject";
 
 // tạo list các permission được định nghĩa
@@ -269,6 +271,19 @@ export function authorizeBusinessAction<Action extends BusinessAction>(subject: 
   // nếu subject không có quyền thực hiện business action thì return deny với reason là MISSING_PERMISSION
   if (!meets(subject, definition.permission))
     return deny(action, "MISSING_PERMISSION", permissions);
+
+  if (action.startsWith("production.")) {
+    const productionContext = context as ProductionActionContext;
+    if (!productionContext || typeof productionContext !== "object") return deny(action, "INCOMPLETE_CONTEXT", permissions);
+    const isQueueAction = action === A.PRODUCTION.VIEW_QUEUE;
+    const isSupplierAction = action === A.PRODUCTION.VIEW_SUPPLIERS || action === A.PRODUCTION.CREATE_SUPPLIER;
+    if ((isQueueAction && productionContext.kind !== "queue") || (isSupplierAction && productionContext.kind !== "supplier_catalog") || (!isQueueAction && !isSupplierAction && productionContext.kind !== "record"))
+      return deny(action, "INCOMPLETE_CONTEXT", permissions);
+    if (productionContext.kind === "record" && !isValidProductionRecord(productionContext.record)) return deny(action, "INCOMPLETE_CONTEXT", permissions);
+    const scope = resolveProductionScope(subject, productionContext, action);
+    if (scope.kind === "production" && !isSupplierAction && scope.grants.length === 0 && !scope.activeStages?.length) return deny(action, "OUT_OF_SCOPE", permissions, scope);
+    return { action, allowed: true, matchedPermissions: permissions, scope };
+  }
 
   if (!hasCompleteBusinessContext(
     action,

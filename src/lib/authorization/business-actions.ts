@@ -141,6 +141,20 @@ export const BUSINESS_ACTIONS = {
   AUDIT: {
     ORDER_HISTORY_VIEW: "audit.order_history.view"
   },
+  PRODUCTION: {
+    VIEW_QUEUE: "production.queue.view",
+    VIEW_DETAIL: "production.detail.view",
+    MARK_NO_STOCK: "production.mark_no_stock",
+    CREATE_CUT_ORDER: "production.create_cut_order",
+    VIEW_SUPPLIERS: "production.suppliers.view",
+    CREATE_SUPPLIER: "production.supplier.create",
+    CONFIRM_SUPPLIER_ORDER: "production.supplier_order.confirm",
+    START_PULLING: "production.pulling.start",
+    UPLOAD_RECEIPT: "production.receipt.upload",
+    CONFIRM_WAREHOUSE_RECEIPT: "production.receipt.confirm",
+    START_CUTTING: "production.cutting.start",
+    FINISH_CUTTING: "production.cutting.finish",
+  },
 } as const;
 
 /** Union tất cả chuỗi action hợp lệ được suy ra từ `BUSINESS_ACTIONS`. */
@@ -262,6 +276,12 @@ export interface NotificationEventContext {
   requiredPermissions: readonly string[];
 }
 
+export type ProductionStage = "AWAITING_CUT_ORDER" | "CUT_ORDER_CREATED" | "SUPPLIER_ORDERED" | "PULLING" | "WAREHOUSE_RECEIVED" | "CUTTING" | "CUT";
+export type ProductionOrderStatus = "CREATED" | "NO_STOCK" | "PREPARING" | "PREPARED" | "CANCELLED" | "DELIVERING" | "DELIVERED";
+export interface ProductionCaseContext { id: string; orderId: number; cycle: number; stage: ProductionStage; closedAt: null; }
+export interface ProductionRecordContext { orderId: number; createdById: number; deliveryPersonId: number | null; orderStatus: ProductionOrderStatus; activeCase: ProductionCaseContext | null; }
+export type ProductionActionContext = { kind: "queue" | "supplier_catalog" } | { kind: "record"; record: ProductionRecordContext };
+
 /**
  * Nhóm action cần `OrderAuthorizationContext` vì quyết định phụ thuộc một order
  * cụ thể. Bao gồm cả payment/tracking record action có owner là order.
@@ -312,6 +332,7 @@ type NonRecordOrderAction =
  */
 export type BusinessActionContextMap = {
   [A in BusinessAction]: A extends NonRecordOrderAction ? undefined
+  : A extends `production.${string}` ? ProductionActionContext
   : A extends "order.photo.delete" ? OrderPhotoDeleteAuthorizationContext
   : A extends `order.status.${"transition" | "reopen"}` ? OrderStatusAuthorizationContext
   : A extends "user.role.assign" ? UserRoleAssignAuthorizationContext

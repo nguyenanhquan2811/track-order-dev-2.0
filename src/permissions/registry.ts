@@ -43,6 +43,20 @@ export const PERMISSIONS = {
         DELETE: "user:delete",
         RESET_PASSWORD: "user:reset:password",
     },
+    /** Theo dõi tiến độ sản xuất đơn hàng. */
+    PRODUCTION: {
+        VIEW: "production:view",
+        MARK_NO_STOCK: "production:mark_no_stock",
+        CREATE_CUT_ORDER: "production:create_cut_order",
+        VIEW_SUPPLIERS: "production:view_suppliers",
+        CREATE_SUPPLIER: "production:create_supplier",
+        CONFIRM_SUPPLIER_ORDER: "production:confirm_supplier_order",
+        START_PULLING: "production:start_pulling",
+        UPLOAD_RECEIPT: "production:upload_receipt",
+        CONFIRM_WAREHOUSE_RECEIPT: "production:confirm_warehouse_receipt",
+        START_CUTTING: "production:start_cutting",
+        FINISH_CUTTING: "production:finish_cutting",
+    },
     /** Đọc/quản trị role và quan hệ role-permission. */
     ROLE: {
         VIEW_LIST: "role:view:list",
@@ -70,6 +84,7 @@ export type PermissionCode =
     | typeof PERMISSIONS.ORDER[keyof typeof PERMISSIONS.ORDER]
     | typeof PERMISSIONS.PAYMENT[keyof typeof PERMISSIONS.PAYMENT]
     | typeof PERMISSIONS.USER[keyof typeof PERMISSIONS.USER]
+    | typeof PERMISSIONS.PRODUCTION[keyof typeof PERMISSIONS.PRODUCTION]
     | typeof PERMISSIONS.ROLE[keyof typeof PERMISSIONS.ROLE]
     | typeof PERMISSIONS.AUDIT[keyof typeof PERMISSIONS.AUDIT]
     | typeof PERMISSIONS.SYSTEM_SETTING[keyof typeof PERMISSIONS.SYSTEM_SETTING];

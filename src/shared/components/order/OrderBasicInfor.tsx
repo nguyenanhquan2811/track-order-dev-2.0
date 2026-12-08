@@ -11,6 +11,7 @@ type orderProps = {
     orderId: number;
     version: number;
     orderStatus: OrderStatus;
+    statusLabel?: string;
     orderCode: string;
     createdAt: Date;
     createdBy: { name: string };
@@ -29,6 +30,7 @@ export default function OrderBasicInfor({
     orderId,
     version,
     orderStatus,
+    statusLabel,
     orderCode,
     createdAt,
     createdBy,
@@ -100,12 +102,14 @@ export default function OrderBasicInfor({
                 </div>
 
                 <div className={styles.infoGroup}>
-                    <span className={styles.label}>Phương thức nhận hàng</span>
+                    <span className={styles.label}>Số tiền cần thanh toán</span>
                     <span className={styles.value}>
-                        {ORDER_DELIVERY_LABELS[orderDelivery]}
+                        {totalAmount === null
+                            ? "---"
+                            : `${new Intl.NumberFormat("vi-VN").format(Number(totalAmount))} ₫`}
                     </span>
                 </div>
-
+                
                 {/*  */}
                 <div className={styles.infoGroup}>
                     <span className={styles.label}>Trạng thái thanh toán</span>
@@ -115,11 +119,9 @@ export default function OrderBasicInfor({
                 </div>
 
                 <div className={styles.infoGroup}>
-                    <span className={styles.label}>Số tiền cần thanh toán</span>
+                    <span className={styles.label}>Phương thức nhận hàng</span>
                     <span className={styles.value}>
-                        {totalAmount === null
-                            ? "Chưa nhập"
-                            : `${new Intl.NumberFormat("vi-VN").format(Number(totalAmount))} ₫`}
+                        {ORDER_DELIVERY_LABELS[orderDelivery]}
                     </span>
                 </div>
 
@@ -140,7 +142,7 @@ export default function OrderBasicInfor({
                         }
                         }
                     >
-                        {STATUS_LABELS[orderStatus]}
+                        {statusLabel ?? STATUS_LABELS[orderStatus]}
                     </span>
                 </div>
 

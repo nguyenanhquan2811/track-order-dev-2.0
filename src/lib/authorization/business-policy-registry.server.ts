@@ -34,7 +34,7 @@ export type PermissionRequirement =
  * Nhãn mô tả nhóm policy đặc biệt của một definition.
  * Evaluator dùng nhãn này để dispatch invariant thay vì suy luận từ tên action.
  */
-export type PolicyKind = "standard" | "orderStatus" | "notificationEvent" | "userInvariant" | "roleInvariant";
+export type PolicyKind = "standard" | "orderStatus" | "notificationEvent" | "userInvariant" | "roleInvariant" | "production";
 
 /**
  * Policy đầy đủ của một business action.
@@ -426,4 +426,17 @@ export const BUSINESS_POLICY_REGISTRY = {
     simple(A.STORAGE.DASHBOARD_VIEW, allOf(P.SYSTEM_SETTING.VIEW_MANAGE)),
   [A.STORAGE.CLEANUP_RUN_VIEW]:
     simple(A.STORAGE.CLEANUP_RUN_VIEW, allOf(P.SYSTEM_SETTING.VIEW_MANAGE)),
+
+  [A.PRODUCTION.VIEW_QUEUE]: simple(A.PRODUCTION.VIEW_QUEUE, allOf(P.PRODUCTION.VIEW), "production"),
+  [A.PRODUCTION.VIEW_DETAIL]: simple(A.PRODUCTION.VIEW_DETAIL, allOf(P.PRODUCTION.VIEW), "production"),
+  [A.PRODUCTION.MARK_NO_STOCK]: simple(A.PRODUCTION.MARK_NO_STOCK, allOf(P.PRODUCTION.MARK_NO_STOCK), "production"),
+  [A.PRODUCTION.CREATE_CUT_ORDER]: simple(A.PRODUCTION.CREATE_CUT_ORDER, allOf(P.PRODUCTION.CREATE_CUT_ORDER), "production"),
+  [A.PRODUCTION.VIEW_SUPPLIERS]: simple(A.PRODUCTION.VIEW_SUPPLIERS, allOf(P.PRODUCTION.VIEW_SUPPLIERS), "production"),
+  [A.PRODUCTION.CREATE_SUPPLIER]: simple(A.PRODUCTION.CREATE_SUPPLIER, allOf(P.PRODUCTION.CREATE_SUPPLIER), "production"),
+  [A.PRODUCTION.CONFIRM_SUPPLIER_ORDER]: simple(A.PRODUCTION.CONFIRM_SUPPLIER_ORDER, allOf(P.PRODUCTION.CONFIRM_SUPPLIER_ORDER), "production"),
+  [A.PRODUCTION.START_PULLING]: simple(A.PRODUCTION.START_PULLING, allOf(P.PRODUCTION.START_PULLING), "production"),
+  [A.PRODUCTION.UPLOAD_RECEIPT]: simple(A.PRODUCTION.UPLOAD_RECEIPT, allOf(P.PRODUCTION.UPLOAD_RECEIPT), "production"),
+  [A.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT]: simple(A.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT, allOf(P.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT), "production"),
+  [A.PRODUCTION.START_CUTTING]: simple(A.PRODUCTION.START_CUTTING, allOf(P.PRODUCTION.START_CUTTING), "production"),
+  [A.PRODUCTION.FINISH_CUTTING]: simple(A.PRODUCTION.FINISH_CUTTING, allOf(P.PRODUCTION.FINISH_CUTTING), "production"),
 } satisfies BusinessPolicyRegistry;

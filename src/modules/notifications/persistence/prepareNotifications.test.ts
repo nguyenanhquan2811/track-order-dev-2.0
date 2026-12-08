@@ -2,6 +2,8 @@ import { OrderStatus, PaymentStatus, Prisma, TypeNotification } from "@prisma/cl
 import { describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "@/permissions/registry";
 import { NOTIFICATION_EVENT_CODES } from "../catalog";
+import { deriveCutOrderCreatedEvent } from "../events/productionEvents";
+import { webPushPayloadV1Schema } from "../push/payload";
 import type { NotificationEventDraft } from "../types";
 import { prepareOrderNotifications } from "./prepareNotifications";
 
@@ -87,6 +89,59 @@ function createTransaction(subscriptions: { id: number; userId: number }[]) {
 }
 
 describe("prepareOrderNotifications push outbox", () => {
+    it("persist one minimal cut event, inbox row and push per authorized subscription under a broad rule", async () => {
+        const tx = createTransaction([{ id: 301, userId: 32 }, { id: 302, userId: 32 }]);
+        const P = PERMISSIONS.PRODUCTION;
+        const broad = [PERMISSIONS.ORDER.CREATE, PERMISSIONS.ORDER.VIEW_ENTIRE, PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.ORDER.UPDATE_INFOR];
+        const candidate = (id: number, slug: string, codes: string[]) => ({
+            isActive: true, id, role: { slug, rolePermissions: codes.map((code) => ({ permission: { code } })) },
+        });
+        tx.user.findMany.mockResolvedValue([
+            candidate(2, "sales", [...broad, P.VIEW, P.CONFIRM_SUPPLIER_ORDER]),
+            candidate(31, "procurement", [...broad, P.VIEW]),
+            candidate(32, "procurement", [...broad, P.VIEW, P.CONFIRM_SUPPLIER_ORDER]),
+        ]);
+        tx.userNotification.createManyAndReturn.mockResolvedValue([{ id: 100, userId: 32 }]);
+        const draft = deriveCutOrderCreatedEvent({
+            orderId: 10, createdById: 2, deliveryPersonId: null, orderStatus: "NO_STOCK",
+            activeCase: { id: `c${"1".repeat(24)}`, orderId: 10, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null },
+        }, "BH00010", { id: 2, name: "fixture-actor" });
+        const result = await prepareOrderNotifications(tx as unknown as Prisma.TransactionClient, [draft]);
+        expect(result.recipients.map(({ userId }) => userId)).toEqual([32]);
+        expect(result.pushDeliveryIds).toEqual([500, 501]);
+        expect(tx.order.findUnique).not.toHaveBeenCalled();
+        expect(tx.orderStatusLog.findUnique).not.toHaveBeenCalled();
+        expect(tx.notificationEvent.create).toHaveBeenCalledTimes(1);
+        expect(tx.notificationEvent.create.mock.calls[0]?.[0].data).toMatchObject({
+            eventCode: "order.production.cut_order_created", logId: null,
+            snapshot: { orderId: 10, orderCode: "BH00010", actorName: "Hệ thống", toStatus: null, toPayment: null },
+        });
+        expect(Object.keys(tx.notificationEvent.create.mock.calls[0]?.[0].data.snapshot).sort()).toEqual([
+            "actorName", "newDeliveryPersonName", "oldDeliveryPersonName", "orderCode", "orderId", "toPayment", "toStatus",
+        ]);
+        const inbox = tx.userNotification.createManyAndReturn.mock.calls[0]?.[0];
+        expect(inbox).toMatchObject({ skipDuplicates: true, data: [{ userId: 32, eventId: 90 }] });
+        expect(inbox.data).toHaveLength(1);
+        const deliveries = tx.pushDelivery.createManyAndReturn.mock.calls[0]?.[0];
+        expect(deliveries.skipDuplicates).toBe(true);
+        expect(deliveries.data.map((row: { notificationId: number; subscriptionId: number }) => [row.notificationId, row.subscriptionId]))
+            .toEqual([[100, 301], [100, 302]]);
+        const payload = webPushPayloadV1Schema.parse(deliveries.data[0].payload);
+        expect(payload).toMatchObject({ title: "BH00010", url: "/orders/production", body: expect.stringContaining("Đã lên lệnh cắt") });
+    });
+
+    it("honors a disabled hard-audience rule without suppressing the stored event", async () => {
+        const tx = createTransaction([]);
+        tx.notificationRule.findUnique.mockResolvedValue({ enabled: false });
+        const result = await prepareOrderNotifications(tx as unknown as Prisma.TransactionClient, [{
+            ...event, eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, toStatus: "NO_STOCK",
+        }]);
+        expect(result).toEqual({ recipients: [], pushDeliveryIds: [] });
+        expect(tx.notificationEvent.create).toHaveBeenCalledTimes(1);
+        expect(tx.user.findMany).not.toHaveBeenCalled();
+        expect(tx.userNotification.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
     it("persist inbox cho delivery khi order.created chưa có người giao", async () => {
         const tx = createTransaction([]);
         tx.notificationRule.findUnique.mockResolvedValue({
