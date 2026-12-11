@@ -1,38 +1,53 @@
 import "server-only";
 
 import { removeStorageObjectsVerified } from "@/infrastructure/storageObjects";
-import { RECEIPT_BUCKET, RECEIPT_MAX_BYTES, RECEIPT_MIME_TYPES, receiptObjectPath, type ReceiptMimeType, type ReceiptObject } from "../application/commands/production/receipt/input";
+import { RECEIPT_BUCKET, RECEIPT_MAX_BYTES, receiptObjectPath, type ReceiptMimeType, type ReceiptObject } from "../application/commands/production/receipt/input";
 import { readBoundedReceipt, receiptDigest } from "../application/commands/production/receipt/image";
+
+export class ReceiptStorageError extends Error {
+  constructor(readonly reason: "RECEIPT_BUCKET_MISSING" | "RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED" | "RECEIPT_BUCKET_READ_FAILED" |
+    "RECEIPT_FILE_TOO_LARGE" | "RECEIPT_SIGN_FAILED" | "RECEIPT_VERIFIER_BUSY" | "RECEIPT_INFO_FAILED" |
+    "RECEIPT_DOWNLOAD_FAILED" | "RECEIPT_OBJECT_NOT_FOUND") {
+    super(reason);
+  }
+}
+
+function absent(error: { statusCode?: string | number; status?: number }) {
+  return Number(error.status) === 404 || String(error.statusCode) === "404" ||
+    error.statusCode === "NoSuchBucket" || error.statusCode === "NoSuchKey";
+}
 
 async function privateReceiptBucket(signal: AbortSignal) {
   const { createSupabaseAdminWithSignal } = await import("@/lib/supabaseServer");
   const { storage } = createSupabaseAdminWithSignal(signal);
   const { data: config, error } = await storage.getBucket(RECEIPT_BUCKET);
-  if (error || !config || config.id !== RECEIPT_BUCKET || config.public !== false || (config.type && config.type !== "STANDARD") ||
-      config.file_size_limit !== RECEIPT_MAX_BYTES || !Array.isArray(config.allowed_mime_types) ||
-      config.allowed_mime_types.length !== RECEIPT_MIME_TYPES.length ||
-      !RECEIPT_MIME_TYPES.every((mime) => config.allowed_mime_types?.includes(mime))) {
-    throw new Error("RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED");
+  if (error) throw new ReceiptStorageError(absent(error) ? "RECEIPT_BUCKET_MISSING" : "RECEIPT_BUCKET_READ_FAILED");
+  if (!config || config.id !== RECEIPT_BUCKET || config.public !== false || (config.type && config.type !== "STANDARD")) {
+    throw new ReceiptStorageError("RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED");
   }
-  return storage.from(RECEIPT_BUCKET);
+  const bucketLimit = config.file_size_limit;
+  // A bucket may enforce a smaller limit; the app cap always applies.
+  const limit = typeof bucketLimit === "number" && Number.isInteger(bucketLimit) && bucketLimit > 0
+    ? Math.min(bucketLimit, RECEIPT_MAX_BYTES) : RECEIPT_MAX_BYTES;
+  return { bucket: storage.from(RECEIPT_BUCKET), limit };
 }
 
-export async function signReceiptUpload(object: ReceiptObject) {
-  const path = receiptObjectPath(object);
-  const bucket = await privateReceiptBucket(AbortSignal.timeout(5_000));
-  const { data, error } = await bucket.createSignedUploadUrl(path, { upsert: false });
-  if (error || !data?.token || data.path !== path) throw new Error("RECEIPT_SIGN_FAILED");
-  return { bucket: RECEIPT_BUCKET, path, token: data.token };
-}
-
-function absent(error: { statusCode?: string | number; status?: number }) {
-  return String(error.statusCode ?? error.status) === "404";
+/** Check configuration before reserving a slot. The returned signer stays server-side. */
+export async function prepareReceiptUpload(sizeBytes: number) {
+  const { bucket, limit } = await privateReceiptBucket(AbortSignal.timeout(8_000));
+  if (sizeBytes > limit) throw new ReceiptStorageError("RECEIPT_FILE_TOO_LARGE");
+  return async (object: ReceiptObject) => {
+    const path = receiptObjectPath(object);
+    const { data, error } = await bucket.createSignedUploadUrl(path, { upsert: false });
+    if (error || !data?.token || data.path !== path) throw new ReceiptStorageError("RECEIPT_SIGN_FAILED");
+    return { bucket: RECEIPT_BUCKET, path, token: data.token };
+  };
 }
 
 // Bound concurrent downloads and native decode buffers per server process.
 let activeVerifications = 0;
 export async function verifyReceiptObject(object: ReceiptObject, expected: { mimeType: ReceiptMimeType; sizeBytes: number }) {
-  if (activeVerifications >= 2) throw new Error("RECEIPT_VERIFIER_BUSY");
+  if (activeVerifications >= 2) throw new ReceiptStorageError("RECEIPT_VERIFIER_BUSY");
   activeVerifications++;
   try {
     return await verifyStoredReceipt(object, expected);
@@ -44,19 +59,17 @@ export async function verifyReceiptObject(object: ReceiptObject, expected: { mim
 async function verifyStoredReceipt(object: ReceiptObject, expected: { mimeType: ReceiptMimeType; sizeBytes: number }) {
   const path = receiptObjectPath(object);
   const signal = AbortSignal.timeout(8_000);
-  const bucket = await privateReceiptBucket(signal);
+  const { bucket } = await privateReceiptBucket(signal);
   const { data: meta, error } = await bucket.info(path);
   if (error) {
-    if (absent(error)) return null;
-    throw new Error("RECEIPT_INFO_FAILED");
+    throw new ReceiptStorageError(absent(error) ? "RECEIPT_OBJECT_NOT_FOUND" : "RECEIPT_INFO_FAILED");
   }
   if (!meta || meta.bucketId !== RECEIPT_BUCKET || meta.name !== path ||
       meta.contentType !== expected.mimeType || meta.size !== expected.sizeBytes ||
       !Number.isInteger(meta.size) || meta.size < 1 || meta.size > RECEIPT_MAX_BYTES) return null;
   const downloaded = await bucket.download(path, {}, { cache: "no-store", signal }).asStream();
   if (downloaded.error) {
-    if (absent(downloaded.error)) return null;
-    throw new Error("RECEIPT_DOWNLOAD_FAILED");
+    throw new ReceiptStorageError(absent(downloaded.error) ? "RECEIPT_OBJECT_NOT_FOUND" : "RECEIPT_DOWNLOAD_FAILED");
   }
   if (!downloaded.data) return null;
   const bytes = await readBoundedReceipt(downloaded.data, meta.size);
@@ -65,6 +78,6 @@ async function verifyStoredReceipt(object: ReceiptObject, expected: { mimeType: 
 
 export async function deleteReceiptObject(object: ReceiptObject, signal: AbortSignal) {
   const path = receiptObjectPath(object);
-  const bucket = await privateReceiptBucket(signal);
+  const { bucket } = await privateReceiptBucket(signal);
   await removeStorageObjectsVerified(bucket, [path]);
 }

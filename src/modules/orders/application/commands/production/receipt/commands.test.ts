@@ -1,29 +1,36 @@
-import { OrderStatus } from "@prisma/client";
+import { OrderStatus, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { createClient } from "@supabase/supabase-js";
 import {
   confirmProductionReceiptAction, discardProductionReceiptAction, finalizeProductionReceiptAction,
   getProductionReceiptStatusAction, issueProductionReceiptAction,
 } from "../../../../productionReceiptActions";
-import { uploadProductionReceipt } from "../../../../client/uploadProductionReceipt";
+import { retryProductionReceiptVerification, uploadProductionReceipt } from "../../../../client/uploadProductionReceipt";
 import { PERMISSIONS } from "@/permissions/registry";
 import type { Actor } from "@/modules/authz/domain/actor";
 import type { ReceiptBinding, ReceiptKind } from "./input";
 import { RECEIPT_BUCKET, RECEIPT_MAX_BYTES, RECEIPT_MIME_TYPES } from "./input";
 import { sweepProductionReceiptOrphans } from "./cleanup";
+import { logger } from "@/infrastructure/logger";
+import { ReceiptStorageError } from "../../../../server/productionReceiptStorage";
 
 const m = vi.hoisted(() => ({
-  tx: vi.fn(), actor: vi.fn(), sign: vi.fn(), verify: vi.fn(), upload: vi.fn(), bucket: vi.fn(),
+  tx: vi.fn(), actor: vi.fn(), prepare: vi.fn(), sign: vi.fn(), verify: vi.fn(), upload: vi.fn(), bucket: vi.fn(),
+  compress: vi.fn(),
   advance: vi.fn(), reserve: vi.fn(), find: vi.fn(), claim: vi.fn(), save: vi.fn(), list: vi.fn(),
   consume: vi.fn(), discard: vi.fn(), claimCleanup: vi.fn(), forget: vi.fn(), remove: vi.fn(), privateStorage: vi.fn(),
 }));
 vi.mock("@/infrastructure/db", () => ({ prisma: { $transaction: m.tx } }));
-vi.mock("@/infrastructure/logger", () => ({ logger: { error: vi.fn(), info: vi.fn() } }));
+vi.mock("@/infrastructure/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 vi.mock("@/modules/authz", () => ({ requireActor: m.actor, AuthorizationError: class extends Error {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../../mutationSupport", () => ({ publishCommittedOrderMutation: vi.fn() }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: vi.fn() }));
-vi.mock("../../../../server/productionReceiptStorage", () => ({ signReceiptUpload: m.sign, verifyReceiptObject: m.verify, deleteReceiptObject: m.remove }));
+vi.mock("../../../../server/productionReceiptStorage", async (actual) => ({
+  ...await actual<typeof import("../../../../server/productionReceiptStorage")>(),
+  prepareReceiptUpload: m.prepare, verifyReceiptObject: m.verify, deleteReceiptObject: m.remove,
+}));
 vi.mock("../commands", () => ({ advanceProductionCommand: m.advance }));
 vi.mock("./repository", () => ({
   reserveReceipt: m.reserve, findReceipt: m.find, claimVerification: m.claim, saveVerification: m.save,
@@ -31,6 +38,9 @@ vi.mock("./repository", () => ({
   claimReceiptCleanup: m.claimCleanup, forgetDeletedReceipt: m.forget,
 }));
 vi.mock("@/lib/supabaseBrowserClient", () => ({ getSupabaseBrowser: () => ({ storage: { from: m.bucket } }) }));
+vi.mock(import("@/shared/utils/upload-photos-helper"), async (actual) => ({
+  ...await actual(), compressImage: m.compress,
+}));
 vi.mock("@/lib/supabaseServer", () => ({ createSupabaseAdminWithSignal: () => ({ storage: m.privateStorage() }) }));
 
 const P = PERMISSIONS.PRODUCTION;
@@ -43,7 +53,7 @@ const bound: ReceiptBinding = { actorId: warehouse.id, orderId: 101, orderVersio
 const issue = { ...scope, kind: "GOODS", mimeType: "image/png", sizeBytes: 3 };
 const finalize = { ...scope, evidenceId };
 const reservation = { evidenceId, kind: "GOODS" as const, sizeBytes: 3, mimeType: "image/png" as const, valid: true, verified: false };
-const path = `receipts/101/${scope.case.caseId}/1/8/GOODS/${evidenceId}`;
+const path = `101/GOODS-${evidenceId}`;
 const storageTicket = { path, token: "fixture-only", bucket: "production-receipts" };
 const verified = { evidenceId, kind: "GOODS", status: "VERIFIED" };
 const order = { id: 101, orderStatus: OrderStatus.NO_STOCK, version: 10, createdById: 2, deliveryPersonId: null };
@@ -65,6 +75,7 @@ beforeEach(() => {
   m.actor.mockResolvedValue(warehouse);
   m.tx.mockImplementation((callback) => callback(tx));
   m.reserve.mockResolvedValue({ evidenceId, expiresAt: new Date(Date.now() + 60_000) });
+  m.prepare.mockResolvedValue(m.sign);
   m.sign.mockResolvedValue(storageTicket);
   m.find.mockImplementation(async (_tx, binding: ReceiptBinding, id: string) =>
     binding.actorId === bound.actorId && id === evidenceId ? { ...reservation, verified: saved } : undefined);
@@ -81,7 +92,7 @@ describe("private production receipt actions", () => {
     expect(m.reserve).toHaveBeenCalledWith(tx, bound, issue);
     expect(m.sign).toHaveBeenCalledWith({ ...bound, evidenceId, kind: "GOODS" });
     expect(m.find).toHaveBeenCalledWith(tx, bound, evidenceId);
-    expect(m.actor).toHaveBeenCalledTimes(2);
+    expect(m.actor).toHaveBeenCalledTimes(3);
   });
 
   it.each([
@@ -93,8 +104,43 @@ describe("private production receipt actions", () => {
   });
 
   it("does not return a bearer after permission revocation during signing", async () => {
-    m.actor.mockResolvedValueOnce(warehouse).mockResolvedValueOnce(wrongRole);
+    m.sign.mockImplementationOnce(async () => { m.actor.mockResolvedValue(wrongRole); return storageTicket; });
     await expect(issueProductionReceiptAction(issue)).resolves.toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+    expect(m.sign).toHaveBeenCalledOnce();
+  });
+
+  it("does not inspect the bucket for an out-of-scope actor or reserve after revocation during the precheck", async () => {
+    m.actor.mockResolvedValueOnce(wrongRole);
+    await expect(issueProductionReceiptAction(issue)).resolves.toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+    expect(m.prepare).not.toHaveBeenCalled();
+    m.prepare.mockImplementationOnce(async () => { m.actor.mockResolvedValue(wrongRole); return m.sign; });
+    await expect(issueProductionReceiptAction(issue)).resolves.toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+    expect(m.reserve).not.toHaveBeenCalled();
+    expect(m.sign).not.toHaveBeenCalled();
+  });
+
+  it.each(["RECEIPT_BUCKET_MISSING", "RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED"] as const)("reports %s without using a reservation or leaking provider details", async (reason) => {
+    m.prepare.mockRejectedValueOnce(new ReceiptStorageError(reason));
+    await expect(issueProductionReceiptAction(issue)).resolves.toMatchObject({ success: false, error: { code: "RECEIPT_STORAGE_NOT_READY" } });
+    expect(m.reserve).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith("Production receipt operation failed", { operation: "issue", reason });
+  });
+
+  it("releases the bound slot if signing fails, without returning a capability", async () => {
+    m.sign.mockRejectedValueOnce(new ReceiptStorageError("RECEIPT_SIGN_FAILED"));
+    await expect(issueProductionReceiptAction(issue)).resolves.toMatchObject({ success: false, error: { code: "RECEIPT_SIGN_FAILED" } });
+    expect(m.discard).toHaveBeenCalledWith(tx, bound, evidenceId, { pendingOnly: true });
+  });
+
+  it.each(["42P01", "42501"])("classifies the DB prerequisite without returning SQL or its message (%s)", async (code) => {
+    m.reserve.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("test-private-sql-message", {
+      code: "P2010", clientVersion: "fixture", meta: { code, message: "test-private-metadata" },
+    }));
+    const result = await issueProductionReceiptAction(issue);
+    expect(result).toMatchObject({ success: false, error: { code: "RECEIPT_DATABASE_NOT_READY" } });
+    expect(JSON.stringify(result)).not.toContain("test-private");
+    expect(logger.error).toHaveBeenCalledWith("Production receipt operation failed", { operation: "issue", reason: "RECEIPT_DATABASE_NOT_READY", sqlState: code });
+    expect(m.sign).not.toHaveBeenCalled();
   });
 
   it("honors reservation limits without signing", async () => {
@@ -133,6 +179,13 @@ describe("private production receipt actions", () => {
     m.verify.mockResolvedValue(null);
     await expect(finalizeProductionReceiptAction(finalize)).resolves.toMatchObject({ success: false, error: { code: "INVALID_UPLOAD" } });
     expect(m.save).not.toHaveBeenCalled();
+    expect(m.discard).toHaveBeenCalledWith(tx, bound, evidenceId, { pendingOnly: true });
+  });
+
+  it("returns a concurrently verified proof instead of discarding it", async () => {
+    m.verify.mockImplementationOnce(async () => { saved = true; return null; });
+    await expect(finalizeProductionReceiptAction(finalize)).resolves.toMatchObject({ success: true, data: verified });
+    expect(m.discard).not.toHaveBeenCalled();
   });
 
   it("does not publish VERIFIED when real decoding rejects the stored image", async () => {
@@ -291,12 +344,129 @@ describe("C2 browser helper", () => {
     m.upload.mockRejectedValue(new Error("ack lost"));
     const phases = vi.fn();
     const result = await uploadProductionReceipt(scope, "GOODS", file, phases);
+    expect(m.compress).not.toHaveBeenCalled();
     expect(m.bucket).toHaveBeenCalledWith("production-receipts");
     expect(m.upload).toHaveBeenCalledWith(path, "fixture-only", file, { upsert: false, cacheControl: "0", contentType: "image/png" });
     expect(m.save).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ success: true, data: verified });
     expect(result.success && result.data).toEqual(verified);
     expect(phases.mock.calls.flat()).toEqual(["issuing", "uploading", "verifying"]);
+  });
+
+  it("requests a ticket for the compressed bytes and uploads that same file", async () => {
+    const source = new File([new Uint8Array(RECEIPT_MAX_BYTES + 1)], "large.png", { type: "image/png" });
+    const compressed = new File(["webp-fixture"], "large.webp", { type: "image/webp" });
+    const meta = { mimeType: compressed.type, sizeBytes: compressed.size };
+    m.compress.mockResolvedValue(compressed);
+    m.find.mockResolvedValue({ ...reservation, ...meta });
+    m.upload.mockResolvedValue({ error: null });
+
+    await expect(uploadProductionReceipt(scope, "GOODS", source)).resolves.toMatchObject({ success: true, data: verified });
+    expect(m.compress).toHaveBeenCalledWith(source, 1920);
+    expect(m.reserve).toHaveBeenCalledWith(tx, bound, { ...issue, ...meta });
+    expect(m.upload).toHaveBeenCalledExactlyOnceWith(path, "fixture-only", compressed, { cacheControl: "0", contentType: compressed.type, upsert: false });
+    expect(m.verify).toHaveBeenCalledWith({ ...bound, evidenceId, kind: "GOODS" }, expect.objectContaining(meta));
+  });
+
+  it("does not request a ticket if the file is still oversized after compression", async () => {
+    const source = new File([new Uint8Array(RECEIPT_MAX_BYTES + 1)], "large.png", { type: "image/png" });
+    m.compress.mockResolvedValue(source);
+
+    await expect(uploadProductionReceipt(scope, "GOODS", source)).resolves.toMatchObject({ success: false, error: { code: "RECEIPT_FILE_TOO_LARGE" } });
+    expect(m.tx).not.toHaveBeenCalled();
+    expect(m.upload).not.toHaveBeenCalled();
+  });
+
+  it("does not convert unsupported files into receipt photos", async () => {
+    const source = new File([new Uint8Array(RECEIPT_MAX_BYTES + 1)], "large.gif", { type: "image/gif" });
+    await expect(uploadProductionReceipt(scope, "GOODS", source)).resolves.toMatchObject({ success: false, error: { code: "INVALID_UPLOAD" } });
+    expect(m.compress).not.toHaveBeenCalled();
+    expect(m.tx).not.toHaveBeenCalled();
+    expect(m.upload).not.toHaveBeenCalled();
+  });
+
+  it("handles an SDK error result as a transfer failure only if no stored object is confirmed", async () => {
+    const file = new File(["abc"], "fixture.png", { type: "image/png" });
+    m.upload.mockResolvedValue({ data: null, error: { message: "fixture-no-ack" } });
+    m.verify.mockRejectedValueOnce(new ReceiptStorageError("RECEIPT_OBJECT_NOT_FOUND"));
+    await expect(uploadProductionReceipt(scope, "GOODS", file)).resolves.toMatchObject({ success: false, error: { code: "UPLOAD_FAILED" } });
+    expect(m.save).not.toHaveBeenCalled();
+    await expect(uploadProductionReceipt(scope, "GOODS", file)).resolves.toMatchObject({ success: true, data: verified });
+    expect(m.save).toHaveBeenCalledOnce();
+  });
+
+  it("three failed transfers release pending slots so the next good upload verifies without waiting", async () => {
+    let serial = 0;
+    const pending = new Set<string>();
+    m.reserve.mockImplementation(async () => {
+      if (pending.size >= 3) return undefined;
+      const id = `00000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
+      pending.add(id);
+      return { evidenceId: id, expiresAt: new Date(Date.now() + 60_000) };
+    });
+    m.find.mockImplementation(async (_tx, binding: ReceiptBinding, id: string) =>
+      binding.actorId === bound.actorId && pending.has(id) ? { ...reservation, evidenceId: id, verified: false } : undefined);
+    m.discard.mockImplementation(async (_tx, binding: ReceiptBinding, id: string, options: { pendingOnly?: boolean }) =>
+      binding.actorId === bound.actorId && options.pendingOnly && pending.delete(id));
+    m.upload.mockResolvedValue({ data: null, error: { message: "fixture-upload-failed" } });
+    for (let n = 0; n < 3; n++) {
+      m.verify.mockRejectedValueOnce(new ReceiptStorageError("RECEIPT_OBJECT_NOT_FOUND"));
+      await expect(uploadProductionReceipt(scope, "GOODS", new File(["abc"], "fixture.png", { type: "image/png" })))
+        .resolves.toMatchObject({ success: false, error: { code: "UPLOAD_FAILED" } });
+      expect(pending.size).toBe(0);
+    }
+    m.upload.mockResolvedValue({ data: { path }, error: null });
+    await expect(uploadProductionReceipt(scope, "GOODS", new File(["abc"], "good.png", { type: "image/png" })))
+      .resolves.toMatchObject({ success: true, data: { status: "VERIFIED", kind: "GOODS" } });
+    expect(m.reserve).toHaveBeenCalledTimes(4);
+    expect(m.discard).toHaveBeenCalledTimes(3);
+    expect(m.save).toHaveBeenCalledOnce();
+    expect(m.remove).not.toHaveBeenCalled();
+  });
+
+  it.each(["info", "download"])("uses the same ticket after a real SDK %s error, without uploading twice", async (failedStep) => {
+    const storage = await vi.importActual<typeof import("../../../../server/productionReceiptStorage")>("../../../../server/productionReceiptStorage");
+    const bytes = new Uint8Array(await sharp({ create: { width: 2, height: 2, channels: 3, background: "blue" } }).png().toBuffer());
+    let unavailable = true;
+    const client = createClient("https://receipt.fixture.invalid", "fixture-only", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (input) => {
+        const u = new URL(String(input));
+        if (u.pathname === `/storage/v1/bucket/${RECEIPT_BUCKET}`) return Response.json({
+          id: RECEIPT_BUCKET, public: false, file_size_limit: RECEIPT_MAX_BYTES, allowed_mime_types: RECEIPT_MIME_TYPES,
+        });
+        const fixtureError = () => Response.json({ code: "InternalError", message: "private-provider-fixture" }, { status: 503 });
+        if (u.pathname === `/storage/v1/object/info/${RECEIPT_BUCKET}/${path}`) {
+          if (unavailable && failedStep === "info") return fixtureError();
+          return Response.json({ name: path, size: bytes.length, bucket_id: RECEIPT_BUCKET, content_type: "image/png" });
+        }
+        if (u.pathname !== `/storage/v1/object/${RECEIPT_BUCKET}/${path}`) throw new Error("unexpected fixture route");
+        return unavailable && failedStep === "download" ? fixtureError() : new Response(bytes);
+      } },
+    });
+    m.privateStorage.mockReturnValue(client.storage);
+    m.find.mockImplementation(async () => ({ ...reservation, sizeBytes: bytes.length, verified: saved }));
+    m.verify.mockImplementation(storage.verifyReceiptObject);
+    m.upload.mockResolvedValue({ data: { path }, error: null });
+    const first = await uploadProductionReceipt(scope, "GOODS", new File([bytes], "fixture.png", { type: "image/png" }));
+    expect(first).toMatchObject({ success: false, pendingEvidenceId: evidenceId, error: {
+      code: "RECEIPT_VERIFY_UNAVAILABLE", message: expect.stringContaining("Kiểm lại ảnh"),
+    } });
+    expect(JSON.stringify(first)).not.toContain("private-provider-fixture");
+    expect(logger.error).toHaveBeenCalledWith("Production receipt operation failed", {
+      operation: "finalize", reason: failedStep === "download" ? "RECEIPT_DOWNLOAD_FAILED" : "RECEIPT_INFO_FAILED",
+    });
+    expect(m.discard).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+    unavailable = false;
+    m.claim.mockResolvedValueOnce(false);
+    await expect(retryProductionReceiptVerification(scope, evidenceId)).resolves.toMatchObject({
+      success: false, pendingEvidenceId: evidenceId, error: { code: "RECEIPT_VERIFY_RETRY" },
+    });
+    await expect(retryProductionReceiptVerification(scope, evidenceId)).resolves.toMatchObject({ success: true, data: verified });
+    expect(m.reserve).toHaveBeenCalledOnce();
+    expect(m.upload).toHaveBeenCalledOnce();
+    expect(m.save).toHaveBeenCalledOnce();
   });
 });
 

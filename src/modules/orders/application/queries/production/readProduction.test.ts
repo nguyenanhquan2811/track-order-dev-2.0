@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@/permissions/registry";
 import type { Actor } from "@/modules/authz";
 import {
   canMarkProductionNoStock, getProductionCapabilities, getProductionCaseDetail,
-  getProductionDetailForOrder, getProductionQueue, getProductionSuppliers,
+  getOrderProductionHistory, getProductionDetailForOrder, getProductionQueue, getProductionSuppliers,
 } from "../../../productionQueries";
 
 const mock = vi.hoisted(() => ({ actor: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), suppliers: vi.fn() }));
@@ -27,13 +27,21 @@ const cutText = " C150-65x86(HN)(BB) - 2R\nF kem 100-65x86-3.2 RAM \n";
 const requested = "  trước 8h  ";
 const supplier = { id: key(501), name: "NCC 1", extraPrivateField: "hidden" };
 
+const recordedEvent = {
+  id: key(777), version: 3, action: "START_PULLING", fromStage: "SUPPLIER_ORDERED", toStage: "PULLING",
+  createdAt: new Date(iso), actorId: 31, actor: { name: "Thu mua fixture", phone_number: "internal-phone" },
+  storageToken: "internal-ref", supplierName: "internal-supplier",
+};
+
 function order(id: number, createdById: number, stage: string | null, opts: { closed?: boolean; status?: string } = {}) {
   return {
     id, createdById, orderCode: `BH${id}`, version: 7, deliveryPersonId: null,
     orderStatus: opts.status ?? "NO_STOCK", customerName: "Khách fixture", slaDeadline: new Date(iso),
     deliveryAddress: "private-address", paymentStatus: "private-payment", photos: [{ url: "private-photo" }],
     productionCases: stage ? [{ id: key(id), orderId: id, cycle: 2, stage, version: 3,
-      closedAt: opts.closed ? new Date(iso) : null, cutOrderText: cutText, requestedSlaText: requested, supplier }] : [],
+      closedAt: opts.closed ? new Date(iso) : null, cutOrderText: cutText, requestedSlaText: requested, supplier,
+      events: stage === "PULLING" ? [recordedEvent] : opts.closed ? [{ ...recordedEvent, action: "CLOSE_CASE", fromStage: stage, toStage: null }] : [],
+    }] : [],
   };
 }
 
@@ -111,7 +119,7 @@ describe("production read adapters", () => {
     await expect(getProductionCaseDetail(key(50))).resolves.toEqual({ orderId: 50, orderCode: "BH50", orderVersion: 7,
       stage: "CUT_ORDER_CREATED", case: { caseId: key(50), cycle: 2, caseVersion: 3 }, allowedActions: [],
       cutOrderText: cutText, requestedSlaText: requested, supplier: null,
-      salesOrder: { customerName: "Khách fixture", originalSlaDeadline: iso } });
+      salesOrder: { customerName: "Khách fixture", originalSlaDeadline: iso }, history: [] });
     await expect(getProductionCaseDetail(key(52))).resolves.toBeNull();
     await expect(getProductionDetailForOrder(52)).resolves.toBeNull();
     await expect(getProductionCaseDetail(key(46))).resolves.toBeNull();
@@ -145,6 +153,28 @@ describe("production read adapters", () => {
       cutOrderText: cutText, requestedSlaText: null, salesOrder: null, supplier: null,
       allowedActions: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"],
     });
+  });
+
+  it("projects only timeline fields on a scoped case, never actor contacts or supplier/storage details", async () => {
+    as(32, "warehouse", [P.VIEW, P.UPLOAD_RECEIPT, ...broad]);
+    const result = await getProductionCaseDetail(key(51));
+    expect(result?.history).toEqual([{
+      id: recordedEvent.id, version: 3, cycle: 2, action: "START_PULLING", fromStage: "SUPPLIER_ORDERED", toStage: "PULLING",
+      createdAt: new Date(iso), actorId: 31, actorName: "Thu mua fixture",
+    }]);
+    expect(JSON.stringify(result?.history)).not.toContain("internal-");
+    await expect(getOrderProductionHistory(51)).resolves.toBeNull();
+    expect(mock.findFirst).toHaveBeenCalledOnce();
+  });
+
+  it("retains a closed round for an authorized order reader, not for other owners or non-production viewers", async () => {
+    as(1, "sales", [P.VIEW, ...broad]);
+    await expect(getOrderProductionHistory(46)).resolves.toMatchObject([{ action: "CLOSE_CASE", cycle: 2, actorName: "Thu mua fixture" }]);
+    await expect(getOrderProductionHistory(51)).resolves.toBeNull();
+    await expect(getOrderProductionHistory(45)).resolves.toBeNull();
+    await expect(getProductionCaseDetail(key(46))).resolves.toBeNull();
+    as(1, "sales", broad);
+    await expect(getOrderProductionHistory(46)).resolves.toBeNull();
   });
 
   it("denies broad-only or unauthenticated reads without touching production data", async () => {

@@ -62,10 +62,11 @@ export function listVerifiedReceipts(tx: Tx, b: ReceiptBinding) {
 
 // Caller holds the Order lock and has verified the active snapshot. Mark only;
 // the existing cleanup lease and quarantine govern physical deletion.
-export async function discardUnconsumedReceipt(tx: Tx, b: ReceiptBinding, evidenceId: string) {
+export async function discardUnconsumedReceipt(tx: Tx, b: ReceiptBinding, evidenceId: string, options?: { pendingOnly: true }) {
   return (await tx.$executeRaw`
     UPDATE public.production_receipt_evidence e SET discarded_at = statement_timestamp()
-    WHERE id = ${evidenceId}::uuid AND ${binding(b)} AND ${usable}`) === 1;
+    WHERE id = ${evidenceId}::uuid AND ${binding(b)} AND ${usable}
+    ${options?.pendingOnly ? Prisma.sql`AND e.verified_at IS NULL` : Prisma.empty}`) === 1;
 }
 
 // In the same transaction as the Order lock/CAS, case advance and audit. Never

@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 const CANVAS_BLOB_TIMEOUT_MS = 8_000;
 const BASE64_CHUNK_SIZE = 32_768;
 
@@ -201,4 +203,18 @@ export async function compressImages(files: File[], maxWidth = 1280, quality = 0
     compressedFiles.push(await compressImage(file, maxWidth, quality));
   }
   return compressedFiles;
+}
+
+/** Gửi một file bằng lượt tải đã được server cấp; không tự nén hoặc thử lại. */
+export function uploadSignedFile(
+  storage: SupabaseClient["storage"],
+  { bucket, path, token }: { bucket: string; path: string; token: string },
+  file: File,
+  cacheControl: string,
+) {
+  return storage.from(bucket).uploadToSignedUrl(path, token, file, {
+    contentType: file.type,
+    cacheControl,
+    upsert: false,
+  });
 }

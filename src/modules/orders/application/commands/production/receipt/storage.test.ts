@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
-import { deleteReceiptObject, signReceiptUpload, verifyReceiptObject } from "../../../../server/productionReceiptStorage";
+import { createClient } from "@supabase/supabase-js";
+import { deleteReceiptObject, prepareReceiptUpload, verifyReceiptObject } from "../../../../server/productionReceiptStorage";
 import { RECEIPT_BUCKET, RECEIPT_MAX_BYTES, RECEIPT_MIME_TYPES, receiptObjectPath, type ReceiptObject } from "./input";
 import { readBoundedReceipt, receiptDigest } from "./image";
 
-const m = vi.hoisted(() => ({ getBucket: vi.fn(), from: vi.fn(), sign: vi.fn(), info: vi.fn(), download: vi.fn(), remove: vi.fn() }));
-vi.mock("@/lib/supabaseServer", () => ({ createSupabaseAdminWithSignal: () => ({ storage: { getBucket: m.getBucket, from: m.from } }) }));
+const m = vi.hoisted(() => ({ admin: vi.fn(), getBucket: vi.fn(), from: vi.fn(), sign: vi.fn(), info: vi.fn(), download: vi.fn(), remove: vi.fn() }));
+vi.mock("@/lib/supabaseServer", () => ({ createSupabaseAdminWithSignal: m.admin }));
 
 // Real encoded 2×2 fixture images, generated locally.
 const samples = {
@@ -50,6 +51,7 @@ function download(bytes: Uint8Array) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  m.admin.mockReturnValue({ storage: { getBucket: m.getBucket, from: m.from } });
   m.getBucket.mockResolvedValue({ data: config });
   m.from.mockReturnValue({ createSignedUploadUrl: m.sign, info: m.info, download: m.download, remove: m.remove });
   m.sign.mockResolvedValue({ data: { token: "fixture-bearer", path, signedUrl: "not-used" } });
@@ -59,23 +61,102 @@ beforeEach(() => {
 
 describe("private receipt storage", () => {
   it("issues a non-upsert capability for the server-derived bucket/key only", async () => {
-    expect(await signReceiptUpload(ticket)).toEqual({ bucket: RECEIPT_BUCKET, path, token: "fixture-bearer" });
+    const sign = await prepareReceiptUpload(png.length);
+    expect(await sign(ticket)).toEqual({ bucket: RECEIPT_BUCKET, path, token: "fixture-bearer" });
     expect(m.from).toHaveBeenCalledWith(RECEIPT_BUCKET);
     expect(m.sign).toHaveBeenCalledWith(path, { upsert: false });
-    expect(path).toBe(`receipts/101/${ticket.caseId}/1/8/GOODS/${ticket.evidenceId}`);
+    expect(path).toBe(`101/GOODS-${ticket.evidenceId}`);
+    expect(receiptObjectPath({ ...ticket, kind: "DELIVERY_NOTE" })).toBe(`101/DELIVERY_NOTE-${ticket.evidenceId}`);
   });
 
-  it.each([{ public: true }, { file_size_limit: RECEIPT_MAX_BYTES + 1 }, { allowed_mime_types: ["image/*"] }])(
-    "refuses unsafe bucket configuration %j", async (change) => {
+  it.each([{ public: true }, { public: undefined }, { id: "photos" }, { type: "ANALYTICS" }])(
+    "refuses a bucket that is not the expected private file bucket %j", async (change) => {
       m.getBucket.mockResolvedValue({ data: { ...config, ...change } });
-      await expect(signReceiptUpload(ticket)).rejects.toThrow("RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED");
+      await expect(prepareReceiptUpload(png.length)).rejects.toThrow("RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED");
       expect(m.sign).not.toHaveBeenCalled();
     },
   );
 
-  it("rejects an invalid stored identity before any privileged I/O", async () => {
-    await expect(signReceiptUpload({ ...ticket, caseId: "../invalid" })).rejects.toThrow("INVALID_RECEIPT_OBJECT_IDENTITY");
-    expect(m.getBucket).not.toHaveBeenCalled();
+  it.each([
+    {},
+    { file_size_limit: null, allowed_mime_types: null },
+    { file_size_limit: RECEIPT_MAX_BYTES + 1, allowed_mime_types: ["image/*"] },
+    { allowed_mime_types: [...RECEIPT_MIME_TYPES, "image/gif"] },
+  ])("accepts a private bucket without requiring matching upload restrictions %j", async (restrictions) => {
+    m.getBucket.mockResolvedValue({ data: { id: RECEIPT_BUCKET, public: false, type: "STANDARD", ...restrictions } });
+    const sign = await prepareReceiptUpload(RECEIPT_MAX_BYTES);
+    await expect(sign(ticket)).resolves.toMatchObject({ bucket: RECEIPT_BUCKET });
+    await expect(prepareReceiptUpload(RECEIPT_MAX_BYTES + 1)).rejects.toThrow("RECEIPT_FILE_TOO_LARGE");
+    expect(m.sign).toHaveBeenCalledOnce();
+  });
+
+  it("rejects an invalid stored identity before signing", async () => {
+    const sign = await prepareReceiptUpload(png.length);
+    await expect(sign({ ...ticket, caseId: "invalid-fixture" })).rejects.toThrow("INVALID_RECEIPT_OBJECT_IDENTITY");
+    expect(m.sign).not.toHaveBeenCalled();
+  });
+
+  it("accepts a stricter byte limit and rejects only files larger than that limit", async () => {
+    m.getBucket.mockResolvedValue({ data: { ...config, file_size_limit: png.length } });
+    await expect(prepareReceiptUpload(png.length)).resolves.toBeTypeOf("function");
+    await expect(prepareReceiptUpload(png.length + 1)).rejects.toThrow("RECEIPT_FILE_TOO_LARGE");
+    expect(m.sign).not.toHaveBeenCalled();
+  });
+
+  it("reproduces a missing bucket and verifies PNG/JPEG through the installed SDK with no network", async () => {
+    let configured = false;
+    const bucketRoute = `/storage/v1/bucket/${RECEIPT_BUCKET}`;
+    const imageBytes = new Map<string, { bytes: Uint8Array; type: string }>();
+    const client = createClient("https://receipt.fixture.invalid", "fixture-key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const method = init?.method;
+        expect(url.hostname).toBe("receipt.fixture.invalid");
+        const send = (data: object, status = 200) => Response.json(data, { status });
+        if (url.pathname === bucketRoute) return configured ? send({ id: RECEIPT_BUCKET, public: false, type: "STANDARD" })
+          : send({ code: "NoSuchBucket", message: "fixture bucket missing" }, 404);
+        const prefix = `/storage/v1/object/upload/sign/${RECEIPT_BUCKET}/`;
+        if (url.pathname.startsWith(prefix)) {
+          const key = url.pathname.slice(prefix.length);
+          expect(new Headers(init?.headers).get("x-upsert")).not.toBe("true");
+          if (method === "POST") return send({ url: `/object/upload/sign/${RECEIPT_BUCKET}/${key}?token=fixture` });
+          expect(method).toBe("PUT");
+          const file = (init?.body as FormData).get("");
+          if (!(file instanceof Blob)) throw new Error("Missing fixture file");
+          imageBytes.set(key, { bytes: new Uint8Array(await file.arrayBuffer()), type: file.type });
+          return send({ Key: `${RECEIPT_BUCKET}/${key}` });
+        }
+        const infoPrefix = `/storage/v1/object/info/${RECEIPT_BUCKET}/`;
+        if (url.pathname.startsWith(infoPrefix)) {
+          const key = url.pathname.slice(infoPrefix.length);
+          const image = imageBytes.get(key);
+          return image ? send({ name: key, bucket_id: RECEIPT_BUCKET, content_type: image.type, size: image.bytes.byteLength })
+            : send({ code: "NoSuchKey", message: "missing fixture object" }, 404);
+        }
+        const readPrefix = `/storage/v1/object/${RECEIPT_BUCKET}/`;
+        const image = imageBytes.get(url.pathname.slice(readPrefix.length));
+        if (url.pathname.startsWith(readPrefix) && image) return new Response(new Uint8Array(image.bytes));
+        throw new Error("Unexpected SDK fixture request");
+      } },
+    });
+    m.admin.mockReturnValue(client);
+    await expect(prepareReceiptUpload(png.length)).rejects.toThrow("RECEIPT_BUCKET_MISSING");
+    configured = true;
+    const cases = [["GOODS", "image/png", samples["image/png"]], ["DELIVERY_NOTE", "image/jpeg", samples["image/jpeg"]]] as const;
+    const digests: string[] = [];
+    for (const [kind, mimeType, bytes] of cases) {
+      const object = { ...ticket, kind };
+      const sign = await prepareReceiptUpload(bytes.length);
+      const capability = await sign(object);
+      const file = new File([new Uint8Array(bytes)], "receipt-fixture", { type: mimeType });
+      const upload = await client.storage.from(capability.bucket).uploadToSignedUrl(capability.path, capability.token, file, { upsert: false, contentType: mimeType });
+      expect(upload.error).toBeNull();
+      const hash = await verifyReceiptObject(object, { mimeType, sizeBytes: bytes.length });
+      expect(hash).toMatch(/^[a-f0-9]{64}$/);
+      if (hash) digests.push(hash);
+    }
+    expect(new Set(digests).size).toBe(2);
   });
 
   it.each(Object.entries(samples))("reads metadata plus actual bytes and recognizes %s", async (mime, bytes) => {
@@ -149,7 +230,7 @@ describe("private receipt storage", () => {
 
   it("rejects missing object, fake bytes, and truncated/oversize stream despite plausible metadata", async () => {
     m.info.mockResolvedValueOnce({ error: { statusCode: "404" } });
-    expect(await verifyReceiptObject(ticket, expected)).toBeNull();
+    await expect(verifyReceiptObject(ticket, expected)).rejects.toThrow("RECEIPT_OBJECT_NOT_FOUND");
     for (const bytes of [Buffer.alloc(png.length, 1), png.subarray(0, png.length - 1), Buffer.concat([png, Buffer.of(0)])]) {
       download(bytes);
       expect(await verifyReceiptObject(ticket, expected)).toBeNull();

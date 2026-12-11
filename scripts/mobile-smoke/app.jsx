@@ -6,7 +6,7 @@ import { PublicPaymentEvidenceForm } from "@/modules/payments/client/PublicPayme
 import { useRealtimeRefresh } from "@/shared/hooks/useRealtimeRefresh";
 import { DirtyFormsProvider, useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
 // Relative import intentionally bypasses the UI compression stub for this real encode check.
-import { compressImage as realCompressImage } from "../../src/shared/utils/imageCompression";
+import { compressImage as realCompressImage } from "../../src/shared/utils/upload-photos-helper";
 
 window.mobileQA = { uploadCalls: 0, compressCalls: 0, deletedIds: [], routerRefreshes: 0,
   refreshCalls: [], evidenceUploads: 0, captures: 0, holdUpload: false };

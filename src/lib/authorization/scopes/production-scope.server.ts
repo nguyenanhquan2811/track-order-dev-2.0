@@ -105,7 +105,7 @@ export function resolveProductionScope(subject: AuthorizationSubject, context: P
 }
 
 /** Filter the internal Order query before pagination, using the same scopes as detail. */
-export function compileProductionScopeWhere(subject: AuthorizationSubject, scope: ProductionScope): Record<string, unknown> {
+export function compileProductionScopeWhere(subject: AuthorizationSubject, scope: ProductionScope, includeClosed = false): Record<string, unknown> {
   const validOrder = { id: { gt: 0 }, createdById: { gt: 0 }, OR: [{ deliveryPersonId: null }, { deliveryPersonId: { gt: 0 } }] };
   const activeCase = { closedAt: null };
   // The validated database CHECK covers the ID shape before any row can enter this queue.
@@ -116,7 +116,9 @@ export function compileProductionScopeWhere(subject: AuthorizationSubject, scope
   };
   const withValidCase = { productionCases: { some: validActiveCase } };
   if (scope.activeStages) return { AND: [validOrder, withValidCase] };
-  const inProduction = { OR: [withValidCase, { orderStatus: "NO_STOCK", productionCases: { none: activeCase } }] };
+  const inProduction = includeClosed
+    ? { productionCases: { some: { cycle: { gt: 0 }, stage: { in: [...STAGES] } } } }
+    : { OR: [withValidCase, { orderStatus: "NO_STOCK", productionCases: { none: activeCase } }] };
   if (scope.grants.includes("ALL")) return { AND: [validOrder, inProduction] };
   const relationships: Record<string, unknown>[] = [];
   if (scope.grants.includes("CREATED_BY_ACTOR")) relationships.push({ createdById: subject.id });

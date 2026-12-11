@@ -4,12 +4,16 @@ import { PhotoType } from "@prisma/client";
 const mocks = vi.hoisted(() => ({
   issueUploadUrls: vi.fn(),
   compress: vi.fn(),
+  from: vi.fn(),
   uploadToSignedUrl: vi.fn(),
   finalizeUploads: vi.fn(),
   discardUploads: vi.fn(),
 }));
 
-vi.mock("@/shared/utils/imageCompression", () => ({ compressImage: mocks.compress }));
+vi.mock(import("@/shared/utils/upload-photos-helper"), async (importOriginal) => ({
+  ...await importOriginal(),
+  compressImage: mocks.compress,
+}));
 
 vi.mock("../actions", () => ({
   issueUploadUrlsCommand: mocks.issueUploadUrls,
@@ -20,7 +24,7 @@ vi.mock("../actions", () => ({
 vi.mock("@/lib/supabaseBrowserClient", () => ({
   getSupabaseBrowser: () => ({
     storage: {
-      from: () => ({ uploadToSignedUrl: mocks.uploadToSignedUrl }),
+      from: mocks.from,
     },
   }),
 }));
@@ -30,6 +34,7 @@ import { uploadOrderPhotosDirect } from "./uploadOrderPhotos";
 describe("uploadOrderPhotosDirect", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.from.mockReturnValue({ uploadToSignedUrl: mocks.uploadToSignedUrl });
     mocks.compress.mockImplementation(async (file: File) => file);
     mocks.issueUploadUrls.mockResolvedValue({
       success: true,
@@ -98,15 +103,17 @@ describe("uploadOrderPhotosDirect", () => {
   });
   it("uploads a small companion and includes its metadata when finalizing", async () => {
     const file = { name: "a.jpg", type: "image/jpeg", size: 1000 } as File;
-    mocks.compress.mockResolvedValue({ name: "thumb.jpg", type: "image/jpeg", size: 50 });
+    const thumb = { name: "thumb.jpg", type: "image/jpeg", size: 50 } as File;
+    mocks.compress.mockResolvedValue(thumb);
     mocks.issueUploadUrls.mockResolvedValue({ success: true, data: [
       { path: "orders/1/a.jpg", token: "full", thumbnail: { path: "orders/1/a.jpg.thumb", token: "thumb" } },
     ] });
     expect(await uploadOrderPhotosDirect({ orderId: 1, photoType: PhotoType.BEFORE_DELIVERY, files: [file] })).toMatchObject({ success: true });
     expect(mocks.uploadToSignedUrl).toHaveBeenCalledTimes(2);
-    for (const [, , , options] of mocks.uploadToSignedUrl.mock.calls) {
-      expect(options).toEqual({ contentType: "image/jpeg", cacheControl: "604800", upsert: false });
-    }
+    expect(mocks.from.mock.calls).toEqual([["photos"], ["photos"]]);
+    const options = { contentType: "image/jpeg", cacheControl: "604800", upsert: false };
+    expect(mocks.uploadToSignedUrl).toHaveBeenNthCalledWith(1, "orders/1/a.jpg", "full", file, options);
+    expect(mocks.uploadToSignedUrl).toHaveBeenNthCalledWith(2, "orders/1/a.jpg.thumb", "thumb", thumb, options);
     expect(mocks.finalizeUploads).toHaveBeenCalledWith(expect.objectContaining({ uploads: [expect.objectContaining({
       thumbnail: { mimeType: "image/jpeg", sizeBytes: 50 },
     })] }));

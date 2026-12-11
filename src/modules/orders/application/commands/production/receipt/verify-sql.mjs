@@ -73,11 +73,13 @@ try {
     assert.equal(await claimVerification(tx, other, goods), false);
     assert.equal(await saveVerification(tx, other, goods, digest), false);
     assert.equal(await discardUnconsumedReceipt(tx, other, goods), false);
+    assert.equal(await discardUnconsumedReceipt(tx, other, goods, { pendingOnly: true }), false);
     assert.deepEqual(await consumeReceiptEvidence(tx, other), []);
   }
   assert.equal(await claimVerification(tx, b, goods), true);
   assert.equal(await claimVerification(tx, b, goods), false);
   assert.equal(await saveVerification(tx, b, goods, digest), true);
+  assert.equal(await discardUnconsumedReceipt(tx, b, goods, { pendingOnly: true }), false);
   assert.equal(await saveVerification(tx, b, goods, digest), false);
   assert.deepEqual(await consumeReceiptEvidence(tx, b), []);
   assert.deepEqual(await listVerifiedReceipts(tx, b), [{ evidenceId: goods, kind: "GOODS" }]);
@@ -154,6 +156,22 @@ try {
   for (let n = 0; n < 12; n++) assert.ok(await reserve({ ...b, actorId: 9, orderVersion: 30 + n }, "GOODS"));
   assert.equal(await reserve({ ...b, actorId: 10, orderVersion: 50 }, "GOODS"), undefined);
   console.log("PASS exact slot cap, actor cross-order rate and order cross-actor rate");
+
+  await db.query(`UPDATE ${table} SET created_at = now() - interval '26 hours'`);
+  const retries = { ...alt, actorId: 88, orderVersion: 70 };
+  for (let n = 0; n < 3; n++) {
+    const pending = await reserveId(retries, "GOODS");
+    assert.equal(await claimVerification(tx, retries, pending), true);
+    assert.equal(await discardUnconsumedReceipt(tx, retries, pending, { pendingOnly: true }), true);
+    assert.equal(await saveVerification(tx, retries, pending, digest), false, "late verifier cannot revive a rejected ticket");
+  }
+  const next = await reserveId(retries, "GOODS");
+  assert.equal(await saveVerification(tx, retries, next, digest), true);
+  assert.equal(await discardUnconsumedReceipt(tx, retries, next, { pendingOnly: true }), false);
+  assert.equal((await listVerifiedReceipts(tx, retries)).length, 1);
+  for (let n = 0; n < 8; n++) assert.ok(await reserve({ ...retries, orderVersion: 71 + n }, "GOODS"));
+  assert.equal(await reserve(retries, "DELIVERY_NOTE"), undefined, "released slots still count toward the actor budget");
+  console.log("PASS three rejected uploads release slots without dropping quota or reviving late proofs");
 } finally {
   await db.close();
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Camera, AlertCircle, RefreshCw, Loader2 } from "lucide-react";
 import { Portal } from "@/shared/components/Portal";
-import { canvasToBlob, getImageExtension } from "@/shared/utils/imageCompression";
+import { canvasToBlob, getImageExtension } from "@/shared/utils/upload-photos-helper";
 import styles from "./WebcamCaptureModal.module.css";
 
 export interface WebcamCaptureModalProps {

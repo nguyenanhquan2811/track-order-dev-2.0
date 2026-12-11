@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canvasToBlob, dataUrlToBlob, getImageExtension } from "./imageCompression";
+import { canvasToBlob, dataUrlToBlob, getImageExtension } from "./upload-photos-helper";
 
 function canvasEncoder(overrides: {
   toBlob?: HTMLCanvasElement["toBlob"];

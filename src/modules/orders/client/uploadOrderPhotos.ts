@@ -9,7 +9,7 @@ import {
 } from "../actions";
 import type { OrderActionResult } from "../types";
 import { isOrderOperationFailure, orderErrors } from "../domain/types";
-import { compressImage } from "@/shared/utils/imageCompression";
+import { compressImage, uploadSignedFile } from "@/shared/utils/upload-photos-helper";
 import { PHOTO_BROWSER_CACHE_SECONDS, PHOTO_THUMBNAIL_MAX_BYTES } from "../photoPolicy";
 
 interface DirectUploadOptions {
@@ -70,24 +70,18 @@ export async function uploadOrderPhotosDirect({
       uploads: tickets.map((ticket) => ({ path: ticket.path, photoType })),
     };
 
-    const supabase = getSupabaseBrowser();
+    const { storage } = getSupabaseBrowser();
+    const cacheControl = String(PHOTO_BROWSER_CACHE_SECONDS);
     const uploadOne = async (index: number) => {
       const ticket = tickets[index];
       const file = files[index];
-      const { error } = await supabase.storage.from("photos").uploadToSignedUrl(
-        ticket.path,
-        ticket.token,
-        file,
-        { contentType: file.type, cacheControl: String(PHOTO_BROWSER_CACHE_SECONDS), upsert: false },
-      );
+      const { error } = await uploadSignedFile(storage, { ...ticket, bucket: "photos" }, file, cacheControl);
       if (!error && ticket.thumbnail && thumbnails[index]) {
         const thumb = thumbnails[index];
         // An uncertain thumbnail response must not discard the main evidence.
         // Finalize checks whether the companion actually reached Storage.
-        await supabase.storage.from("photos").uploadToSignedUrl(
-          ticket.thumbnail.path, ticket.thumbnail.token, thumb,
-          { contentType: thumb.type, cacheControl: String(PHOTO_BROWSER_CACHE_SECONDS), upsert: false },
-        ).catch(() => undefined);
+        await uploadSignedFile(storage, { ...ticket.thumbnail, bucket: "photos" }, thumb, cacheControl)
+          .catch(() => undefined);
       }
       return error
         ? { success: false as const, error: orderErrors.uploadFailed(file.name) }

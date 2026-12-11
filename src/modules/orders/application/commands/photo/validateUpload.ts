@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { PHOTO_THUMBNAIL_MAX_BYTES } from "../../../photoPolicy";
+import { MAX_FILE_SIZE_BYTES, PHOTO_THUMBNAIL_MAX_BYTES } from "../../../photoPolicy";
 import { orderErrors, orderResult, type OrderOperationResult } from "@/modules/orders/domain/types";
 
 // Allowed MIME types for order photos
@@ -11,8 +11,7 @@ const ALLOWED_MIME_TYPES = [
   'image/heic',
 ] as const;
 
-// 5 MB max size
-export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+export { MAX_FILE_SIZE_BYTES } from "../../../photoPolicy";
 
 // Schema xác thực metadata của upload
 export const UploadMetaSchema = z.object({

@@ -70,7 +70,7 @@ const PERMISSIONS = [
   { code: "system_setting:view_manage", description: "Cấu hình lịch làm việc, ngày nghỉ và danh mục xe", group: "system" },
 
   // Production
-  { code: "production:view", description: "Xem hồ sơ sản xuất trong phạm vi được phép", group: "production" },
+  { code: "production:view", description: "Xem hồ sơ sản xuất", group: "production" },
   { code: "production:mark_no_stock", description: "Đánh dấu đơn thiếu hàng", group: "production" },
   { code: "production:create_cut_order", description: "Lập lệnh cắt", group: "production" },
   { code: "production:view_suppliers", description: "Xem nhà cung cấp sản xuất", group: "production" },

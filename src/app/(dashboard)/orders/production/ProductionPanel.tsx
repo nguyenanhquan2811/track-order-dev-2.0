@@ -6,16 +6,16 @@ import { useRouter } from "next/navigation";
 import { advanceProductionAction, createProductionSupplierAction } from "@/modules/orders/productionActions";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
 import { confirmProductionReceiptAction, discardProductionReceiptAction, getProductionReceiptStatusAction } from "@/modules/orders/productionReceiptActions";
-import { uploadProductionReceipt, type ReceiptUploadPhase } from "@/modules/orders/client/uploadProductionReceipt";
+import { retryProductionReceiptVerification, uploadProductionReceipt, type ReceiptUploadPhase } from "@/modules/orders/client/uploadProductionReceipt";
 import type { ProductionDetail } from "@/modules/orders/productionQueries";
 import type { SupplierCatalog } from "./productionPageData";
 import { productionStageLabel } from "./productionPresentation";
 
 type ReceiptKind = Parameters<typeof uploadProductionReceipt>[1];
 type ReceiptProof = Extract<Awaited<ReturnType<typeof getProductionReceiptStatusAction>>, { success: true }>["data"][number];
-type ReceiptStatus = { state: "loading" | "ready" | "error"; proofs: ReceiptProof[] };
+type ReceiptStatus = { state: "loading" | "ready"; proofs: ReceiptProof[] } | { state: "error"; proofs: []; message: string };
 type Props = {
-  detail: ProductionDetail | null;
+  detail: Omit<ProductionDetail, "history"> | null;
   canMarkNoStock?: boolean;
   orderId: number;
   orderVersion: number;
@@ -35,10 +35,11 @@ async function readProofs(current: Parameters<typeof uploadProductionReceipt>[0]
   try {
     const result = await getProductionReceiptStatusAction(current);
     if (result.success) return { state: "ready", proofs: result.data };
+    return { state: "error", proofs: [], message: result.error.message };
   } catch {
     // A failed read must never leave prior proof usable for confirmation.
+    return { state: "error", proofs: [], message: "Không xác nhận được trạng thái chứng từ." };
   }
-  return { state: "error", proofs: [] };
 }
 
 export function ProductionPanel(props: Props) {
@@ -64,6 +65,7 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
   const [receipt, setReceipt] = useState<ReceiptStatus>({ state: canUpload ? "loading" : "ready", proofs: [] });
   const [uploading, setUploading] = useState<{ kind: ReceiptKind; phase: ReceiptUploadPhase } | null>(null);
   const [uploadErrors, setUploadErrors] = useState<Partial<Record<ReceiptKind, string>>>({});
+  const [pendingEvidence, setPendingEvidence] = useState<Partial<Record<ReceiptKind, string>>>({});
   const [discarding, setDiscarding] = useState<string | null>(null);
   const caseId = detail?.case?.caseId;
   const cycle = detail?.case?.cycle;
@@ -146,11 +148,16 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
 
   const upload = async (kind: ReceiptKind) => {
     const file = files[kind];
-    if (!snapshot || !file || !canUpload || receiptBusy || receipt.state !== "ready") return;
+    const pendingId = pendingEvidence[kind];
+    if (!snapshot || (!file && !pendingId) || !canUpload || receiptBusy || receipt.state !== "ready") return;
     setUploadErrors((previous) => ({ ...previous, [kind]: undefined }));
-    setUploading({ kind, phase: "issuing" });
+    setUploading({ kind, phase: pendingId ? "verifying" : "issuing" });
     try {
-      const result = await uploadProductionReceipt(snapshot, kind, file, (phase) => setUploading({ kind, phase }));
+      const result = pendingId
+        ? await retryProductionReceiptVerification(snapshot, pendingId)
+        : file && await uploadProductionReceipt(snapshot, kind, file, (phase) => setUploading({ kind, phase }));
+      if (!result) return;
+      setPendingEvidence((previous) => ({ ...previous, [kind]: result.pendingEvidenceId }));
       if (!result.success) {
         setUploadErrors((previous) => ({ ...previous, [kind]: result.error.message }));
         return;
@@ -181,13 +188,17 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
     });
   };
 
-  const discard = async (evidenceId: string) => {
+  const discard = async (evidenceId: string, pendingKind?: ReceiptKind) => {
     if (!snapshot || !canUpload || receiptBusy) return;
     setDiscarding(evidenceId);
     setError("");
     try {
       const result = await discardProductionReceiptAction({ ...snapshot, evidenceId });
       if (!result.success) setError(`${result.error.message} Chưa xác nhận đã bỏ ảnh.`);
+      else if (pendingKind) {
+        setPendingEvidence((previous) => ({ ...previous, [pendingKind]: undefined }));
+        setUploadErrors((previous) => ({ ...previous, [pendingKind]: undefined }));
+      }
     } catch {
       setError("Chưa xác nhận đã bỏ ảnh; hãy kiểm tra lại trạng thái.");
     } finally {
@@ -264,7 +275,7 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
         {receiptKinds.map((kind) => (
           <div key={kind}>
             <label>{receiptLabels[kind]}{" "}
-              <input type="file" accept="image/jpeg,image/png,image/webp" style={{ maxWidth: "100%" }} disabled={receiptBusy || receipt.state !== "ready"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" style={{ maxWidth: "100%" }} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
                 ref={(el) => { fileInputs.current[kind] = el; }}
                 onChange={(e) => {
                   const chosen = e.target.files?.[0] ?? null;
@@ -272,7 +283,12 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
                   setUploadErrors((previous) => ({ ...previous, [kind]: undefined }));
                 }} />
             </label>{" "}
-            <button type="button" disabled={!files[kind] || receiptBusy || receipt.state !== "ready"} onClick={() => upload(kind)}>Tải lên và xác minh</button>
+            <button type="button" disabled={(!files[kind] && !pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"} onClick={() => upload(kind)}>
+              {pendingEvidence[kind] ? "Kiểm lại ảnh" : "Tải lên và xác minh"}
+            </button>
+            {pendingEvidence[kind] && <button type="button" disabled={receiptBusy} onClick={() => discard(pendingEvidence[kind]!, kind)}>
+              Bỏ lượt tải này
+            </button>}
             {uploading?.kind === kind && <p role="status">{receiptLabels[kind]}: {phaseLabels[uploading.phase]}</p>}
             {uploadErrors[kind] && <p role="alert">{receiptLabels[kind]}: {uploadErrors[kind]}</p>}
             <ul aria-label={`${receiptLabels[kind]} đã xác minh`}>
@@ -288,7 +304,7 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
           </div>
         ))}
         {receipt.state === "loading" && <p role="status">Đang tải trạng thái chứng từ…</p>}
-        {receipt.state === "error" && <p role="alert">Không xác nhận được trạng thái chứng từ. <button type="button" onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
+        {receipt.state === "error" && <p role="alert">{receipt.message} <button type="button" onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
         {receipt.state === "ready" && !hasBothProofs && <p role="status">Cần ảnh hàng hóa và ảnh phiếu giao hàng đã xác minh.</p>}
         {canConfirm && <button type="button" disabled={receiptBusy || !hasBothProofs} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>}
       </fieldset>

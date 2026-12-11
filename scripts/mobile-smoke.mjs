@@ -11,7 +11,7 @@ const server = await createServer({ root, configFile: false, envDir: false,
   esbuild: { jsx: "automatic" },
   resolve: { alias: [
     ...["next/navigation", "next/image", "@prisma/client", "@/modules/orders/actions",
-      "@/modules/orders/client/uploadOrderPhotos", "@/shared/utils/imageCompression",
+      "@/modules/orders/client/uploadOrderPhotos", "@/shared/utils/upload-photos-helper",
       "@/lib/supabaseBrowserClient"].map(find => ({ find, replacement: stub })),
     { find: "@", replacement: resolve(root, "src") },
   ] },

@@ -14,4 +14,5 @@
 
 - [SQL canonical rebuild toàn bộ App Cron](update-all-supabase-http-crons.sql): lựa chọn chính khi cài hoặc rotate toàn hệ thống.
 - [Web Push](notification/web-push-rollout.md) và [SQL Web Push Cron standalone](notification/supabase-web-push-cron.sql).
+- [Triển khai ảnh nhập kho (`production-receipts`)](technical-guide.md#runbook-production-receipts): tạo bucket riêng, áp migration chứng từ, kiểm thử và chẩn đoán lỗi upload.
 - [Quản lý dung lượng và auto cleanup](storageManagement/auto-clean-rollout.md) và [SQL Storage Cron](storageManagement/storage-management-supabase-cron.sql).

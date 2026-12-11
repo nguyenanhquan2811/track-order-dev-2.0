@@ -49,6 +49,7 @@ const order: ProductionDetail = {
   cutOrderText: "Quy cách fixture",
   requestedSlaText: null,
   supplier: null,
+  history: [],
 };
 const route = `/orders/production/${caseId}`;
 const queue = async (params: ProductionSearchParams = {}) => renderToStaticMarkup(await ProductionQueuePage({ searchParams: Promise.resolve(params) }));
@@ -101,7 +102,9 @@ describe("Scoped order and supplier catalog UI", () => {
   });
 
   it("does not ask to mark an order that is past the created stage", async () => {
-    expect(await loadOrderProduction(42, false)).toMatchObject({ canMarkNoStock: false, detail: order });
+    const data = await loadOrderProduction(42, false);
+    expect(data).toMatchObject({ canMarkNoStock: false, detail: { orderId: 42 }, productionEvents: [] });
+    expect(data.detail).not.toHaveProperty("history");
     expect(canMarkProductionNoStock).not.toHaveBeenCalled();
   });
 
@@ -129,9 +132,27 @@ describe("Scoped order and supplier catalog UI", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Xác nhận đã đặt NCC<\/button>/);
   });
 
+  it("renders persisted history on the scoped case page", async () => {
+    vi.mocked(getProductionCaseDetail).mockResolvedValue({ ...order, history: [{
+      id: "event-fixture", version: 4, cycle: 2, action: "CREATE_CUT_ORDER", fromStage: "AWAITING_CUT_ORDER",
+      toStage: "CUT_ORDER_CREATED", createdAt: new Date("2026-12-09T01:00:00Z"), actorId: 8, actorName: "Sales fixture",
+    }] });
+    const html = await detail();
+    expect(html).toContain("Lịch sử cập nhật (Timeline)");
+    expect(html).toContain("Chưa có hàng ➜ Đã lên lệnh cắt");
+    expect(html).toContain("Lượt 2 · Người cập nhật: <strong>Sales fixture</strong>");
+  });
+
   it("renders no catalog or case data if scoped detail is not found", async () => {
     vi.mocked(getProductionCaseDetail).mockResolvedValue(null);
     await expect(detail()).rejects.toThrow("PRODUCTION_NOT_FOUND");
+    expect(getProductionSuppliers).not.toHaveBeenCalled();
+  });
+
+  it("does not read case or timeline for a denied viewer", async () => {
+    vi.mocked(getProductionCapabilities).mockResolvedValue({ ...caps, canViewQueue: false });
+    expect(await detail()).toContain("Bạn không có quyền xem hồ sơ sản xuất");
+    expect(getProductionCaseDetail).not.toHaveBeenCalled();
     expect(getProductionSuppliers).not.toHaveBeenCalled();
   });
 });

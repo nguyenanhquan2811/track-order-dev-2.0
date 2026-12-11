@@ -72,6 +72,7 @@ export const orderErrors = {
   invalidUpload: () => failure("Tệp tải lên không hợp lệ. Vui lòng chọn lại ảnh và thử lại.", "INVALID_UPLOAD"),
   uploadNotFound: () => failure("Không tìm thấy ảnh vừa tải lên. Vui lòng tải lại ảnh.", "UPLOAD_NOT_FOUND"),
   uploadServiceUnavailable: () => failure("Không thể xử lý ảnh trên máy chủ. Vui lòng thử lại sau.", "UPLOAD_SERVICE_UNAVAILABLE"),
+  receiptVerificationUnavailable: () => failure("Chưa xác minh được ảnh đã tải. Hãy đợi ít giây rồi bấm Kiểm lại ảnh.", "RECEIPT_VERIFY_UNAVAILABLE"),
   photoNotFound: () => failure("Không tìm thấy ảnh minh chứng hoặc ảnh đã bị xoá.", "PHOTO_NOT_FOUND"),
   photoDeletionUnconfirmed: () => failure(
     "Chưa xác nhận xóa đầy đủ ảnh gốc và ảnh thu nhỏ. Thao tác chưa hoàn tất; vui lòng thử lại.",

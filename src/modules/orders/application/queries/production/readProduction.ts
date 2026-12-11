@@ -22,6 +22,23 @@ const supplierInput = z.object({ limit, afterSupplierId: caseIdSchema.optional()
 const caseIdentity = { id: true, orderId: true, cycle: true, version: true, stage: true, closedAt: true } as const;
 const orderIdentity = { id: true, orderCode: true, version: true, orderStatus: true, createdById: true, deliveryPersonId: true } as const;
 const supplierSelect = { id: true, name: true } as const;
+const productionHistorySelect = {
+  cycle: true,
+  events: {
+    orderBy: { version: "desc" },
+    select: {
+      id: true, version: true, action: true, fromStage: true, toStage: true, createdAt: true, actorId: true,
+      actor: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.OrderProductionCaseSelect;
+type CaseHistory = Prisma.OrderProductionCaseGetPayload<{ select: typeof productionHistorySelect }>;
+export type ProductionHistoryEntry = Omit<CaseHistory["events"][number], "actor"> & { cycle: number; actorName: string | null };
+
+function historyEntries(cases: CaseHistory[]): ProductionHistoryEntry[] {
+  return cases.flatMap(({ cycle, events }) => events.map(({ actor, ...event }) => ({ ...event, cycle, actorName: actor?.name ?? null })));
+}
+
 const queueSelect = {
   ...orderIdentity,
   productionCases: { where: { closedAt: null }, select: caseIdentity, take: 1 },
@@ -50,6 +67,7 @@ export interface ProductionDetail extends ProductionQueueItem {
   /** Only visible on Sales' own order; no contact or financial data. */
   salesOrder: { customerName: string; originalSlaDeadline: string } | null;
   supplier: { id: string; name: string } | null;
+  history: ProductionHistoryEntry[];
 }
 
 function productionWhere(actor: Actor): Prisma.OrderWhereInput {
@@ -125,7 +143,7 @@ async function readDetail(actor: Actor, scope: Prisma.OrderWhereInput, key: { ca
       productionCases: {
         where: activeWhere,
         take: 1,
-        select: { ...caseIdentity, cutOrderText: true, requestedSlaText: actor.roleSlug !== "warehouse", supplier: includeSupplier ? { select: supplierSelect } : false },
+        select: { ...caseIdentity, ...productionHistorySelect, cutOrderText: true, requestedSlaText: actor.roleSlug !== "warehouse", supplier: includeSupplier ? { select: supplierSelect } : false },
       },
     },
   });
@@ -141,6 +159,7 @@ async function readDetail(actor: Actor, scope: Prisma.OrderWhereInput, key: { ca
       ? { customerName: row.customerName, originalSlaDeadline: row.slaDeadline.toISOString() }
       : null,
     supplier: includeSupplier && active?.supplier ? { id: active.supplier.id, name: active.supplier.name } : null,
+    history: active ? historyEntries([active]) : [],
   };
 }
 
@@ -157,6 +176,27 @@ export async function getProductionDetailForOrder(orderId: unknown) {
   const scope = productionWhere(actor);
   const id = orderIdSchema.safeParse(orderId);
   return id.success ? readDetail(actor, scope, { orderId: id.data }) : null;
+}
+
+/** Closed rounds belong to the order timeline, not the stage-scoped work queue. */
+export async function getOrderProductionHistory(orderId: number): Promise<ProductionHistoryEntry[] | null> {
+  const actor = await requireActor();
+  const decision = authorizeBusinessAction(actor, P.VIEW_QUEUE, queueContext);
+  if (!orderIdSchema.safeParse(orderId).success || !decision.allowed || decision.scope.kind !== "production" ||
+      decision.scope.activeStages || decision.scope.grants.length === 0) return null;
+  const row = await prisma.order.findFirst({
+    where: { AND: [
+      { id: orderId },
+      buildOrderVisibilityWhere(actor, "detail") as Prisma.OrderWhereInput,
+      compileProductionScopeWhere(actor, decision.scope, true) as Prisma.OrderWhereInput,
+    ] },
+    select: {
+      ...orderIdentity,
+      productionCases: { where: { cycle: { gt: 0 } }, orderBy: { cycle: "desc" }, select: productionHistorySelect },
+    },
+  });
+  if (!row || !authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, row).allowed) return null;
+  return historyEntries(row.productionCases);
 }
 
 /** Only a boolean for the existing order screen; not an alternate order reader. */

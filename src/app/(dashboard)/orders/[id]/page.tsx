@@ -6,6 +6,7 @@
 import { requireActor, hasPermission } from "@/modules/authz";
 import { PERMISSIONS } from "@/permissions/registry";
 import { getAssignableDrivers, getOrderByIdScoped } from "@/modules/orders/queries";
+import { getOrderProductionHistory } from "@/modules/orders/productionQueries";
 import { getPotentialTransitions } from "@/modules/orders/transitions";
 import { PhotoType, OrderStatus, OrderDelivery } from "@prisma/client";
 import { ArrowLeft } from "lucide-react";
@@ -67,10 +68,10 @@ export default async function OrderDetailPage({
     const canEditBasic = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.BASIC_INFO_UPDATE, orderContext).allowed;
     const canManageTracking = authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
 
-    const { detail: productionDetail, capabilities: productionCapabilities, canMarkNoStock } = await loadOrderProduction(
-        order.id,
-        order.orderStatus === OrderStatus.CREATED,
-    );
+    const [{ detail: productionDetail, capabilities: productionCapabilities, canMarkNoStock, productionEvents }, productionHistory] = await Promise.all([
+        loadOrderProduction(order.id, order.orderStatus === OrderStatus.CREATED),
+        getOrderProductionHistory(order.id),
+    ]);
     const supplierCatalog = await loadProductionSupplierCatalog(productionDetail, productionCapabilities, `/orders/${order.id}`, resolvedSearchParams);
     const productionPresentation = getProductionOrderPresentation(order, productionDetail, order.statusLogs);
     const canReturnToCut = productionPresentation.cutStage === "CUT" && order.orderStatus === OrderStatus.DELIVERING;
@@ -202,10 +203,16 @@ export default async function OrderDetailPage({
                             />
                         </div>
 
-
+                        {/* production panel */}
                         {(productionDetail || canMarkNoStock) && (
                             <div className={styles.card}>
-                                <ProductionPanel detail={productionDetail} canMarkNoStock={canMarkNoStock} orderId={order.id} orderVersion={order.version} supplierCatalog={supplierCatalog} />
+                                <ProductionPanel
+                                    detail={productionDetail}
+                                    canMarkNoStock={canMarkNoStock}
+                                    orderId={order.id}
+                                    orderVersion={order.version}
+                                    supplierCatalog={supplierCatalog}
+                                />
                             </div>
                         )}
 
@@ -309,7 +316,8 @@ export default async function OrderDetailPage({
 
                         {/* Timeline */}
                         <div className={styles.card}>
-                            <OrderTimeline statusLogs={order.statusLogs} statusLabels={productionPresentation.logLabels} />
+                            <OrderTimeline statusLogs={order.statusLogs} statusLabels={productionPresentation.logLabels}
+                                productionEvents={productionHistory ?? productionEvents} />
                         </div>
 
 

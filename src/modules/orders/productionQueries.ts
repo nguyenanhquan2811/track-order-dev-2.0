@@ -5,7 +5,8 @@ export {
   getProductionCapabilities,
   getProductionCaseDetail,
   getProductionDetailForOrder,
+  getOrderProductionHistory,
   getProductionQueue,
   getProductionSuppliers,
 } from "./application/queries/production/readProduction";
-export type { ProductionDetail, ProductionQueueItem } from "./application/queries/production/readProduction";
+export type { ProductionDetail, ProductionHistoryEntry, ProductionQueueItem } from "./application/queries/production/readProduction";

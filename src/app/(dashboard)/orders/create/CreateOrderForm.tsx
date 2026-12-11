@@ -12,7 +12,7 @@ import Link from "next/link";
 import Image from "next/image";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
-import { compressImages } from "@/shared/utils/imageCompression";
+import { compressImages } from "@/shared/utils/upload-photos-helper";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
 import { isMobileCaptureDevice } from "@/shared/utils/device";

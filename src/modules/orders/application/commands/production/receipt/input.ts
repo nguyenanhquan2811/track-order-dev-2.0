@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { MAX_FILE_SIZE_BYTES } from "../../photo/validateUpload";
+import { MAX_FILE_SIZE_BYTES, RECEIPT_MIME_TYPES } from "../../../../photoPolicy";
 
 export const RECEIPT_BUCKET = "production-receipts";
-export const RECEIPT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export { RECEIPT_MIME_TYPES } from "../../../../photoPolicy";
 export const RECEIPT_KINDS = ["GOODS", "DELIVERY_NOTE"] as const;
 export const RECEIPT_MAX_BYTES = MAX_FILE_SIZE_BYTES;
 const positive = z.number().int().positive().max(2_147_483_647);
@@ -39,5 +39,5 @@ export function receiptObjectPath(value: ReceiptObject): string {
     !evidenceId.safeParse(value.evidenceId).success || !RECEIPT_KINDS.includes(value.kind)) {
     throw new Error("INVALID_RECEIPT_OBJECT_IDENTITY");
   }
-  return `receipts/${value.orderId}/${value.caseId}/${value.cycle}/${value.actorId}/${value.kind}/${value.evidenceId}`;
+  return `${value.orderId}/${value.kind}-${value.evidenceId}`;
 }

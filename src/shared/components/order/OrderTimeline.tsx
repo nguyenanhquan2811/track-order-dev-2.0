@@ -1,4 +1,6 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
+import type { ProductionHistoryEntry } from "@/modules/orders/productionQueries";
+import { productionStageLabel } from "@/modules/orders/productionStageLabels";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import styles from "@/shared/components/order/detail.module.css";
@@ -6,6 +8,7 @@ import styles from "@/shared/components/order/detail.module.css";
 
 type Props = {
     statusLabels?: Partial<Record<number, { from?: string; to?: string }>>;
+    productionEvents?: readonly ProductionHistoryEntry[];
     statusLogs: ({
         changedBy: {
             name: string;
@@ -41,72 +44,122 @@ type Props = {
     })[]
 }
 
-export default function OrderTimeline({ statusLogs, statusLabels }: Props) {
+type StatusLog = Props["statusLogs"][number];
+
+function compatibleTransition(action: string): [OrderStatus, OrderStatus] | undefined {
+    switch (action) {
+        case "MARK_NO_STOCK": return [OrderStatus.CREATED, OrderStatus.NO_STOCK];
+        case "START_CUTTING": return [OrderStatus.NO_STOCK, OrderStatus.PREPARING];
+        case "FINISH_CUTTING": return [OrderStatus.PREPARING, OrderStatus.PREPARED];
+    }
+}
+
+function stageLabel(stage: string | null) {
+    return stage && Object.hasOwn(productionStageLabel, stage)
+        ? productionStageLabel[stage as keyof typeof productionStageLabel] : null;
+}
+
+function productionTitle(event: ProductionHistoryEntry, log?: StatusLog) {
+    const from = stageLabel(event.fromStage) ?? (log?.fromStatus ? STATUS_LABELS[log.fromStatus] : null);
+    const to = event.action === "CLOSE_CASE" ? "Kết thúc lượt sản xuất" : stageLabel(event.toStage);
+    return from && to ? `${from} ➜ ${to}` : to ?? "Cập nhật tiến độ sản xuất";
+}
+
+function statusTitle(log: StatusLog, labels: Props["statusLabels"]) {
+    const to = labels?.[log.id]?.to ?? STATUS_LABELS[log.toStatus];
+    if (log.fromStatus === log.toStatus) return "Thay đổi thông tin đơn hàng";
+    if (!log.fromStatus) return to;
+    return `${labels?.[log.id]?.from ?? STATUS_LABELS[log.fromStatus]} ➜ ${to}`;
+}
+
+function timelineEntries(statusLogs: Props["statusLogs"], productionEvents: readonly ProductionHistoryEntry[]) {
+    type Entry = { key: string; time: Date; log?: StatusLog; production?: ProductionHistoryEntry };
+    const matched = new Set<number>();
+    const entries: Entry[] = productionEvents.map((production) => {
+        const pair = compatibleTransition(production.action);
+        // PostgreSQL assigns both createdAt defaults in the same transaction. Use
+        // exact transition/time/actor only; keep both rows if the evidence is ambiguous.
+        const candidates = pair && statusLogs.filter((log) =>
+            log.fromStatus === pair[0] && log.toStatus === pair[1] && log.changedById === production.actorId &&
+            log.createdAt.getTime() === production.createdAt.getTime());
+        const log = candidates && candidates.length === 1 && !matched.has(candidates[0].id) ? candidates[0] : undefined;
+        if (log) matched.add(log.id);
+        return { key: `production:${production.id}`, time: production.createdAt, production, log };
+    });
+    for (const log of statusLogs) {
+        if (!matched.has(log.id)) entries.push({ key: `status:${log.id}`, time: log.createdAt, log });
+    }
+    return entries.sort((a, b) => b.time.getTime() - a.time.getTime() || (a.production && b.production
+        ? b.production.cycle - a.production.cycle || b.production.version - a.production.version : 0));
+}
+
+export default function OrderTimeline({ statusLogs, statusLabels, productionEvents = [] }: Props) {
     return (
         <div className={styles.card} style={{ maxWidth: "300px" }}>
             <h3 className={styles.cardTitle}>Lịch sử cập nhật (Timeline)</h3>
 
             <div className={styles.timeline}>
-                {statusLogs.map((log) => (
-                    <div key={log.id} className={styles.timelineItem}>
+                {timelineEntries(statusLogs, productionEvents).map(({ key, time, log, production }) => (
+                    <div key={key} className={styles.timelineItem}>
                         <div
                             className={styles.timelineDot}
-                            style={{ backgroundColor: STATUS_COLORS[log.toStatus] }}
+                            style={{ backgroundColor: STATUS_COLORS[log?.toStatus ?? (production?.toStage === "CUT" ? OrderStatus.PREPARED
+                                : production?.toStage === "CUTTING" ? OrderStatus.PREPARING : OrderStatus.NO_STOCK)] }}
                         />
 
                         <div className={styles.timelineContent}>
                             <div className={styles.timelineHeader}>
                                 <span className={styles.timelineTitle}>
-                                    {log.fromStatus && log.toStatus && log.fromStatus !== log.toStatus
-                                        ? `${statusLabels?.[log.id]?.from ?? STATUS_LABELS[log.fromStatus]} ➜ ${statusLabels?.[log.id]?.to ?? STATUS_LABELS[log.toStatus]}`
-                                        : log.fromStatus === log.toStatus ? "Thay đổi thông tin đơn hàng" : (statusLabels?.[log.id]?.to ?? STATUS_LABELS[log.toStatus])}
+                                    {production ? productionTitle(production, log) : log && statusTitle(log, statusLabels)}
                                 </span>
                                 <span className={styles.timelineTime}>
-                                    {formatDateTime(log.createdAt)}
+                                    {formatDateTime(time)}
                                 </span>
                             </div>
 
-                            <span className={styles.timelineUser}>
+                            {production ? <span className={styles.timelineUser}>
+                                Lượt {production.cycle} · Người cập nhật: <strong>{production.actorName || "Không còn thông tin"}</strong>
+                            </span> : log && <span className={styles.timelineUser}>
                                 Người cập nhật: <strong>{log.changedBy?.name || "Hệ thống"}</strong>{" "}
                                 ({log.changedBy?.role?.name || "Tự động"})
-                            </span>
+                            </span>}
 
                             {/* Thay đổi thanh toán */}
-                            {log.toPayment && log.fromPayment !== log.toPayment && (
+                            {log?.toPayment && log.fromPayment !== log.toPayment && (
                                 <span className={styles.timelineNote}>
                                     🔄 Thanh toán: {PAYMENT_LABELS[log.fromPayment || "NOT_CONFIRMED"]} ➜ {PAYMENT_LABELS[log.toPayment]}
                                 </span>
                             )}
 
                             {/* Thay đổi shipper */}
-                            {(log.newDeliveryPerson || log.newDeliveryPerson === null) &&
+                            {log && (log.newDeliveryPerson || log.newDeliveryPerson === null) &&
                                 log.oldDeliveryPerson?.id !== log.newDeliveryPerson?.id && (
                                     <p className={styles.timelineNote}>
-                                        🔄 Điều phối: {log.oldDeliveryPerson?.name || "—"}
-                                        ➜ {log.newDeliveryPerson?.name || "Đã hủy gán"}
+                                        🔄 Điều phối: {log.oldDeliveryPerson ? log.oldDeliveryPerson + " ➜ " : " "}
+                                        {log.newDeliveryPerson?.name || "Đã hủy gán"}
                                     </p>
                                 )}
 
                             {/* Thay đổi địa chỉ */}
-                            {(log.newDeliveryAddress || log.newDeliveryAddress === null) &&
+                            {log && (log.newDeliveryAddress || log.newDeliveryAddress === null) &&
                                 log.oldDeliveryAddress !== log.newDeliveryAddress && (
                                     <p className={styles.timelineNote}>
-                                        🔄 Địa chỉ: {log.oldDeliveryAddress || "—"}
-                                        ➜ {log.newDeliveryAddress || "Đã hủy gán"}
+                                        🔄 Địa chỉ: {log.oldDeliveryAddress ? log.oldDeliveryAddress + " ➜ " : " "}
+                                        {log.newDeliveryAddress || "Đã hủy gán"}
                                     </p>
                                 )}
 
                             {/* Thay đổi xe */}
-                            {(log.newVehicleInfo || log.newVehicleInfo === null) &&
+                            {log && (log.newVehicleInfo || log.newVehicleInfo === null) &&
                                 log.oldVehicleInfo !== log.newVehicleInfo && (
                                     <p className={styles.timelineNote}>
-                                        🔄 Xe: {log.oldVehicleInfo || "—"}
-                                        ➜ {log.newVehicleInfo || "Đã hủy gán"}
+                                        🔄 Xe: {log.oldVehicleInfo ? log.oldVehicleInfo + " ➜ " : " "}
+                                        {log.newVehicleInfo || "Đã hủy gán"}
                                     </p>
                                 )}
 
                             {/* Ghi chú */}
-                            {log.note && <p className={styles.timelineNote}>{log.note}</p>}
+                            {log?.note && <p className={styles.timelineNote}>{log.note}</p>}
                         </div>
                     </div>
                 ))}

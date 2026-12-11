@@ -50,6 +50,10 @@ Seed bị chặn ở production. Demo user/order chỉ được tạo khi bật 
 
 Bucket ảnh giao hàng là `photos`. Luồng upload dùng signed ticket → upload trực tiếp → finalize; database luôn lưu storage key. App đọc cấu hình bucket qua service-role (cache 5 phút): public dùng URL cố định để các lượt xem chia sẻ CDN cache, private hoặc lỗi đọc cấu hình dùng signed URL dự phòng. Tracking dùng token ngẫu nhiên, DB chỉ lưu hash; dữ liệu trang/API vẫn giới hạn theo scope và link có thể thu hồi. URL ảnh public đã nhận không hết hạn cùng tracking token.
 
+Ảnh hàng hóa và ảnh phiếu giao hàng tại bước **Xác nhận nhập kho** dùng bucket private riêng. Không áp cấu hình public/CDN của `photos` bên dưới cho luồng này; xem [runbook `production-receipts`](#runbook-production-receipts).
+
+Các helper trình duyệt ở [`shared/utils/upload-photos-helper.ts`](../src/shared/utils/upload-photos-helper.ts): `compressImage`/`compressImages` nén ảnh, `uploadSignedFile` gửi file lên Storage bằng lượt tải server đã cấp. Ảnh nhập kho vượt 5 MiB được nén trước khi xin lượt tải; nếu vẫn vượt giới hạn, app báo chọn ảnh nhỏ hơn. Ảnh vừa giới hạn được giữ nguyên. Server vẫn kiểm quyền và xác minh đúng file đã tải lên, không đổi cấu hình triển khai.
+
 ### Cache ảnh và giảm egress
 
 - Ảnh mới và thumbnail gửi `cacheControl: 604800` (7 ngày). Mỗi upload có UUID mới, không ghi đè ảnh cùng key. Ảnh cũ giữ metadata TTL hiện có; không cần tải xuống/upload lại hàng loạt.
@@ -90,6 +94,46 @@ Push dùng inbox/outbox bền vững. Áp [SQL Push](notification/supabase-web-p
 
 Nếu lỗi code, quay về deployment ổn định còn tương thích schema. Quay lui code không hoàn tác migration hay cấu hình dịch vụ; nếu schema không tương thích, cần bản vá hoặc restore đã thử. Khi đổi domain, cập nhật origin, Turnstile, URL worker/webhook và kiểm tra thiết bị Push. Khi cleanup có vấn đề, tắt cờ và dừng job; dữ liệu đã xóa cần backup để phục hồi.
 
+### Runbook production-receipts
+
+**Code và ảnh hưởng.** [Storage adapter](../src/modules/orders/server/productionReceiptStorage.ts) kiểm bucket trước khi giữ lượt tải và kiểm lại khi xác minh ảnh. App cấp lượt upload có chữ ký cho đúng object, không cho ghi đè và không cấp URL đọc ảnh nhập kho. [Command nhập kho](../src/modules/orders/application/commands/production/receipt/commands.ts) trả lỗi riêng cho Storage/DB chưa sẵn sàng; [client upload](../src/modules/orders/client/uploadProductionReceipt.ts) giữ lượt đang chờ ở các lỗi có thể xác minh lại. Khi còn lượt này, bấm **Kiểm lại ảnh** thay vì gửi lại file.
+
+#### Trước khi deploy
+
+**Đường dẫn ảnh nhập kho:** trong bucket `production-receipts`, mỗi đơn chỉ có một thư mục: `<orderId>/GOODS-<evidenceId>` hoặc `<orderId>/DELIVERY_NOTE-<evidenceId>`. Mã hồ sơ, vòng và người tải vẫn được đối chiếu trong DB. Không có migration hay bước cấu hình bổ sung do đổi đường dẫn. Ảnh thử theo đường dẫn cũ không được chuyển hoặc dọn bởi luồng mới; dùng lượt tải mới để thử lại. Nếu quay về bản cũ, bản đó không tìm được ảnh theo đường dẫn mới.
+
+1. **Người triển khai — mỗi môi trường.** Đối chiếu đúng project của `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` và `SUPABASE_SERVICE_ROLE_KEY`; key cuối chỉ ở server. Kiểm `DATABASE_URL` và `DIRECT_URL` trỏ vào đúng DB của môi trường. Thử trên staging cô lập trước khi mở cho người dùng thật.
+2. **Quản trị Supabase — làm tay một lần cho mỗi project, kiểm lại khi rollout.** Migration không tạo bucket. Trong Dashboard của project đích, vào **Storage → Buckets**: nếu chưa có thì chọn **New bucket**; nếu đã có thì mở menu **Edit bucket** để kiểm hoặc sửa, không tạo lại.[1][2]
+   - **Tên/ID:** `production-receipts` (bucket file chuẩn `STANDARD`); **Private** (`public=false`, không bật **Public bucket**).
+   - **Dung lượng và MIME:** không cần cấu hình riêng để app hoạt động. App chỉ nhận JPEG, PNG, WebP tối đa 5 MiB và kiểm lại file thật sau upload. Có thể giữ hoặc đặt giới hạn riêng để Storage chặn ngay khi nhận file; nếu đặt giới hạn nhỏ hơn, app áp dụng số nhỏ hơn. Nếu bật lọc MIME trên Storage, cần cho phép các định dạng app nhận.[2][3]
+   - **Policy:** không mở quyền trực tiếp cho phiên `anon`/`authenticated`. Rà policy `storage.objects` và `storage.buckets` hiện có để rule dùng chung không vô tình áp vào bucket này. Luồng upload dùng lượt có chữ ký từ server, không cần cấp quyền rộng cho client.
+3. **Người triển khai — trước code cần schema mới.** Sau khi backup và xác nhận đúng DB, dùng quy trình migration ở mục 4: chạy `npm run db:deploy` khi được duyệt để áp [migration `20261207093000_add_production_receipt_evidence`](../prisma/migrations/20261207093000_add_production_receipt_evidence/migration.sql) cùng các migration tiền đề. Dùng `npx prisma migrate status` để xác nhận không còn migration cần thiết đang chờ, kiểm role kết nối Prisma có quyền với `public.production_receipt_evidence`, rồi deploy app. Không cấp quyền bảng cho client để xử lý lỗi deploy.
+
+#### Kiểm sau deploy
+
+1. **Kho/QA — trên đơn thử ở trạng thái Đang kéo hàng.** Dùng tài khoản Kho có quyền trên đơn. Tải lên hai file JPEG/PNG hợp lệ, khác nhau, dưới 5 MiB (hoặc dưới giới hạn Storage nếu thấp hơn): một vào **Ảnh hàng hóa** và một vào **Ảnh phiếu giao hàng**. Cả hai phải hiện **Đã xác minh**. Có một ảnh thì chưa xác nhận được.
+2. Bấm **Xác nhận nhập kho**. Sau tải lại, hồ sơ phải ở `WAREHOUSE_RECEIVED`. Trên đơn thử riêng, dùng cùng một file cho cả hai loại: server phải từ chối xác nhận và không đổi trạng thái. Kiểm phiên thường không thể truy cập trực tiếp ảnh private, ảnh không xuất hiện trên tracking công khai. Ghi môi trường, deployment ID và kết quả; không lưu URL có chữ ký hoặc dữ liệu ảnh khách trong log bàn giao.
+
+**Chẩn đoán:** Khi UI báo kho ảnh chưa cấu hình, tìm `Production receipt operation failed` trong log server của deployment và đọc `operation` + `reason`. `issue` là lúc xin lượt tải; `finalize` là lúc xác minh ảnh.
+
+| Mã UI/backend | Dấu hiệu trong log | Người vận hành kiểm gì |
+|---|---|---|
+| `RECEIPT_STORAGE_NOT_READY` | `RECEIPT_BUCKET_MISSING` | Đối chiếu đúng project; tạo bucket nếu chưa có. |
+| `RECEIPT_STORAGE_NOT_READY` | `RECEIPT_BUCKET_NOT_PRIVATE_OR_CONFIGURED` | Kiểm đúng ID, loại bucket file chuẩn và Private; không chuyển bucket sang Public. Không cần đổi cấu hình dung lượng hay MIME để xử lý mã lỗi này. |
+| `RECEIPT_DATABASE_NOT_READY` | `42P01` (thiếu bảng/quan hệ), `42501` (thiếu quyền) | Kiểm migration và role Prisma ở đúng DB đích; không mở quyền client. |
+
+**Quay lui.** Nếu lỗi chặn rollout, dừng mở luồng và quay lại bản app ổn định tương thích schema. Nếu đã bật cleanup riêng cho ảnh nhập kho, đặt `PRODUCTION_RECEIPT_CLEANUP_ENABLED=false` theo quy trình triển khai. Giữ bucket ở Private, giữ bảng và ảnh đã ghi để đối soát; rollback app không xóa migration hay ảnh và không tự lùi trạng thái đơn. Không drop bảng/bucket để xử lý lỗi cấu hình.
+
+**Kiểm offline từ repo root:**
+
+```sh
+DOTENV_CONFIG_PATH=/dev/null npm test -- \
+  src/modules/orders/application/commands/production/receipt/storage.test.ts \
+  src/modules/orders/application/commands/production/receipt/commands.test.ts
+```
+
+Các test dùng fixture giả lập, không xác nhận dashboard, policy hay deploy thật. Chỉ xác nhận môi trường đích sau khi đã chạy các bước kiểm sau deploy ở trên.
+
 ## 5. Payment — chỉ dành cho kỹ thuật
 
 Module `src/modules/payments` hỗ trợ payOS và phương án SePay. Trạng thái thanh toán tách biệt trạng thái giao hàng. Có QR/payment request, webhook, chứng từ, kiểm tra thủ công, đối soát và worker; không suy ra tính năng đã bật từ việc có mã nguồn.
@@ -106,6 +150,13 @@ Module `src/modules/payments` hỗ trợ payOS và phương án SePay. Trạng t
 - Đăng nhập lỗi: active/role, origin, Turnstile và auth secret.
 - Không đọc/ghi DB: kết nối đúng project, migration status, log deployment.
 - Ảnh lỗi: visibility bucket, service-role, public/signed URL và finalize.
+- Riêng lỗi kho ảnh nhập kho: tra bảng mã lỗi trong [runbook `production-receipts`](#runbook-production-receipts).
 - Realtime/Push lỗi: JWT/policy, quyền thiết bị, VAPID, queue và lịch worker. Không đổi VAPID tùy tiện vì thiết bị có thể phải đăng ký lại.
 - Worker trả 401: Bearer secret trên app và Vault; lỗi kết nối: URL/domain và lớp bảo vệ deployment.
 - Xung đột đơn: tải dữ liệu mới; không sửa thẳng DB để né `version`.
+
+## Sources
+
+[1] https://supabase.com/docs/guides/storage/buckets/creating-buckets — Supabase Docs — Creating buckets
+[2] https://supabase.com/kb/troubleshooting/upload-file-size-restrictions-Y4wQLT — Supabase Knowledge Base — Upload file size restrictions
+[3] https://supabase.com/docs/guides/storage/uploads/file-limits — Supabase Docs — Storage upload limits

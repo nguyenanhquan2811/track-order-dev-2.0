@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
-import { compressImages } from "@/shared/utils/imageCompression";
+import { compressImages } from "@/shared/utils/upload-photos-helper";
 import { isMobileCaptureDevice } from "@/shared/utils/device";
 import { useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
 

@@ -1,15 +1,8 @@
 import type { OrderStatus } from "@prisma/client";
 import type { ProductionDetail } from "@/modules/orders/productionQueries";
+import { productionStageLabel } from "@/modules/orders/productionStageLabels";
 
-export const productionStageLabel: Record<ProductionDetail["stage"], string> = {
-  AWAITING_CUT_ORDER: "Chưa có hàng",
-  CUT_ORDER_CREATED: "Đã lên lệnh cắt",
-  SUPPLIER_ORDERED: "Đã đặt NCC",
-  PULLING: "Đang kéo hàng (Cảng → Kho)",
-  WAREHOUSE_RECEIVED: "Đã nhập kho",
-  CUTTING: "Đang cắt",
-  CUT: "Đã cắt",
-};
+export { productionStageLabel };
 
 type OrderSnapshot = { id: number; version: number; orderStatus: OrderStatus };
 type OrderLog = { id: number; orderId: number | null; fromStatus: OrderStatus | null; toStatus: OrderStatus };

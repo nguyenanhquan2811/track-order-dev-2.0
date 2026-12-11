@@ -2,6 +2,8 @@ import type { OrderStatus } from "@prisma/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { STATUS_LABELS } from "@/modules/orders/transitions";
+import type { ProductionHistoryEntry } from "@/modules/orders/productionQueries";
+import { formatDateTime } from "@/shared/utils/dateTime";
 import OrderBasicInfor from "@/shared/components/order/OrderBasicInfor";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import { OrderStatusActions } from "../[id]/OrderStatusActions";
@@ -79,6 +81,44 @@ describe("Current production labels on order detail", () => {
 });
 
 describe("Order timeline cutting labels", () => {
+  it("shows each persisted production step with its actor and time without duplicating compatibility rows", () => {
+    const steps = [
+      ["MARK_NO_STOCK", null, "AWAITING_CUT_ORDER", "Điều phối một"],
+      ["CREATE_CUT_ORDER", "AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "Sales hai"],
+      ["CONFIRM_SUPPLIER_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "Thu mua ba"],
+      ["START_PULLING", "SUPPLIER_ORDERED", "PULLING", "Thu mua bốn"],
+      ["CONFIRM_WAREHOUSE_RECEIPT", "PULLING", "WAREHOUSE_RECEIVED", "Kho năm"],
+      ["START_CUTTING", "WAREHOUSE_RECEIVED", "CUTTING", "Điều phối sáu"],
+      ["FINISH_CUTTING", "CUTTING", "CUT", "Điều phối bảy"],
+      ["CLOSE_CASE", "CUT", null, null],
+    ] as const;
+    const events: ProductionHistoryEntry[] = steps.map(([action, fromStage, toStage, actorName], version) => ({
+      id: `fixture-${version}`, cycle: 2, version, action, fromStage, toStage, actorId: version + 1, actorName,
+      createdAt: new Date(timestamp.getTime() + version * 60_000),
+    }));
+    const matching = (v: number, from: OrderStatus, to: OrderStatus) => ({
+      ...log(v, from, to), changedById: events[v].actorId, createdAt: events[v].createdAt,
+      note: v === 0 ? "Lý do thiếu hàng fixture" : null,
+    });
+    const logs = [matching(0, "CREATED", "NO_STOCK"), matching(5, "NO_STOCK", "PREPARING"), matching(6, "PREPARING", "PREPARED"),
+      log(40, "CREATED", "PREPARING")];
+    const html = renderToStaticMarkup(<OrderTimeline statusLogs={logs} productionEvents={events} />);
+    expect(html.match(/Người cập nhật:/g)).toHaveLength(9);
+    expect(html.match(/Lượt 2 · Người cập nhật:/g)).toHaveLength(8);
+    expect(html).toContain("Lý do thiếu hàng fixture");
+    expect(html).toContain(`${STATUS_LABELS.CREATED} ➜ ${STATUS_LABELS.PREPARING}`);
+    expect(html).toContain("Đang kéo hàng (Cảng → Kho) ➜ Đã nhập kho");
+    expect(html).toContain("Đã nhập kho ➜ Đang cắt");
+    expect(html).toContain("Đang cắt ➜ Đã cắt");
+    expect(html).toContain("Đã cắt ➜ Kết thúc lượt sản xuất");
+    expect(html).toContain("Không còn thông tin");
+    expect(html.indexOf("Điều phối bảy")).toBeLessThan(html.indexOf("Điều phối một"));
+    for (const event of events) {
+      expect(html).toContain(formatDateTime(event.createdAt));
+      if (event.actorName) expect(html).toContain(event.actorName);
+    }
+  });
+
   it("labels the current cycle only; the previous in-stock cycle and same-status edits keep their wording", () => {
     const logs = [log(13, "PREPARED", "PREPARED"), ...activeLogs, log(10, "CREATED", "NO_STOCK"), log(9, "CANCELLED", "CREATED"),
       log(8, "PREPARED", "CANCELLED"), log(7, "PREPARING", "PREPARED"), log(6, "CREATED", "PREPARING")];

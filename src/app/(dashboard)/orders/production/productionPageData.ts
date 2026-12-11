@@ -31,12 +31,14 @@ export async function loadOrderProduction(orderId: number, isCreated: boolean) {
     getProductionCapabilities(),
     isCreated ? canMarkProductionNoStock(orderId) : Promise.resolve(false),
   ]);
-  const detail = capabilities.canViewQueue ? await getProductionDetailForOrder(orderId) : null;
-  return { capabilities, canMarkNoStock, detail };
+  const result = capabilities.canViewQueue ? await getProductionDetailForOrder(orderId) : null;
+  if (!result) return { capabilities, canMarkNoStock, detail: null, productionEvents: [] };
+  const { history, ...detail } = result;
+  return { capabilities, canMarkNoStock, detail, productionEvents: history };
 }
 
 export async function loadProductionSupplierCatalog(
-  detail: ProductionDetail | null,
+  detail: Omit<ProductionDetail, "history"> | null,
   capabilities: ProductionCapabilities,
   pathname: string,
   params: ProductionSearchParams,
