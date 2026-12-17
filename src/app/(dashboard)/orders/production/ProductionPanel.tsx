@@ -10,6 +10,8 @@ import { retryProductionReceiptVerification, uploadProductionReceipt, type Recei
 import type { ProductionDetail } from "@/modules/orders/productionQueries";
 import type { SupplierCatalog } from "./productionPageData";
 import { productionStageLabel } from "./productionPresentation";
+import { handoff } from "./ProductionFeedback";
+import { useReceiptDraftGuard } from "./useReceiptDraftGuard";
 import styles from "./production.module.css";
 
 type ReceiptKind = Parameters<typeof uploadProductionReceipt>[1];
@@ -56,9 +58,17 @@ async function readProofs(current: Parameters<typeof uploadProductionReceipt>[0]
 }
 
 export function ProductionPanel(props: Props) {
+  const [completed, setCompleted] = useState("");
+  const router = useRouter();
   const active = props.detail?.case;
   const key = `${props.orderId}:${props.orderVersion}:${active?.caseId ?? "-"}:${active?.cycle ?? 0}:${active?.caseVersion ?? 0}:${props.detail?.allowedActions.join(",") ?? ""}`;
-  return <ProductionPanelBody key={key} {...props} />;
+  return <>
+    {completed && <p role="status" className={styles.alertSuccess}>{completed}</p>}
+    <ProductionPanelBody key={key} {...props} onCompleted={props.onCompleted ?? ((message) => {
+      setCompleted(message);
+      router.refresh();
+    })} />
+  </>;
 }
 
 function ProductionPanelBody({
@@ -106,11 +116,14 @@ function ProductionPanelBody({
   const initialCutText = detail?.cutOrderText ?? "";
   const initialSlaText = detail?.requestedSlaText ?? "";
   const initialSupplierId = detail?.supplier?.id ?? "";
+  const hasDraft = receiptKinds.some((kind) => Boolean(files[kind] || pendingEvidence[kind]));
+  useReceiptDraftGuard(hasDraft || uploading !== null);
   const isDirty =
     cutText !== initialCutText ||
     slaText !== initialSlaText ||
     supplier !== initialSupplierId ||
     supplierName.trim().length > 0 ||
+    hasDraft ||
     uploading !== null ||
     discarding !== null;
 
@@ -143,9 +156,7 @@ function ProductionPanelBody({
       try {
         const result = await advanceProductionAction(payload);
         if (!result.success) { setError(result.error.message); return; }
-        setNotice("Đã cập nhật tiến độ.");
-        onCompleted?.("Đã cập nhật tiến độ sản xuất.");
-        router.refresh();
+        onCompleted?.(handoff[action]);
       } catch {
         setError("Không thể cập nhật tiến độ. Hãy tải lại và thử lại.");
       }
@@ -179,8 +190,7 @@ function ProductionPanelBody({
         const result = await transitionOrderStatusCommand({ orderId, version: orderVersion, expectedOrderStatus: "CREATED", toStatus: "NO_STOCK" });
         if (!result.success) setError(result.error.message);
         else {
-          onCompleted?.("Đã ghi nhận thiếu hàng.");
-          router.refresh();
+          onCompleted?.(handoff.MARK_NO_STOCK);
         }
       } catch {
         setError("Không thể ghi nhận thiếu hàng. Hãy tải lại.");
@@ -216,14 +226,13 @@ function ProductionPanelBody({
   };
 
   const confirmReceipt = () => {
-    if (!snapshot || !canConfirm || !hasBothProofs || receiptBusy) return;
+    if (!snapshot || !canConfirm || !hasBothProofs || receiptBusy || hasDraft) return;
     setError("");
     startTransition(async () => {
       try {
         const result = await confirmProductionReceiptAction(snapshot);
         if (result.success) {
-          onCompleted?.("Đã xác nhận nhập kho.");
-          router.refresh();
+          onCompleted?.(handoff.RECEIPT_AND_CONFIRM);
           return;
         }
         setError(`${result.error.message} Nếu ảnh sai hoặc trùng, hãy bỏ ảnh đã chọn rồi tải ảnh thay thế.`);
@@ -242,6 +251,9 @@ function ProductionPanelBody({
       const result = await discardProductionReceiptAction({ ...snapshot, evidenceId });
       if (!result.success) setError(`${result.error.message} Chưa xác nhận đã bỏ ảnh.`);
       else if (pendingKind) {
+        const input = fileInputs.current[pendingKind];
+        if (input) input.value = "";
+        setFiles((previous) => ({ ...previous, [pendingKind]: null }));
         setPendingEvidence((previous) => ({ ...previous, [pendingKind]: undefined }));
         setUploadErrors((previous) => ({ ...previous, [pendingKind]: undefined }));
       }
@@ -388,24 +400,30 @@ function ProductionPanelBody({
         <legend className={styles.legend}>Chứng từ nhập kho</legend>
         {receiptKinds.map((kind) => (
           <div key={kind} className={styles.proofCard}>
-            <label className={styles.fieldLabel}>
-              <span className={styles.proofTitle}>{receiptLabels[kind]}</span>
+            <div className={styles.fieldLabel}>
+              <label htmlFor={`receipt-${kind}`} className={styles.proofTitle}>{receiptLabels[kind]}</label>
               <div className={styles.proofControls}>
-                <input type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
+                <input id={`receipt-${kind}`} type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
                   ref={(el) => { fileInputs.current[kind] = el; }}
                   onChange={(e) => {
                     const chosen = e.target.files?.[0] ?? null;
                     setFiles((previous) => ({ ...previous, [kind]: chosen }));
                     setUploadErrors((previous) => ({ ...previous, [kind]: undefined }));
                   }} />
-                <button type="button" className={styles.secondaryBtn} disabled={(!files[kind] && !pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"} onClick={() => upload(kind)}>
+                <button type="button" aria-label={`${pendingEvidence[kind] ? "Kiểm lại ảnh" : "Tải lên và xác minh"}: ${receiptLabels[kind]}`} className={styles.secondaryBtn} disabled={(!files[kind] && !pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"} onClick={() => upload(kind)}>
                   {pendingEvidence[kind] ? "Kiểm lại ảnh" : "Tải lên và xác minh"}
                 </button>
                 {pendingEvidence[kind] && <button type="button" className={styles.dangerOutlineBtn} disabled={receiptBusy} onClick={() => discard(pendingEvidence[kind]!, kind)}>
                   Bỏ lượt tải này
                 </button>}
               </div>
-            </label>
+                {files[kind] && !pendingEvidence[kind] && <button type="button" className={styles.inlineRetryBtn} disabled={receiptBusy} onClick={() => {
+                  const input = fileInputs.current[kind];
+                  if (input) input.value = "";
+                  setFiles(previous => ({ ...previous, [kind]: null }));
+                  setUploadErrors(previous => ({ ...previous, [kind]: undefined }));
+                }}>Bỏ ảnh nháp</button>}
+            </div>
             {uploading?.kind === kind && <p role="status" className={styles.statusBanner}>{receiptLabels[kind]}: {phaseLabels[uploading.phase]}</p>}
             {uploadErrors[kind] && <p role="alert" className={styles.alertError}>{receiptLabels[kind]}: {uploadErrors[kind]}</p>}
             <ul aria-label={`${receiptLabels[kind]} đã xác minh`} className={styles.proofList}>
@@ -422,10 +440,11 @@ function ProductionPanelBody({
         ))}
         {receipt.state === "loading" && <p role="status" className={styles.statusBanner}>Đang tải trạng thái chứng từ…</p>}
         {receipt.state === "error" && <p role="alert" className={styles.alertError}>{receipt.message} <button type="button" className={styles.inlineRetryBtn} onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
-        {receipt.state === "ready" && !hasBothProofs && <p role="status" className={styles.statusBanner}>Cần ảnh hàng hóa và ảnh phiếu giao hàng đã xác minh.</p>}
+        {receipt.state === "ready" && !hasBothProofs && !hasDraft && <p role="status" className={styles.statusBanner}>Cần ảnh hàng hóa và ảnh phiếu giao hàng đã xác minh.</p>}
         {canConfirm && (
           <div className={styles.actionBar}>
-            <button type="button" className={styles.primaryBtn} disabled={receiptBusy || !hasBothProofs} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>
+            {hasDraft && <p role="status">Xác minh hoặc bỏ ảnh nháp trước khi nhập kho.</p>}
+            <button type="button" className={styles.primaryBtn} disabled={receiptBusy || !hasBothProofs || hasDraft} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>
           </div>
         )}
       </fieldset>

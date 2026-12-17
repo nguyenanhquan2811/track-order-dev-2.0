@@ -5,6 +5,7 @@ import type { ProductionStage } from "@/modules/orders/domain/productionStateMac
 import { getProductionCapabilities, getProductionCaseDetail } from "@/modules/orders/productionQueries";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import { ProductionPanel } from "../ProductionPanel";
+import { queueReturn } from "../queueLocation";
 import { loadProductionSupplierCatalog, type ProductionSearchParams } from "../productionPageData";
 import { productionStageLabel } from "../productionPresentation";
 import styles from "../production.module.css";
@@ -67,7 +68,7 @@ export default async function ProductionCasePage({ params, searchParams }: {
   return (
     <main className={styles.caseContainer}>
       <nav className={styles.crumb} aria-label="Điều hướng hồ sơ sản xuất">
-        <Link href="/orders/production" className={styles.backLink}>← Hàng chờ sản xuất</Link>
+        <Link href={queueReturn(query.returnTo, detail.orderId)} className={styles.backLink}>← Hàng chờ sản xuất</Link>
       </nav>
 
       <header className={styles.headerCard}>

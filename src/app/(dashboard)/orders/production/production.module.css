@@ -346,6 +346,34 @@
 }
 
 /* ── Queue List ────────────────────────────────────────────────────────── */
+.queueSearch {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 1rem;
+  padding: 0 .8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-primary);
+}
+
+.queueSearch:focus-within, .queueLink:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.queueSearch input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: 1rem;
+  background: transparent;
+  color: var(--color-text);
+  border: none;
+  outline: none;
+}
+
 .queueList {
   list-style: none;
   margin: 0;
@@ -742,6 +770,14 @@
   flex-wrap: wrap;
 }
 
+.proofCard .inlineRetryBtn {
+  align-self: flex-start;
+  margin: 0;
+  min-height: 40px;
+  color: var(--color-danger);
+  border: none;
+}
+
 .fileInput {
   flex: 1 1 220px;
   max-width: 100%;
@@ -849,6 +885,12 @@
   .queueLink {
     padding: 0.85rem 1rem;
   }
+
+  .cardHeader { flex-wrap: wrap; }
+  .queueMain { align-items: flex-start; flex-direction: column; }
+  .queueOpenCue { min-height: 32px; width: 100%; justify-content: flex-end; }
+  .proofControls > * { min-width: 0; max-width: 100%; min-height: 44px; }
+  .proofControls button { width: 100%; justify-content: center; }
 
   .infoGrid {
     grid-template-columns: 1fr;

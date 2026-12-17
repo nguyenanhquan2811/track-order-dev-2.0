@@ -12,6 +12,7 @@ import {
 } from "@/modules/orders/productionQueries";
 import ProductionCasePage from "./[caseId]/page";
 import ProductionQueuePage from "./page";
+import { queueReturn } from "./queueLocation";
 import { loadOrderProduction, loadProductionSupplierCatalog, type ProductionSearchParams } from "./productionPageData";
 
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
@@ -76,9 +77,24 @@ describe("Production queue", () => {
     vi.mocked(getProductionQueue).mockResolvedValue({ items: [order], nextBeforeOrderId: 42 });
     const html = await queue({ beforeOrderId: "50" });
     expect(getProductionQueue).toHaveBeenCalledWith({ beforeOrderId: 50 });
-    expect(html).toContain(`href="${route}"`);
+    expect(html).toContain(`href="${route}?returnTo=${encodeURIComponent('/orders/production?beforeOrderId=50#order-42')}"`);
     expect(html).toContain('href="/orders/production?beforeOrderId=42"');
     expect(html).toContain("Về trang đầu");
+  });
+
+  it("keeps search and cursor for legacy orders and distinguishes no matches", async () => {
+    vi.mocked(getProductionQueue).mockResolvedValue({ items: [{ ...order, case: null }], nextBeforeOrderId: 42 });
+    const html = await queue({ beforeOrderId: "50", q: "fixture" });
+    expect(html).toContain(`/orders/42?returnTo=${encodeURIComponent('/orders/production?beforeOrderId=50&q=fixture#order-42')}`);
+    expect(html).toContain("beforeOrderId=42&amp;q=fixture");
+    expect(await queue({ q: "absent" })).toContain("Không có mã đơn khớp");
+  });
+
+  it("only reconstructs local queue locations with the current row", () => {
+    expect(queueReturn("/orders/production?beforeOrderId=80&q=BH&next=x#order-12", 42)).toBe("/orders/production?beforeOrderId=80&q=BH#order-42");
+    for (const target of ["//other", "/orders/production/../admin", "/orders/production?beforeOrderId=-1", ["/orders/production"]]) {
+      expect(queueReturn(target, 42)).toBe("/orders/production");
+    }
   });
 
   it("rejects a malformed cursor rather than falling back to page one", async () => {
@@ -87,7 +103,9 @@ describe("Production queue", () => {
   });
 
   it("renders empty and unavailable states differently", async () => {
-    expect(await queue()).toContain("Chưa có hàng chờ xử lý ở trang này");
+    const empty = await queue();
+    expect(empty).toContain("Chưa có hàng chờ xử lý ở trang này");
+    expect(empty).toMatch(/id="production-queue-title" tabindex="-1"/i);
     vi.mocked(getProductionQueue).mockRejectedValueOnce(new Error("unavailable fixture"));
     expect(await queue()).toContain("Không tải được hàng chờ sản xuất");
   });

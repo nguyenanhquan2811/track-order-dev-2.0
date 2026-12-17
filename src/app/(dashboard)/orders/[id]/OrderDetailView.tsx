@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProductionFeedback } from "../production/ProductionFeedback";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -94,7 +95,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
         <nav className={styles.crumb} aria-label="Điều hướng đơn hàng">
           <Link href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
             <ArrowLeft size={16} />
-            <span>Đơn hàng</span>
+            <span>{/^\/orders\/production(?:[?#]|$)/.test(returnTo) ? "Hàng chờ sản xuất" : "Đơn hàng"}</span>
           </Link>
           <OrderHistoryDrawer
             orderCode={order.orderCode}
@@ -104,6 +105,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
             productionEvents={ctx.productionHistory ?? ctx.productionEvents}
           />
         </nav>
+        <ProductionFeedback key={order.id} orderId={order.id} />
 
         {/* Hero */}
         <header className={styles.hero}>

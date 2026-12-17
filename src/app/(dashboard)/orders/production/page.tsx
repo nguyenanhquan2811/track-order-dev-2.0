@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, ArrowRight, Inbox, Scissors, ShieldAlert } from "lucide-react";
+import { AlertCircle, ArrowLeft, Inbox, Scissors, ShieldAlert } from "lucide-react";
 import { getProductionCapabilities, getProductionQueue, type ProductionQueueItem } from "@/modules/orders/productionQueries";
 import type { ProductionSearchParams } from "./productionPageData";
-import { productionStageLabel } from "./productionPresentation";
+import { ProductionQueue } from "./ProductionQueue";
+import { queueHref, queuePath } from "./queueLocation";
 import styles from "./production.module.css";
 
-const queuePath = "/orders/production";
-const pageHref = (beforeOrderId: number) => `${queuePath}?beforeOrderId=${beforeOrderId}`;
 
 function nextActionHint(actions: ProductionQueueItem["allowedActions"]): string | null {
   if (actions.includes("CREATE_CUT_ORDER")) return "Cần lập lệnh cắt";
@@ -24,7 +23,7 @@ function QueueHeader() {
   return (
     <header className={styles.headerCard}>
       <div className={styles.headerTitleGroup}>
-        <h1 className={styles.title}>
+        <h1 className={styles.title} id="production-queue-title" tabIndex={-1}>
           <Scissors size={22} className={styles.titleIcon} aria-hidden="true" />
           <span>Hàng chờ sản xuất</span>
         </h1>
@@ -43,12 +42,11 @@ function QueueHeader() {
 }
 
 export default async function ProductionQueuePage({ searchParams }: { searchParams: Promise<ProductionSearchParams> }) {
-  const { beforeOrderId: rawCursor } = await searchParams;
+  const { beforeOrderId: rawCursor, q } = await searchParams;
+  const search = typeof q === "string" ? q.trim().slice(0, 64) : "";
   let beforeOrderId: number | undefined;
-  let result;
-  try {
-    const { canViewQueue } = await getProductionCapabilities();
-    if (!canViewQueue) {
+  const caps = await getProductionCapabilities().catch(() => null);
+  if (caps && !caps.canViewQueue) {
       return (
         <main className={styles.container}>
           <QueueHeader />
@@ -79,8 +77,8 @@ export default async function ProductionQueuePage({ searchParams }: { searchPara
       }
       beforeOrderId = Number(rawCursor);
     }
-    result = await getProductionQueue(beforeOrderId === undefined ? {} : { beforeOrderId });
-  } catch {
+  const result = caps ? await getProductionQueue(beforeOrderId === undefined ? {} : { beforeOrderId }).catch(() => null) : null;
+  if (!result) {
     return (
       <main className={styles.container}>
         <QueueHeader />
@@ -89,7 +87,7 @@ export default async function ProductionQueuePage({ searchParams }: { searchPara
             <AlertCircle size={24} />
           </div>
           <p role="alert" className={styles.stateMessage}>Không tải được hàng chờ sản xuất.</p>
-          <Link href={beforeOrderId === undefined ? queuePath : pageHref(beforeOrderId)} className={styles.primaryBtn}>
+          <Link href={queueHref(beforeOrderId, search)} className={styles.primaryBtn}>
             Thử tải lại
           </Link>
         </div>
@@ -101,76 +99,20 @@ export default async function ProductionQueuePage({ searchParams }: { searchPara
     <main className={styles.container}>
       <QueueHeader />
 
-      {result.items.length === 0 ? (
+      {result.items.length === 0 && (
         <div className={styles.stateCard}>
           <div className={styles.stateIcon} aria-hidden="true">
             <Inbox size={24} />
           </div>
           <p className={styles.stateMessage}>Chưa có hàng chờ xử lý ở trang này.</p>
         </div>
-      ) : (
-        <section className={styles.card} aria-label="Danh sách hàng chờ sản xuất">
-          <div className={styles.cardHeader}>
-            <h2 className={styles.cardTitle}>Danh sách xử lý</h2>
-            <span className={styles.countPill}>{result.items.length} đơn</span>
-          </div>
-          <ul className={styles.queueList}>
-            {result.items.map((item) => {
-              const stageClass = styles[`stage_${item.stage}` as keyof typeof styles] ?? "";
-              const actionHint = nextActionHint(item.allowedActions);
-              return (
-                <li key={item.orderId} className={styles.queueItem}>
-                  <Link
-                    href={item.case ? `${queuePath}/${item.case.caseId}` : `/orders/${item.orderId}`}
-                    prefetch={false}
-                    className={styles.queueLink}
-                  >
-                    <div className={styles.queueMain}>
-                      <span className={styles.orderCodeChip}>{item.orderCode}</span>
-                      <div className={styles.queueMeta}>
-                        <span className={`${styles.stagePill} ${stageClass}`}>
-                          {productionStageLabel[item.stage]}
-                        </span>
-                        {item.case && <span className={styles.cycleBadge}>Lượt {item.case.cycle}</span>}
-                        {actionHint ? (
-                          <span className={styles.actionHintBadge}>{actionHint}</span>
-                        ) : (
-                          <span className={styles.waitingHintBadge}>Đang chờ bộ phận khác</span>
-                        )}
-                      </div>
-                    </div>
-                    <span className={styles.queueOpenCue}>
-                      <span>Mở hồ sơ</span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
       )}
-
-      {(beforeOrderId !== undefined || result.nextBeforeOrderId !== null) && (
-        <nav aria-label="Phân trang hàng chờ" className={styles.pagination}>
-          <div>
-            {beforeOrderId !== undefined && (
-              <Link href={queuePath} className={styles.secondaryBtn}>
-                <ArrowLeft size={15} aria-hidden="true" />
-                <span>Về trang đầu</span>
-              </Link>
-            )}
-          </div>
-          <div>
-            {result.nextBeforeOrderId !== null && (
-              <Link href={pageHref(result.nextBeforeOrderId)} className={styles.primaryBtn}>
-                <span>Trang sau</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-            )}
-          </div>
-        </nav>
-      )}
+      <ProductionQueue key={beforeOrderId ?? 0} cursor={beforeOrderId} initialSearch={search}
+        next={result.nextBeforeOrderId} items={result.items.map(item => ({
+          orderId: item.orderId, orderCode: item.orderCode, stage: item.stage,
+          case: item.case && { caseId: item.case.caseId, cycle: item.case.cycle },
+          hint: nextActionHint(item.allowedActions),
+        }))} />
     </main>
   );
 }

@@ -91,11 +91,11 @@ export const HELP_ARTICLES: readonly Article[] = [
         title: "Các trạng thái trên đơn",
         paragraphs: [
           "**Đã tạo đơn**: đơn đã được ghi nhận.",
-          "**Đang soạn**: đang chuẩn bị hàng.",
-          "**Đã soạn**: đã chuẩn bị xong, chưa có nghĩa đã giao.",
+          "**Đang soạn**: đang chuẩn bị hàng; nếu đơn thiếu hàng, việc tiếp tục xử lý theo quy trình sản xuất và lệnh cắt.",
+          "**Đã soạn**: đã chuẩn bị xong, chưa có nghĩa đã giao. Nếu có lệnh cắt, trạng thái này chỉ xuất hiện sau khi xác nhận đã cắt.",
           "**Đang giao**: đang thực hiện vận chuyển.",
           "**Đã giao**: đã xác nhận hoàn thành giao nhận. Đơn **Khách lấy** đi từ **Đã soạn** sang **Đã giao**, bỏ qua **Đang giao**.",
-          "**Chưa có hàng**: đang thiếu hàng để tiếp tục chuẩn bị.",
+          "**Chưa có hàng**: đơn cần xử lý qua quy trình sản xuất; đây không phải trạng thái để chuyển thẳng sang **Đang soạn**.",
           "**Huỷ đơn**: đã dừng xử lý; khác với xóa đơn hoặc hủy nhận giao."
         ]
       },
@@ -256,17 +256,18 @@ export const HELP_ARTICLES: readonly Article[] = [
     category: "orders",
     audience: "prepare",
     title: "Cập nhật tiến độ soạn hàng",
-    summary: "Đưa đơn từ Đã tạo đơn sang Đang soạn và Đã soạn.",
+    summary: "Theo dõi việc soạn hàng và trường hợp cần xử lý qua quy trình sản xuất.",
     sections: [{
       id: "prepare",
       title: "Các bước",
       steps: [
         "Mở chi tiết đơn và phần **Xử lý đơn hàng**.",
         "Nếu vừa sửa thông tin vận chuyển, lưu phần đó trước. Nhập **Ghi chú cập nhật đơn hàng** nếu cần.",
-        "Trong **Hành động chuyển trạng thái**, chọn **Đang soạn** khi bắt đầu, sau đó **Đã soạn** khi đã chuẩn bị xong.",
-        "Nếu chưa có hàng, chọn **Chưa có hàng** khi nút này được hiển thị. Khi có hàng trở lại, chuyển sang **Đang soạn**."
+        "Trong **Hành động chuyển trạng thái**, chỉ chọn **Đang soạn** hoặc **Đã soạn** khi lựa chọn đó đang được ứng dụng cung cấp cho đơn.",
+        "Nếu đơn thiếu hàng, dùng quy trình sản xuất được ứng dụng hiển thị cho tài khoản có quyền. Sau khi lệnh cắt được xác nhận đã cắt, đơn trở về luồng giao hàng hoặc khách tự lấy từ **Đã soạn**.",
+        "Không tự chuyển đơn **Chưa có hàng** sang **Đang soạn**. Nếu không thấy bước cần làm, kiểm tra lại trạng thái hoặc nhờ quản trị kiểm tra quyền."
       ],
-      note: "Chỉ các bước hợp lệ với trạng thái và quyền hiện tại mới xuất hiện. **Đã soạn** không đồng nghĩa **Đã giao**."
+      note: "Help chỉ giải thích quy trình, không cấp quyền. Các thao tác sản xuất và chứng từ chỉ hiển thị theo quyền, phạm vi và bước hiện tại; nội dung chi tiết chỉ dành cho tài khoản được phép. **Đã soạn** không đồng nghĩa **Đã giao**."
     }],
     links: [{ label: "Mở danh sách đơn", href: "/orders", audience: "orders" }],
   },

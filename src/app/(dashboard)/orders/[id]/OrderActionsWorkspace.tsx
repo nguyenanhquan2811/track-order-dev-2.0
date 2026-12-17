@@ -34,6 +34,7 @@ import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
+import { handoff, rememberHandoff } from "../production/ProductionFeedback";
 import PhotoUploadSection from "@/shared/components/order/OrderPhotos";
 import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
 import { DeliveryActions } from "./DeliveryActions";
@@ -265,6 +266,9 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
         return;
       }
       acceptVersion(result.data.version);
+      if (toStatus === OrderStatus.NO_STOCK && acknowledgedStatus === OrderStatus.CREATED) {
+        rememberHandoff(order.id, handoff.MARK_NO_STOCK);
+      }
       setAcknowledgedStatus(toStatus);
       setNote("");
       setStatusConflict(null);
@@ -597,7 +601,8 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
           supplierCatalog={ctx.supplierCatalog}
           onlyAction={onlyAction}
           onDirtyChange={setChildDirty}
-          onCompleted={() => {
+          onCompleted={(message) => {
+            rememberHandoff(order.id, message);
             markClean();
             router.replace(detailHref);
             router.refresh();

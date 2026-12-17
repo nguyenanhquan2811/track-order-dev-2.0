@@ -38,6 +38,19 @@ describe("help authorization and content projection", () => {
     expect(articles).not.toContain("duyet-thanh-toan");
     expect(articles).not.toContain("huy-don");
   });
+  it("documents shortage and cutting without implying ordinary status access", () => {
+    const statusText = HELP_ARTICLES.find((article) => article.slug === "trang-thai-don")?.sections
+      .flatMap((section) => [...(section.paragraphs ?? []), ...(section.steps ?? [])]).join(" ");
+    const prepare = HELP_ARTICLES.find((article) => article.slug === "soan-hang");
+    const prepareText = prepare?.sections.flatMap((section) => [...(section.paragraphs ?? []), ...(section.steps ?? []), section.note ?? ""]).join(" ");
+
+    expect(statusText).toContain("không phải trạng thái để chuyển thẳng sang **Đang soạn**");
+    expect(prepare?.summary).toContain("quy trình sản xuất");
+    expect(prepareText).toContain("xác nhận đã cắt");
+    expect(prepareText).toContain("không cấp quyền");
+    expect(getHelpArticle(seededRole("coordinator"), "soan-hang")).toBeDefined();
+    expect(getHelpArticle(seededRole("sales"), "soan-hang")).toBeUndefined();
+  });
   it("matches coordinator, delivery and accountant defaults", () => {
     expect(slugs(seededRole("coordinator"))).toEqual(expect.arrayContaining(["dieu-phoi", "soan-hang", "giao-hang"]));
     const delivery = seededRole("delivery");
