@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   approvePaymentManuallyAction,
   reconcileBankTransactionAction,
@@ -144,9 +144,13 @@ function money(value: string): string {
 export function PaymentOperations({
   data,
   legacyPaymentPhotos = [],
+  onDirtyChange,
+  onCompleted,
 }: {
   data: PaymentOperationsData;
   legacyPaymentPhotos?: OrderPhotoView[];
+  onDirtyChange?: (dirty: boolean) => void;
+  onCompleted?: (message: string) => void;
 }) {
   const { version, acceptVersion, refresh } = useOrderActionPanel();
   const [selected, setSelected] = useState<string[]>([]);
@@ -157,6 +161,12 @@ export function PaymentOperations({
   const selectedTotal = useMemo(() => intent?.transactions
     .filter((transaction) => selected.includes(transaction.id))
     .reduce((sum, transaction) => sum + BigInt(transaction.amount), BigInt(0)) ?? BigInt(0), [intent, selected]);
+
+  const isDirty = selected.length > 0 || note.trim().length > 0;
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   if (!intent) {
     return <div className={styles.empty}>Chưa có yêu cầu thanh toán chuyển khoản. Có thể bổ sung số tiền sau để tạo yêu cầu.</div>;
@@ -187,12 +197,13 @@ export function PaymentOperations({
         return;
       }
       acceptVersion(result.version);
-      setFeedback({
-        type: "success",
-        text: result.unchanged
-          ? "Thanh toán đã được xác nhận trước đó. Dữ liệu mới nhất đang được tải lại."
-          : "Đã xác nhận thanh toán thành công.",
-      });
+      const successText = result.unchanged
+        ? "Thanh toán đã được xác nhận trước đó. Dữ liệu mới nhất đang được tải lại."
+        : "Đã xác nhận thanh toán thành công.";
+      setFeedback({ type: "success", text: successText });
+      setSelected([]);
+      setNote("");
+      onCompleted?.(successText);
       refresh();
     } catch {
       setFeedback({ type: "error", text: "Mất kết nối khi xác nhận thanh toán. Vui lòng kiểm tra mạng và thử lại." });
@@ -221,12 +232,13 @@ export function PaymentOperations({
         return;
       }
       acceptVersion(result.version);
-      setFeedback({
-        type: "success",
-        text: result.unchanged
-          ? "Thanh toán đã được từ chối trước đó. Dữ liệu mới nhất đang được tải lại."
-          : "Đã từ chối và đưa thanh toán về trạng thái chưa xác nhận.",
-      });
+      const successText = result.unchanged
+        ? "Thanh toán đã được từ chối trước đó. Dữ liệu mới nhất đang được tải lại."
+        : "Đã từ chối và đưa thanh toán về trạng thái chưa xác nhận.";
+      setFeedback({ type: "success", text: successText });
+      setSelected([]);
+      setNote("");
+      onCompleted?.(successText);
       refresh();
     } catch {
       setFeedback({ type: "error", text: "Mất kết nối khi từ chối thanh toán. Vui lòng kiểm tra mạng và thử lại." });
@@ -306,11 +318,14 @@ export function PaymentOperations({
         {intent.providerRequest?.lastError && (
           <div className={styles.feedbackError} role="alert">
             {intent.providerRequest.lastError}
-            {data.permissions.canRetryProviderRequest && intent.providerRequest.status === "FAILED" && !intent.providerRequest.providerPaymentId && (
-              <button type="button" className={styles.secondaryButton} disabled={isSubmitting} onClick={() => void retryQr()}>
-                Thử tạo lại QR
-              </button>
-            )}
+            {data.permissions.canRetryProviderRequest &&
+              intent.status === "ACTIVE" &&
+              intent.providerRequest.status === "FAILED" &&
+              !intent.providerRequest.providerPaymentId && (
+                <button type="button" className={styles.secondaryButton} disabled={isSubmitting} onClick={() => void retryQr()}>
+                  Thử tạo lại QR
+                </button>
+              )}
           </div>
         )}
       </div>
@@ -334,14 +349,17 @@ export function PaymentOperations({
           <div className={styles.empty}>Chưa có giao dịch ngân hàng được liên kết.</div>
         ) : intent.transactions.map((transaction) => (
           <label key={transaction.id} className={styles.transaction}>
-            {data.permissions.canApprove && data.order.paymentStatus === "AWAIT_APPROVAL" && !transaction.allocated && (
-              <input
-                type="checkbox"
-                checked={selected.includes(transaction.id)}
-                disabled={isSubmitting}
-                onChange={() => toggleTransaction(transaction.id)}
-              />
-            )}
+            {data.permissions.canApprove &&
+              data.order.paymentStatus === "AWAIT_APPROVAL" &&
+              intent.status === "ACTIVE" &&
+              !transaction.allocated && (
+                <input
+                  type="checkbox"
+                  checked={selected.includes(transaction.id)}
+                  disabled={isSubmitting}
+                  onChange={() => toggleTransaction(transaction.id)}
+                />
+              )}
 
             {/* thông tin chi tiết giao dịch ngân hàng */}
             <div className={styles.transactionBody}>
@@ -398,7 +416,7 @@ export function PaymentOperations({
       )}
 
       {/* hiển thị nút duyệt thanh toán */}
-      {data.permissions.canApprove && data.order.paymentStatus === "AWAIT_APPROVAL" && (
+      {data.permissions.canApprove && data.order.paymentStatus === "AWAIT_APPROVAL" && intent.status === "ACTIVE" && (
         <div className={styles.decision}>
           <h4 className={styles.heading}>Quyết định kế toán</h4>
           <textarea
@@ -407,10 +425,18 @@ export function PaymentOperations({
             maxLength={1000}
             disabled={isSubmitting}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="Nhập ghi chú; bắt buộc khi số tiền không khớp hoặc khi từ chối"
+            placeholder="Nhập ghi chú; bắt buộc khi tổng tiền không khớp, khi không chọn giao dịch hoặc khi từ chối"
           />
           <div className={styles.transactionMeta}>
             Tổng giao dịch đã chọn: {money(selectedTotal.toString())}
+            {selected.length > 0 && (() => {
+              const expected = BigInt(intent.expectedAmount);
+              const diff = selectedTotal - expected;
+              if (diff === BigInt(0)) return " · Khớp số tiền cần thanh toán";
+              return diff < BigInt(0)
+                ? ` · Thiếu ${money((-diff).toString())} (cần ghi chú nếu vẫn duyệt)`
+                : ` · Thừa ${money(diff.toString())} (cần ghi chú nếu vẫn duyệt)`;
+            })()}
           </div>
           <div className={styles.actions}>
             <button type="button" className={styles.button} disabled={isSubmitting} onClick={() => void approve()}>

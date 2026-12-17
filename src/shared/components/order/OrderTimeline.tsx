@@ -7,6 +7,7 @@ import styles from "@/shared/components/order/detail.module.css";
 
 
 type Props = {
+    embedded?: boolean;
     statusLabels?: Partial<Record<number, { from?: string; to?: string }>>;
     productionEvents?: readonly ProductionHistoryEntry[];
     statusLogs: ({
@@ -93,77 +94,89 @@ function timelineEntries(statusLogs: Props["statusLogs"], productionEvents: read
         ? b.production.cycle - a.production.cycle || b.production.version - a.production.version : 0));
 }
 
-export default function OrderTimeline({ statusLogs, statusLabels, productionEvents = [] }: Props) {
-    return (
-        <div className={styles.card} style={{ maxWidth: "300px" }}>
-            <h3 className={styles.cardTitle}>Lịch sử cập nhật (Timeline)</h3>
+export default function OrderTimeline({ embedded = false, statusLogs, statusLabels, productionEvents = [] }: Props) {
+    const entries = timelineEntries(statusLogs, productionEvents);
+    const content = entries.length === 0 ? (
+        <p style={{ color: "var(--color-muted, #52677d)", fontSize: "0.9rem", margin: 0 }}>
+            Chưa có cập nhật.
+        </p>
+    ) : (
+        <div className={styles.timeline}>
+            {entries.map(({ key, time, log, production }) => (
+                <div key={key} className={styles.timelineItem}>
+                    <div
+                        className={styles.timelineDot}
+                        style={{ backgroundColor: STATUS_COLORS[log?.toStatus ?? (production?.toStage === "CUT" ? OrderStatus.PREPARED
+                            : production?.toStage === "CUTTING" ? OrderStatus.PREPARING : OrderStatus.NO_STOCK)] }}
+                    />
 
-            <div className={styles.timeline}>
-                {timelineEntries(statusLogs, productionEvents).map(({ key, time, log, production }) => (
-                    <div key={key} className={styles.timelineItem}>
-                        <div
-                            className={styles.timelineDot}
-                            style={{ backgroundColor: STATUS_COLORS[log?.toStatus ?? (production?.toStage === "CUT" ? OrderStatus.PREPARED
-                                : production?.toStage === "CUTTING" ? OrderStatus.PREPARING : OrderStatus.NO_STOCK)] }}
-                        />
+                    <div className={styles.timelineContent}>
+                        <div className={styles.timelineHeader}>
+                            <span className={styles.timelineTitle}>
+                                {production ? productionTitle(production, log) : log && statusTitle(log, statusLabels)}
+                            </span>
+                            <span className={styles.timelineTime}>
+                                {formatDateTime(time)}
+                            </span>
+                        </div>
 
-                        <div className={styles.timelineContent}>
-                            <div className={styles.timelineHeader}>
-                                <span className={styles.timelineTitle}>
-                                    {production ? productionTitle(production, log) : log && statusTitle(log, statusLabels)}
-                                </span>
-                                <span className={styles.timelineTime}>
-                                    {formatDateTime(time)}
-                                </span>
-                            </div>
+                        {production ? <span className={styles.timelineUser}>
+                            Lượt {production.cycle} · Người cập nhật: <strong>{production.actorName || "Không còn thông tin"}</strong>
+                        </span> : log && <span className={styles.timelineUser}>
+                            Người cập nhật: <strong>{log.changedBy?.name || "Hệ thống"}</strong>{" "}
+                            ({log.changedBy?.role?.name || "Tự động"})
+                        </span>}
 
-                            {production ? <span className={styles.timelineUser}>
-                                Lượt {production.cycle} · Người cập nhật: <strong>{production.actorName || "Không còn thông tin"}</strong>
-                            </span> : log && <span className={styles.timelineUser}>
-                                Người cập nhật: <strong>{log.changedBy?.name || "Hệ thống"}</strong>{" "}
-                                ({log.changedBy?.role?.name || "Tự động"})
-                            </span>}
+                        {/* Thay đổi thanh toán */}
+                        {log?.toPayment && log.fromPayment !== log.toPayment && (
+                            <span className={styles.timelineNote}>
+                                🔄 Thanh toán: {PAYMENT_LABELS[log.fromPayment || "NOT_CONFIRMED"]} ➜ {PAYMENT_LABELS[log.toPayment]}
+                            </span>
+                        )}
 
-                            {/* Thay đổi thanh toán */}
-                            {log?.toPayment && log.fromPayment !== log.toPayment && (
-                                <span className={styles.timelineNote}>
-                                    🔄 Thanh toán: {PAYMENT_LABELS[log.fromPayment || "NOT_CONFIRMED"]} ➜ {PAYMENT_LABELS[log.toPayment]}
-                                </span>
+                        {/* Thay đổi shipper */}
+                        {log && (log.newDeliveryPerson || log.newDeliveryPerson === null) &&
+                            log.oldDeliveryPerson?.id !== log.newDeliveryPerson?.id && (
+                                <p className={styles.timelineNote}>
+                                    🔄 Điều phối: {log.oldDeliveryPerson ? log.oldDeliveryPerson.name + " ➜ " : " "}
+                                    {log.newDeliveryPerson?.name || "Đã hủy gán"}
+                                </p>
                             )}
 
-                            {/* Thay đổi shipper */}
-                            {log && (log.newDeliveryPerson || log.newDeliveryPerson === null) &&
-                                log.oldDeliveryPerson?.id !== log.newDeliveryPerson?.id && (
-                                    <p className={styles.timelineNote}>
-                                        🔄 Điều phối: {log.oldDeliveryPerson ? log.oldDeliveryPerson + " ➜ " : " "}
-                                        {log.newDeliveryPerson?.name || "Đã hủy gán"}
-                                    </p>
-                                )}
+                        {/* Thay đổi địa chỉ */}
+                        {log && (log.newDeliveryAddress || log.newDeliveryAddress === null) &&
+                            log.oldDeliveryAddress !== log.newDeliveryAddress && (
+                                <p className={styles.timelineNote}>
+                                    🔄 Địa chỉ: {log.oldDeliveryAddress ? log.oldDeliveryAddress + " ➜ " : " "}
+                                    {log.newDeliveryAddress || "Đã hủy gán"}
+                                </p>
+                            )}
 
-                            {/* Thay đổi địa chỉ */}
-                            {log && (log.newDeliveryAddress || log.newDeliveryAddress === null) &&
-                                log.oldDeliveryAddress !== log.newDeliveryAddress && (
-                                    <p className={styles.timelineNote}>
-                                        🔄 Địa chỉ: {log.oldDeliveryAddress ? log.oldDeliveryAddress + " ➜ " : " "}
-                                        {log.newDeliveryAddress || "Đã hủy gán"}
-                                    </p>
-                                )}
+                        {/* Thay đổi xe */}
+                        {log && (log.newVehicleInfo || log.newVehicleInfo === null) &&
+                            log.oldVehicleInfo !== log.newVehicleInfo && (
+                                <p className={styles.timelineNote}>
+                                    🔄 Xe: {log.oldVehicleInfo ? log.oldVehicleInfo + " ➜ " : " "}
+                                    {log.newVehicleInfo || "Đã hủy gán"}
+                                </p>
+                            )}
 
-                            {/* Thay đổi xe */}
-                            {log && (log.newVehicleInfo || log.newVehicleInfo === null) &&
-                                log.oldVehicleInfo !== log.newVehicleInfo && (
-                                    <p className={styles.timelineNote}>
-                                        🔄 Xe: {log.oldVehicleInfo ? log.oldVehicleInfo + " ➜ " : " "}
-                                        {log.newVehicleInfo || "Đã hủy gán"}
-                                    </p>
-                                )}
-
-                            {/* Ghi chú */}
-                            {log?.note && <p className={styles.timelineNote}>{log.note}</p>}
-                        </div>
+                        {/* Ghi chú */}
+                        {log?.note && <p className={styles.timelineNote}>{log.note}</p>}
                     </div>
-                ))}
-            </div>
+                </div>
+            ))}
+        </div>
+    );
+
+    if (embedded) {
+        return content;
+    }
+
+    return (
+        <div className={styles.card}>
+            <h3 className={styles.cardTitle}>Lịch sử cập nhật (Timeline)</h3>
+            {content}
         </div>
     );
 }

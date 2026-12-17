@@ -114,6 +114,8 @@ export async function deletePhotoCommand(input: unknown) {
     }
     revalidatePath("/orders");
     revalidatePath(`/orders/${result.data.orderId}`);
+    revalidatePath(`/orders/${result.data.orderId}/edit`);
+    revalidatePath(`/orders/${result.data.orderId}/actions`);
     return orderResult.success({}, "Xóa ảnh minh chứng thành công.");
   });
 }

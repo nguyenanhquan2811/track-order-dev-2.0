@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useOrderActionPanel, type DeliverySnapshot } from "./OrderActionPanelContext";
-import { OrderDelivery } from "@prisma/client";
+import { OrderDelivery, OrderStatus } from "@prisma/client";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
 import type { VehicleOption } from "@/modules/vehicles/types";
 
@@ -58,6 +58,7 @@ function createSnapshot(props: DeliveryActionsProps): DeliverySnapshot {
 interface DeliveryActionsProps {
   orderId: number;
   orderDelivery: OrderDelivery;
+  currentStatus?: OrderStatus;
   shippers: ShipperOption[];
   vehicleOptions: VehicleOption[];
   capabilities: OrderDeliveryCapabilities;
@@ -65,6 +66,9 @@ interface DeliveryActionsProps {
   initialVehicle?: string | null;
   initialShipperId?: number | null;
   initialDispatchNote?: string | null;
+  vehicleOnly?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onSavedSuccess?: (message: string) => void;
 }
 
 /**
@@ -76,6 +80,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
   const {
     orderId,
     orderDelivery,
+    currentStatus,
     shippers,
     vehicleOptions,
     capabilities,
@@ -83,7 +88,11 @@ export function DeliveryActions(props: DeliveryActionsProps) {
     initialVehicle,
     initialShipperId,
     initialDispatchNote,
+    vehicleOnly = false,
+    onDirtyChange,
+    onSavedSuccess,
   } = props;
+  const isDriverLocked = currentStatus === OrderStatus.DELIVERING;
   const {
     version,
     acceptVersion,
@@ -113,7 +122,11 @@ export function DeliveryActions(props: DeliveryActionsProps) {
     if (isDirty) markDirty();
     else markClean();
     setDeliveryIsDirty(isDirty);
-  }, [isDirty, markClean, markDirty, setDeliveryIsDirty]);
+    onDirtyChange?.(isDirty);
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [isDirty, markClean, markDirty, onDirtyChange, setDeliveryIsDirty]);
 
   // effect xử lý khi có thay đổi từ server realtime
   useEffect(() => {
@@ -184,6 +197,14 @@ export function DeliveryActions(props: DeliveryActionsProps) {
       setFeedback({ type: "error", text: "Không có thông tin vận chuyển cần lưu." });
       return;
     }
+    const allowDriverPatch = !isDriverLocked && !vehicleOnly && dirtyFields.deliveryPersonId;
+    const allowAddressPatch = !vehicleOnly && dirtyFields.deliveryAddress;
+    const allowDispatchNotePatch = !vehicleOnly && dirtyFields.dispatchNote;
+    const allowVehiclePatch = dirtyFields.vehicleInfo;
+    if (!allowDriverPatch && !allowAddressPatch && !allowDispatchNotePatch && !allowVehiclePatch) {
+      setFeedback({ type: "error", text: "Không có thông tin vận chuyển cần lưu." });
+      return;
+    }
     setFeedback(null);
     setIsSubmitting(true);
     try {
@@ -191,17 +212,17 @@ export function DeliveryActions(props: DeliveryActionsProps) {
         orderId,
         version,
         expected: {
-          ...(dirtyFields.deliveryAddress ? { deliveryAddress: acknowledged.deliveryAddress } : {}),
-          ...(dirtyFields.vehicleInfo ? { vehicleInfo: acknowledged.vehicleInfo } : {}),
-          ...(dirtyFields.deliveryPersonId ? { deliveryPersonId: acknowledged.deliveryPersonId } : {}),
-          ...(dirtyFields.dispatchNote ? { dispatchNote: acknowledged.dispatchNote } : {}),
+          ...(allowAddressPatch ? { deliveryAddress: acknowledged.deliveryAddress } : {}),
+          ...(allowVehiclePatch ? { vehicleInfo: acknowledged.vehicleInfo } : {}),
+          ...(allowDriverPatch ? { deliveryPersonId: acknowledged.deliveryPersonId } : {}),
+          ...(allowDispatchNotePatch ? { dispatchNote: acknowledged.dispatchNote } : {}),
         },
-        ...(dirtyFields.deliveryAddress ? { deliveryAddress: normalizeText(deliveryAddress) } : {}),
-        ...(dirtyFields.vehicleInfo ? { vehicleInfo: normalizeText(vehicleInfo) } : {}),
-        ...(dirtyFields.deliveryPersonId
+        ...(allowAddressPatch ? { deliveryAddress: normalizeText(deliveryAddress) } : {}),
+        ...(allowVehiclePatch ? { vehicleInfo: normalizeText(vehicleInfo) } : {}),
+        ...(allowDriverPatch
           ? { deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null }
           : {}),
-        ...(dirtyFields.dispatchNote ? { dispatchNote: normalizeText(dispatchNote) } : {}),
+        ...(allowDispatchNotePatch ? { dispatchNote: normalizeText(dispatchNote) } : {}),
       });
       if (!result.success) {
         setFeedback({ type: "error", text: result.error.message });
@@ -209,21 +230,21 @@ export function DeliveryActions(props: DeliveryActionsProps) {
         return;
       }
       acceptVersion(result.data.version);
-      setAcknowledged({
-        deliveryAddress: normalizeText(deliveryAddress),
-        vehicleInfo: normalizeText(vehicleInfo),
-        deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,
-        dispatchNote: normalizeText(dispatchNote),
-      });
-      acceptDeliverySnapshot({
-        deliveryAddress: normalizeText(deliveryAddress),
-        vehicleInfo: normalizeText(vehicleInfo),
-        deliveryPersonId: deliveryPersonId ? Number(deliveryPersonId) : null,
-        dispatchNote: normalizeText(dispatchNote),
-      }, result.data.version);
+      const nextDriverId = allowDriverPatch
+        ? (deliveryPersonId ? Number(deliveryPersonId) : null)
+        : acknowledged.deliveryPersonId;
+      const nextSnapshot: DeliverySnapshot = {
+        deliveryAddress: allowAddressPatch ? normalizeText(deliveryAddress) : acknowledged.deliveryAddress,
+        vehicleInfo: allowVehiclePatch ? normalizeText(vehicleInfo) : acknowledged.vehicleInfo,
+        deliveryPersonId: nextDriverId,
+        dispatchNote: allowDispatchNotePatch ? normalizeText(dispatchNote) : acknowledged.dispatchNote,
+      };
+      setAcknowledged(nextSnapshot);
+      acceptDeliverySnapshot(nextSnapshot, result.data.version);
       setDirtyFields(CLEAN_FIELDS);
       setConflict(null);
       setFeedback({ type: "success", text: "Cập nhật thông tin vận chuyển thành công." });
+      onSavedSuccess?.("Đã lưu thông tin giao hàng.");
       refresh();
     } catch (error) {
       console.error(error);
@@ -259,9 +280,9 @@ export function DeliveryActions(props: DeliveryActionsProps) {
       <div className={styles.subInfoCard}>
 
         {/* Địa chỉ giao hàng */}
-        {capabilities.canEditAddress && (
+        {!vehicleOnly && capabilities.canEditAddress && (
           <div className={styles.field} style={{ gap: "0.25rem" }}>
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+            <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>
               Địa chỉ giao hàng{orderDelivery === OrderDelivery.DELIVERY ? " *" : ""}
             </label>
             <input
@@ -278,19 +299,20 @@ export function DeliveryActions(props: DeliveryActionsProps) {
               placeholder="Nhập địa chỉ nhận hàng chi tiết"
               maxLength={500}
               className={styles.input}
-              style={{ padding: "0.4rem 0.5rem" }}
+              style={{ padding: "0.6rem 0.75rem", fontSize: "16px", minHeight: "44px" }}
               disabled={isSubmitting}
             />
           </div>
         )}
 
-        {/* Chọn Shipper */}
-        {capabilities.canAssignAnyDriver && (
+        {/* Chọn Shipper (X3: khóa khi Đang giao) */}
+        {!vehicleOnly && capabilities.canAssignAnyDriver && (
           <div className={styles.field} style={{ gap: "0.25rem" }}>
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Chọn Shipper *</label>
+            <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Người giao *</label>
             <select
               value={deliveryPersonId}
               onChange={(event) => {
+                if (isDriverLocked) return;
                 const value = event.target.value;
                 setDeliveryPersonId(value);
                 setDirtyFields((current) => ({
@@ -299,8 +321,8 @@ export function DeliveryActions(props: DeliveryActionsProps) {
                 }));
               }}
               className={styles.select}
-              style={{ padding: "0.4rem 0.5rem" }}
-              disabled={isSubmitting}
+              style={{ padding: "0.6rem 0.75rem", fontSize: "16px", minHeight: "44px" }}
+              disabled={isSubmitting || isDriverLocked}
             >
               <option value="" style={{ fontStyle: "italic", color: "var(--color-muted)" }}>-- Chưa gán --</option>
               {shippers.map((shipper) => (
@@ -309,13 +331,18 @@ export function DeliveryActions(props: DeliveryActionsProps) {
                 </option>
               ))}
             </select>
+            {isDriverLocked && (
+              <span style={{ color: "var(--color-warning, #854807)", fontSize: "0.8rem" }}>
+                Đang giao nên không thể đổi người phụ trách.
+              </span>
+            )}
           </div>
         )}
 
         {/* Chọn xe từ danh mục */}
         {capabilities.canEditVehicle && (
           <div className={styles.field} style={{ gap: "0.25rem" }}>
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+            <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>
               Chọn xe{orderDelivery === OrderDelivery.DELIVERY ? " *" : ""}
             </label>
             <select
@@ -329,7 +356,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
                 }));
               }}
               className={styles.select}
-              style={{ padding: "0.4rem 0.5rem" }}
+              style={{ padding: "0.6rem 0.75rem", fontSize: "16px", minHeight: "44px" }}
               disabled={isSubmitting}
             >
               <option value="">-- Chưa chọn xe --</option>
@@ -349,11 +376,10 @@ export function DeliveryActions(props: DeliveryActionsProps) {
         )}
 
         {/* Ghi chú điều phối */}
-        {capabilities.canEditDispatchNote && (
+        {!vehicleOnly && capabilities.canEditDispatchNote && (
           <div className={styles.field} style={{ gap: "0.25rem" }}>
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Ghi chú điều phối</label>
-            <input
-              type="text"
+            <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Ghi chú điều phối</label>
+            <textarea
               value={dispatchNote}
               onChange={(event) => {
                 const value = event.target.value;
@@ -365,8 +391,9 @@ export function DeliveryActions(props: DeliveryActionsProps) {
               }}
               placeholder="Ghi chú thêm cho shipper..."
               maxLength={1000}
-              className={styles.input}
-              style={{ padding: "0.4rem 0.5rem" }}
+              rows={2}
+              className={styles.textarea}
+              style={{ padding: "0.6rem 0.75rem", fontSize: "16px", minHeight: "44px" }}
               disabled={isSubmitting}
             />
           </div>
@@ -378,10 +405,10 @@ export function DeliveryActions(props: DeliveryActionsProps) {
         type="button"
         onClick={() => void save()}
         className={styles.actionBtn}
-        style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
-        disabled={isSubmitting || !isDirty || conflict !== null}
+        style={{ backgroundColor: "var(--color-primary)", width: "100%", maxWidth: "280px", minHeight: "48px", margin: "0 auto" }}
+        disabled={isSubmitting || !isDirty || conflict !== null || (isDriverLocked && !vehicleOnly && !capabilities.canEditAddress && !capabilities.canEditVehicle && !capabilities.canEditDispatchNote)}
       >
-        {isSubmitting ? "Đang lưu..." : "Lưu thông tin vận chuyển"}
+        {isSubmitting ? "Đang lưu..." : vehicleOnly ? "Lưu xe" : "Lưu điều phối"}
       </button>
     </div>
   );

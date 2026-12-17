@@ -325,6 +325,8 @@ export async function transitionOrderStatusCommand(
       committed.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
       revalidatePath("/orders");
       revalidatePath(`/orders/${data.orderId}`);
+      revalidatePath(`/orders/${data.orderId}/edit`);
+      revalidatePath(`/orders/${data.orderId}/actions`);
       if (committed.productionAffected) revalidatePath("/orders/production");
       if (committed.productionCaseId) revalidatePath(`/orders/production/${committed.productionCaseId}`);
     } catch (error) {

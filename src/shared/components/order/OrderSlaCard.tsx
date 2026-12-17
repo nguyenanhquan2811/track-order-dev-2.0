@@ -1,7 +1,7 @@
 // app/orders/[id]/components/OrderSlaCard.tsx
 import { OrderStatus } from "@prisma/client";
 import { formatDateTime } from "@/shared/utils/dateTime";
-import { getSlaIndicator } from "@/modules/orders/transitions";
+import { getOrderDetailSlaIndicator } from "@/modules/orders/transitions";
 import styles from "@/shared/components/order/detail.module.css";
 
 type Props = {
@@ -15,7 +15,7 @@ export default function OrderSlaCard({
     slaDeadline,
     orderStatus
 }: Props) {
-    const sla = getSlaIndicator(slaDeadline, orderStatus);
+    const sla = getOrderDetailSlaIndicator(slaDeadline, orderStatus);
 
     return (
         <div className={styles.card} style={{ borderLeft: `4px solid ${sla.color}` }}>

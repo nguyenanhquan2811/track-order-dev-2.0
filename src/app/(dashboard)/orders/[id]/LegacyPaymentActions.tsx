@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PaymentStatus, PhotoType } from "@prisma/client";
 import { updatePaymentCommand } from "@/modules/orders/actions";
 import { PAYMENT_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
+import { getAllowedPaymentTransitions } from "@/modules/orders/domain/paymentStateMachine";
 import PhotoUploadSection, { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import styles from "@/shared/components/order/orderDetail.module.css";
@@ -20,6 +21,8 @@ interface LegacyPaymentActionsProps {
   canUpdate: boolean;
   canApprove: boolean;
   photos?: OrderPhotoView[];
+  onDirtyChange?: (dirty: boolean) => void;
+  onSuccess?: (message: string, toPayment: PaymentStatus) => void;
 }
 
 export function LegacyPaymentActions({
@@ -30,6 +33,8 @@ export function LegacyPaymentActions({
   canUpdate,
   canApprove,
   photos,
+  onDirtyChange,
+  onSuccess,
 }: LegacyPaymentActionsProps) {
   const { version, acceptVersion, refresh } = useOrderActionPanel();
   const [paymentStatus, setPaymentStatus] = useState(currentPaymentStatus);
@@ -45,7 +50,9 @@ export function LegacyPaymentActions({
   useEffect(() => {
     if (isDirty) markDirty();
     else markClean();
-  }, [isDirty, markClean, markDirty]);
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, markClean, markDirty, onDirtyChange]);
 
   useEffect(() => {
     if (lastServerSnapshot.current === currentPaymentStatus) return;
@@ -78,7 +85,25 @@ export function LegacyPaymentActions({
     setConflict(null);
   }
 
+  const paymentPhotos = photos?.filter((photo) => photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) ?? [];
+
+  // X6: Chỉ cho phép các cạnh chuyển hợp lệ từ paymentStateMachine, không cho chọn thẳng PAID từ chưa trả.
+  const allowedManualTargets = getAllowedPaymentTransitions(currentPaymentStatus).filter(
+    (target) => target !== PaymentStatus.PAID && !(currentPaymentStatus === PaymentStatus.AWAIT_APPROVAL),
+  );
+  const canSelectManual =
+    canUpdate &&
+    createById === actorId &&
+    currentPaymentStatus !== PaymentStatus.PAID &&
+    currentPaymentStatus !== PaymentStatus.AWAIT_APPROVAL &&
+    allowedManualTargets.length > 0;
+  const selectOptions = [currentPaymentStatus, ...allowedManualTargets];
+
   async function save(toPayment = paymentStatus, note = approvalNote) {
+    if (toPayment === PaymentStatus.PAID && paymentPhotos.length === 0) {
+      setFeedback({ type: "error", text: "Cần có ít nhất 1 ảnh xác nhận thanh toán trước khi duyệt." });
+      return;
+    }
     setFeedback(null);
     setIsSubmitting(true);
     setPaymentStatus(toPayment);
@@ -100,6 +125,7 @@ export function LegacyPaymentActions({
       setApprovalNote("");
       setConflict(null);
       setFeedback({ type: "success", text: "Cập nhật thanh toán thành công." });
+      onSuccess?.("Đã cập nhật trạng thái thanh toán.", toPayment);
       refresh();
     } catch (error) {
       console.error(error);
@@ -112,8 +138,6 @@ export function LegacyPaymentActions({
       setIsSubmitting(false);
     }
   }
-
-  const paymentPhotos = photos?.filter((photo) => photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) ?? [];
 
   return (
     <div className={styles.subActionCard}>
@@ -131,35 +155,28 @@ export function LegacyPaymentActions({
       <ActionFeedback value={feedback} onDismiss={clearFeedback} />
       <label className={styles.label}>Cập nhật trạng thái thanh toán:</label>
 
-      {canUpdate && (isDirty || currentPaymentStatus !== PaymentStatus.PAID) && createById === actorId ? (
+      {canSelectManual ? (
         <>
           <select
             value={paymentStatus}
             onChange={(event) => setPaymentStatus(event.target.value as PaymentStatus)}
             className={styles.select}
+            style={{ fontSize: "16px", minHeight: "44px" }}
             disabled={isSubmitting}
           >
-            {Object.entries(PAYMENT_LABELS).map(([key, value]) => {
-              if (key === PaymentStatus.PAID) return null;
-              return (
-                <option key={key} value={key} style={{ color: PAYMENT_COLORS[key as PaymentStatus] }}>
-                  {value}
-                </option>
-              );
-            })}
-            {canApprove && (
-              <option value={PaymentStatus.PAID} style={{ color: PAYMENT_COLORS.PAID }}>
-                {PAYMENT_LABELS.PAID}
+            {selectOptions.map((key) => (
+              <option key={key} value={key} style={{ color: PAYMENT_COLORS[key] }}>
+                {PAYMENT_LABELS[key]}
               </option>
-            )}
+            ))}
           </select>
 
-          {(paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.AWAIT_APPROVAL) && (
+          {paymentStatus === PaymentStatus.AWAIT_APPROVAL && (
             <div className={styles.field} style={{ gap: "0.25rem" }}>
               <PhotoUploadSection
                 orderId={orderId}
                 photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
-                label="Ảnh thanh toán"
+                label="Ảnh thanh toán nhân viên"
                 existingPhotos={paymentPhotos}
               />
             </div>
@@ -169,10 +186,10 @@ export function LegacyPaymentActions({
             type="button"
             onClick={() => void save()}
             className={styles.actionBtn}
-            style={{ backgroundColor: "var(--color-primary)", width: "fit-content", margin: "0 auto" }}
+            style={{ backgroundColor: "var(--color-primary)", width: "100%", maxWidth: "260px", minHeight: "48px", margin: "0 auto" }}
             disabled={isSubmitting || paymentStatus === acknowledged || conflict !== null}
           >
-            {isSubmitting ? "Đang lưu..." : "Lưu trạng thái thanh toán"}
+            {isSubmitting ? "Đang lưu..." : "Lưu thanh toán"}
           </button>
         </>
       ) : currentPaymentStatus === PaymentStatus.PAID ? (
@@ -217,9 +234,9 @@ export function LegacyPaymentActions({
             ⏳ Đơn hàng đang chờ duyệt thanh toán
           </div>
 
-          {createById !== actorId && (
+          {createById !== actorId ? (
             <div className={styles.field} style={{ gap: "0.25rem" }}>
-              <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Ảnh thanh toán:</label>
+              <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Ảnh thanh toán nhân viên:</label>
               {paymentPhotos.length > 0 ? (
                 <ViewImageMulti
                   filePaths={paymentPhotos.map((photo) => photo.filePath)}
@@ -233,27 +250,43 @@ export function LegacyPaymentActions({
                 </div>
               )}
             </div>
-          )}
+          ) : canUpdate ? (
+            <div className={styles.field} style={{ gap: "0.25rem" }}>
+              <PhotoUploadSection
+                orderId={orderId}
+                photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
+                label="Ảnh thanh toán nhân viên (bắt buộc trước khi duyệt)"
+                existingPhotos={paymentPhotos}
+              />
+            </div>
+          ) : null}
 
           <div className={styles.field} style={{ gap: "0.25rem" }}>
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>Ghi chú duyệt:</label>
+            <label style={{ fontSize: "0.85rem", fontWeight: 600 }}>Ghi chú duyệt:</label>
             <textarea
               value={approvalNote}
               onChange={(event) => setApprovalNote(event.target.value)}
               placeholder="Nhập ghi chú duyệt hoặc lý do từ chối..."
+              maxLength={1000}
               className={styles.textarea}
-              style={{ minHeight: "60px", fontSize: "0.85rem" }}
+              style={{ minHeight: "64px", fontSize: "16px" }}
               disabled={isSubmitting}
             />
           </div>
 
-          <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center" }}>
+          {paymentPhotos.length === 0 && (
+            <p style={{ color: "var(--color-warning, #854807)", fontSize: "0.85rem", margin: 0 }}>
+              Cần có ảnh xác nhận thanh toán trước khi duyệt sang Đã thanh toán.
+            </p>
+          )}
+
+          <div style={{ display: "flex", gap: "0.5rem", justifyContent: "center", flexWrap: "wrap" }}>
             <button
               type="button"
               onClick={() => void save(PaymentStatus.PAID, approvalNote)}
               className={styles.actionBtn}
-              style={{ backgroundColor: "var(--color-success)", color: "#fff", width: "fit-content" }}
-              disabled={isSubmitting || conflict !== null}
+              style={{ backgroundColor: "var(--color-success)", color: "#fff", minHeight: "48px", width: "fit-content", minWidth: "160px" }}
+              disabled={isSubmitting || conflict !== null || paymentPhotos.length === 0}
             >
               ✅ Duyệt thanh toán
             </button>

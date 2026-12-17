@@ -216,6 +216,8 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
       publishCommittedOrderMutation(actor, committed.mutation);
       revalidatePath("/orders");
       revalidatePath(`/orders/${data.orderId}`);
+      revalidatePath(`/orders/${data.orderId}/edit`);
+      revalidatePath(`/orders/${data.orderId}/actions`);
     }
     return orderResult.success(
       { unchanged: committed.unchanged, version: committed.version },

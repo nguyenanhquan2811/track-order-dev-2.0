@@ -10,16 +10,29 @@ import { retryProductionReceiptVerification, uploadProductionReceipt, type Recei
 import type { ProductionDetail } from "@/modules/orders/productionQueries";
 import type { SupplierCatalog } from "./productionPageData";
 import { productionStageLabel } from "./productionPresentation";
+import styles from "./production.module.css";
 
 type ReceiptKind = Parameters<typeof uploadProductionReceipt>[1];
 type ReceiptProof = Extract<Awaited<ReturnType<typeof getProductionReceiptStatusAction>>, { success: true }>["data"][number];
 type ReceiptStatus = { state: "loading" | "ready"; proofs: ReceiptProof[] } | { state: "error"; proofs: []; message: string };
+export type ProductionOnlyAction =
+  | "MARK_NO_STOCK"
+  | "CREATE_CUT_ORDER"
+  | "CONFIRM_SUPPLIER_ORDER"
+  | "START_PULLING"
+  | "RECEIPT_AND_CONFIRM"
+  | "START_CUTTING"
+  | "FINISH_CUTTING";
+
 type Props = {
   detail: Omit<ProductionDetail, "history"> | null;
   canMarkNoStock?: boolean;
   orderId: number;
   orderVersion: number;
   supplierCatalog?: SupplierCatalog;
+  onlyAction?: ProductionOnlyAction;
+  onDirtyChange?: (dirty: boolean) => void;
+  onCompleted?: (message: string) => void;
 };
 
 const receiptKinds: readonly ReceiptKind[] = ["GOODS", "DELIVERY_NOTE"];
@@ -48,7 +61,16 @@ export function ProductionPanel(props: Props) {
   return <ProductionPanelBody key={key} {...props} />;
 }
 
-function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVersion, supplierCatalog }: Props) {
+function ProductionPanelBody({
+  detail,
+  canMarkNoStock = false,
+  orderId,
+  orderVersion,
+  supplierCatalog,
+  onlyAction,
+  onDirtyChange,
+  onCompleted,
+}: Props) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -81,6 +103,22 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
     return () => { active = false; };
   }, [canUpload, snapshot]);
 
+  const initialCutText = detail?.cutOrderText ?? "";
+  const initialSlaText = detail?.requestedSlaText ?? "";
+  const initialSupplierId = detail?.supplier?.id ?? "";
+  const isDirty =
+    cutText !== initialCutText ||
+    slaText !== initialSlaText ||
+    supplier !== initialSupplierId ||
+    supplierName.trim().length > 0 ||
+    uploading !== null ||
+    discarding !== null;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
   const refreshProofs = async () => {
     if (!snapshot) return;
     setReceipt({ state: "loading", proofs: [] });
@@ -106,6 +144,7 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
         const result = await advanceProductionAction(payload);
         if (!result.success) { setError(result.error.message); return; }
         setNotice("Đã cập nhật tiến độ.");
+        onCompleted?.("Đã cập nhật tiến độ sản xuất.");
         router.refresh();
       } catch {
         setError("Không thể cập nhật tiến độ. Hãy tải lại và thử lại.");
@@ -139,7 +178,10 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
       try {
         const result = await transitionOrderStatusCommand({ orderId, version: orderVersion, expectedOrderStatus: "CREATED", toStatus: "NO_STOCK" });
         if (!result.success) setError(result.error.message);
-        else router.refresh();
+        else {
+          onCompleted?.("Đã ghi nhận thiếu hàng.");
+          router.refresh();
+        }
       } catch {
         setError("Không thể ghi nhận thiếu hàng. Hãy tải lại.");
       }
@@ -179,7 +221,11 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
     startTransition(async () => {
       try {
         const result = await confirmProductionReceiptAction(snapshot);
-        if (result.success) { router.refresh(); return; }
+        if (result.success) {
+          onCompleted?.("Đã xác nhận nhập kho.");
+          router.refresh();
+          return;
+        }
         setError(`${result.error.message} Nếu ảnh sai hoặc trùng, hãy bỏ ảnh đã chọn rồi tải ảnh thay thế.`);
       } catch {
         setError("Không thể xác nhận nhập kho. Hãy kiểm tra lại trạng thái chứng từ.");
@@ -208,94 +254,165 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
   };
 
   const messages = <>
-    {error && <p role="alert">{error} <button type="button" onClick={() => router.refresh()}>Cập nhật trang</button></p>}
-    {notice && <p role="status">{notice}</p>}
-    {busy && <p role="status">Đang lưu…</p>}
+    {error && <p role="alert" className={styles.alertError}>{error} <button type="button" className={styles.inlineRetryBtn} onClick={() => router.refresh()}>Cập nhật trang</button></p>}
+    {notice && <p role="status" className={styles.alertSuccess}>{notice}</p>}
+    {busy && <p role="status" className={styles.statusBanner}>Đang lưu…</p>}
   </>;
   if (!detail) return (
-    <section aria-labelledby="production-title">
-      <h2 id="production-title">Tiến độ hàng thiếu</h2>
-      {canMarkNoStock ? <button type="button" disabled={busy} onClick={markNoStock}>Ghi nhận thiếu hàng</button> : <p>Chưa có hồ sơ sản xuất đang hoạt động.</p>}
+    <section aria-labelledby="production-title" className={styles.panel}>
+      {!onlyAction && <h2 id="production-title" className={styles.panelTitle}>Tiến độ hàng thiếu</h2>}
+      {canMarkNoStock && (!onlyAction || onlyAction === "MARK_NO_STOCK")
+        ? <div className={styles.actionBar}><button type="button" className={styles.primaryBtn} disabled={busy} onClick={markNoStock}>Ghi nhận thiếu hàng</button></div>
+        : <p className={styles.emptyNote}>Chưa có hồ sơ sản xuất đang hoạt động.</p>}
       {messages}
     </section>
   );
-  return <section aria-labelledby="production-title">
-    <h2 id="production-title">Tiến độ hàng thiếu</h2>
-    <p><strong>{productionStageLabel[detail.stage]}</strong>{detail.case && ` · Lượt ${detail.case.cycle}`}</p>
-    {detail.salesOrder && <p>Khách hàng: {detail.salesOrder.customerName}<br/>Hạn SLA gốc (chỉ đọc): {new Date(detail.salesOrder.originalSlaDeadline).toLocaleString("vi-VN")}</p>}
-    {detail.cutOrderText && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><strong>Lệnh cắt:</strong> {detail.cutOrderText}</p>}
-    {detail.requestedSlaText && <p><strong>Yêu cầu hạn:</strong> {detail.requestedSlaText}</p>}
-    {detail.supplier && <p>Nhà cung cấp: {detail.supplier.name}</p>}
-    {detail.allowedActions.includes("CREATE_CUT_ORDER") && (
-      <fieldset disabled={busy} style={{ minInlineSize: 0 }}>
-        <legend>LỆNH CẮT</legend>
-        <label>Mã / quy cách / số lượng / đơn vị <textarea value={cutText} onChange={(e) => setCutText(e.target.value)} rows={4} /></label>{" "}
-        <label>Yêu cầu hạn SLA <input value={slaText} onChange={(e) => setSlaText(e.target.value)} /></label>{" "}
-        <button type="button" disabled={!cutText.trim() || !slaText.trim()} onClick={() => run("CREATE_CUT_ORDER")}>Lập lệnh cắt</button>
+  const showSection = (target: ProductionOnlyAction) => !onlyAction || onlyAction === target;
+  const stageClass = styles[`stage_${detail.stage}` as keyof typeof styles] ?? "";
+  return <section aria-labelledby="production-title" className={styles.panel}>
+    {!onlyAction && (
+      <div className={styles.panelHeader}>
+        <h2 id="production-title" className={styles.panelTitle}>Tiến độ hàng thiếu</h2>
+        <div className={styles.stageSummaryRow}>
+          <span className={`${styles.stagePill} ${stageClass}`}>{productionStageLabel[detail.stage]}</span>
+          {detail.case && <span className={styles.cycleBadge}>Lượt {detail.case.cycle}</span>}
+        </div>
+      </div>
+    )}
+    {onlyAction && (
+      <div className={styles.stageSummaryRow}>
+        <span className={`${styles.stagePill} ${stageClass}`}>{productionStageLabel[detail.stage]}</span>
+        {detail.case && <span className={styles.cycleBadge}>Lượt {detail.case.cycle}</span>}
+      </div>
+    )}
+    {(detail.salesOrder || detail.cutOrderText || detail.requestedSlaText || detail.supplier) && (
+      <div className={styles.infoGrid}>
+        {detail.salesOrder && (
+          <>
+            <div className={styles.infoBox}>
+              <span className={styles.infoLabel}>Khách hàng</span>
+              <span className={styles.infoValue}>{detail.salesOrder.customerName}</span>
+            </div>
+            <div className={styles.infoBox}>
+              <span className={styles.infoLabel}>Hạn SLA gốc (chỉ đọc)</span>
+              <span className={styles.infoValue}>{new Date(detail.salesOrder.originalSlaDeadline).toLocaleString("vi-VN")}</span>
+            </div>
+          </>
+        )}
+        {detail.cutOrderText && (
+          <div className={`${styles.infoBox} ${styles.infoBoxWide}`}>
+            <span className={styles.infoLabel}>Lệnh cắt</span>
+            <span className={`${styles.infoValue} ${styles.infoValuePre}`}>{detail.cutOrderText}</span>
+          </div>
+        )}
+        {detail.requestedSlaText && (
+          <div className={styles.infoBox}>
+            <span className={styles.infoLabel}>Yêu cầu hạn</span>
+            <span className={styles.infoValue}>{detail.requestedSlaText}</span>
+          </div>
+        )}
+        {detail.supplier && (
+          <div className={styles.infoBox}>
+            <span className={styles.infoLabel}>Nhà cung cấp</span>
+            <span className={styles.infoValue}>{detail.supplier.name}</span>
+          </div>
+        )}
+      </div>
+    )}
+    {showSection("CREATE_CUT_ORDER") && detail.allowedActions.includes("CREATE_CUT_ORDER") && (
+      <fieldset disabled={busy} className={styles.fieldset}>
+        <legend className={styles.legend}>LỆNH CẮT</legend>
+        <label className={styles.fieldLabel}>
+          <span>Mã / quy cách / số lượng / đơn vị</span>
+          <textarea className={styles.textarea} value={cutText} onChange={(e) => setCutText(e.target.value)} maxLength={10000} rows={4} />
+        </label>
+        <label className={styles.fieldLabel}>
+          <span>Yêu cầu hạn SLA</span>
+          <input className={styles.input} value={slaText} onChange={(e) => setSlaText(e.target.value)} maxLength={2000} />
+        </label>
+        <p className={styles.helperText}>Hạn yêu cầu không thay thế hạn giao gốc.</p>
+        <div className={styles.actionBar}>
+          <button type="button" className={styles.primaryBtn} disabled={!cutText.trim() || !slaText.trim()} onClick={() => run("CREATE_CUT_ORDER")}>Lập lệnh cắt</button>
+        </div>
       </fieldset>
     )}
-    {detail.allowedActions.includes("CONFIRM_SUPPLIER_ORDER") && supplierCatalog && (
-      <fieldset disabled={busy} style={{ minInlineSize: 0 }}>
-        <legend>Nhà cung cấp</legend>
+    {showSection("CONFIRM_SUPPLIER_ORDER") && detail.allowedActions.includes("CONFIRM_SUPPLIER_ORDER") && supplierCatalog && (
+      <fieldset disabled={busy} className={styles.fieldset}>
+        <legend className={styles.legend}>Nhà cung cấp</legend>
         {supplierCatalog.state !== "denied" && (
-          <form method="get" action={supplierCatalog.pathname} key={supplierCatalog.search}>
+          <form method="get" action={supplierCatalog.pathname} key={supplierCatalog.search} className={styles.inlineRow}>
+            {supplierCatalog.task && <input type="hidden" name="task" value={supplierCatalog.task} />}
             {supplierCatalog.returnTo && <input type="hidden" name="returnTo" value={supplierCatalog.returnTo} />}
-            <label>Tìm nhà cung cấp <input type="search" name="ncc" defaultValue={supplierCatalog.search} maxLength={100} /></label>{" "}
-            <button type="submit">Tìm</button>
+            <label className={`${styles.fieldLabel} ${styles.inlineGrow}`}>
+              <span>Tìm nhà cung cấp</span>
+              <input className={styles.input} type="search" name="ncc" defaultValue={supplierCatalog.search} maxLength={100} placeholder="Nhập tên nhà cung cấp..." />
+            </label>
+            <button type="submit" className={styles.secondaryBtn}>Tìm</button>
           </form>
         )}
-        {supplierCatalog.state === "denied" && <p>Bạn không có quyền xem danh sách nhà cung cấp.</p>}
-        {supplierCatalog.state === "invalid" && <p role="alert">Tìm kiếm hoặc trang không hợp lệ. <Link href={supplierCatalog.firstHref}>Về trang đầu</Link></p>}
-        {supplierCatalog.state === "error" && <p role="alert">Không tải được danh sách nhà cung cấp. <Link href={supplierCatalog.firstHref}>Thử tải lại</Link></p>}
-        {supplierCatalog.state === "ready" && catalogItems.length === 0 && <p>Không tìm thấy nhà cung cấp phù hợp.</p>}
+        {supplierCatalog.state === "denied" && <p className={styles.emptyNote}>Bạn không có quyền xem danh sách nhà cung cấp.</p>}
+        {supplierCatalog.state === "invalid" && <p role="alert" className={styles.alertError}>Tìm kiếm hoặc trang không hợp lệ. <Link href={supplierCatalog.firstHref}>Về trang đầu</Link></p>}
+        {supplierCatalog.state === "error" && <p role="alert" className={styles.alertError}>Không tải được danh sách nhà cung cấp. <Link href={supplierCatalog.firstHref}>Thử tải lại</Link></p>}
+        {supplierCatalog.state === "ready" && catalogItems.length === 0 && <p className={styles.emptyNote}>Không tìm thấy nhà cung cấp phù hợp.</p>}
         {suppliers.length > 0 && (
-          <label>Chọn nhà cung cấp{" "}
-            <select value={selectedSupplier} onChange={(e) => setSupplier(e.target.value)} style={{ maxWidth: "100%" }}>
+          <label className={styles.fieldLabel}>
+            <span>Chọn nhà cung cấp</span>
+            <select className={styles.select} value={selectedSupplier} onChange={(e) => setSupplier(e.target.value)}>
               <option value="">— Chọn nhà cung cấp —</option>
               {suppliers.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
         )}
         {(supplierCatalog.pageChanged || supplierCatalog.nextHref) && (
-          <nav aria-label="Phân trang nhà cung cấp">
-            {supplierCatalog.pageChanged && <Link href={supplierCatalog.firstHref}>Về trang đầu</Link>}{" "}
+          <nav aria-label="Phân trang nhà cung cấp" className={styles.subPagination}>
+            {supplierCatalog.pageChanged && <Link href={supplierCatalog.firstHref}>Về trang đầu</Link>}
             {supplierCatalog.nextHref && <Link href={supplierCatalog.nextHref}>Nhà cung cấp trang sau</Link>}
           </nav>
         )}
-        {supplierCatalog.canCreate && <p>
-          <label>Tên nhà cung cấp mới <input value={supplierName} onChange={(e) => setSupplierName(e.target.value)} /></label>{" "}
-          <button type="button" disabled={!supplierName.trim()} onClick={createSupplier}>Tạo nhà cung cấp</button>
-        </p>}
-        <button type="button" disabled={!selectedSupplier} onClick={() => run("CONFIRM_SUPPLIER_ORDER")}>Xác nhận đã đặt NCC</button>
+        {supplierCatalog.canCreate && (
+          <div className={styles.inlineRow}>
+            <label className={`${styles.fieldLabel} ${styles.inlineGrow}`}>
+              <span>Tên nhà cung cấp mới</span>
+              <input className={styles.input} value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder="Nhập tên nhà cung cấp mới..." />
+            </label>
+            <button type="button" className={styles.secondaryBtn} disabled={!supplierName.trim()} onClick={createSupplier}>Tạo nhà cung cấp</button>
+          </div>
+        )}
+        <div className={styles.actionBar}>
+          <button type="button" className={styles.primaryBtn} disabled={!selectedSupplier} onClick={() => run("CONFIRM_SUPPLIER_ORDER")}>Xác nhận đã đặt NCC</button>
+        </div>
       </fieldset>
     )}
-    {canUpload && snapshot && (
-      <fieldset style={{ minInlineSize: 0 }}>
-        <legend>Chứng từ nhập kho</legend>
+    {showSection("RECEIPT_AND_CONFIRM") && canUpload && snapshot && (
+      <fieldset className={styles.fieldset}>
+        <legend className={styles.legend}>Chứng từ nhập kho</legend>
         {receiptKinds.map((kind) => (
-          <div key={kind}>
-            <label>{receiptLabels[kind]}{" "}
-              <input type="file" accept="image/jpeg,image/png,image/webp" style={{ maxWidth: "100%" }} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
-                ref={(el) => { fileInputs.current[kind] = el; }}
-                onChange={(e) => {
-                  const chosen = e.target.files?.[0] ?? null;
-                  setFiles((previous) => ({ ...previous, [kind]: chosen }));
-                  setUploadErrors((previous) => ({ ...previous, [kind]: undefined }));
-                }} />
-            </label>{" "}
-            <button type="button" disabled={(!files[kind] && !pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"} onClick={() => upload(kind)}>
-              {pendingEvidence[kind] ? "Kiểm lại ảnh" : "Tải lên và xác minh"}
-            </button>
-            {pendingEvidence[kind] && <button type="button" disabled={receiptBusy} onClick={() => discard(pendingEvidence[kind]!, kind)}>
-              Bỏ lượt tải này
-            </button>}
-            {uploading?.kind === kind && <p role="status">{receiptLabels[kind]}: {phaseLabels[uploading.phase]}</p>}
-            {uploadErrors[kind] && <p role="alert">{receiptLabels[kind]}: {uploadErrors[kind]}</p>}
-            <ul aria-label={`${receiptLabels[kind]} đã xác minh`}>
+          <div key={kind} className={styles.proofCard}>
+            <label className={styles.fieldLabel}>
+              <span className={styles.proofTitle}>{receiptLabels[kind]}</span>
+              <div className={styles.proofControls}>
+                <input type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
+                  ref={(el) => { fileInputs.current[kind] = el; }}
+                  onChange={(e) => {
+                    const chosen = e.target.files?.[0] ?? null;
+                    setFiles((previous) => ({ ...previous, [kind]: chosen }));
+                    setUploadErrors((previous) => ({ ...previous, [kind]: undefined }));
+                  }} />
+                <button type="button" className={styles.secondaryBtn} disabled={(!files[kind] && !pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"} onClick={() => upload(kind)}>
+                  {pendingEvidence[kind] ? "Kiểm lại ảnh" : "Tải lên và xác minh"}
+                </button>
+                {pendingEvidence[kind] && <button type="button" className={styles.dangerOutlineBtn} disabled={receiptBusy} onClick={() => discard(pendingEvidence[kind]!, kind)}>
+                  Bỏ lượt tải này
+                </button>}
+              </div>
+            </label>
+            {uploading?.kind === kind && <p role="status" className={styles.statusBanner}>{receiptLabels[kind]}: {phaseLabels[uploading.phase]}</p>}
+            {uploadErrors[kind] && <p role="alert" className={styles.alertError}>{receiptLabels[kind]}: {uploadErrors[kind]}</p>}
+            <ul aria-label={`${receiptLabels[kind]} đã xác minh`} className={styles.proofList}>
               {receipt.proofs.filter((proof) => proof.kind === kind && proof.status === "VERIFIED").map((proof, index) => (
-                <li key={proof.evidenceId}>
-                  Đã xác minh · {index + 1}{" "}
-                  <button type="button" aria-label={`Bỏ ${receiptLabels[kind].toLowerCase()} ${index + 1}`} disabled={receiptBusy} onClick={() => discard(proof.evidenceId)}>
+                <li key={proof.evidenceId} className={styles.proofListItem}>
+                  <span>Đã xác minh · {index + 1}</span>
+                  <button type="button" className={styles.dangerOutlineBtn} aria-label={`Bỏ ${receiptLabels[kind].toLowerCase()} ${index + 1}`} disabled={receiptBusy} onClick={() => discard(proof.evidenceId)}>
                     {discarding === proof.evidenceId ? "Đang bỏ…" : "Bỏ ảnh này"}
                   </button>
                 </li>
@@ -303,15 +420,23 @@ function ProductionPanelBody({ detail, canMarkNoStock = false, orderId, orderVer
             </ul>
           </div>
         ))}
-        {receipt.state === "loading" && <p role="status">Đang tải trạng thái chứng từ…</p>}
-        {receipt.state === "error" && <p role="alert">{receipt.message} <button type="button" onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
-        {receipt.state === "ready" && !hasBothProofs && <p role="status">Cần ảnh hàng hóa và ảnh phiếu giao hàng đã xác minh.</p>}
-        {canConfirm && <button type="button" disabled={receiptBusy || !hasBothProofs} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>}
+        {receipt.state === "loading" && <p role="status" className={styles.statusBanner}>Đang tải trạng thái chứng từ…</p>}
+        {receipt.state === "error" && <p role="alert" className={styles.alertError}>{receipt.message} <button type="button" className={styles.inlineRetryBtn} onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
+        {receipt.state === "ready" && !hasBothProofs && <p role="status" className={styles.statusBanner}>Cần ảnh hàng hóa và ảnh phiếu giao hàng đã xác minh.</p>}
+        {canConfirm && (
+          <div className={styles.actionBar}>
+            <button type="button" className={styles.primaryBtn} disabled={receiptBusy || !hasBothProofs} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>
+          </div>
+        )}
       </fieldset>
     )}
-    {progressActions.map(([action, label]) => detail.allowedActions.includes(action) && (
-      <button key={action} type="button" disabled={busy} onClick={() => run(action)}>{label}</button>
-    ))}
+    {progressActions.some(([action]) => showSection(action) && detail.allowedActions.includes(action)) && (
+      <div className={styles.actionBar}>
+        {progressActions.map(([action, label]) => showSection(action) && detail.allowedActions.includes(action) && (
+          <button key={action} type="button" className={styles.primaryBtn} disabled={busy} onClick={() => run(action)}>{label}</button>
+        ))}
+      </div>
+    )}
     {messages}
   </section>;
 }

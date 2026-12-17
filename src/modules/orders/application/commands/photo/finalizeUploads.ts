@@ -199,6 +199,8 @@ export async function finalizeUploadsCommand(input: unknown) {
     if (committed.mutation) publishCommittedOrderMutation(actor, committed.mutation);
     revalidatePath("/orders");
     revalidatePath(`/orders/${data.orderId}`);
+    revalidatePath(`/orders/${data.orderId}/edit`);
+    revalidatePath(`/orders/${data.orderId}/actions`);
     if (missingThumbnails.length) {
       // Recheck persisted membership under the usual locks. Never delete an
       // original or a companion retained by a concurrent successful finalize.

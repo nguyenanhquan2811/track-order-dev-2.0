@@ -336,3 +336,34 @@ export function getSlaIndicator(deadline: Date, status: OrderStatus) {
         fontWeight: 500
     };
 }
+
+/**
+ * Chỉ báo SLA dành riêng cho màn chi tiết đơn hàng (X8).
+ * Đơn đã hủy giữ nguyên hạn gốc và dừng theo dõi hạn thay vì báo hoàn thành.
+ */
+export function getOrderDetailSlaIndicator(deadline: Date, status: OrderStatus) {
+    if (status === OrderStatus.CANCELLED) {
+        return {
+            text: "Đã hủy · dừng theo dõi hạn",
+            color: "var(--color-muted, #52677d)",
+            icon: Ban,
+            fontWeight: 500,
+            variant: "cancelled" as const,
+        };
+    }
+
+    if (status === OrderStatus.DELIVERED) {
+        return {
+            text: "✅ Đã hoàn thành",
+            color: "var(--color-success)",
+            icon: CheckCircle,
+            fontWeight: 400,
+            variant: "done" as const,
+        };
+    }
+
+    const base = getSlaIndicator(deadline, status);
+    const diff = deadline.getTime() - Date.now();
+    const variant = diff < 0 ? ("late" as const) : diff < 60 * 60 * 1000 ? ("soon" as const) : ("ontime" as const);
+    return { ...base, variant };
+}

@@ -107,7 +107,7 @@ describe("Order timeline cutting labels", () => {
     expect(html.match(/Lượt 2 · Người cập nhật:/g)).toHaveLength(8);
     expect(html).toContain("Lý do thiếu hàng fixture");
     expect(html).toContain(`${STATUS_LABELS.CREATED} ➜ ${STATUS_LABELS.PREPARING}`);
-    expect(html).toContain("Đang kéo hàng (Cảng → Kho) ➜ Đã nhập kho");
+    expect(html).toContain("Đang kéo hàng ➜ Đã nhập kho");
     expect(html).toContain("Đã nhập kho ➜ Đang cắt");
     expect(html).toContain("Đang cắt ➜ Đã cắt");
     expect(html).toContain("Đã cắt ➜ Kết thúc lượt sản xuất");

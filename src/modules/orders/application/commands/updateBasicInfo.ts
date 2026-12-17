@@ -265,6 +265,8 @@ export async function updateBasicInfoCommand(input: unknown) {
       committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
       revalidatePath("/orders");
       revalidatePath(`/orders/${data.orderId}`);
+      revalidatePath(`/orders/${data.orderId}/edit`);
+      revalidatePath(`/orders/${data.orderId}/actions`);
     }
     return orderResult.success(
       { unchanged: committed.unchanged, version: committed.version },

@@ -151,4 +151,26 @@ describe("payment operations read model projections", () => {
     mocks.findOrder.mockResolvedValue(null);
     await expect(getPaymentOperations(10)).rejects.toThrow("Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập");
   });
+
+  it("X7: allows RECONCILE-only and non-creator UPDATE retry-only queries while masking restricted fields", async () => {
+    mocks.requireActor.mockResolvedValue({ ...actor, id: 99, permissions: ["order:view:entire", "payment:reconcile"] });
+    const reconcileOnly = await getPaymentOperations(10);
+    expect(reconcileOnly.permissions).toEqual({
+      canApprove: false,
+      canReconcile: true,
+      canViewRaw: false,
+      canRetryProviderRequest: false,
+    });
+    expect(reconcileOnly.intent?.transactions).toEqual([]);
+
+    mocks.requireActor.mockResolvedValue({ ...actor, id: 99, permissions: ["order:view:entire", "payment:update"] });
+    const retryOnly = await getPaymentOperations(10);
+    expect(retryOnly.permissions).toEqual({
+      canApprove: false,
+      canReconcile: false,
+      canViewRaw: false,
+      canRetryProviderRequest: true,
+    });
+    expect(retryOnly.intent?.providerRequest?.providerPaymentId).toBeNull();
+  });
 });

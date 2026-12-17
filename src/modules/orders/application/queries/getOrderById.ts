@@ -42,6 +42,11 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
         },
       },
       photos: { orderBy: { createdAt: "asc" } },
+      productionCases: {
+        where: { closedAt: null },
+        take: 1,
+        select: { stage: true },
+      },
     },
   });
     if (!order) return orderResult.failure(orderErrors.notFound());
@@ -50,8 +55,13 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     }
     const photos = await signPhotoPaths(order.photos);
     if (!photos.success) return photos;
+    const { productionCases, ...orderWithoutCases } = order;
     return orderResult.success(
-      { ...order, photos: photos.data },
+      {
+        ...orderWithoutCases,
+        photos: photos.data,
+        activeProductionStage: productionCases[0]?.stage ?? null,
+      },
       "Tải chi tiết đơn hàng thành công.",
     );
   }, { orderId });

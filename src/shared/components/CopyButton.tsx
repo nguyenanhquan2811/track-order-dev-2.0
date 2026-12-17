@@ -9,6 +9,7 @@ export interface CopyButtonProps {
     copiedLabel?: string;
     className?: string;
     title?: string;
+    ariaLabel?: string;
 }
 
 export function CopyButton({
@@ -17,6 +18,7 @@ export function CopyButton({
     copiedLabel,
     className,
     title = "Sao chép",
+    ariaLabel,
 }: CopyButtonProps) {
     const [copied, setCopied] = useState(false);
 
@@ -44,11 +46,12 @@ export function CopyButton({
             onClick={handleCopy}
             className={className}
             title={title}
+            aria-label={ariaLabel ?? title}
             style={className ? undefined : {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "6px",
-                padding: "6px 12px",
+                padding: "10px 12px",
                 border: "none",
                 borderRadius: "var(--radius-sm, 4px)",
                 backgroundColor: copied ? "var(--color-status-delivered-text, #15803d)" : "var(--color-primary, #0369a1)",

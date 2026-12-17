@@ -3,7 +3,7 @@
 // Loading state for menu links
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./Navbar.module.css";
 import { MenuIcon, Bell, ChevronDown } from "lucide-react";
@@ -14,6 +14,8 @@ import type { NotificationItem } from '@/modules/orders/types';
 import { getInformationNotification } from '@/modules/realtime/context/notificationHelpers'
 import { useNotifications } from "@/shared/context/NotificationContext";
 import { preparePushForLogout } from "@/modules/notifications/push/client";
+import { useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
+import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 
 interface NavItem {
     href: string;
@@ -63,8 +65,12 @@ export function Navbar(
 ) {
     const [loadingHref, setLoadingHref] = useState<string | null>(null);
     const pathname = usePathname();
+    const router = useRouter();
     const searchParams = useSearchParams();
     const menuCheckboxRef = useRef<HTMLInputElement>(null);
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
+    const dirtyForms = useDirtyFormsContext();
 
     const { state: { items: notifications, unreadCount }, markRead } = useNotifications();
     const [isOpen, setIsOpen] = useState(false);
@@ -154,9 +160,35 @@ export function Navbar(
         if (menuCheckboxRef.current) {
             menuCheckboxRef.current.checked = false;
         }
-        const timer = setTimeout(() => setIsOpen(false), 0);
+        const timer = setTimeout(() => {
+            setIsMenuOpen(false);
+            setIsOpen(false);
+        }, 0);
         return () => clearTimeout(timer);
     }, [pathname, searchParams]);
+
+    // Khóa cuộn nền khi mở menu mobile và hỗ trợ đóng bằng phím Esc (N01).
+    useEffect(() => {
+        if (!isMenuOpen && !isOpen) return;
+        const previousOverflow = isMenuOpen ? document.body.style.overflow : "";
+        if (isMenuOpen) {
+            document.body.style.overflow = "hidden";
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                if (menuCheckboxRef.current) menuCheckboxRef.current.checked = false;
+                setIsMenuOpen(false);
+                setIsOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown);
+            if (isMenuOpen) {
+                document.body.style.overflow = previousOverflow;
+            }
+        };
+    }, [isMenuOpen, isOpen]);
 
     // Reset loading state when navigation occurs
     useEffect(() => {
@@ -165,11 +197,19 @@ export function Navbar(
                 if (menuCheckboxRef.current) {
                     menuCheckboxRef.current.checked = false;
                 }
+                setIsMenuOpen(false);
                 setLoadingHref(null);
             }, 1000);
             return () => clearTimeout(timer);
         }
     }, [loadingHref]);
+
+    const closeMobileMenu = () => {
+        if (menuCheckboxRef.current) {
+            menuCheckboxRef.current.checked = false;
+        }
+        setIsMenuOpen(false);
+    };
 
     // Render từng item menu link
     const renderNavLink = (item: NavItem, isSubLink = false) => {
@@ -181,7 +221,16 @@ export function Navbar(
                 key={item.href}
                 className={`${styles.dashboardLink} ${isSubLink ? styles.subLink : ''} ${isActive ? styles.activeLink : ''} ${loadingHref === item.href ? styles.loadingLink : ''}`}
                 href={item.href}
-                onClick={() => setLoadingHref(item.href)}
+                onClick={(event) => {
+                    if (dirtyForms?.isAnyDirty) {
+                        event.preventDefault();
+                        closeMobileMenu();
+                        setPendingNavHref(item.href);
+                        return;
+                    }
+                    closeMobileMenu();
+                    setLoadingHref(item.href);
+                }}
                 prefetch={false}
             >
                 {loadingHref === item.href ? (
@@ -279,6 +328,8 @@ export function Navbar(
             {/* checkbox for menu */}
             <input ref={menuCheckboxRef}
                 type="checkbox" id="menuToggle"
+                checked={isMenuOpen}
+                onChange={(event) => setIsMenuOpen(event.target.checked)}
                 className={styles.menuToggle} />
 
             {/* mobile actions */}
@@ -286,15 +337,15 @@ export function Navbar(
                 {/* notification bell */}
                 <div className={styles.mobileNotificationWrapper} ref={mobileDropdownRef}>
                     <button
+                        type="button"
                         className={styles.buttonNotification}
                         onClick={() => {
                             // ẩn menu khi mở noti
-                            if (menuCheckboxRef.current) {
-                                menuCheckboxRef.current.checked = false;
-                            }
+                            closeMobileMenu();
                             setIsOpen(!isOpen);
                         }}
                         aria-label="Bật hoặc tắt thông báo"
+                        aria-expanded={isOpen}
                     >
                         <Bell size={24} color="var(--color-text)" />
                         {unreadCount > 0 && (
@@ -307,21 +358,28 @@ export function Navbar(
                 {isOpen && renderNotificationDropdown(true)}
 
                 {/* menu icon */}
-                <label
-                    htmlFor="menuToggle"
-                    // ẩn noti khi click menu icon
-                    onClick={() => setIsOpen(false)}
-                    className={styles.buttonMenu}>
+                <button
+                    type="button"
+                    aria-label={isMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+                    aria-expanded={isMenuOpen}
+                    onClick={() => {
+                        setIsOpen(false);
+                        const next = !isMenuOpen;
+                        if (menuCheckboxRef.current) menuCheckboxRef.current.checked = next;
+                        setIsMenuOpen(next);
+                    }}
+                    className={styles.buttonMenu}
+                >
                     <MenuIcon />
-                </label>
+                </button>
             </div>
 
             {/* Backdrop for mobile menu */}
-            <label
-                htmlFor="menuToggle"
+            <div
+                aria-hidden="true"
+                onClick={closeMobileMenu}
                 className={styles.menuBackdrop}
-            >
-            </label>
+            />
 
             {/* ===== menu ===== */}
             <ul className={styles.navMenu}>
@@ -396,6 +454,23 @@ export function Navbar(
                     </button>
                 </div>
             </ul>
+            {pendingNavHref && (
+                <ConfirmDialog
+                    isOpen
+                    variant="warning"
+                    title="Bỏ thay đổi?"
+                    description="Dữ liệu vừa sửa chưa được lưu. Bạn có muốn rời khỏi trang này không?"
+                    confirmText="Bỏ thay đổi"
+                    cancelText="Ở lại"
+                    onCancel={() => setPendingNavHref(null)}
+                    onConfirm={() => {
+                        const target = pendingNavHref;
+                        setPendingNavHref(null);
+                        setLoadingHref(target);
+                        router.push(target);
+                    }}
+                />
+            )}
         </main>
     );
 }

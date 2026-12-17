@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "@/permissions/registry";
 const mocks = vi.hoisted(() => ({ actor: vi.fn(), order: vi.fn(), ticket: vi.fn() }));
 vi.mock("@/modules/authz/server/guards", () => ({ requireActor: mocks.actor }));
+vi.mock("@/modules/authz", () => ({
+  requireActor: mocks.actor,
+  hasPermission: (actor: { permissions: string[] }, permission: string) => actor.permissions.includes(permission),
+}));
 vi.mock("@/infrastructure/db", () => ({ prisma: { order: { findFirst: mocks.order } } }));
 vi.mock("@/lib/supabaseServer", () => ({ supabaseAdmin: { storage: { from: () => ({ createSignedUploadUrl: mocks.ticket }) } } }));
 import { issueUploadUrlCommand } from "./issueUploadUrl";

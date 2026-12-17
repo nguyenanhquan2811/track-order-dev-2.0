@@ -12,9 +12,10 @@ import {
 
 interface Props {
     orderCode: string;
+    className?: string;
 }
 
-export default function GenerateTrackingLinkButton({ orderCode }: Props) {
+export default function GenerateTrackingLinkButton({ orderCode, className }: Props) {
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
     const { feedback, setError, clearFeedback } = useFeedback();
@@ -46,9 +47,11 @@ export default function GenerateTrackingLinkButton({ orderCode }: Props) {
     return (
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', position: 'relative' }}>
             <button
+                type="button"
                 onClick={handleGenerateAndCopy}
                 disabled={loading}
-                style={copied ? buttonCopiedStyle : buttonStyle}
+                className={className}
+                style={className ? undefined : (copied ? buttonCopiedStyle : buttonStyle)}
             >
                 {loading ? (
                     <>

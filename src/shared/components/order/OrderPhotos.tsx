@@ -30,13 +30,18 @@ export default function PhotoUploadSection({
     label,
     existingPhotos = [],
     disabled = false,
+    onUploadingChange,
+    onSavedChange,
 }: {
     orderId: number;
     photoType: PhotoType;
     label: string;
     existingPhotos?: OrderPhotoView[];
     disabled?: boolean;
+    onUploadingChange?: (uploading: boolean) => void;
+    onSavedChange?: () => void;
 }) {
+    const router = useRouter();
     const [isUploading, setIsUploading] = useState(false);
     const uploadInFlight = useRef(false);
     const cameraInput = useRef<HTMLInputElement>(null);
@@ -45,8 +50,12 @@ export default function PhotoUploadSection({
     const setFormDirty = dirtyForms?.setFormDirty;
     useEffect(() => {
         setFormDirty?.(inputId, isUploading);
-        return () => setFormDirty?.(inputId, false);
-    }, [inputId, isUploading, setFormDirty]);
+        onUploadingChange?.(isUploading);
+        return () => {
+            setFormDirty?.(inputId, false);
+            onUploadingChange?.(false);
+        };
+    }, [inputId, isUploading, onUploadingChange, setFormDirty]);
     const [isOver, setIsOver] = useState(false);
     const { feedback, setFeedback, clearFeedback } = useFeedback();
 
@@ -88,6 +97,8 @@ export default function PhotoUploadSection({
             });
             if (result.success) {
                 setFeedback({ type: "success", text: "Tải ảnh thành công." });
+                onSavedChange?.();
+                router.refresh();
             } else {
                 setFeedback({ type: "error", text: result.error.message });
             }
@@ -190,6 +201,10 @@ export default function PhotoUploadSection({
                 thumbnailPaths={existingPhotos.map((photo) => photo.thumbnailPath)}
                 photoIds={photoIds}
                 deletePermissions={existingPhotos.map((photo) => photo.canDelete ?? false)}
+                onDeleted={() => {
+                    onSavedChange?.();
+                    router.refresh();
+                }}
             />
 
             {/* Form upload */}
@@ -329,6 +344,7 @@ type ViewImageMultiProps = {
     photoIds: number[];
     deletePermission?: boolean;
     deletePermissions?: readonly boolean[];
+    onDeleted?: () => void;
 };
 
 function ThumbnailImage(props: ComponentProps<typeof NextImage>) {
@@ -338,7 +354,7 @@ function ThumbnailImage(props: ComponentProps<typeof NextImage>) {
 }
 
 // xem nhiều ảnh 
-export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions }: ViewImageMultiProps) {
+export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions, onDeleted }: ViewImageMultiProps) {
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
     const deletionInFlight = useRef(false);
     const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
@@ -414,6 +430,7 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
             } else if (currentIndex === filePaths.length - 1) {
                 setCurrentIndex(currentIndex - 1);
             }
+            onDeleted?.();
         } catch (error) {
             console.error("Lỗi khi xóa ảnh:", error);
             setDeleteError("Không thể xóa ảnh. Vui lòng thử lại.");
@@ -463,29 +480,6 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
                                 border: "1px solid var(--color-border)"
                             }}
                         />
-
-                        {(deletePermissions?.[index] ?? deletePermission) && (
-                            <button
-                                type="button"
-                                onClick={() => handleDelete(index)}
-                                style={{
-                                    position: "absolute",
-                                    top: "-5px",
-                                    right: "-5px",
-                                    backgroundColor: "red",
-                                    color: "white",
-                                    border: "none",
-                                    borderRadius: "50%",
-                                    width: "20px",
-                                    height: "20px",
-                                    cursor: "pointer",
-                                    fontSize: "12px",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center"
-                                }}
-                            >✕</button>
-                        )}
                     </div>
                 ))}
             </div>
@@ -493,6 +487,9 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
             {/* 2. Trạng thái Full (Modal) */}
             {isOpen && filePaths[currentIndex] && (
                 <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Xem ảnh minh chứng"
                     onClick={() => setIsOpen(false)}
                     style={{
                         position: "fixed",
@@ -513,7 +510,10 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
                             type="button"
                             className={styles.uploadBtn}
                             disabled={isDeletingId === photoIds[currentIndex]}
-                            onClick={() => handleDelete(currentIndex)}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(currentIndex);
+                            }}
                             style={{
                                 backgroundColor: "rgba(255, 50, 50, 0.6)",
                                 color: "white",
