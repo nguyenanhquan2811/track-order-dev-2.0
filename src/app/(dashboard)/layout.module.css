@@ -22,6 +22,16 @@
   padding: 1.5rem;
 }
 
+/* Dashboard rows and report drill-downs both use the entire available width. */
+.shell:has([data-dashboard-view]) > aside[aria-label="Cụm phím tắt tiện ích"] {
+  position: static;
+  grid-column: -2 / -1;
+  flex-direction: row;
+  justify-content: flex-end;
+  align-self: end;
+  margin: 0 12px max(12px, env(safe-area-inset-bottom));
+}
+
 @media (max-width: 768px) {
   .shell {
     grid-template-columns: 1fr;

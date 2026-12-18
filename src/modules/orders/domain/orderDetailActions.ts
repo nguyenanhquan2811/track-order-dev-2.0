@@ -45,6 +45,7 @@ export function isTransitionAllowedByProduction(params: {
 }
 
 export type OrderActionTaskId =
+  | "check_stock"
   | "finish"
   | "pickup"
   | "start"
@@ -399,6 +400,20 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
       blockedReasons: [],
       requiredPhotoTypes: [],
       missingSource: "transition_no_stock",
+    });
+  }
+
+  // Dashboard links to this read-only chooser. Selecting a branch only changes
+  // local task selection; the existing prepare/missing command remains explicit.
+  if (input.orderStatus === OrderStatus.CREATED && tasks.some((task) => task.id === "prepare" || task.id === "missing")) {
+    tasks.push({
+      id: "check_stock",
+      label: "Kiểm tra hàng",
+      group: "status",
+      riskLevel: "normal",
+      blocked: false,
+      blockedReasons: [],
+      requiredPhotoTypes: [],
     });
   }
 

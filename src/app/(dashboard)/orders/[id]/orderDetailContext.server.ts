@@ -34,6 +34,12 @@ import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import type { ShipperOption } from "./DeliveryActions";
 import type { VehicleOption } from "@/modules/vehicles/types";
 
+type ProductionTaskAction = "CREATE_CUT_ORDER" | "CONFIRM_SUPPLIER_ORDER" | "START_PULLING"
+  | "RECEIPT_AND_CONFIRM" | "START_CUTTING" | "FINISH_CUTTING";
+type ProductionTaskSelection =
+  | { kind: "selected"; action: ProductionTaskAction }
+  | { kind: "unavailable"; requestedTask: string };
+
 export function sanitizeInternalReturnTo(raw: unknown, fallback = "/orders"): string {
   if (typeof raw !== "string") return fallback;
   if (raw !== raw.trim() || !/^\/(?![/\\])[^\r\n\t\\]*$/.test(raw)) return fallback;
@@ -43,12 +49,32 @@ export function sanitizeInternalReturnTo(raw: unknown, fallback = "/orders"): st
   return raw;
 }
 
+function resolveProductionTaskSelection(raw: unknown, detail: Omit<ProductionDetail, "history">): ProductionTaskSelection | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string") return { kind: "unavailable", requestedTask: "" };
+  const tasks: Record<string, { action: ProductionTaskAction; allowed: readonly string[] }> = {
+    cut: { action: "CREATE_CUT_ORDER", allowed: ["CREATE_CUT_ORDER"] },
+    supplier: { action: "CONFIRM_SUPPLIER_ORDER", allowed: ["CONFIRM_SUPPLIER_ORDER"] },
+    pulling: { action: "START_PULLING", allowed: ["START_PULLING"] },
+    stock: { action: "RECEIPT_AND_CONFIRM", allowed: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"] },
+    cutting_start: { action: "START_CUTTING", allowed: ["START_CUTTING"] },
+    cutting_finish: { action: "FINISH_CUTTING", allowed: ["FINISH_CUTTING"] },
+  };
+  const requested = tasks[raw];
+  if (!requested || !requested.allowed.some((action) => detail.allowedActions.includes(action as never))) {
+    return { kind: "unavailable", requestedTask: raw };
+  }
+  return { kind: "selected", action: requested.action };
+}
+
 export type OrderDetailContextResult =
   | { found: false; returnTo: string }
   | {
       found: true;
       access: "production-only";
       returnTo: string;
+      fromDashboard: boolean;
+      actionTaskSelection?: ProductionTaskSelection;
       order: { id: number; version: number; orderCode: string };
       productionDetail: Omit<ProductionDetail, "history">;
       supplierCatalog: SupplierCatalog | undefined;
@@ -101,6 +127,7 @@ export async function loadOrderDetailContext(
     ? taskReturn(resolvedSearchParams.returnTo, orderId) : null;
   const dashboardTarget = Number.isSafeInteger(orderId) && orderId > 0
     ? dashboardReturn(resolvedSearchParams.returnTo, orderId) : null;
+  const fromDashboard = taskTarget !== null || dashboardTarget !== null;
   const returnTo = taskTarget ?? dashboardTarget ?? sanitizeInternalReturnTo(resolvedSearchParams.returnTo);
 
   const orderResult = await getOrderByIdScoped(actor, orderId);
@@ -117,8 +144,13 @@ export async function loadOrderDetailContext(
       ...safeProductionData,
       salesOrder: null,
     };
+    const actionTaskSelection = options.includeActionData
+      ? resolveProductionTaskSelection(resolvedSearchParams.task, productionDetail)
+      : undefined;
     let supplierCatalog: SupplierCatalog | undefined;
-    if (options.includeActionData && productionDetail.allowedActions.includes("CONFIRM_SUPPLIER_ORDER")) {
+    if (options.includeActionData && actionTaskSelection?.kind !== "unavailable" &&
+      (!actionTaskSelection || actionTaskSelection.action === "CONFIRM_SUPPLIER_ORDER") &&
+      productionDetail.allowedActions.includes("CONFIRM_SUPPLIER_ORDER")) {
       const capabilities = await getProductionCapabilities();
       const supplierParams: ProductionSearchParams = {
         view: resolvedSearchParams.view,
@@ -138,6 +170,8 @@ export async function loadOrderDetailContext(
       found: true,
       access: "production-only",
       returnTo,
+      fromDashboard,
+      actionTaskSelection,
       order: {
         id: productionDetail.orderId,
         version: productionDetail.orderVersion,
@@ -358,7 +392,7 @@ export async function loadOrderDetailContext(
     access: "full",
     actorId: actor.id,
     returnTo,
-    fromDashboard: dashboardTarget !== null,
+    fromDashboard,
     order,
     photosWithCapabilities,
     photosByType,

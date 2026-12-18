@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import styles from "./page.module.css";
 import { getDashboardStats } from "@/modules/orders/queries";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireActor } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
@@ -25,6 +25,9 @@ import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
 import DashboardViewSelector from "./DashboardViewSelector";
 import { vietnamDashboardDateRange } from "@/shared/utils/timezone";
+import { MyWork } from "./tasks/MyWork";
+import WorkLoading from "./tasks/loading";
+import { taskHref } from "./taskLocation";
 
 type ChartSegment = {
   label: string;
@@ -146,17 +149,31 @@ export default async function DashboardHomePage({
   const actor = await requireActor();
   const canViewOrderDashboard = authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined).allowed;
   const canViewProductionDashboard = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed;
-  if (!canViewOrderDashboard && !canViewProductionDashboard) notFound();
+  const canViewWork = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined).allowed
+    || authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.VIEW_QUEUE, { kind: "queue" }).allowed;
+  const canViewOverview = canViewOrderDashboard || canViewProductionDashboard;
+  if (!canViewOverview && !canViewWork) notFound();
   const params = await searchParams;
+  const { dates, work } = dashboardLocation(params);
+  const showWork = scalar(params.work) === "1";
+  if (showWork && !canViewWork) notFound();
+  if (!showWork && !canViewOverview) redirect(taskHref(work, dates));
+
   return (
-    <>
+    <div className={styles.dashboardViews} data-dashboard-view={showWork ? "work" : "overview"}>
       <DashboardRealtimeRefresh />
-      <DashboardViewSelector monitoring={<Suspense fallback={<DashboardLoading title="Giám sát vận hành" />}>
-        <ProductionDashboardView mode="monitoring" searchParams={params} embedded />
-      </Suspense>} overview={<Suspense fallback={<DashboardLoading title="Tổng quan vận hành" />}>
-        {canViewOrderDashboard ? <OrderOverview actor={actor} params={params} /> : <ProductionDashboardView mode="overview" searchParams={params} embedded />}
-      </Suspense>} />
-    </>
+      <DashboardViewSelector current={showWork ? "work" : "overview"} dates={dates}
+        canOverview={canViewOverview} workHref={canViewWork ? taskHref(showWork ? work : {}, dates) : null}
+        canMonitor={canViewProductionDashboard} />
+      {showWork ? <Suspense key="work" fallback={<WorkLoading />}>
+        <MyWork params={params} dates={dates} />
+      </Suspense> : <div className={styles.overviewStack}>
+        <h1 className={styles.title}><Layers size={26} className={styles.titleIcon} aria-hidden="true" />Tổng quan vận hành</h1>
+        <Suspense fallback={<DashboardLoading title="Báo cáo vận hành" />}>
+          {canViewOrderDashboard ? <OrderOverview actor={actor} params={dates} /> : <ProductionDashboardView mode="overview" searchParams={dates} embedded />}
+        </Suspense>
+      </div>}
+    </div>
   );
 }
 
@@ -174,13 +191,13 @@ async function OrderOverview({ actor, params }: {
 
   const stats = await getDashboardStats(actor, startInclusive, endExclusive).catch(() => null);
   if (!stats) {
-    const { dates, work } = dashboardLocation(params);
+    const { dates } = dashboardLocation(params);
     return (
       <section className={styles.page}>
         <header className={styles.hero}>
-          <h1 className={styles.title}>Tổng quan vận hành</h1>
+          <h2 className={styles.title}>Báo cáo đơn hàng</h2>
           <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} defaultPeriod={period} />
-          <p role="alert">Không thể tải báo cáo. <a href={dashboardHref("/", dates, work)}>Thử lại</a></p>
+          <p role="alert">Không thể tải báo cáo. <a href={dashboardHref("/", dates, {})}>Thử lại</a></p>
         </header>
       </section>
     );
@@ -253,10 +270,7 @@ async function OrderOverview({ actor, params }: {
       <header className={styles.hero}>
         <div className={styles.heroInfo}>
           <p className={styles.eyebrow}>Theo dõi đơn hàng</p>
-          <h1 className={styles.title}>
-            <Layers size={26} className={styles.titleIcon} />
-            Tổng quan vận hành
-          </h1>
+          <h2 className={styles.title}>Báo cáo đơn hàng</h2>
           <p className={styles.description}>
             Xin chào <strong>{actor.name}</strong>. Xem nhanh khối lượng đơn, trạng thái hiện tại và các việc cần ưu tiên.
           </p>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { productionStageLabel } from "../production/productionPresentation";
 import { ProductionFeedback } from "../production/ProductionFeedback";
+import { isTaskReturnHref } from "./orderDetailNavigation";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { ProductionOnlyActions } from "./ProductionOnlyActions";
 import styles from "./orderDetailUx.module.css";
@@ -9,7 +10,7 @@ import styles from "./orderDetailUx.module.css";
 type ProductionOnlyContext = Extract<OrderDetailContextResult, { found: true; access: "production-only" }>;
 
 function returnLabel(returnTo: string) {
-  if (/^\/tasks(?:[?#]|$)/.test(returnTo)) return "Công việc của tôi";
+  if (isTaskReturnHref(returnTo)) return "Công việc của tôi";
   if (/^\/orders\/production(?:[?#]|$)/.test(returnTo)) return "Hàng chờ sản xuất";
   return "Đơn hàng";
 }
@@ -63,7 +64,21 @@ export function ProductionOnlyOrderDetailFrame({
           )}
         </header>
 
-        {showActions ? (
+        {showActions && ctx.actionTaskSelection?.kind === "unavailable" ? (
+          <section className={styles.card} role="alert">
+            <div className={styles.cardTitle}>
+              <h2>Thao tác không còn khả dụng</h2>
+            </div>
+            <div className={`${styles.cardInner} ${styles.stack}`}>
+              <p className={styles.flag}>Công việc được yêu cầu không còn hợp lệ cho lượt sản xuất hiện tại. Không có biểu mẫu thay thế nào được mở.</p>
+              <div>
+                <Link href={returnTo} className={styles.primaryBtn} prefetch={false}>
+                  <ArrowLeft size={16} aria-hidden="true" /> {returnLabel(returnTo)}
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : showActions ? (
           <ProductionOnlyActions
             orderId={order.id}
             orderCode={order.orderCode}
@@ -71,6 +86,8 @@ export function ProductionOnlyOrderDetailFrame({
             detail={productionDetail}
             supplierCatalog={ctx.supplierCatalog}
             detailHref={detailHref}
+            returnHref={ctx.fromDashboard ? returnTo : detailHref}
+            onlyAction={ctx.actionTaskSelection?.kind === "selected" ? ctx.actionTaskSelection.action : undefined}
           />
         ) : (
           <section className={styles.card} aria-labelledby="production-only-detail-title">

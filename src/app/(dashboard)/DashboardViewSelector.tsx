@@ -1,24 +1,26 @@
-"use client";
-
-import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { dashboardHref } from "./dashboardLocation";
 import styles from "./page.module.css";
 
-export default function DashboardViewSelector({ monitoring, overview }: {
-  monitoring: ReactNode;
-  overview: ReactNode;
+export default function DashboardViewSelector({ current, canOverview, workHref, canMonitor, dates }: {
+  current: "overview" | "work";
+  canOverview: boolean;
+  workHref: string | null;
+  canMonitor: boolean;
+  dates: Record<string, string>;
 }) {
-  const [view, setView] = useState<"monitoring" | "overview">("monitoring");
+  if (!canMonitor && !(canOverview && workHref)) return null;
 
-  return <div className={styles.dashboardViews}>
-    <div className={styles.viewSelector} role="group" aria-label="Chọn nội dung vận hành">
-      <button type="button" aria-pressed={view === "monitoring"} onClick={() => setView("monitoring")}>
-        Giám sát vận hành
-      </button>
-      <button type="button" aria-pressed={view === "overview"} onClick={() => setView("overview")}>
-        Tổng quan vận hành
-      </button>
+  return <nav className={styles.viewNav} aria-label="Màn hình Dashboard">
+    <div className={styles.viewSelector}>
+      {canOverview && <Link href={dashboardHref("/", dates, {})} prefetch={false}
+        aria-current={current === "overview" ? "page" : undefined}>Tổng quan</Link>}
+      {workHref && <Link href={workHref} prefetch={false}
+        aria-current={current === "work" ? "page" : undefined}>Công việc của tôi</Link>}
     </div>
-    <div hidden={view !== "monitoring"}>{monitoring}</div>
-    <div hidden={view !== "overview"}>{overview}</div>
-  </div>;
+    {canMonitor && <Link className={styles.monitorLink} href={dashboardHref("/monitoring", dates, {})} prefetch={false}>
+      Giám sát <ArrowUpRight size={14} aria-hidden="true" />
+    </Link>}
+  </nav>;
 }

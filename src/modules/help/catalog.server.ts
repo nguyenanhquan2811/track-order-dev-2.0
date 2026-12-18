@@ -23,7 +23,9 @@ export const HELP_ARTICLES: readonly Article[] = [
         title: "Tìm chức năng",
         steps: [
           "Trên máy tính, dùng menu điều hướng. Trên điện thoại, mở nút menu để chọn màn hình.",
-          "Nếu có mục **Công việc của tôi**, chọn Cần xử lý, Chờ phối hợp hoặc Đã làm hôm nay. Tìm mã đơn rồi chọn Mở đơn để xem chi tiết trước khi thao tác. Đã làm hôm nay đếm lượt xử lý của bạn theo giờ Việt Nam, không phải số đơn.",
+          "Trong **Dashboard**, chọn **Tổng quan** để xem báo cáo hoặc **Công việc của tôi** để xem danh sách riêng. Nếu tài khoản chỉ có quyền xem việc, danh sách mở thẳng. **Giám sát** là màn riêng và chỉ xuất hiện khi có quyền.",
+          "Trong **Công việc của tôi**, dùng bốn thẻ **Cần xử lý**, **Quá hạn**, **Chờ phối hợp** và **Đã làm hôm nay** để đổi nhóm. **Quá hạn** chỉ hiện phần việc cần xử lý đã quá hạn. Khi chọn thẻ, mã đang tìm được giữ lại và danh sách về trang đầu. Dùng ô tìm mã hoặc mở **Lọc** để chọn công đoạn và mức hạn; dòng **Đang lọc** cho biết điều kiện đã áp dụng.",
+          "Chọn mã đơn để xem chi tiết; ở nhóm **Cần xử lý**, chọn hành động kế tiếp (ví dụ **Kiểm tra hàng**, **Nhập kho** hoặc **Bắt đầu giao**) để mở thẳng công đoạn được phép. **Đã làm hôm nay** đếm lượt xử lý của bạn theo giờ Việt Nam, không phải số đơn.",
           "Mở **Hướng dẫn sử dụng** và tìm theo việc cần làm, ví dụ: nhận đơn, ảnh giao hàng hoặc thông báo.",
           "Chọn một bài, đọc điều kiện hoặc khung lưu ý trước rồi làm theo các bước. Nếu bài có liên kết chức năng ở cuối, dùng liên kết đó để mở màn hình tương ứng."]
       },

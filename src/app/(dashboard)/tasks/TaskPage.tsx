@@ -2,14 +2,13 @@ import type { ReactNode } from "react";
 import { CircleAlert, LockKeyhole } from "lucide-react";
 import styles from "./page.module.css";
 
-export function TaskPage({ children, description }: { children: ReactNode; description?: string }) {
-  return <main className={styles.page} aria-labelledby="tasks-title">
+export function TaskPage({ children }: { children: ReactNode }) {
+  return <section id="my-work" className={styles.page} aria-labelledby="tasks-title">
     <header className={styles.heading}>
       <h1 id="tasks-title" tabIndex={-1}>Công việc của tôi</h1>
-      {description && <p>{description}</p>}
     </header>
     {children}
-  </main>;
+  </section>;
 }
 
 export function TaskState({ kind, children }: { kind: "denied" | "error"; children?: ReactNode }) {

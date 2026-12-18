@@ -5,36 +5,54 @@
   gap: 1rem;
 }
 
+.viewNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .viewSelector {
   display: flex;
   width: fit-content;
   max-width: 100%;
-  gap: 0.25rem;
-  padding: 0.25rem;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
-.viewSelector button {
+.viewSelector a, .monitorLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 0.6rem 1rem;
-  border: 0;
+  padding: 0.35rem 0.85rem;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-muted);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 700;
-  cursor: pointer;
+  text-align: center;
+  line-height: 1.2;
 }
 
-.viewSelector button[aria-pressed="true"] {
+.viewSelector a[aria-current="page"] {
   background: var(--color-primary);
   color: white;
 }
 
-.viewSelector button:focus-visible {
+.monitorLink {
+  flex: none;
+  gap: 3px;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.viewNav a:focus-visible {
   outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -612,15 +630,19 @@
   }
 }
 
-@media (max-width: 480px) {
-  .viewSelector { width: 100%; }
+@media (max-width: 768px) {
+  .dashboardViews { gap: 0.55rem; padding: 0.5rem 0.75rem 0; }
+}
 
-  .viewSelector button {
-    flex: 1 1 0;
+@media (max-width: 480px) {
+  .viewSelector { flex: 1; }
+
+  .viewSelector a {
+    flex: 1 1 auto;
     min-width: 0;
-    padding-inline: 0.4rem;
-    font-size: 0.8rem;
   }
+
+  .viewSelector a, .monitorLink { padding-inline: 0.35rem; font-size: 0.8rem; }
 
   .actionCard {
     min-height: 82px;
@@ -668,4 +690,10 @@
   .chartFooter>span:last-child {
     text-align: left;
   }
+}
+
+.overviewStack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
 }

@@ -83,6 +83,7 @@ function taskIcon(taskId: OrderActionTaskId) {
       return <FileText size={17} />;
     case "photos":
       return <Camera size={17} />;
+    case "check_stock":
     case "pulling":
     case "stock":
     case "cutting_start":
@@ -117,9 +118,10 @@ type WorkspaceProps = {
   ctx: FoundContext;
   detailHref: string;
   requestExitRef: RefObject<((href: string) => void) | null>;
+  onExitToDetail?: () => void;
 };
 
-export function OrderActionsWorkspace({ ctx, detailHref, requestExitRef }: WorkspaceProps) {
+export function OrderActionsWorkspace({ ctx, detailHref, requestExitRef, onExitToDetail }: WorkspaceProps) {
   const { order } = ctx;
   const serverDeliverySnapshot: DeliverySnapshot = {
     deliveryAddress: order.deliveryAddress?.trim() || null,
@@ -133,12 +135,17 @@ export function OrderActionsWorkspace({ ctx, detailHref, requestExitRef }: Works
       initialVersion={order.version}
       initialDeliverySnapshot={serverDeliverySnapshot}
     >
-      <OrderActionsWorkspaceBody ctx={ctx} detailHref={detailHref} requestExitRef={requestExitRef} />
+      <OrderActionsWorkspaceBody
+        ctx={ctx}
+        detailHref={detailHref}
+        requestExitRef={requestExitRef}
+        onExitToDetail={onExitToDetail}
+      />
     </OrderActionPanelProvider>
   );
 }
 
-function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: WorkspaceProps) {
+function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDetail }: WorkspaceProps) {
   const router = useRouter();
   const { order, returnTo, tasks, defaultTaskSelection, productionPresentation } = ctx;
   const {
@@ -246,6 +253,14 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
     [isAnyWorkspaceDirty, selectedTaskId, switchTaskImmediate],
   );
 
+  const navigateExit = useCallback((href: string) => {
+    if (href === detailHref && onExitToDetail) {
+      onExitToDetail();
+      return;
+    }
+    router.push(href);
+  }, [detailHref, onExitToDetail, router]);
+
   const requestExit = useCallback((href: string) => {
     if (isSubmitting) return;
     if (isAnyWorkspaceDirty) {
@@ -253,8 +268,8 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
       return;
     }
     markClean();
-    router.push(href);
-  }, [isAnyWorkspaceDirty, isSubmitting, markClean, router]);
+    navigateExit(href);
+  }, [isAnyWorkspaceDirty, isSubmitting, markClean, navigateExit]);
 
   useEffect(() => {
     requestExitRef.current = requestExit;
@@ -415,6 +430,24 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
   })();
 
   const renderTaskPanelBody = (task: OrderActionTask) => {
+    if (task.id === "check_stock") {
+      const prepare = tasks.some((candidate) => candidate.id === "prepare");
+      const missing = tasks.some((candidate) => candidate.id === "missing");
+      return (
+        <div className={styles.stack}>
+          <p className={styles.flag}>Chọn hướng xử lý sau khi kiểm tra hàng. Chọn hướng không thực hiện lệnh ghi.</p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {prepare && <button type="button" className={styles.secondaryBtn} onClick={() => requestTaskSwitch("prepare")}>
+              Có hàng · Soạn hàng
+            </button>}
+            {missing && <button type="button" className={styles.secondaryBtn} onClick={() => requestTaskSwitch("missing")}>
+              Thiếu hàng · Báo thiếu
+            </button>}
+          </div>
+        </div>
+      );
+    }
+
     if (task.id === "dispatch" || task.id === "vehicle") {
       return (
         <div className={styles.stack}>
@@ -431,6 +464,10 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
             initialDispatchNote={order.dispatchNote}
             vehicleOnly={task.id === "vehicle"}
             exactVersion={exactVersion}
+            onSavedSuccess={() => {
+              markClean();
+              router.replace(workspaceBackHref);
+            }}
             onUncertainSave={() => setNeedsMutationReadback(true)}
             onDirtyChange={setChildDirty}
           />
@@ -644,7 +681,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
           onDirtyChange={setChildDirty}
           onCompleted={() => {
             markClean();
-            router.replace(detailHref);
+            router.replace(workspaceBackHref);
             router.refresh();
           }}
         />
@@ -665,7 +702,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
           onUploadingChange={handleUploadStateChange}
           onSuccess={() => {
             markClean();
-            router.replace(detailHref);
+            router.replace(workspaceBackHref);
             router.refresh();
           }}
         />
@@ -811,7 +848,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
             setChildDirty(false);
             markClean();
             if (next.kind === "exit") {
-              router.push(next.href);
+              navigateExit(next.href);
             } else {
               switchTaskImmediate(next.taskId);
             }
@@ -829,7 +866,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
               Tài khoản của bạn hiện không có thao tác khả dụng cho đơn hàng ở trạng thái này.
             </p>
             <div>
-              <button type="button" className={styles.primaryBtn} onClick={() => requestExit(detailHref)}>
+              <button type="button" className={styles.primaryBtn} onClick={() => requestExit(workspaceBackHref)}>
                 Về chi tiết đơn
               </button>
             </div>
@@ -924,7 +961,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
                         <span>{t.label}</span>
                       </button>
                     ))}
-                    <button type="button" className={styles.plainBtn} onClick={() => requestExit(detailHref)}>
+                    <button type="button" className={styles.plainBtn} onClick={() => requestExit(workspaceBackHref)}>
                       Về chi tiết đơn
                     </button>
                   </div>

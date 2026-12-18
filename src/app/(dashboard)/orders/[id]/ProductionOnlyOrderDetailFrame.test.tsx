@@ -5,13 +5,16 @@ import { ProductionOnlyOrderDetailFrame } from "./ProductionOnlyOrderDetailFrame
 
 vi.mock("../production/ProductionFeedback", () => ({ ProductionFeedback: () => null }));
 vi.mock("./ProductionOnlyActions", () => ({
-  ProductionOnlyActions: ({ detailHref }: { detailHref: string }) => <div>Action detail: {detailHref}</div>,
+  ProductionOnlyActions: ({ detailHref, returnHref, onlyAction }: { detailHref: string; returnHref: string; onlyAction?: string }) => (
+    <div>Action detail: {detailHref} · return: {returnHref} · action: {onlyAction}</div>
+  ),
 }));
 
 const ctx = {
   found: true,
   access: "production-only",
-  returnTo: "/tasks?group=waiting&q=BH42#order-42",
+  returnTo: "/?work=1&group=waiting&q=BH42#order-42",
+  fromDashboard: true,
   order: { id: 42, version: 7, orderCode: "BH00042" },
   productionDetail: {
     orderId: 42,
@@ -43,9 +46,26 @@ describe("ProductionOnlyOrderDetailFrame", () => {
   });
 
   it("keeps return context when entering and leaving the action view", () => {
-    const html = renderToStaticMarkup(<ProductionOnlyOrderDetailFrame ctx={ctx} showActions />);
+    const html = renderToStaticMarkup(<ProductionOnlyOrderDetailFrame
+      ctx={{ ...ctx, actionTaskSelection: { kind: "selected", action: "CONFIRM_SUPPLIER_ORDER" } }}
+      showActions
+    />);
 
-    expect(html).toContain("Action detail: /orders/42?returnTo=%2Ftasks%3Fgroup%3Dwaiting%26q%3DBH42%23order-42");
+    expect(html).toContain("Action detail: /orders/42?returnTo=%2F%3Fwork%3D1%26group%3Dwaiting%26q%3DBH42%23order-42");
+    expect(html).toContain("return: /?work=1&amp;group=waiting&amp;q=BH42#order-42");
+    expect(html).toContain("action: CONFIRM_SUPPLIER_ORDER");
     expect(html).not.toContain("Xử lý sản xuất");
+  });
+
+  it("does not substitute another limited form for an invalid or stale task hint", () => {
+    const html = renderToStaticMarkup(<ProductionOnlyOrderDetailFrame
+      ctx={{ ...ctx, actionTaskSelection: { kind: "unavailable", requestedTask: "pulling" } }}
+      showActions
+    />);
+
+    expect(html).toContain("Thao tác không còn khả dụng");
+    expect(html).toContain("Không có biểu mẫu thay thế nào được mở");
+    expect(html).toContain("Công việc của tôi");
+    expect(html).not.toContain("Action detail:");
   });
 });

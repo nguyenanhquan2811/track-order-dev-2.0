@@ -62,7 +62,7 @@ export default async function DashboardLayout({
     .filter(([href, action]) => authorizeBusinessAction(actor, action, undefined).allowed && !(href.includes("ownByMe=own") && actionNeededAllowed))
     .map(([href]) => href),
   ...(productionDashboardAllowed ? ["/", "/monitoring"] : []),
-  ...(productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed ? ["/tasks"] : []),
+  ...(productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed ? ["/"] : []),
   ...(productionNavAllowed ? ["/orders/production"] : [])])] : [];
 
   return (

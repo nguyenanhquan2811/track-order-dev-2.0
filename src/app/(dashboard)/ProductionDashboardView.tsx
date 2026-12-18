@@ -1,15 +1,13 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { getProductionDashboard } from "@/modules/orders/productionQueries";
 import {
-  getMyWork, type DashboardSla, type DashboardWorkGroup,
+  getDashboardWork, type DashboardSla, type DashboardWorkGroup,
   type DashboardWorkInput, type DashboardWorkStage,
 } from "@/modules/orders/queries";
 
 import { vietnamDashboardDateRange } from "@/shared/utils/timezone";
 import DashboardDateFilter from "./DashboardDateFilter";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
-import { taskHref } from "./taskLocation";
 import { dashboardHref, dashboardLocation, GROUP_LABELS, SLA_LABELS, STAGE_LABELS, type DashboardSearchParams } from "./dashboardLocation";
 import styles from "./dashboard-monitoring.module.css";
 
@@ -70,13 +68,13 @@ async function Summary({ dates, retryHref }: { dates: Record<string, string>; re
   </>;
 }
 
-async function MonitorQueue({ work, path, dates }: {
-  work: DashboardWorkInput; path: "/" | "/monitoring"; dates: Record<string, string>;
+async function MonitorQueue({ work, dates }: {
+  work: DashboardWorkInput; dates: Record<string, string>;
 }) {
   const { q, stage, sla, group = "needs" } = work;
-  const hrefFor = (params: DashboardWorkInput) => dashboardHref(path, dates, params);
+  const hrefFor = (params: DashboardWorkInput) => dashboardHref("/monitoring", dates, params);
   const currentHref = hrefFor(work);
-  const data = await getMyWork(work).catch(() => null);
+  const data = await getDashboardWork(work).catch(() => null);
   if (!data) return <LoadError href={currentHref} />;
   const byDepartment = new Map<string, number>();
   for (const [step, count] of Object.entries(data.stageCounts) as [DashboardWorkStage, number][]) {
@@ -84,16 +82,17 @@ async function MonitorQueue({ work, path, dates }: {
   }
 
   return <>
-    <nav className={styles.summaryStrip} aria-label="Nhóm công việc">
+    <nav className={styles.summaryStrip} aria-label="Nhóm công việc giám sát">
       {(Object.keys(GROUP_LABELS) as DashboardWorkGroup[]).map((key) => (
-        <Link key={key} href={taskHref({ q, group: key })} prefetch={false} className={styles.slaFilter}>
+        <Link key={key} href={hrefFor({ q, group: key })} prefetch={false} className={styles.slaFilter}
+          aria-current={group === key ? "page" : undefined}>
           <span>{GROUP_LABELS[key]}</span><strong>{data.counts[key]}</strong>
         </Link>
       ))}
     </nav>
     {group !== "done" && <div className={styles.summaryStrip} aria-label="Số việc theo SLA">
       {(Object.keys(SLA_LABELS) as DashboardSla[]).map((key) => (
-        <Link key={key} href={taskHref({ q, group, stage, sla: key })} prefetch={false}
+        <Link key={key} href={hrefFor({ q, group, stage, sla: key })} prefetch={false}
           aria-current={sla === key ? "true" : undefined} className={`${styles.slaFilter} ${SLA_TONE[key]}`}>
           <span>{SLA_LABELS[key]}</span><strong>{data.slaCounts[key]}</strong>
         </Link>
@@ -106,9 +105,6 @@ async function MonitorQueue({ work, path, dates }: {
       </div>)}
       <p>Tổng theo nhóm, mã đơn và SLA đang lọc; gồm mọi bước phù hợp.</p>
     </details>}
-    <div><Link href={taskHref(work)} prefetch={false} className={styles.primaryLink}>
-      Công việc của tôi <ArrowRight size={16} aria-hidden="true" />
-    </Link></div>
   </>;
 }
 
@@ -116,17 +112,16 @@ export function ProductionDashboardView({ mode, searchParams = {}, embedded = fa
   mode: "overview" | "monitoring"; searchParams?: DashboardSearchParams; embedded?: boolean;
 }) {
   const { work, dates } = dashboardLocation(searchParams);
-  const path = embedded ? "/" : "/monitoring";
   return <section className={styles.page} id={mode === "monitoring" ? "giam-sat" : undefined}>
     {!embedded && <DashboardRealtimeRefresh />}
-    {!embedded && <Link href={dashboardHref("/", dates, work)} className={styles.secondaryLink}>← Về Dashboard</Link>}
+    {!embedded && <Link href={dashboardHref("/", dates, {})} prefetch={false} className={styles.secondaryLink}>← Về Dashboard</Link>}
     <header className={styles.hero}>
       <div>
         <p className={styles.eyebrow}>{mode === "overview" ? "Theo dõi sản xuất" : "Tóm tắt công việc"}</p>
-        {mode === "overview" ? <h1>Tổng quan vận hành</h1> : embedded ? <h2>Giám sát vận hành</h2> : <h1>Giám sát vận hành</h1>}
-        <p>{mode === "overview" ? "Thống kê sản xuất trong phạm vi được xem." : "Chọn nhóm để mở Công việc của tôi. Việc đang chờ bao gồm cả đơn từ ngày trước."}</p>
+        {mode === "overview" ? <h2>Báo cáo sản xuất</h2> : embedded ? <h2>Giám sát vận hành</h2> : <h1>Giám sát vận hành</h1>}
+        <p>{mode === "overview" ? "Thống kê sản xuất trong phạm vi được xem." : "Xem khối lượng trong phạm vi giám sát. Việc đang chờ bao gồm cả đơn từ ngày trước."}</p>
       </div>
     </header>
-    {mode === "overview" ? <Summary dates={dates} retryHref={dashboardHref("/", dates, work)} /> : <MonitorQueue work={work} path={path} dates={dates} />}
+    {mode === "overview" ? <Summary dates={dates} retryHref={dashboardHref("/", dates, {})} /> : <MonitorQueue work={work} dates={dates} />}
   </section>;
 }

@@ -8,6 +8,7 @@ import type { SupplierCatalog } from "../production/productionPageData";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { rememberHandoff } from "../production/ProductionFeedback";
+import { isTaskReturnHref } from "./orderDetailNavigation";
 import styles from "./orderDetailUx.module.css";
 
 type SafeProductionDetail = Omit<ProductionDetail, "history">;
@@ -19,6 +20,8 @@ export function ProductionOnlyActions({
   detail,
   supplierCatalog,
   detailHref,
+  returnHref,
+  onlyAction,
 }: {
   orderId: number;
   orderCode: string;
@@ -26,6 +29,8 @@ export function ProductionOnlyActions({
   detail: SafeProductionDetail;
   supplierCatalog?: SupplierCatalog;
   detailHref: string;
+  returnHref: string;
+  onlyAction?: import("../production/ProductionPanel").ProductionOnlyAction;
 }) {
   const router = useRouter();
 
@@ -67,13 +72,13 @@ export function ProductionOnlyActions({
       setConfirmExit(true);
       return;
     }
-    router.push(detailHref);
+    router.push(returnHref);
   };
 
   const discardAndExit = () => {
     setConfirmExit(false);
     markClean();
-    router.push(detailHref);
+    router.push(returnHref);
   };
 
   const preserveDraftOnSupplierSearch = (event: FormEvent<HTMLElement>) => {
@@ -95,7 +100,7 @@ export function ProductionOnlyActions({
       <div className={styles.cardTitle}>
         <h2 id="production-actions-title">Xử lý sản xuất · {orderCode}</h2>
         <button type="button" className={styles.plainBtn} onClick={requestExit}>
-          Về chi tiết
+          {isTaskReturnHref(returnHref) ? "Công việc của tôi" : returnHref === detailHref ? "Về chi tiết" : "Quay lại công việc"}
         </button>
       </div>
       <div className={styles.cardInner}>
@@ -105,11 +110,12 @@ export function ProductionOnlyActions({
           orderId={orderId}
           orderVersion={orderVersion}
           supplierCatalog={supplierCatalog}
+          onlyAction={onlyAction}
           onDirtyChange={setDirty}
           onCompleted={(message) => {
             rememberHandoff(orderId, message);
             markClean();
-            router.replace(detailHref);
+            router.replace(returnHref);
             router.refresh();
           }}
         />

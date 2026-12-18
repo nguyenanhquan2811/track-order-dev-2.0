@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { taskLocation, taskOrderHref, taskReturn } from "./taskLocation";
+import { dashboardReturn } from "./dashboardLocation";
 
 describe("personal work navigation", () => {
   it("round trips the selected row, search, stage, SLA and page through the preview", () => {
@@ -7,13 +8,21 @@ describe("personal work navigation", () => {
     const preview = new URL(taskOrderHref({ key: "order-9", orderId: 9 }, input), "https://local.invalid");
     expect(preview.pathname).toBe("/orders/9");
     expect([...preview.searchParams.keys()]).toEqual(["returnTo"]);
-    expect(taskReturn(preview.searchParams.get("returnTo"), 9)).toBe("/tasks?group=waiting&stage=PULLING&sla=overdue&q=BH+%26+10&cursor=77#order-9");
+    expect(taskReturn(preview.searchParams.get("returnTo"), 9)).toBe("/?work=1&group=waiting&stage=PULLING&sla=overdue&q=BH+%26+10&cursor=77#order-9");
   });
   it("retains history anchors but drops unrelated filters, identity overrides and forged anchors", () => {
-    expect(taskReturn("/tasks?group=done&actor=9&stage=CUT&sla=overdue#p-abc-1", 7)).toBe("/tasks?group=done#p-abc-1");
-    expect(taskReturn("/tasks?cursor=-1&q=x&q=y&caseId=7#order-99", 7)).toBe("/tasks#order-7");
+    expect(taskReturn("/tasks?group=done&actor=9&stage=CUT&sla=overdue#p-abc-1", 7)).toBe("/?work=1&group=done#p-abc-1");
+    expect(taskReturn("/tasks?cursor=-1&q=x&q=y&caseId=7#order-99", 7)).toBe("/?work=1#order-7");
+    expect(taskReturn("/?work=1&group=done#order-7", 7)).toBe("/?work=1&group=done#tasks-title");
+    expect(taskReturn("/?work=1&group=waiting#p-abc", 7)).toBe("/?work=1&group=waiting#order-7");
   });
-  it.each(["//outside.invalid/tasks", "https://outside.invalid/tasks", "/tasks/../admin", "/tasks\\x", "/tasks\n", ["/tasks"]])("rejects a non-canonical destination %j", raw => {
+  it("preserves only validated report dates without mixing monitoring filters", () => {
+    expect(taskReturn("/?work=1&q=one%00two&monitor=1&period=custom&startDate=2026-12-18&endDate=2026-02-31", 7))
+      .toBe("/?work=1&period=custom&startDate=2026-12-18#order-7");
+    expect(dashboardReturn("/?work=0&work=1", 7)).toBeNull();
+    expect(dashboardReturn("/monitoring?group=waiting", 7)).toBe("/monitoring?group=waiting#order-7");
+  });
+  it.each(["//outside.invalid/tasks", "https://outside.invalid/tasks", "/tasks/../admin", "/tasks/%2e%2e", "/%74asks", "/tasks\\x", "/tasks\n", "/?work=1&work=1", "/?work=0", "/?q=BH", ["/tasks"]])("rejects a non-canonical destination %j", raw => {
     expect(taskReturn(raw, 7)).toBeNull();
   });
 });

@@ -63,6 +63,10 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
       }),
     );
     expect(withoutF01.some((t) => t.id === "missing")).toBe(false);
+    expect(withoutF01.some((t) => t.id === "check_stock")).toBe(true);
+    expect(resolveDefaultOrderTask(withoutF01, "check_stock")).toEqual({ kind: "selected", taskId: "check_stock" });
+    expect(withF01.some((t) => t.id === "check_stock")).toBe(true);
+    expect(resolveDefaultOrderTask(withF01, "check_stock")).toEqual({ kind: "selected", taskId: "check_stock" });
   });
 
   it("X3: locks dispatch task when DELIVERING and actor can only assign driver", () => {
@@ -197,6 +201,10 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
     expect(resolveDefaultOrderTask(riskyOnly, "dispatch")).toEqual({
       kind: "unavailable",
       requestedTask: "dispatch",
+    });
+    expect(resolveDefaultOrderTask(riskyOnly, "check_stock")).toEqual({
+      kind: "unavailable",
+      requestedTask: "check_stock",
     });
     expect(resolveDefaultOrderTask(riskyOnly, "reopen")).toEqual({
       kind: "selected",

@@ -2,7 +2,8 @@ import type { DashboardSla, DashboardWorkGroup, DashboardWorkInput, DashboardWor
 import { isValidVietnamDate } from "@/shared/utils/timezone";
 
 export type DashboardSearchParams = Record<string, string | string[] | undefined>;
-export const scalar = (value: string | string[] | undefined) => typeof value === "string" ? value : undefined;
+export const scalar = (value: string | string[] | undefined) =>
+  typeof value === "string" && !/[\u0000-\u001f\u007f]/u.test(value) ? value : undefined;
 export const STAGE_LABELS: Record<DashboardWorkStage, string> = {
   CREATED: "Kiểm tra hàng (Điều phối)",
   PREPARING: "Hoàn tất soạn hàng",
@@ -60,6 +61,7 @@ export function dashboardReturn(raw: unknown, orderId: number) {
   if (path !== "/" && path !== "/monitoring") return null;
   const url = new URL(raw, "https://local.invalid");
   if (url.pathname !== path) return null;
+  if (path === "/" && url.searchParams.has("work")) return null;
   const { work, dates } = dashboardLocation(Object.fromEntries(url.searchParams));
   if (!url.searchParams.has("group")) delete work.group;
   return dashboardHref(path, dates, work, orderId);

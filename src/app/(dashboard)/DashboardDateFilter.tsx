@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type { DashboardPeriod } from "@/shared/utils/timezone";
 import styles from "./dashboard-monitoring.module.css";
 
@@ -8,12 +8,8 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate, 
   defaultStartDate: string; defaultEndDate: string; defaultPeriod: DashboardPeriod;
 }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   function setPeriod(period: string, start?: string, end?: string) {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("period", period);
-    params.delete("startDate");
-    params.delete("endDate");
+    const params = new URLSearchParams({ period });
     if (start) params.set("startDate", start);
     if (end) params.set("endDate", end);
     router.push(`/?${params}`, { scroll: false });

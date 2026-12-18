@@ -1,9 +1,11 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
+import type { OrderDelivery, OrderType, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
-import { AuthorizationError, requireActor } from "@/modules/authz";
+import { AuthorizationError, requireActor, type Actor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS as A, type ProductionRecordContext, type ProductionStage } from "@/lib/authorization/business-actions";
 import { vietnamDateRange } from "@/shared/utils/timezone";
 import { and, or, dashboardWorkPolicy, dashboardWorkSelect, WORK_STAGES, type WorkStage } from "./dashboardWorkPolicy";
 
@@ -37,6 +39,35 @@ export type DashboardWorkResult = {
   matchedCount: number;
   items: DashboardWorkItem[];
   nextCursor: number | null;
+};
+
+export type IdentityLine =
+  | { kind: "customer"; value: string }
+  | { kind: "address"; value: string }
+  | { kind: "cutOrder"; value: string }
+  | { kind: "supplier"; value: string }
+  | { kind: "cycle"; value: string }
+  | { kind: "originalDeadline"; value: string }
+  | { kind: "requestedSla"; value: string }
+  | { kind: "orderInfo"; value: string }
+  | { kind: "dispatchNote"; value: string };
+
+export type MyWorkTask = "check_stock" | "prepare" | "cut" | "supplier" | "pulling" | "stock"
+  | "cutting_start" | "cutting_finish" | "dispatch" | "start" | "finish" | "pickup";
+type MyWorkIdentity = { primary: IdentityLine | null; secondary: IdentityLine | null };
+type MyWorkItemBase = { key: string; orderId: number; orderCode: string; identity: MyWorkIdentity };
+export type MyWorkItem =
+  | (MyWorkItemBase & { group: "needs"; stage: WorkStage; responsibility: "personal" | "department"; sla: DashboardSla; targetTask: MyWorkTask | null })
+  | (MyWorkItemBase & { group: "waiting"; stage: WorkStage; sla: DashboardSla })
+  | (MyWorkItemBase & { group: "done"; effect: DashboardEffect; performedAt: string });
+export type MyWorkResult = {
+  counts: Record<"needs" | "waiting" | "done", number>;
+  needsSla: { overdue: number; dueSoon: number } | null;
+  stageCounts: Partial<Record<WorkStage, number>>;
+  matchedCount: number;
+  items: MyWorkItem[];
+  nextCursor: number | null;
+  cursorReset?: boolean;
 };
 
 function slaFilter(sla: DashboardSla, now: Date): Prisma.OrderWhereInput {
@@ -134,23 +165,223 @@ export async function getDashboardWork(value: DashboardWorkInput = {}): Promise<
   return prisma.$transaction((db) => readWork(db, actor.id, policy, filters), { isolationLevel: "RepeatableRead" });
 }
 
-export async function getMyWork(value: DashboardWorkInput = {}): Promise<DashboardWorkResult> {
+export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkResult> {
   const actor = await requireActor();
   const policy = dashboardWorkPolicy(actor, "personal");
   if (!policy.allowed) throw new AuthorizationError("Bạn không có quyền xem công việc.", "UNAUTHORIZED", actor);
   const filters = input.parse(value);
-  return prisma.$transaction(async (db) => {
-    const result = await readWork(db, actor.id, policy, filters);
+  return prisma.$transaction(async (db): Promise<MyWorkResult> => {
+    const now = new Date();
+    let result = await readWork(db, actor.id, policy, filters, now);
     if (filters.cursor && (result.cursorReset || !result.items.length)) {
-      return { ...await readWork(db, actor.id, policy, { ...filters, cursor: undefined }), cursorReset: true };
+      result = { ...await readWork(db, actor.id, policy, { ...filters, cursor: undefined }, now), cursorReset: true };
     }
-    return result;
+    const countsPromise = filters.q
+      ? Promise.all([
+          db.order.count({ where: policy.needs }),
+          db.order.count({ where: policy.awaiting }),
+          readHistory(db, actor.id, policy, {}, now, false).then((history) => history.count),
+        ])
+      : Promise.resolve([result.counts.needs, result.counts.waiting, result.counts.done] as const);
+    const [[needs, waiting, done], identity] = await Promise.all([
+      countsPromise,
+      projectMyWorkIdentity(db, actor, policy, result.items),
+    ]);
+    const needsSla = policy.hideSla ? null
+      : filters.group === "needs" && !filters.stage && !filters.q
+        ? { overdue: result.slaCounts.overdue, dueSoon: result.slaCounts["due-soon"] }
+        : {
+            overdue: await db.order.count({ where: and(policy.workWhere(), slaFilter("overdue", now)) }),
+            dueSoon: await db.order.count({ where: and(policy.workWhere(), slaFilter("due-soon", now)) }),
+          };
+    const items: MyWorkItem[] = result.items.flatMap((item): MyWorkItem[] => {
+      const shared = {
+        key: item.key,
+        orderId: item.orderId,
+        orderCode: item.orderCode,
+        identity: identity.get(item.key) ?? { primary: null, secondary: null },
+      };
+      if (filters.group === "done") {
+        return item.effect && item.performedAt
+          ? [{ ...shared, group: "done", effect: item.effect, performedAt: item.performedAt }]
+          : [];
+      }
+      if (!item.stage) return [];
+      if (filters.group === "waiting") return [{ ...shared, group: "waiting", stage: item.stage, sla: item.sla }];
+      return [{
+        ...shared,
+        group: "needs",
+        stage: item.stage,
+        responsibility: isDepartmentWork(item.stage) ? "department" : "personal",
+        sla: item.sla,
+        targetTask: taskForStage(item.stage),
+      }];
+    });
+    return {
+      counts: { needs, waiting, done },
+      needsSla,
+      stageCounts: result.stageCounts,
+      matchedCount: result.matchedCount,
+      items,
+      nextCursor: result.nextCursor,
+      ...(result.cursorReset ? { cursorReset: true } : {}),
+    };
   }, { isolationLevel: "RepeatableRead" });
 }
 
+const identityAuthorizationSelect = {
+  id: true,
+  createdById: true,
+  deliveryPersonId: true,
+  orderStatus: true,
+  productionCases: {
+    where: { closedAt: null }, take: 1,
+    select: { id: true, orderId: true, cycle: true, stage: true, closedAt: true },
+  },
+} satisfies Prisma.OrderSelect;
+type IdentityAuthorizationRow = Prisma.OrderGetPayload<{ select: typeof identityAuthorizationSelect }>;
+type OrderIdentityProjection = {
+  id: number; customerName?: string; orderType?: OrderType; orderDelivery?: OrderDelivery;
+  deliveryAddress?: string | null; slaDeadline?: Date; dispatchNote?: string | null;
+};
+type ProductionIdentityProjection = {
+  id: number;
+  productionCases: Array<{
+    cycle: number; cutOrderText: string | null; requestedSlaText?: string | null;
+    supplier?: { name: string } | null;
+  }>;
+};
+const ORDER_TYPE_TEXT: Record<OrderType, string> = {
+  URGENT: "Gấp · 2 giờ", NORMAL4: "Khổ chuẩn · 4 giờ", NORMAL6: "Khổ chuẩn · 8 giờ", NORMAL8: "Khổ cắt · 3 ngày",
+};
+const ORDER_DELIVERY_TEXT: Record<OrderDelivery, string> = { SELF_PICKUP: "Khách tự lấy", DELIVERY: "Vận chuyển" };
+const line = <K extends IdentityLine["kind"]>(kind: K, value: string | null | undefined): Extract<IdentityLine, { kind: K }> | null => {
+  const text = value?.trim();
+  return text ? { kind, value: text } as Extract<IdentityLine, { kind: K }> : null;
+};
+
+function taskForStage(stage: WorkStage): MyWorkTask | null {
+  const tasks: Partial<Record<WorkStage, MyWorkTask>> = {
+    CREATED: "check_stock", PREPARING: "prepare", AWAITING_CUT_ORDER: "cut",
+    CUT_ORDER_CREATED: "supplier", SUPPLIER_ORDERED: "pulling", PULLING: "stock",
+    WAREHOUSE_RECEIVED: "cutting_start", CUTTING: "cutting_finish", DISPATCH: "dispatch",
+    START: "start", FINISH: "finish", PICKUP: "pickup",
+  };
+  return tasks[stage] ?? null;
+}
+const isDepartmentWork = (stage: WorkStage) =>
+  stage === "CUT_ORDER_CREATED" || stage === "SUPPLIER_ORDERED" || stage === "PULLING" ||
+  stage === "WAREHOUSE_RECEIVED" || stage === "CUTTING";
+
+function identityFor(stage: WorkStage | null, order: OrderIdentityProjection | undefined,
+  production: ProductionIdentityProjection | undefined): MyWorkIdentity {
+  const active = production?.productionCases[0];
+  const customer = line("customer", order?.customerName);
+  const address = line("address", order?.deliveryAddress);
+  const cutOrder = line("cutOrder", active?.cutOrderText);
+  const requestedSla = line("requestedSla", active?.requestedSlaText);
+  const supplier = line("supplier", active?.supplier?.name);
+  const cycle = active ? line("cycle", String(active.cycle)) : null;
+  const deadline = order?.slaDeadline ? line("originalDeadline", order.slaDeadline.toISOString()) : null;
+  const orderInfo = order?.orderType
+    ? line("orderInfo", `${ORDER_TYPE_TEXT[order.orderType]}${order.orderDelivery ? ` · ${ORDER_DELIVERY_TEXT[order.orderDelivery]}` : ""}`)
+    : null;
+  const dispatchNote = line("dispatchNote", order?.dispatchNote);
+  switch (stage) {
+    case "CREATED": return { primary: customer, secondary: orderInfo ?? dispatchNote };
+    case "PREPARING": return { primary: customer, secondary: dispatchNote };
+    case "AWAITING_CUT_ORDER": return { primary: customer, secondary: deadline };
+    case "CUT_ORDER_CREATED": return { primary: cutOrder, secondary: requestedSla };
+    case "SUPPLIER_ORDERED": return { primary: supplier, secondary: cutOrder };
+    case "PULLING": return { primary: cutOrder, secondary: cycle };
+    case "WAREHOUSE_RECEIVED": case "CUTTING": case "CUT": return { primary: cutOrder, secondary: customer };
+    case "DISPATCH": case "START": return { primary: address, secondary: customer };
+    case "FINISH": return { primary: customer, secondary: address };
+    case "PICKUP": return { primary: customer, secondary: dispatchNote };
+    default: return { primary: null, secondary: null };
+  }
+}
+
+function effectStage(effect: DashboardEffect): WorkStage | null {
+  switch (effect) {
+    case "MARK_NO_STOCK": return "CREATED";
+    case "CREATE_CUT_ORDER": return "AWAITING_CUT_ORDER";
+    case "CONFIRM_SUPPLIER_ORDER": return "CUT_ORDER_CREATED";
+    case "START_PULLING": return "SUPPLIER_ORDERED";
+    case "CONFIRM_WAREHOUSE_RECEIPT": return "PULLING";
+    case "START_CUTTING": return "WAREHOUSE_RECEIVED";
+    case "FINISH_CUTTING": return "CUTTING";
+    case "ASSIGNMENT": return "DISPATCH";
+    case "PREPARE": case "PREPARED": return "PREPARING";
+    case "START": return "START";
+    case "FINISH": return "FINISH";
+    case "PICKUP": return "PICKUP";
+  }
+}
+
+async function projectMyWorkIdentity(db: Prisma.TransactionClient, actor: Actor,
+  policy: ReturnType<typeof dashboardWorkPolicy>, items: DashboardWorkItem[]) {
+  const ids = [...new Set(items.map(({ orderId }) => orderId))];
+  if (!ids.length) return new Map<string, MyWorkIdentity>();
+
+  // First read only authorization context. Sensitive identity fields are queried
+  // in separate scoped projections after each row has passed its field door.
+  const authorizationRows = await db.order.findMany({
+    where: and(or(policy.order, policy.historyProduction), { id: { in: ids } }),
+    select: identityAuthorizationSelect,
+  });
+  const orderIds: number[] = [];
+  const productionIds: number[] = [];
+  for (const row of authorizationRows as IdentityAuthorizationRow[]) {
+    if (policy.canReadOrder && authorizeBusinessAction(actor, A.ORDER.DETAIL_VIEW, row).allowed) orderIds.push(row.id);
+    const active = row.productionCases[0];
+    const record: ProductionRecordContext = {
+      orderId: row.id,
+      createdById: row.createdById,
+      deliveryPersonId: row.deliveryPersonId,
+      orderStatus: row.orderStatus,
+      activeCase: active ? { ...active, closedAt: null, stage: active.stage as ProductionStage } : null,
+    };
+    if (policy.canReadProduction && authorizeBusinessAction(actor, A.PRODUCTION.VIEW_DETAIL, { kind: "record", record }).allowed) productionIds.push(row.id);
+  }
+
+  const canReadDeliveryInfo = authorizeBusinessAction(actor, A.ORDER.FIELD_DELIVERY_INFO_VIEW, undefined).allowed;
+  const canReadDispatchNote = authorizeBusinessAction(actor, A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed;
+  const canReadSuppliers = authorizeBusinessAction(actor, A.PRODUCTION.VIEW_SUPPLIERS, { kind: "supplier_catalog" }).allowed;
+  const [orderRows, productionRows] = await Promise.all([
+    orderIds.length ? db.order.findMany({
+      where: and(policy.order, { id: { in: orderIds } }),
+      select: {
+        id: true, customerName: true, orderType: true,
+        orderDelivery: canReadDeliveryInfo, deliveryAddress: canReadDeliveryInfo,
+        slaDeadline: !policy.hideSla, dispatchNote: canReadDispatchNote,
+      },
+    }) as unknown as Promise<OrderIdentityProjection[]> : Promise.resolve([]),
+    productionIds.length ? db.order.findMany({
+      where: and(policy.historyProduction, { id: { in: productionIds } }),
+      select: {
+        id: true,
+        productionCases: {
+          where: { closedAt: null }, take: 1,
+          select: {
+            cycle: true, cutOrderText: true,
+            requestedSlaText: actor.roleSlug !== "warehouse",
+            supplier: canReadSuppliers ? { select: { name: true } } : false,
+          },
+        },
+      },
+    }) as unknown as Promise<ProductionIdentityProjection[]> : Promise.resolve([]),
+  ]);
+  const orderById = new Map(orderRows.map((row) => [row.id, row]));
+  const productionById = new Map(productionRows.map((row) => [row.id, row]));
+  return new Map(items.map((item) => {
+    const stage = item.stage ?? (item.effect ? effectStage(item.effect) : null);
+    return [item.key, identityFor(stage, orderById.get(item.orderId), productionById.get(item.orderId))] as const;
+  }));
+}
+
 async function readWork(db: Prisma.TransactionClient, actorId: number, policy: ReturnType<typeof dashboardWorkPolicy>,
-  { group, stage, sla, cursor, q }: z.output<typeof input>): Promise<DashboardWorkResult> {
-  const now = new Date();
+  { group, stage, sla, cursor, q }: z.output<typeof input>, now = new Date()): Promise<DashboardWorkResult> {
   // Prisma ILIKE uses %, _ and backslash as pattern syntax: escape them for
   // literal substring search, including when this adapter is invoked directly.
   const search: Prisma.OrderWhereInput = q ? { orderCode: { contains: q.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } } : {};
@@ -163,7 +394,9 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
   const countsPromise = Promise.all([db.order.count({ where: needs }), db.order.count({ where: waiting })]);
   const slaPromise = group === "done" ? Promise.resolve([0, 0, 0, 0]) : Promise.all(SLA_GROUPS.map((key) =>
     (policy.hideSla ? key !== "unavailable" : key === "unavailable") ? Promise.resolve(0) : db.order.count({ where: and(staged, bySla(key)) })));
-  const matchedPromise = group === "done" ? Promise.resolve(0) : db.order.count({ where: matching });
+  const matchedPromise = group === "done" ? Promise.resolve(0) : stage || sla
+    ? db.order.count({ where: matching })
+    : countsPromise.then(([needCount, waitingCount]) => group === "waiting" ? waitingCount : needCount);
   const stagePromise = group === "done" ? Promise.resolve([]) : Promise.all((group === "waiting"
     ? policy.waitingStages : policy.workStages).map(async (key) => [key, await db.order.count({ where: and(
       group === "waiting" ? policy.awaitingWhere(key) : policy.workWhere(key), search, ...(sla ? [bySla(sla)] : []),
@@ -172,15 +405,18 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
   const itemsPromise = group === "done" ? Promise.resolve([]) : (async () => {
     // A supplied cursor must belong to this exact current scope and filter.
     // Explicit keyset avoids using another actor's row as an SLA oracle.
-    const after = cursor ? await db.order.findFirst({ where: and(matching, { id: cursor }), select: { id: true, slaDeadline: true } }) : null;
+    const after = cursor ? await db.order.findFirst({ where: and(matching, { id: cursor }),
+      select: policy.hideSla ? { id: true } : { id: true, slaDeadline: true } }) : null;
     cursorReset = !!cursor && !after;
+    const select = policy.hideSla ? { ...dashboardWorkSelect, slaDeadline: false } : dashboardWorkSelect;
     if (policy.hideSla) return db.order.findMany({
       where: after ? and(matching, { id: { gt: after.id } }) : matching,
-      orderBy: { id: "asc" }, take: PAGE_SIZE + 1, select: dashboardWorkSelect,
+      orderBy: { id: "asc" }, take: PAGE_SIZE + 1, select,
     });
+    const deadline = after ? (after as { id: number; slaDeadline: Date }).slaDeadline : undefined;
     return db.order.findMany({
-      where: after ? and(matching, or({ slaDeadline: { gt: after.slaDeadline } }, { slaDeadline: after.slaDeadline, id: { gt: after.id } })) : matching,
-      orderBy: [{ slaDeadline: "asc" }, { id: "asc" }], take: PAGE_SIZE + 1, select: dashboardWorkSelect,
+      where: after ? and(matching, or({ slaDeadline: { gt: deadline } }, { slaDeadline: deadline, id: { gt: after.id } })) : matching,
+      orderBy: [{ slaDeadline: "asc" }, { id: "asc" }], take: PAGE_SIZE + 1, select,
     });
   })();
   const [[needCount, waitingCount], history, slas, matched, rows, stages] = await Promise.all([

@@ -169,8 +169,8 @@ export function dashboardWorkPolicy(actor: Actor, surface: "dashboard" | "person
   return {
     personal, allowed: orderDoor || productionDoor,
     // Old queue access alone must not reveal a deadline through sort order or filters.
-    hideSla: personal && productionDoor && !authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, queue).allowed &&
-      (!canReadOrder || !viaOrderProduction),
+    hideSla: personal && (actor.roleSlug === "warehouse" || (productionDoor &&
+      !authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, queue).allowed && (!canReadOrder || !viaOrderProduction))),
     canReadOrder, canReadProduction, order, needs, awaiting,
     workStages: rules.map((rule) => rule.stage),
     waitingStages: WORK_STAGES.filter((stage) => (orderDoor && (stage === "COORDINATION" || orderWaitingRules.some(([key]) => key === stage))) ||

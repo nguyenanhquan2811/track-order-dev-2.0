@@ -112,31 +112,117 @@ describe("personal work adapter", () => {
       { ...log, id: 2, fromStatus: "PREPARING", toStatus: "PREPARED" },
       { ...log, id: 3, order: cut, fromStatus: "PREPARING", toStatus: "PREPARED" },
     ]);
-    expect((await getMyWork({ group: "done" })).items.map(item => item.effect)).toEqual(["PREPARED", "PREPARE"]);
+    expect((await getMyWork({ group: "done" })).items.map(item => item.group === "done" ? item.effect : null)).toEqual(["PREPARED", "PREPARE"]);
     expect((await getMyWork()).counts.done).toBe(2);
+    expect(m.eventCount).toHaveBeenCalledTimes(1);
+  });
+  it("reuses unfiltered matched, group and SLA counts", async () => {
+    m.actor.mockResolvedValue(actor(31, "custom", baseOrder));
+    fixture([]);
+
+    const result = await getMyWork();
+
+    expect(result.counts).toEqual({ needs: 0, waiting: 0, done: 0 });
+    expect(result.matchedCount).toBe(0);
+    expect(result.needsSla).toEqual({ overdue: 0, dueSoon: 0 });
+    expect(m.count).toHaveBeenCalledTimes(5);
+  });
+  it("allows equal card counts only when every pending row is overdue, independent of pagination", async () => {
+    m.actor.mockResolvedValue(coordinator);
+    const pending = Array.from({ length: 51 }, (_, index) =>
+      row(index + 1, { orderStatus: "CREATED", slaDeadline: byTime("17:00:00") }));
+    fixture(pending);
+    const allLate = await getMyWork({ sla: "overdue" });
+    expect(allLate.counts.needs).toBe(51);
+    expect(allLate.needsSla?.overdue).toBe(51);
+    expect(allLate.matchedCount).toBe(51);
+    expect(allLate.items).toHaveLength(30);
+
+    fixture([...pending.slice(1), row(1, { orderStatus: "CREATED", slaDeadline: NOW })]);
+    const onTime = await getMyWork({ sla: "overdue" });
+    expect(onTime.counts.needs).toBe(51);
+    expect(onTime.needsSla?.overdue).toBe(50);
+    expect(onTime.matchedCount).toBe(50);
+  });
+  it("keeps mixed overdue and due-soon personal counts when reusing unfiltered SLA aggregates", async () => {
+    m.actor.mockResolvedValue(coordinator);
+    fixture([
+      row(1, { orderStatus: "CREATED", slaDeadline: byTime("17:00:00") }),
+      row(2, { orderStatus: "CREATED", slaDeadline: byTime("19:00:00") }),
+      row(3, { orderStatus: "CREATED", slaDeadline: byTime("20:01:00") }),
+    ]);
+
+    const result = await getMyWork();
+
+    expect(result.needsSla).toEqual({ overdue: 1, dueSoon: 1 });
+    expect(result.counts.needs).toBe(3);
   });
   it("keeps the old queue usable without a monitoring grant or deadline side channel", async () => {
     m.actor.mockResolvedValue(actor(9, "warehouse", [P.VIEW, P.UPLOAD_RECEIPT]));
     fixture([row(1, { productionCases: [pc(1, "PULLING")] }), row(2, { productionCases: [pc(2, "CUT_ORDER_CREATED")] })]);
     const result = await getMyWork({ cursor: 2 });
     expect(result.cursorReset).toBe(true);
-    expect(result.items).toEqual([{ key: "order-1", orderId: 1, orderCode: "BH-1", stage: "PULLING", sla: "unavailable" }]);
-    expect(result.slaCounts).toEqual({ overdue: 0, "due-soon": 0, "outside-window": 0, unavailable: 1 });
-    expect(m.find.mock.calls.at(-1)?.[0].orderBy).toEqual({ id: "asc" });
+    expect(result.items).toEqual([{
+      key: "order-1", orderId: 1, orderCode: "BH-1", group: "needs", stage: "PULLING",
+      responsibility: "department", sla: "unavailable", targetTask: "stock",
+      identity: { primary: null, secondary: { kind: "cycle", value: "1" } },
+    }]);
+    expect(result.needsSla).toBeNull();
+    expect(m.find.mock.calls.some(([query]) => query.orderBy && JSON.stringify(query.orderBy) === JSON.stringify({ id: "asc" }))).toBe(true);
+    expect(m.find.mock.calls.some(([query]) => query.orderBy && query.select.slaDeadline === false)).toBe(true);
     expect((await getMyWork({ sla: "due-soon" })).matchedCount).toBe(0);
     await expect(getDashboardWork()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
+  it("always hides personal SLA from warehouse, even with the dashboard grant", async () => {
+    m.actor.mockResolvedValue(actor(9, "warehouse", [P.VIEW, P.DASHBOARD_VIEW, P.CONFIRM_WAREHOUSE_RECEIPT]));
+    fixture([row(1, { productionCases: [pc(1, "PULLING")], slaDeadline: byTime("17:00:00") })]);
+
+    const overdue = await getMyWork({ sla: "overdue" });
+
+    expect(overdue.needsSla).toBeNull();
+    expect(overdue.matchedCount).toBe(0);
+    expect(overdue.items).toEqual([]);
+    expect(m.find.mock.calls.every(([query]) => query.select.slaDeadline === false &&
+      JSON.stringify(query.orderBy) === JSON.stringify({ id: "asc" }) && !JSON.stringify(query.where).includes("slaDeadline"))).toBe(true);
+    expect(m.cursor).not.toHaveBeenCalled();
+    expect(m.count.mock.calls.every(([query]) => !JSON.stringify(query.where).includes("slaDeadline"))).toBe(true);
+  });
   it("separates ordinary preparation from cutting and protects the assigned driver", async () => {
     fixture([row(1, { orderStatus: "PREPARING" }),
       row(2, { orderStatus: "PREPARING", productionCases: [pc(2, "CUTTING")] }),
       row(3, { orderStatus: "PREPARED", deliveryPersonId: driver.id })]);
     m.actor.mockResolvedValueOnce(coordinator).mockResolvedValueOnce(driver).mockResolvedValueOnce({ ...driver, id: 22 });
-    expect((await getMyWork()).items.map(item => item.stage)).toEqual(["PREPARING", "CUTTING"]);
+    expect((await getMyWork()).items.map(item => item.group === "needs" ? item.stage : null)).toEqual(["PREPARING", "CUTTING"]);
     expect((await getMyWork()).items).toMatchObject([{ orderId: 3, stage: "START" }]);
     expect((await getMyWork()).items).toEqual([]);
   });
 
+  it("uses only the intended secondary identity field for preparation, pickup and finish", async () => {
+    const identityReader = actor(21, "coordinator", [...baseOrder, O.CREATE, O.VIEW_ENTIRE, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.UPDATE_STATUS]);
+    m.actor.mockResolvedValue(identityReader);
+    fixture([
+      row(1, { createdById: identityReader.id, orderStatus: "PREPARING", orderType: "URGENT", deliveryAddress: "Old address", dispatchNote: "Prep note" }),
+      row(2, { createdById: identityReader.id, orderStatus: "PREPARED", orderDelivery: "SELF_PICKUP", deliveryPersonId: identityReader.id, deliveryAddress: null, dispatchNote: "Pickup note" }),
+      row(3, { createdById: identityReader.id, orderStatus: "DELIVERING", orderDelivery: "DELIVERY", deliveryPersonId: identityReader.id, deliveryAddress: "Finish address", dispatchNote: "Finish note" }),
+    ]);
+
+    const result = await getMyWork();
+    const byOrder = new Map(result.items.map((item) => [item.orderId, item]));
+
+    expect(byOrder.get(1)?.identity).toEqual({
+      primary: { kind: "customer", value: "fixture PII" },
+      secondary: { kind: "dispatchNote", value: "Prep note" },
+    });
+    expect(byOrder.get(2)?.identity).toEqual({
+      primary: { kind: "customer", value: "fixture PII" },
+      secondary: { kind: "dispatchNote", value: "Pickup note" },
+    });
+    expect(byOrder.get(3)?.identity).toEqual({
+      primary: { kind: "customer", value: "fixture PII" },
+      secondary: { kind: "address", value: "Finish address" },
+    });
+  });
   it("re-evaluates the seller, legacy orders and revoked grants on every read", async () => {
     fixture([row(1), row(2, { productionCases: [pc(2, "AWAITING_CUT_ORDER")] })]);
     m.actor.mockResolvedValueOnce(salesA).mockResolvedValueOnce(salesB).mockResolvedValueOnce(actor(3, "sales", []));

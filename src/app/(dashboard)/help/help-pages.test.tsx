@@ -29,6 +29,16 @@ describe("server-rendered help pages", () => {
     expect(markup).not.toContain('<img');
     expect(markup).not.toContain('**');
   });
+  it("explains the four My Work cards without pointing to a second group navigator", async () => {
+    const markup = renderToStaticMarkup(await HelpArticlePage({ params: Promise.resolve({ slug: "bat-dau" }) }));
+    for (const label of ["Cần xử lý", "Quá hạn", "Chờ phối hợp", "Đã làm hôm nay"]) {
+      expect(markup).toContain(`<strong>${label}</strong>`);
+    }
+    expect(markup).toContain("mã đang tìm được giữ lại và danh sách về trang đầu");
+    expect(markup).toContain("<strong>Tổng quan</strong> để xem báo cáo hoặc <strong>Công việc của tôi</strong> để xem danh sách riêng");
+    expect(markup).toContain("<strong>Đang lọc</strong>");
+    expect(markup).not.toContain("đổi nhóm bên dưới");
+  });
   it("places a current limitation before the actionable steps", async () => {
     getActor.mockResolvedValue(fullActor);
     const markup = renderToStaticMarkup(await HelpArticlePage({ params: Promise.resolve({ slug: "doi-soat" }) }));

@@ -85,7 +85,7 @@ describe("production-only order detail context", () => {
     expect(result).toMatchObject({
       found: true,
       access: "production-only",
-      returnTo: "/tasks?group=waiting&q=BH42#order-42",
+      returnTo: "/?work=1&group=waiting&q=BH42#order-42",
       order: { id: 42, version: 7, orderCode: "BH00042" },
     });
     if (!result.found || result.access !== "production-only") throw new Error("Expected limited production context");
@@ -100,13 +100,18 @@ describe("production-only order detail context", () => {
   it("loads the permitted supplier catalog in actions mode using only sanitized navigation inputs", async () => {
     const result = await loadOrderDetailContext("42", {
       view: "actions",
+      task: "supplier",
       ncc: "NCC",
       nccAfter: "c0000000000000000000000001",
       returnTo: "/tasks?group=waiting&q=BH42&caseId=client-controlled",
       caseId: "c9999999999999999999999999",
     }, { includeActionData: true, actionPathname: "/orders/42" });
 
-    expect(result).toMatchObject({ found: true, access: "production-only" });
+    expect(result).toMatchObject({
+      found: true,
+      access: "production-only",
+      actionTaskSelection: { kind: "selected", action: "CONFIRM_SUPPLIER_ORDER" },
+    });
     expect(mocks.getProductionDetailForOrder).toHaveBeenCalledExactlyOnceWith(42);
     expect(mocks.getProductionCapabilities).toHaveBeenCalledOnce();
     expect(mocks.loadProductionSupplierCatalog).toHaveBeenCalledWith(
@@ -117,7 +122,7 @@ describe("production-only order detail context", () => {
         view: "actions",
         ncc: "NCC",
         nccAfter: "c0000000000000000000000001",
-        returnTo: "/tasks?group=waiting&q=BH42#order-42",
+        returnTo: "/?work=1&group=waiting&q=BH42#order-42",
       },
     );
     expect(mocks.loadProductionSupplierCatalog.mock.calls[0]?.[3]).not.toHaveProperty("caseId");
@@ -125,12 +130,23 @@ describe("production-only order detail context", () => {
     expect(result.supplierCatalog?.items).toEqual([{ id: "supplier-1", name: "NCC được phép" }]);
   });
 
+  it.each(["dispatch", "pulling"])("rejects an invalid or stale limited task hint without loading a replacement form: %s", async (task) => {
+    const result = await loadOrderDetailContext("42", { view: "actions", task }, { includeActionData: true });
+
+    expect(result).toMatchObject({
+      found: true,
+      access: "production-only",
+      actionTaskSelection: { kind: "unavailable", requestedTask: task },
+    });
+    expect(mocks.loadProductionSupplierCatalog).not.toHaveBeenCalled();
+  });
+
   it("returns the same not-found result when production scope does not include the order", async () => {
     mocks.getProductionDetailForOrder.mockResolvedValue(null);
 
     const result = await loadOrderDetailContext("42", { returnTo: "/tasks" });
 
-    expect(result).toEqual({ found: false, returnTo: "/tasks#order-42" });
+    expect(result).toEqual({ found: false, returnTo: "/?work=1#order-42" });
     expect(mocks.getProductionDetailForOrder).toHaveBeenCalledExactlyOnceWith(42);
   });
 
