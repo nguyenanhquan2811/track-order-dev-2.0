@@ -46,7 +46,7 @@ import { ProductionPanel, type ProductionOnlyAction } from "../production/Produc
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import styles from "./orderDetailUx.module.css";
 
-type FoundContext = Extract<OrderDetailContextResult, { found: true }>;
+type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
 
 const PHOTO_SECTION_TITLES: Record<PhotoType, string> = {
   BEFORE_DELIVERY: "Ảnh trước khi giao (bắt buộc trước Đang giao)",
@@ -150,6 +150,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
   } = useOrderActionPanel();
 
   const workspaceBackHref = ctx.fromDashboard ? returnTo : detailHref;
+  const exactVersion = ctx.fromDashboard || /^\/tasks(?:[?#]|$)/.test(returnTo);
 
   const [userSelectedTaskId, setUserSelectedTaskId] = useState<OrderActionTaskId | null>(null);
   const [note, setNote] = useState("");
@@ -267,7 +268,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
       const result = await transitionOrderStatusCommand({
         orderId: order.id,
         version,
-        expectedOrderStatus: ctx.fromDashboard ? undefined : acknowledgedStatus,
+        expectedOrderStatus: exactVersion ? undefined : acknowledgedStatus,
         toStatus,
         note: skipNote ? undefined : note.trim() || undefined,
       });
@@ -286,16 +287,9 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
       markClean();
       router.replace(workspaceBackHref);
       router.refresh();
-    } catch (error) {
-      if (ctx.fromDashboard) {
-        setNeedsMutationReadback(true);
-        return;
-      }
-      setFeedback({
-        type: "error",
-        text: error instanceof Error ? error.message : "Không thể cập nhật trạng thái đơn hàng.",
-      });
-      refresh();
+    } catch {
+      // Missing a response does not mean the status change was rolled back.
+      setNeedsMutationReadback(true);
     } finally {
       setIsSubmitting(false);
     }
@@ -436,8 +430,8 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
             initialShipperId={order.deliveryPersonId}
             initialDispatchNote={order.dispatchNote}
             vehicleOnly={task.id === "vehicle"}
-            exactVersion={ctx.fromDashboard}
-            onUncertainSave={ctx.fromDashboard ? () => setNeedsMutationReadback(true) : undefined}
+            exactVersion={exactVersion}
+            onUncertainSave={() => setNeedsMutationReadback(true)}
             onDirtyChange={setChildDirty}
           />
           <p className={styles.flag}>
@@ -616,7 +610,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: Workspac
           orderVersion={order.version}
           supplierCatalog={ctx.supplierCatalog}
           onlyAction={onlyAction}
-          requireReadbackOnUnknown={ctx.fromDashboard}
+          requireReadbackOnUnknown
           onDirtyChange={setChildDirty}
           onCompleted={(message) => {
             rememberHandoff(order.id, message);

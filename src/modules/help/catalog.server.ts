@@ -23,6 +23,7 @@ export const HELP_ARTICLES: readonly Article[] = [
         title: "Tìm chức năng",
         steps: [
           "Trên máy tính, dùng menu điều hướng. Trên điện thoại, mở nút menu để chọn màn hình.",
+          "Nếu có mục **Công việc của tôi**, chọn Cần xử lý, Chờ phối hợp hoặc Đã làm hôm nay. Tìm mã đơn rồi chọn Mở đơn để xem chi tiết trước khi thao tác. Đã làm hôm nay đếm lượt xử lý của bạn theo giờ Việt Nam, không phải số đơn.",
           "Mở **Hướng dẫn sử dụng** và tìm theo việc cần làm, ví dụ: nhận đơn, ảnh giao hàng hoặc thông báo.",
           "Chọn một bài, đọc điều kiện hoặc khung lưu ý trước rồi làm theo các bước. Nếu bài có liên kết chức năng ở cuối, dùng liên kết đó để mở màn hình tương ứng."]
       },

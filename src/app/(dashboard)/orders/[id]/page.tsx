@@ -2,6 +2,7 @@ import NotFound from "@/shared/components/404Page";
 import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 import { loadOrderDetailContext } from "./orderDetailContext.server";
 import { OrderDetailFrame } from "./OrderDetailFrame";
+import { ProductionOnlyOrderDetailFrame } from "./ProductionOnlyOrderDetailFrame";
 
 export default async function OrderDetailPage({
   params,
@@ -19,6 +20,10 @@ export default async function OrderDetailPage({
 
   if (!ctx.found) {
     return <NotFound href={ctx.returnTo} />;
+  }
+
+  if (ctx.access === "production-only") {
+    return <ProductionOnlyOrderDetailFrame ctx={ctx} showActions={showActions} />;
   }
 
   return (

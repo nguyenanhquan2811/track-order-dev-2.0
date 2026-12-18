@@ -25,6 +25,7 @@ interface NavItem {
 // 1. Menu chính
 const primaryNavItems: NavItem[] = [
     { href: "/", label: "Dashboard" },
+    { href: "/tasks", label: "Công việc của tôi" },
     { href: "/orders", label: "Tất Cả Đơn hàng" },
     // { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật" },
     // { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành" },

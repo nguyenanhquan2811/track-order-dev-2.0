@@ -1,7 +1,7 @@
 import "server-only";
 
 export { getDashboardStats } from "./application/queries/getDashboardStats";
-export { getDashboardWork } from "./application/queries/readDashboardWork";
+export { getDashboardWork, getMyWork } from "./application/queries/readDashboardWork";
 export type {
   DashboardEffect, DashboardSla, DashboardWorkGroup, DashboardWorkInput,
   DashboardWorkItem, DashboardWorkResult, DashboardWorkStage,

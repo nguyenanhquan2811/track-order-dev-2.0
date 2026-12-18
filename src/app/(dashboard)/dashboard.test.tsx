@@ -11,7 +11,7 @@ const m = vi.hoisted(() => ({ actor: vi.fn(), work: vi.fn(), production: vi.fn()
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("DASHBOARD_NOT_FOUND"); } }));
 vi.mock("@/modules/authz", () => ({ requireActor: m.actor }));
-vi.mock("@/modules/orders/queries", () => ({ getDashboardWork: m.work, getDashboardStats: m.stats }));
+vi.mock("@/modules/orders/queries", () => ({ getMyWork: m.work, getDashboardStats: m.stats }));
 vi.mock("@/modules/orders/productionQueries", () => ({ getProductionDashboard: m.production }));
 vi.mock("./DashboardDateFilter", () => ({ default: () => <div>Kỳ báo cáo</div> }));
 vi.mock("./DashboardRealtimeRefresh", () => ({ default: () => null }));
@@ -68,7 +68,7 @@ describe("operations overview and monitoring on /", () => {
     expect(m.production).not.toHaveBeenCalled();
   });
 
-  it("only calls the scoped aggregate for production-only actors and opens the exact case", async () => {
+  it("keeps production-only reports isolated and sends work to the personal inbox", async () => {
     m.actor.mockResolvedValue(production);
     m.work.mockResolvedValue({ ...empty, counts: { ...empty.counts, needs: 1 }, matchedCount: 1,
       items: [{ key: "order-1", orderId: 1, orderCode: "BH-PROD", stage: "PULLING", sla: "due-soon", caseId }] });
@@ -77,26 +77,26 @@ describe("operations overview and monitoring on /", () => {
     expect(m.production).toHaveBeenCalledWith({ period: "week" });
     expect(html).toContain("Tổng quan vận hành");
     expect(html).toContain("Giám sát vận hành");
-    expect(html).toContain(`/orders/production/${caseId}?returnTo=${encodeURIComponent("/?period=week&group=needs&q=BH&stage=PULLING")}`);
+    expect(html).toContain('/tasks?stage=PULLING&amp;q=BH');
+    expect(html).not.toContain(caseId);
     expect(html).not.toMatch(/\/orders\?|Thanh toán|slaDeadline|customerName|deliveryPersonId/);
   });
 
-  it("links order work to true action tasks with scope-independent return filters", async () => {
+  it("preserves task filters without duplicating the list or deep-linking into writes", async () => {
     m.work.mockResolvedValue({ ...empty, matchedCount: 6,
       items: (["CREATED", "AWAITING_CUT_ORDER", "DISPATCH", "START", "FINISH", "PICKUP"] as const).map((stage, i) => ({
         key: `order-${i + 1}`, orderId: i + 1, orderCode: `BH-${i + 1}`, stage, sla: "overdue",
       })) });
     const html = await render({ period: "month", sla: "overdue", cursor: "88" });
-    const returnTo = encodeURIComponent("/?period=month&group=needs&sla=overdue&cursor=88");
-    for (const [index, task] of ["missing", "cut", "dispatch", "start", "finish", "pickup"].entries()) {
-      expect(html).toContain(`/orders/${index + 1}?returnTo=${returnTo}&amp;view=actions&amp;task=${task}`);
-    }
+    expect(html).toContain('/tasks?sla=overdue&amp;cursor=88');
+    expect(html).not.toMatch(/BH-\d|view=actions|\/orders\/production\//);
   });
 
   it("does not render a write CTA for waiting, distinguishes load errors, and refuses both missing doors", async () => {
     m.work.mockResolvedValueOnce({ ...empty, matchedCount: 1, items: [{ key: "order-1", orderId: 1, orderCode: "ONLY-WAITING", stage: "FINISH", sla: "overdue" }] });
     const waiting = await render({ group: "waiting" });
-    expect(waiting).toContain("ONLY-WAITING");
+    expect(waiting).toContain('/tasks?group=waiting');
+    expect(waiting).not.toContain("ONLY-WAITING");
     expect(waiting).not.toContain("/orders/1?returnTo=");
     m.work.mockRejectedValueOnce(new Error("private detail"));
     const error = await render({ q: "x" });

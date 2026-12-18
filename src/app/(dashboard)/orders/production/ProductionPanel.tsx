@@ -121,7 +121,7 @@ function ProductionPanelBody({
   const initialSlaText = detail?.requestedSlaText ?? "";
   const initialSupplierId = detail?.supplier?.id ?? "";
   const hasDraft = receiptKinds.some((kind) => Boolean(files[kind] || pendingEvidence[kind]));
-  useReceiptDraftGuard(hasDraft || uploading !== null);
+  useReceiptDraftGuard(hasDraft || uploading !== null || discarding !== null);
   const isDirty =
     cutText !== initialCutText ||
     slaText !== initialSlaText ||
@@ -199,7 +199,8 @@ function ProductionPanelBody({
           onCompleted?.(handoff.MARK_NO_STOCK);
         }
       } catch {
-        setError("Không thể ghi nhận thiếu hàng. Hãy tải lại.");
+        if (requireReadbackOnUnknown) setNeedsReadback(true);
+        else setError("Không thể ghi nhận thiếu hàng. Hãy tải lại.");
       }
     });
   };

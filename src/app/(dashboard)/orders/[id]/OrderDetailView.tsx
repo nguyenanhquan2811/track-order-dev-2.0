@@ -21,7 +21,7 @@ import { productionStageLabel } from "../production/productionPresentation";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import styles from "./orderDetailUx.module.css";
 
-type FoundContext = Extract<OrderDetailContextResult, { found: true }>;
+type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
 
 function formatMoney(amount: string | null): string {
   if (amount === null) return "Chưa đặt";

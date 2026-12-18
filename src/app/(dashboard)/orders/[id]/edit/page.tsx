@@ -17,7 +17,7 @@ export default async function OrderEditPage({
   const [{ id }, resolvedSearchParams] = await Promise.all([params, searchParams]);
   const ctx = await loadOrderDetailContext(id, resolvedSearchParams);
 
-  if (!ctx.found) {
+  if (!ctx.found || ctx.access !== "full") {
     return <NotFound href={ctx.returnTo} />;
   }
 

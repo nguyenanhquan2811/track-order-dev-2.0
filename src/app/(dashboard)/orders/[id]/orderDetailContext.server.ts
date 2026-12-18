@@ -3,7 +3,12 @@ import "server-only";
 import { OrderStatus, PhotoType } from "@prisma/client";
 import { requireActor } from "@/modules/authz";
 import { getAssignableDrivers, getOrderByIdScoped } from "@/modules/orders/queries";
-import { getOrderProductionHistory } from "@/modules/orders/productionQueries";
+import {
+  getOrderProductionHistory,
+  getProductionCapabilities,
+  getProductionDetailForOrder,
+  type ProductionDetail,
+} from "@/modules/orders/productionQueries";
 import { getPotentialTransitions } from "@/modules/orders/transitions";
 import { getPaymentOperations } from "@/modules/payments/queries";
 import { getActiveVehicleOptions } from "@/modules/vehicles/queries";
@@ -24,20 +29,33 @@ import {
 import { loadOrderProduction, loadProductionSupplierCatalog, type ProductionSearchParams, type SupplierCatalog } from "../production/productionPageData";
 import { getProductionOrderPresentation, productionStageLabel } from "../production/productionPresentation";
 import { dashboardReturn } from "../../dashboardLocation";
+import { taskReturn } from "../../taskLocation";
 import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import type { ShipperOption } from "./DeliveryActions";
 import type { VehicleOption } from "@/modules/vehicles/types";
 
 export function sanitizeInternalReturnTo(raw: unknown, fallback = "/orders"): string {
   if (typeof raw !== "string") return fallback;
-  const trimmed = raw.trim();
-  return /^\/(?![/\\])[^\r\n\\]*$/.test(trimmed) ? trimmed : fallback;
+  if (raw !== raw.trim() || !/^\/(?![/\\])[^\r\n\t\\]*$/.test(raw)) return fallback;
+  const path = raw.split(/[?#]/, 1)[0];
+  // Dedicated task links must pass taskReturn, never this legacy fallback.
+  if (path.startsWith("/tasks") || path.includes("%") || path.split("/").some(part => part === "." || part === "..")) return fallback;
+  return raw;
 }
 
 export type OrderDetailContextResult =
   | { found: false; returnTo: string }
   | {
       found: true;
+      access: "production-only";
+      returnTo: string;
+      order: { id: number; version: number; orderCode: string };
+      productionDetail: Omit<ProductionDetail, "history">;
+      supplierCatalog: SupplierCatalog | undefined;
+    }
+  | {
+      found: true;
+      access: "full";
       actorId: number;
       returnTo: string;
       fromDashboard: boolean;
@@ -79,13 +97,55 @@ export async function loadOrderDetailContext(
 ): Promise<OrderDetailContextResult> {
   const actor = await requireActor();
   const orderId = Number(orderIdRaw);
+  const taskTarget = Number.isSafeInteger(orderId) && orderId > 0
+    ? taskReturn(resolvedSearchParams.returnTo, orderId) : null;
   const dashboardTarget = Number.isSafeInteger(orderId) && orderId > 0
     ? dashboardReturn(resolvedSearchParams.returnTo, orderId) : null;
-  const returnTo = dashboardTarget ?? sanitizeInternalReturnTo(resolvedSearchParams.returnTo);
+  const returnTo = taskTarget ?? dashboardTarget ?? sanitizeInternalReturnTo(resolvedSearchParams.returnTo);
 
   const orderResult = await getOrderByIdScoped(actor, orderId);
   if (!orderResult.success) {
-    return { found: false, returnTo };
+    if (!Number.isSafeInteger(orderId) || orderId <= 0) return { found: false, returnTo };
+
+    const productionResult = await getProductionDetailForOrder(orderId).catch(() => null);
+    if (!productionResult) return { found: false, returnTo };
+
+    const { history, salesOrder, ...safeProductionData } = productionResult;
+    void history;
+    void salesOrder;
+    const productionDetail: Omit<ProductionDetail, "history"> = {
+      ...safeProductionData,
+      salesOrder: null,
+    };
+    let supplierCatalog: SupplierCatalog | undefined;
+    if (options.includeActionData && productionDetail.allowedActions.includes("CONFIRM_SUPPLIER_ORDER")) {
+      const capabilities = await getProductionCapabilities();
+      const supplierParams: ProductionSearchParams = {
+        view: resolvedSearchParams.view,
+        ncc: resolvedSearchParams.ncc,
+        nccAfter: resolvedSearchParams.nccAfter,
+        returnTo,
+      };
+      supplierCatalog = await loadProductionSupplierCatalog(
+        productionDetail,
+        capabilities,
+        options.actionPathname ?? `/orders/${orderId}`,
+        supplierParams,
+      );
+    }
+
+    return {
+      found: true,
+      access: "production-only",
+      returnTo,
+      order: {
+        id: productionDetail.orderId,
+        version: productionDetail.orderVersion,
+        orderCode: productionDetail.orderCode,
+      },
+      productionDetail,
+      supplierCatalog,
+    };
   }
 
   const order = orderResult.data;
@@ -216,7 +276,12 @@ export async function loadOrderDetailContext(
         productionDetail,
         productionCapabilities,
         options.actionPathname ?? `/orders/${order.id}`,
-        resolvedSearchParams,
+        {
+          view: resolvedSearchParams.view,
+          ncc: resolvedSearchParams.ncc,
+          nccAfter: resolvedSearchParams.nccAfter,
+          returnTo,
+        },
       ),
       canViewPaymentOperations && showPaymentPanel
         ? getPaymentOperations(orderId).then(
@@ -290,6 +355,7 @@ export async function loadOrderDetailContext(
 
   return {
     found: true,
+    access: "full",
     actorId: actor.id,
     returnTo,
     fromDashboard: dashboardTarget !== null,

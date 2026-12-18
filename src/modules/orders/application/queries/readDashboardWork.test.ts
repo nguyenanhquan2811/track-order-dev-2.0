@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "@/permissions/registry";
-import { getDashboardWork } from "../../queries";
+import { getDashboardWork, getMyWork } from "../../queries";
 import { dashboardSlaGroup } from "./readDashboardWork";
 
 const m = vi.hoisted(() => ({ actor: vi.fn(), count: vi.fn(), find: vi.fn(), cursor: vi.fn(), events: vi.fn(), eventCount: vi.fn(), logs: vi.fn() }));
@@ -100,6 +100,51 @@ beforeEach(() => {
   fixture([]);
 });
 afterEach(() => vi.useRealTimers());
+
+describe("personal work adapter", () => {
+  it("counts ordinary preparation but never counts the cutting status log a second time", async () => {
+    m.actor.mockResolvedValue(coordinator);
+    const order = row(1, { orderStatus: "PREPARED" });
+    const cut = row(2, { orderStatus: "PREPARED", productionCases: [pc(2, "CUT")] });
+    const log = { typeNotification: "UPDATE_ORDER_STATUS", order, changedById: coordinator.id, createdAt: byTime("17:20:00") };
+    fixture([order, cut], [], [
+      { ...log, id: 1, fromStatus: "CREATED", toStatus: "PREPARING", createdAt: byTime("17:10:00") },
+      { ...log, id: 2, fromStatus: "PREPARING", toStatus: "PREPARED" },
+      { ...log, id: 3, order: cut, fromStatus: "PREPARING", toStatus: "PREPARED" },
+    ]);
+    expect((await getMyWork({ group: "done" })).items.map(item => item.effect)).toEqual(["PREPARED", "PREPARE"]);
+    expect((await getMyWork()).counts.done).toBe(2);
+  });
+  it("keeps the old queue usable without a monitoring grant or deadline side channel", async () => {
+    m.actor.mockResolvedValue(actor(9, "warehouse", [P.VIEW, P.UPLOAD_RECEIPT]));
+    fixture([row(1, { productionCases: [pc(1, "PULLING")] }), row(2, { productionCases: [pc(2, "CUT_ORDER_CREATED")] })]);
+    const result = await getMyWork({ cursor: 2 });
+    expect(result.cursorReset).toBe(true);
+    expect(result.items).toEqual([{ key: "order-1", orderId: 1, orderCode: "BH-1", stage: "PULLING", sla: "unavailable" }]);
+    expect(result.slaCounts).toEqual({ overdue: 0, "due-soon": 0, "outside-window": 0, unavailable: 1 });
+    expect(m.find.mock.calls.at(-1)?.[0].orderBy).toEqual({ id: "asc" });
+    expect((await getMyWork({ sla: "due-soon" })).matchedCount).toBe(0);
+    await expect(getDashboardWork()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("separates ordinary preparation from cutting and protects the assigned driver", async () => {
+    fixture([row(1, { orderStatus: "PREPARING" }),
+      row(2, { orderStatus: "PREPARING", productionCases: [pc(2, "CUTTING")] }),
+      row(3, { orderStatus: "PREPARED", deliveryPersonId: driver.id })]);
+    m.actor.mockResolvedValueOnce(coordinator).mockResolvedValueOnce(driver).mockResolvedValueOnce({ ...driver, id: 22 });
+    expect((await getMyWork()).items.map(item => item.stage)).toEqual(["PREPARING", "CUTTING"]);
+    expect((await getMyWork()).items).toMatchObject([{ orderId: 3, stage: "START" }]);
+    expect((await getMyWork()).items).toEqual([]);
+  });
+
+  it("re-evaluates the seller, legacy orders and revoked grants on every read", async () => {
+    fixture([row(1), row(2, { productionCases: [pc(2, "AWAITING_CUT_ORDER")] })]);
+    m.actor.mockResolvedValueOnce(salesA).mockResolvedValueOnce(salesB).mockResolvedValueOnce(actor(3, "sales", []));
+    expect((await getMyWork()).counts.needs).toBe(2);
+    expect((await getMyWork()).counts.needs).toBe(0);
+    await expect(getMyWork()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
 
 describe("dashboard work public adapter", () => {
   it("denies either grant alone before DB reads and does not reuse earlier authorization", async () => {

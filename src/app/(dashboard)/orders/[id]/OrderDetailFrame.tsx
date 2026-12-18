@@ -15,7 +15,7 @@ import { OrderHistoryDrawer } from "./OrderHistoryDrawer";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import styles from "./orderDetailUx.module.css";
 
-type FoundContext = Extract<OrderDetailContextResult, { found: true }>;
+type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
 
 export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; showActions: boolean }) {
   const requestExitRef = useRef<((href: string) => void) | null>(null);
@@ -28,7 +28,8 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
   const actionsHref = `${path}?${query}`;
   const canOpenActions = ctx.tasks.length > 0;
   const showOpenActions = !showActions && canOpenActions;
-  const backLabel = ctx.fromDashboard ? "Về Giám sát vận hành"
+  const backLabel = /^\/tasks(?:[?#]|$)/.test(returnTo) ? "Công việc của tôi"
+    : ctx.fromDashboard ? "Về Giám sát vận hành"
     : /^\/orders\/production(?:[?#]|$)/.test(returnTo) ? "Hàng chờ sản xuất" : "Đơn hàng";
   const subtitle = productionDetail?.case
     ? `Sản xuất: ${productionStageLabel[productionDetail.stage]}`

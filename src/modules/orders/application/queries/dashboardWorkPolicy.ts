@@ -19,7 +19,7 @@ const PRODUCTION_WORK = {
 } as const;
 export const WORK_STAGES = [
   "CREATED", "AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING",
-  "WAREHOUSE_RECEIVED", "CUTTING", "CUT", "DISPATCH", "START", "FINISH", "PICKUP", "COORDINATION",
+  "WAREHOUSE_RECEIVED", "CUTTING", "CUT", "PREPARING", "DISPATCH", "START", "FINISH", "PICKUP", "COORDINATION",
 ] as const;
 export type WorkStage = typeof WORK_STAGES[number];
 const probeCaseId = "ckfritrvg0000kdtwc766fful";
@@ -61,16 +61,20 @@ function recordFor(row: WorkRow) {
   } } as const;
 }
 
-export function dashboardWorkPolicy(actor: Actor) {
-  const orderDoor = authorizeBusinessAction(actor, A.DASHBOARD.PAGE_VIEW, undefined).allowed;
-  const productionDoor = authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, queue).allowed;
+export function dashboardWorkPolicy(actor: Actor, surface: "dashboard" | "personal" = "dashboard") {
+  const personal = surface === "personal";
+  const orderDoor = authorizeBusinessAction(actor, personal ? A.ORDER.LIST_VIEW : A.DASHBOARD.PAGE_VIEW, undefined).allowed;
+  const productionAction = personal ? A.PRODUCTION.VIEW_QUEUE : A.PRODUCTION.DASHBOARD_VIEW;
+  const productionDoor = authorizeBusinessAction(actor, productionAction, queue).allowed;
   // Evaluate policy with a valid related order to obtain the permission and its
   // compatible scope; the compiled predicate, not the sample, selects actual rows.
   const self = { createdById: actor.id, deliveryPersonId: actor.id };
   const detail = authorizeBusinessAction(actor, A.ORDER.DETAIL_VIEW, self);
-  const order = orderDoor && detail.allowed ? and(validOrder, compileOrderScopeWhere(actor, detail.scope)) : or();
+  const list = authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined);
+  const order = orderDoor && detail.allowed ? and(validOrder, compileOrderScopeWhere(actor, detail.scope),
+    ...(personal && list.allowed ? [compileOrderScopeWhere(actor, list.scope)] : [])) : or();
   const orderCanSee = (row: WorkRow) => orderDoor && authorizeBusinessAction(actor, A.ORDER.DETAIL_VIEW, row).allowed;
-  const production = productionScope(actor, A.PRODUCTION.DASHBOARD_VIEW).where;
+  const production = productionScope(actor, productionAction).where;
   const canSeeProduction = (row: WorkRow) => authorizeBusinessAction(actor, A.PRODUCTION.VIEW_DETAIL, recordFor(row)).allowed;
   const related = or({ createdById: actor.id }, { deliveryPersonId: actor.id });
   const isRelated = (row: WorkRow) => row.createdById === actor.id || row.deliveryPersonId === actor.id;
@@ -98,11 +102,19 @@ export function dashboardWorkPolicy(actor: Actor) {
     add("DISPATCH", and(order, deliveryReady, { orderStatus: "PREPARED", deliveryPersonId: null }),
       (row) => row.deliveryPersonId === null && orderCanSee(row) && isDeliveryStage(row) && row.orderStatus === "PREPARED" && assignment(row));
   }
-  if (orderDoor && detail.allowed && authorizeBusinessAction(actor, A.PRODUCTION.MARK_NO_STOCK, {
+  const mayMarkMissing = authorizeBusinessAction(actor, A.PRODUCTION.MARK_NO_STOCK, {
     kind: "record", record: { ...self, orderId: 1, orderStatus: "CREATED", activeCase: null },
-  }).allowed) {
+  }).allowed;
+  if (orderDoor && detail.allowed && (mayMarkMissing || (personal && mayTransition("CREATED", "PREPARING")))) {
     add("CREATED", and(order, noCase, { orderStatus: "CREATED" }), (row) =>
-      orderCanSee(row) && authorizeBusinessAction(actor, A.PRODUCTION.MARK_NO_STOCK, recordFor(row)).allowed);
+      orderCanSee(row) && row.orderStatus === "CREATED" && !row.productionCases.length &&
+      (authorizeBusinessAction(actor, A.PRODUCTION.MARK_NO_STOCK, recordFor(row)).allowed ||
+        (personal && authorizeBusinessAction(actor, A.ORDER.STATUS_TRANSITION, { ...row, toStatus: "PREPARING" }).allowed)));
+  }
+  if (personal && orderDoor && detail.allowed && mayTransition("PREPARING", "PREPARED")) {
+    add("PREPARING", and(order, noCase, { orderStatus: "PREPARING" }), (row) =>
+      row.orderStatus === "PREPARING" && !row.productionCases.length && orderCanSee(row) &&
+      authorizeBusinessAction(actor, A.ORDER.STATUS_TRANSITION, { ...row, toStatus: "PREPARED" }).allowed);
   }
 
   // The order door cannot query a production team's dashboard scope. It can
@@ -155,7 +167,10 @@ export function dashboardWorkPolicy(actor: Actor) {
   const excluded = and(openOrder, { NOT: needs });
   const awaiting = and(excluded, or(waitingProduction, waitingOrder));
   return {
-    allowed: orderDoor || productionDoor,
+    personal, allowed: orderDoor || productionDoor,
+    // Old queue access alone must not reveal a deadline through sort order or filters.
+    hideSla: personal && productionDoor && !authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, queue).allowed &&
+      (!canReadOrder || !viaOrderProduction),
     canReadOrder, canReadProduction, order, needs, awaiting,
     workStages: rules.map((rule) => rule.stage),
     waitingStages: WORK_STAGES.filter((stage) => (orderDoor && (stage === "COORDINATION" || orderWaitingRules.some(([key]) => key === stage))) ||

@@ -5,6 +5,7 @@ export type DashboardSearchParams = Record<string, string | string[] | undefined
 export const scalar = (value: string | string[] | undefined) => typeof value === "string" ? value : undefined;
 export const STAGE_LABELS: Record<DashboardWorkStage, string> = {
   CREATED: "Kiểm tra hàng (Điều phối)",
+  PREPARING: "Hoàn tất soạn hàng",
   AWAITING_CUT_ORDER: "Lập lệnh cắt (Sales)",
   CUT_ORDER_CREATED: "Đặt nhà cung cấp (Thu mua)",
   SUPPLIER_ORDERED: "Bắt đầu kéo hàng (Thu mua)",
