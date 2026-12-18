@@ -1,0 +1,66 @@
+{
+  "name": "track_order_status_app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "lint": "eslint",
+    "lint:check": "eslint --max-warnings 0",
+    "lint:boundaries": "node scripts/check-boundaries.mjs",
+    "typecheck": "tsc --noEmit",
+    "db:validate": "prisma validate",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:notifications": "vitest run src/modules/notifications/events/orderEvents.test.ts",
+    "ci": "npm run lint:check && npm run lint:boundaries && npm run typecheck && npm run db:validate && npm run test && npm run build",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@auth/core": "^0.41.3",
+    "@payos/node": "^2.0.5",
+    "@prisma/client": "^6.19.3",
+    "@supabase/supabase-js": "^2.110.0",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.0.0",
+    "bcryptjs": "^3.0.3",
+    "clsx": "^2.1.1",
+    "heic2any": "^0.0.4",
+    "lucide-react": "^1.21.0",
+    "nanoid": "^5.1.16",
+    "next": "^16.3.4",
+    "next-auth": "^5.0.0-beta.32",
+    "qrcode": "^1.5.4",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "sharp": "0.35.4",
+    "styled-components": "^6.4.3",
+    "web-push": "^3.6.7",
+    "zod": "^4.4.3"
+  },
+  "overrides": {
+    "@hono/node-server": "^1.19.13",
+    "deepmerge-ts": "^8.0.2",
+    "postcss": {
+      ".": "^8.5.26",
+      "nanoid": "^3.3.18"
+    }
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
+    "@vitest/coverage-v8": "^4.1.11",
+    "eslint": "^9",
+    "eslint-config-next": "^16.3.3",
+    "prisma": "^6.19.3",
+    "tsx": "^4.22.4",
+    "typescript": "^5",
+    "vitest": "^4.1.11"
+  }
+}

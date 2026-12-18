@@ -1,0 +1,69 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+node_modules/
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+/dist/
+/Library/
+/.cache/
+/tmp/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+*.key
+*.crt
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.swp
+.vscode/
+.idea/
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# vercel
+.vercel
+import-env.js
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Local notes are excluded; keep the customer documentation explicitly.
+*.md
+!/README.md
+!/agent.md
+
+# Documentation allowlist (handover packages and drafts stay local).
+/docs/**
+!/docs/README.md
+!/docs/technical-guide.md
+!/docs/notification/
+!/docs/notification/web-push-rollout.md
+!/docs/notification/supabase-web-push-cron.sql
+!/docs/storageManagement/
+!/docs/storageManagement/auto-clean-rollout.md
+!/docs/storageManagement/storage-management-supabase-cron.sql
+!/docs/update-all-supabase-http-crons.sql
+
+# Local release archives generated for maintenance/customer handoff.
+/release-packages/
+
+# git commit log
+.git_log/
+.git_handover/

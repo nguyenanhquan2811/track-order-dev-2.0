@@ -1,0 +1,164 @@
+/* ==========================================================================
+   ActionFeedback Module CSS
+   - Dùng các biến màu ngữ cảnh định nghĩa trong globals.css
+   - Tối ưu hiển thị responsive, touch-friendly và độ dễ đọc cao trên mobile
+   ========================================================================== */
+
+.toast {
+  position: fixed;
+  z-index: 100005;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  pointer-events: auto;
+  border-radius: var(--radius-lg, 12px);
+  border: 1px solid transparent;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px -4px var(--shadow-color, rgba(0, 0, 0, 0.3)),
+              0 4px 8px -2px rgba(0, 0, 0, 0.15);
+  animation: feedbackSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Biến thể thành công */
+.success {
+  background-color: var(--color-feedback-success-bg);
+  color: var(--color-feedback-success-text);
+  border-color: var(--color-feedback-success-border);
+  --shadow-color: var(--color-feedback-success-shadow);
+}
+
+/* Biến thể lỗi */
+.error {
+  background-color: var(--color-feedback-error-bg);
+  color: var(--color-feedback-error-text);
+  border-color: var(--color-feedback-error-border);
+  --shadow-color: var(--color-feedback-error-shadow);
+}
+
+/* Phần thân chứa icon và nội dung text */
+.body {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Icon trạng thái */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.95;
+}
+
+/* Nội dung thông báo */
+.text {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  font-weight: 550;
+  word-break: break-word;
+  letter-spacing: 0.01em;
+}
+
+/* Nút đóng thông báo - Tối ưu kích thước chạm (touch target) thân thiện mobile */
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: var(--radius-sm, 6px);
+  border: none;
+  background: rgba(255, 255, 255, 0.15);
+  color: currentColor;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0.85;
+  transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+  touch-action: manipulation;
+}
+
+.closeBtn:hover,
+.closeBtn:focus-visible {
+  background: rgba(255, 255, 255, 0.28);
+  opacity: 1;
+  outline: none;
+}
+
+.closeBtn:active {
+  transform: scale(0.92);
+}
+
+/* ==========================================================================
+   Responsive Display
+   ========================================================================== */
+
+/* Desktop & Tablet lớn (> 768px): Căn giữa đỉnh màn hình, tự động co giãn */
+@media (min-width: 769px) {
+  .toast {
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    min-width: 320px;
+    max-width: 540px;
+    padding: 0.75rem 1.2rem;
+  }
+
+  @keyframes feedbackSlideIn {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -16px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+  }
+}
+
+/* Mobile (<= 768px): Tối ưu vị trí dưới thanh navbar 64px, căn tràn lề có khoảng thở */
+@media (max-width: 768px) {
+  .toast {
+    top: max(72px, calc(env(safe-area-inset-top, 0px) + 68px));
+    left: 12px;
+    right: 12px;
+    margin-left: auto;
+    margin-right: auto;
+    width: auto;
+    max-width: 440px;
+    padding: 0.75rem 0.95rem;
+  }
+
+  .text {
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+
+  .closeBtn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  @keyframes feedbackSlideIn {
+    from {
+      opacity: 0;
+      transform: translateY(-14px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+}

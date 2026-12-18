@@ -1,0 +1,57 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { OrderDelivery, OrderStatus, OrderType, PaymentStatus } from "@prisma/client";
+import { describe, expect, it, vi } from "vitest";
+import type { OrderDetailContextResult } from "./orderDetailContext.server";
+import { OrderDetailView } from "./OrderDetailView";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/shared/components/order/OrderPhotos", () => ({ ViewImageMulti: () => null }));
+
+const ctx = {
+  found: true,
+  access: "full",
+  actorId: 11,
+  returnTo: "/tasks?group=needs&q=BH42#order-42",
+  fromDashboard: false,
+  order: {
+    id: 42,
+    version: 7,
+    orderCode: "BH00042",
+    orderStatus: OrderStatus.CREATED,
+    orderDelivery: OrderDelivery.DELIVERY,
+    orderType: OrderType.NORMAL4,
+    paymentStatus: PaymentStatus.NOT_CONFIRMED,
+    customerName: "Khách kiểm thử",
+    totalAmount: null,
+    slaDeadline: new Date("2026-12-20T00:00:00.000Z"),
+    createdAt: new Date("2026-12-18T00:00:00.000Z"),
+    createdBy: { id: 11, name: "Sales fixture" },
+    deliveryAddress: null,
+    deliveryPersonId: null,
+    deliveryPerson: null,
+    vehicleInfo: null,
+    dispatchNote: null,
+    salesNote: null,
+    photos: [],
+    statusLogs: [],
+  },
+  photosByType: {
+    BEFORE_DELIVERY: [],
+    AFTER_DELIVERY: [],
+    RECEIPT: [],
+    CONFIRM_RECEIPT_PAYMENT: [],
+  },
+  canEditBasic: true,
+  isAssignedDriver: false,
+  tasks: [],
+  productionDetail: null,
+  productionPresentation: { logLabels: {} },
+} as unknown as Extract<OrderDetailContextResult, { found: true; access: "full" }>;
+
+describe("OrderDetailView task return context", () => {
+  it("keeps the canonical task URL when opening order edit", () => {
+    const html = renderToStaticMarkup(<OrderDetailView ctx={ctx} />);
+
+    expect(html).toContain("href=\"/orders/42/edit?returnTo=%2Ftasks%3Fgroup%3Dneeds%26q%3DBH42%23order-42\"");
+  });
+});

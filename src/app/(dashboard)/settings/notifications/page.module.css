@@ -1,0 +1,448 @@
+.container {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding-bottom: 4rem;
+}
+
+@media (max-width: 768px) {
+    .container {
+        padding: 0.1rem 0.1rem 4rem;
+    }
+}
+
+/* ── Header Card ─────────────────────────────────── */
+.headerCard {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.headerTitleGroup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    color: var(--color-text);
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.titleIcon {
+    color: var(--color-primary);
+    flex-shrink: 0;
+}
+
+.description,
+.eventDescription {
+    color: var(--color-muted);
+}
+
+.settingsPanel,
+.eventList {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    position: relative;
+}
+
+.pushCard {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+    padding: 1.1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+}
+
+.pushCardContent {
+    min-width: 0;
+}
+
+.pushCardTitle {
+    margin: 0 0 0.45rem;
+    color: var(--color-text);
+    font-size: 1rem;
+}
+
+.pushCardContent p {
+    margin: 0;
+}
+
+.pushGuideLink {
+    display: inline-flex;
+    margin-top: 0.5rem;
+    color: var(--color-primary);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.pushGuideLink:hover {
+    text-decoration: underline;
+}
+
+.workerPanel {
+    margin-bottom: 1.25rem;
+    padding: 1.1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+}
+
+.workerPanelHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.healthOk,
+.healthError {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.healthOk {
+    color: #166534;
+    background: #dcfce7;
+}
+
+.healthError {
+    color: #991b1b;
+    background: #fee2e2;
+}
+
+.workerAlert {
+    margin: 0.8rem 0 0;
+    padding: 0.7rem;
+    border-radius: var(--radius-md);
+    color: #991b1b;
+    background: #fef2f2;
+}
+
+.workerMetrics {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.workerMetrics div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+}
+
+.workerMetrics strong {
+    color: var(--color-text);
+    font-size: 1.25rem;
+}
+
+.workerMetrics span,
+.workerMeta {
+    color: var(--color-muted);
+    font-size: 0.78rem;
+}
+
+.workerMeta {
+    margin: 0.8rem 0 0;
+}
+
+.pushEnableButton,
+.pushDisableButton {
+    flex: 0 0 auto;
+    padding: 0.7rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pushEnableButton {
+    border: 0;
+    color: var(--color-surface);
+    background: var(--color-primary);
+}
+
+.pushDisableButton {
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    background: transparent;
+}
+
+.pushEnableButton:disabled,
+.pushDisableButton:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.groupCard {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding: 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+}
+
+.groupTitle {
+    margin: 0;
+    color: var(--color-primary);
+    font-size: 1rem;
+    text-transform: uppercase;
+}
+
+.eventRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.eventRow:first-child {
+    border-top: 0;
+    padding-top: 0.25rem;
+}
+
+.eventContent {
+    min-width: 0;
+}
+
+.eventTitle,
+.eventDescription {
+    margin: 0 0 0.35rem;
+}
+
+.eventPolicy {
+    margin-top: 0.75rem;
+    width: 70%;
+    max-width: 100%;
+}
+
+.missingRule {
+    margin: 0.75rem 0 0;
+    color: var(--color-muted);
+    font-size: 0.82rem;
+}
+
+.iosSwitchContainer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.iosSwitch {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 28px;
+    flex-shrink: 0;
+}
+
+.iosSwitch input {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: 0;
+}
+
+.slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 100px;
+    background-color: var(--color-bg);
+    cursor: pointer;
+    transition: background-color 0.25s ease;
+}
+
+.slider::before {
+    position: absolute;
+    bottom: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+    content: "";
+    transition: transform 0.25s ease;
+}
+
+.iosSwitch input:checked+.slider {
+    background-color: var(--color-primary);
+}
+
+.iosSwitch input:checked+.slider::before {
+    transform: translateX(20px);
+}
+
+.iosSwitch input:focus-visible+.slider {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.switchText {
+    min-width: 72px;
+    color: var(--color-muted);
+    font-size: 0.82rem;
+}
+
+
+
+.saveBar {
+    position: fixed;
+    bottom: 0;
+    left: 220px;
+    right: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 1.5rem;
+    padding: 0.85rem 2.5rem;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06);
+}
+
+.saveButton,
+.manageLink {
+    border-radius: var(--radius-md);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.saveButton {
+    padding: 0.7rem 3rem;
+    border: 0;
+    color: var(--color-surface);
+    background: var(--color-primary);
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.saveButton:hover:not(:disabled) {
+    opacity: 0.92;
+}
+
+.saveButton:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.manageLink {
+    flex: 0 0 auto;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--color-border);
+    color: var(--color-primary);
+    text-decoration: none;
+}
+
+.manageLink:hover {
+    border-color: var(--color-primary);
+}
+
+.successMessage,
+.errorMessage {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.successMessage {
+    color: var(--color-paid-text, #15803d);
+}
+
+.errorMessage {
+    color: var(--color-danger, #b91c1c);
+}
+
+.emptyState {
+    padding: 2rem;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-lg);
+    color: var(--color-muted);
+    text-align: center;
+}
+
+@media (max-width: 768px) {
+    .container {
+        padding: 1rem 1rem 6rem;
+    }
+
+    .header {
+        flex-direction: column;
+    }
+
+    .pushCard {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .pushEnableButton,
+    .pushDisableButton {
+        width: 100%;
+    }
+
+    .workerMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .eventPolicy {
+        width: 90%;
+    }
+
+    .manageLink {
+        width: 100%;
+    }
+
+    .saveBar {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+        flex-direction: row;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .saveButton {
+        padding: 0.65rem 1.5rem;
+    }
+}

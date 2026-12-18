@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { buildOrderListWhere } from "./getOrderList";
+import type { Actor } from "@/modules/authz/domain/actor";
+import { PERMISSIONS } from "@/permissions/registry";
+
+const actor = (permissions: string[]): Actor => ({
+  id: 7,
+  name: "Test actor",
+  phone: "0900000000",
+  roleId: 2,
+  roleSlug: "custom",
+  permissions,
+  isActive: true,
+});
+
+describe("getOrderList authorization boundary", () => {
+  it("fails closed before planning a query without order.list.view", () => {
+    const result = buildOrderListWhere(actor([]), {});
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.code).toBe("FORBIDDEN");
+  });
+
+  it("accepts both list permission branches", () => {
+    expect(buildOrderListWhere(actor([PERMISSIONS.ORDER.VIEW]), {}).success).toBe(true);
+    expect(buildOrderListWhere(actor([PERMISSIONS.ORDER.UPDATE_DELIVERY]), {}).success).toBe(true);
+  });
+});

@@ -1,0 +1,143 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.videoWrapper {
+  width: 100%;
+  max-width: 900px;
+  max-height: 75vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg, 12px);
+  overflow: hidden;
+  background-color: #000000;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.video {
+  width: 100%;
+  max-height: 75vh;
+  object-fit: contain;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.btnCancel {
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--radius-md, 8px);
+  background-color: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btnCancel:hover {
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+.btnCapture {
+  padding: 0.75rem 1.75rem;
+  border-radius: var(--radius-md, 8px);
+  background-color: var(--color-status-delivered-text, #15803d);
+  color: #ffffff;
+  border: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: all 0.15s ease;
+  box-shadow: 0 4px 14px rgba(21, 128, 61, 0.4);
+}
+
+.btnCapture:hover {
+  background-color: #166534;
+  transform: translateY(-1px);
+}
+
+.errorBox {
+  color: #fee2e2;
+  background-color: rgba(185, 28, 28, 0.35);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: var(--radius-md, 8px);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  max-width: 600px;
+  line-height: 1.5;
+  white-space: pre-line;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.errorHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin-bottom: 0.4rem;
+  color: #fca5a5;
+}
+
+.btnRetry {
+  margin-top: 0.75rem;
+  align-self: flex-start;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-md, 8px);
+  background-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: all 0.15s ease;
+}
+
+.btnRetry:hover {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.loadingBox {
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  margin-bottom: 1rem;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

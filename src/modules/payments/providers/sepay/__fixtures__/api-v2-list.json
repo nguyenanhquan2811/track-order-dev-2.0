@@ -1,0 +1,31 @@
+{
+  "status": "success",
+  "data": [
+    {
+      "id": "a1b2c3d4-e5f6-4890-abcd-ef1234567890",
+      "transaction_date": "2026-08-28T09:15:30+07:00",
+      "account_number": "1017588888",
+      "va": null,
+      "amount_in": 5000000,
+      "amount_out": 0,
+      "accumulated": 19077000,
+      "transaction_content": "BH12345 thanh toan don hang",
+      "reference_number": "FT26082800001",
+      "code": "BH12345",
+      "bank_brand_name": "Vietcombank",
+      "bank_account_id": "f9e8d7c6-b5a4-4210-aedc-ba0987654321",
+      "va_id": null,
+      "webhook_success": 1,
+      "transfer_type": "in"
+    }
+  ],
+  "meta": {
+    "pagination": {
+      "total": 1,
+      "per_page": 100,
+      "current_page": 1,
+      "last_page": 1,
+      "has_more": false
+    }
+  }
+}

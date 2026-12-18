@@ -1,0 +1,1134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ==================================================================
+// ------------------------------ ENUMS -----------------------------
+// ==================================================================
+
+enum OrderStatus {
+  CREATED
+  NO_STOCK
+  PREPARING
+  PREPARED
+  DELIVERING
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  CASH
+  PAID
+  PAY_LATER
+  NOT_CONFIRMED
+  DEBT
+  AWAIT_APPROVAL
+}
+
+enum OrderType {
+  NORMAL4
+  NORMAL6
+  NORMAL8
+  URGENT
+}
+
+enum OrderDelivery {
+  DELIVERY
+  SELF_PICKUP
+}
+
+enum PhotoType {
+  BEFORE_DELIVERY
+  AFTER_DELIVERY
+  RECEIPT
+  CONFIRM_RECEIPT_PAYMENT
+}
+
+enum TypeNotification {
+  CREATE_ORDER
+  UPDATE_ORDER_BASIC_INFO
+  UPDATE_ORDER_STATUS
+  UPDATE_DELIVERY_PERSON
+  UPDATE_DELIVERY_INFO
+  UPDATE_PAYMENT_STATUS
+  DELETE_ORDER
+  PAYMENT_ACTIVITY
+}
+
+enum PushDeliveryStatus {
+  PENDING
+  PROCESSING
+  RETRY
+  SENT
+  DEAD
+  CANCELLED
+}
+
+enum PaymentProvider {
+  PAYOS
+  SEPAY
+}
+
+enum PaymentProviderRequestStatus {
+  PENDING
+  PROVISIONING
+  READY
+  COMPLETED
+  RETRY
+  FAILED
+  CANCEL_PENDING
+  CANCELLED
+}
+
+enum PaymentIntentStatus {
+  ACTIVE
+  PAID
+  CANCELLED
+  SUPERSEDED
+}
+
+enum PaymentDirection {
+  IN
+  OUT
+}
+
+enum WebhookInboxStatus {
+  RECEIVED
+  PROCESSING
+  RETRY
+  PROCESSED
+  FAILED
+}
+
+enum BankTransactionStatus {
+  UNMATCHED
+  NEEDS_REVIEW
+  AUTO_APPROVED
+  MANUALLY_ALLOCATED
+  IGNORED
+  DISPUTED
+}
+
+enum ProviderTransactionNamespace {
+  PAYOS_REFERENCE
+  SEPAY_WEBHOOK_ID
+  SEPAY_API_V2_ID
+}
+
+enum PaymentAllocationSource {
+  AUTO
+  MANUAL_TRANSACTION
+}
+
+enum PaymentReconciliationStatus {
+  UNRECONCILED
+  RECONCILED
+  NOT_APPLICABLE
+  DISPUTED
+}
+
+enum PaymentReviewReason {
+  AMOUNT_UNDERPAID
+  AMOUNT_OVERPAID
+  MULTIPLE_TRANSFERS_NOT_SUPPORTED
+  PAYMENT_CODE_MISSING
+  PAYMENT_CODE_UNKNOWN
+  AMBIGUOUS_PAYMENT_CODE
+  DESTINATION_ACCOUNT_MISMATCH
+  INTENT_CANCELLED
+  SUPERSEDED_INTENT
+  ORDER_CANCELLED
+  ORDER_ALREADY_PAID
+  AUTO_APPROVAL_LIMIT_EXCEEDED
+  TRANSACTION_ALREADY_ALLOCATED
+  PRIOR_TRANSACTION_FOR_INTENT
+  UNVERIFIED_PROVIDER_EVENT
+  AMBIGUOUS_PROVIDER_CORRELATION
+  PROCESSING_FAILED
+  AUTO_APPROVAL_DISABLED
+  SHADOW_MODE
+  OUTBOUND_TRANSACTION
+  PROVIDER_REQUEST_NOT_FOUND
+  PROVIDER_REQUEST_MISMATCH
+}
+
+enum PaymentReviewStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+  DISPUTED
+}
+
+enum PaymentReviewResolution {
+  LINKED
+  APPROVED
+  REJECTED
+  RELEASED
+  IGNORED
+  DISPUTED
+}
+
+enum PaymentEvidenceRetentionStatus {
+  ACTIVE
+  PURGED
+}
+
+enum PaymentActorType {
+  USER
+  SYSTEM
+  CUSTOMER
+}
+
+enum PaymentDecisionSource {
+  AUTO
+  MANUAL_TRANSACTION
+  MANUAL_EVIDENCE
+  SYSTEM
+  CUSTOMER
+}
+
+enum PaymentWorkerHealth {
+  UNKNOWN
+  HEALTHY
+  DEGRADED
+  FAILED
+}
+
+enum StorageCleanupTrigger {
+  DATABASE
+  STORAGE
+  BOTH
+}
+
+enum StorageCleanupRunStatus {
+  PENDING
+  PROCESSING
+  WAITING_STORAGE
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum StorageCleanupItemStatus {
+  PENDING
+  PROCESSING
+  WAITING_STORAGE
+  COMPLETED
+  SKIPPED
+  FAILED
+}
+
+// ==================================================================
+// --------------------- RBAC — Users, Roles, Permissions ----------
+// ==================================================================
+
+model User {
+  id                   Int      @id @default(autoincrement())
+  name                 String
+  phone_number         String   @unique
+  password             String
+  isActive             Boolean  @default(false)
+  roleId               Int?
+  sessionVersion       Int      @default(0)
+  authorizationVersion Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  role Role? @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  createdOrders              Order[]                      @relation("OrderCreatedBy")
+  deliveryOrders             Order[]                      @relation("OrderDeliveryPerson")
+  statusLogs                 OrderStatusLog[]             @relation("StatusLogChangedBy")
+  uploadedPhotos             DeliveryPhoto[]              @relation("PhotoUploadedBy")
+  oldDeliveryLogs            OrderStatusLog[]             @relation("StatusLogOldDeliveryPerson")
+  newDeliveryLogs            OrderStatusLog[]             @relation("StatusLogNewDeliveryPerson")
+  notifications              UserNotification[]
+  notificationPreferences    UserNotificationPreference[]
+  notificationEventsCreated  NotificationEvent[]          @relation("NotificationEventActor")
+  notificationRulesUpdated   NotificationRule[]           @relation("NotificationRuleUpdatedBy")
+  pushSubscriptions          PushSubscription[]
+  trackingTokensCreated      TrackingToken[]              @relation("TrackingTokenCreatedBy")
+  paymentSettingsUpdated     PaymentSettings[]            @relation("PaymentSettingsUpdatedBy")
+  paymentAllocations         PaymentAllocation[]          @relation("PaymentAllocationAllocatedBy")
+  paymentAllocationsReleased PaymentAllocation[]          @relation("PaymentAllocationReleasedBy")
+  paymentReviewCasesResolved PaymentReviewCase[]          @relation("PaymentReviewResolvedBy")
+  paymentAuditEvents         PaymentAuditEvent[]          @relation("PaymentAuditActor")
+  productionEvents           OrderProductionEvent[]
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users           User[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          Int     @id @default(autoincrement())
+  code        String  @unique
+  description String?
+  group       String
+
+  rolePermissions             RolePermission[]
+  notificationRulePermissions NotificationRulePermission[]
+
+  @@index([group])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ==================================================================
+// ------------------------ VEHICLE CATALOG -------------------------
+// ==================================================================
+
+model Vehicle {
+  id           Int      @id @default(autoincrement())
+  name         String
+  licensePlate String   @unique
+  vehicleType  String
+  capacity     String?
+  note         String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([name])
+  @@map("vehicles")
+}
+
+// ==================================================================
+// ------------------------------ ORDERS --------------------------
+// ==================================================================
+
+model Order {
+  id               Int           @id @default(autoincrement())
+  orderCode        String        @unique
+  customerName     String
+  orderType        OrderType     @default(NORMAL4)
+  orderDelivery    OrderDelivery
+  salesNote        String?
+  orderStatus      OrderStatus   @default(CREATED)
+  paymentStatus    PaymentStatus @default(NOT_CONFIRMED)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  slaDeadline      DateTime
+  createdById      Int
+  deliveryAddress  String?
+  vehicleInfo      String?
+  dispatchNote     String?
+  deliveryPersonId Int?
+  version          Int           @default(0)
+  deliveredAt      DateTime?
+  totalAmount      BigInt?
+  createdBy        User          @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  deliveryPerson   User?         @relation("OrderDeliveryPerson", fields: [deliveryPersonId], references: [id], onDelete: SetNull)
+
+  statusLogs         OrderStatusLog[]
+  photos             DeliveryPhoto[]
+  notificationEvents NotificationEvent[]
+  trackingTokens     TrackingToken[]
+  paymentIntents     PaymentIntent[]
+  paymentReviewCases PaymentReviewCase[]
+  paymentAuditEvents PaymentAuditEvent[]
+  productionCases    OrderProductionCase[]
+
+  @@index([orderCode])
+  @@index([orderStatus])
+  @@index([paymentStatus])
+  @@index([createdById])
+  @@index([deliveryPersonId])
+  @@index([createdAt(sort: Desc)])
+  @@index([createdAt, id])
+  @@index([slaDeadline])
+  @@index([orderStatus, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model ProductionSupplier {
+  id   String @id @default(cuid())
+  name String
+
+  productionCases OrderProductionCase[]
+
+  @@map("production_suppliers")
+}
+
+model OrderProductionCase {
+  id               String         @id @default(cuid())
+  orderId          Int
+  cycle            Int
+  stage            String
+  version          Int            @default(0)
+  closedAt         DateTime?
+  cutOrderText     String?        @db.Text
+  requestedSlaText String?        @db.Text
+  supplierId       String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  order    Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplier ProductionSupplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  events   OrderProductionEvent[]
+
+  @@unique([orderId, cycle])
+  @@index([supplierId])
+  @@map("order_production_cases")
+}
+
+model OrderProductionEvent {
+  id        String            @id @default(cuid())
+  caseId    String
+  version   Int
+  actorId   Int?
+  action    String
+  fromStage String?
+  toStage   String?
+  createdAt DateTime          @default(now())
+
+  productionCase OrderProductionCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  actor          User?               @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([caseId, version])
+  @@index([actorId])
+  @@map("order_production_events")
+}
+
+model OrderStatusLog {
+  id                  Int               @id @default(autoincrement())
+  orderId             Int?
+  typeNotification    TypeNotification?
+  fromStatus          OrderStatus?
+  toStatus            OrderStatus
+  fromPayment         PaymentStatus?
+  toPayment           PaymentStatus?
+  note                String?
+  changedById         Int?
+  oldDeliveryPersonId Int?
+  newDeliveryPersonId Int?
+  oldDeliveryAddress  String?
+  newDeliveryAddress  String?
+  oldDispatchNote     String?
+  newDispatchNote     String?
+  oldVehicleInfo      String?
+  newVehicleInfo      String?
+  createdAt           DateTime          @default(now())
+
+  order              Order?              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy          User?               @relation("StatusLogChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  oldDeliveryPerson  User?               @relation("StatusLogOldDeliveryPerson", fields: [oldDeliveryPersonId], references: [id], onDelete: SetNull)
+  newDeliveryPerson  User?               @relation("StatusLogNewDeliveryPerson", fields: [newDeliveryPersonId], references: [id], onDelete: SetNull)
+  notifications      UserNotification[]
+  notificationEvents NotificationEvent[]
+
+  @@index([orderId])
+  @@index([orderId, createdAt(sort: Asc)])
+  @@map("order_status_logs")
+}
+
+model DeliveryPhoto {
+  id           Int       @id @default(autoincrement())
+  orderId      Int
+  photoType    PhotoType
+  filePath     String    @unique
+  fileSize     Int
+  thumbnailPath String?
+  thumbnailSize Int?
+  mimeType     String
+  latitude     Float?
+  longitude    Float?
+  locationNote String?
+  uploadedById Int?
+  createdAt    DateTime  @default(now())
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation("PhotoUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@map("delivery_photos")
+}
+
+model HolidayCalendar {
+  id          Int      @id @default(autoincrement())
+  date        DateTime @unique @db.Date
+  name        String
+  isRecurring Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([date])
+  @@map("holiday_calendar")
+}
+
+model SystemSetting {
+  id    Int    @id @default(autoincrement())
+  key   String @unique
+  value String
+
+  @@map("system_settings")
+}
+
+// Latest storage snapshot and worker heartbeat. Singleton id=1.
+model StorageManagementState {
+  id                 Int       @id
+  databaseBytes      BigInt    @default(0)
+  storageBytes       BigInt    @default(0)
+  orderCount         Int       @default(0)
+  photoCount         Int       @default(0)
+  photoBytes         BigInt    @default(0)
+  eligibleOrderCount Int       @default(0)
+  autoCleanupEnabled Boolean   @default(false)
+  lastCheckedAt      DateTime?
+  lastSucceededAt    DateTime?
+  lastFailedAt       DateTime?
+  lastError          String?
+  updatedAt          DateTime  @updatedAt
+
+  @@map("storage_management_state")
+}
+
+model StorageCleanupRun {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  runDate             DateTime                @unique @db.Date
+  trigger             StorageCleanupTrigger
+  status              StorageCleanupRunStatus @default(PENDING)
+  databaseBytesBefore BigInt
+  storageBytesBefore  BigInt
+  databaseBytesAfter  BigInt?
+  storageBytesAfter   BigInt?
+  requestedCount      Int                     @default(0)
+  deletedCount        Int                     @default(0)
+  skippedCount        Int                     @default(0)
+  failedCount         Int                     @default(0)
+  photoCount          Int                     @default(0)
+  fileCount           Int                     @default(0)
+  estimatedBytes      BigInt                  @default(0)
+  confirmedFreedBytes BigInt                  @default(0)
+  lockedAt            DateTime?
+  lockedBy            String?
+  startedAt           DateTime                @default(now())
+  finishedAt          DateTime?
+  lastError           String?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  items StorageCleanupItem[]
+
+  @@index([status, lockedAt, createdAt])
+  @@map("storage_cleanup_runs")
+}
+
+model StorageCleanupItem {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  runId               String                   @db.Uuid
+  orderIdSnapshot     Int
+  orderCodeSnapshot   String
+  orderStatusSnapshot OrderStatus
+  orderCreatedAt      DateTime
+  storageTargets      Json                     @default("[]")
+  photoCount          Int                      @default(0)
+  fileCount           Int                      @default(0)
+  estimatedBytes      BigInt                   @default(0)
+  confirmedFreedBytes BigInt                   @default(0)
+  status              StorageCleanupItemStatus @default(PENDING)
+  attemptCount        Int                      @default(0)
+  nextAttemptAt       DateTime                 @default(now())
+  lockedAt            DateTime?
+  lockedBy            String?
+  databaseDeletedAt   DateTime?
+  storageCompletedAt  DateTime?
+  lastError           String?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  run StorageCleanupRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, orderIdSnapshot])
+  @@index([status, nextAttemptAt, lockedAt])
+  @@index([runId, status])
+  @@map("storage_cleanup_items")
+}
+
+// ==================================================================
+// --------------------- Notification System ----------------------
+// ==================================================================
+
+model UserNotification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  logId     Int? // nullable — trở thành null khi log bị xóa (SetNull)
+  eventId   Int?
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  // Snapshot fields — tự đủ khi logId = null (sau khi order/log bị xóa cascade)
+  snapshotType      TypeNotification? // loại sự kiện (ví dụ: DELETE_ORDER)
+  snapshotOrderCode String? // mã đơn hàng tại thời điểm sự kiện
+  snapshotActorName String? // tên người thực hiện
+
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  log            OrderStatusLog?    @relation(fields: [logId], references: [id], onDelete: SetNull)
+  event          NotificationEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  pushDeliveries PushDelivery[]
+
+  @@unique([userId, logId])
+  @@unique([userId, eventId])
+  @@index([userId, isRead])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, id(sort: Desc)]) // tối ưu cursor-based pagination
+  @@index([createdAt])
+  @@map("user_notifications")
+}
+
+// Một domain event đã xảy ra. Bản ghi này độc lập với realtime để notification
+// vẫn tồn tại và có thể đọc lại khi việc phát realtime tạm thời thất bại.
+model NotificationEvent {
+  id               Int              @id @default(autoincrement())
+  eventCode        String
+  typeNotification TypeNotification
+  orderId          Int?
+  logId            Int?
+  actorId          Int?
+  snapshot         Json
+  createdAt        DateTime         @default(now())
+
+  order         Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  log           OrderStatusLog?    @relation(fields: [logId], references: [id], onDelete: SetNull)
+  actor         User?              @relation("NotificationEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  notifications UserNotification[]
+
+  @@index([eventCode, createdAt(sort: Desc)])
+  @@index([orderId])
+  @@index([logId])
+  @@index([createdAt])
+  @@map("notification_events")
+}
+
+// Mỗi event có một rule cấu hình người nhận theo tập permission OR.
+// User có ít nhất một permission trong NotificationRulePermission sẽ nhận event,
+// trừ actor khi excludeActor được bật.
+model NotificationRule {
+  id           Int      @id @default(autoincrement())
+  eventCode    String
+  enabled      Boolean  @default(true)
+  excludeActor Boolean  @default(true)
+  updatedById  Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  permissionRequirements NotificationRulePermission[]
+  updatedBy              User?                        @relation("NotificationRuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([eventCode])
+  @@map("notification_rules")
+}
+
+// Một rule nhận notification cho phép nhiều quyền. User có ít nhất một quyền
+// trong danh sách này là đạt điều kiện permission của rule.
+model NotificationRulePermission {
+  notificationRuleId Int
+  permissionId       Int
+
+  notificationRule NotificationRule @relation(fields: [notificationRuleId], references: [id], onDelete: Cascade)
+  permission       Permission       @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([notificationRuleId, permissionId])
+  @@index([permissionId])
+  @@map("notification_rule_permissions")
+}
+
+// Lựa chọn cá nhân. Bản ghi chỉ được tạo khi user thay đổi mặc định; không thể
+// giúp user nhận event mà role của họ không đủ điều kiện permission.
+model UserNotificationPreference {
+  userId    Int
+  eventCode String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventCode])
+  @@index([eventCode])
+  @@map("user_notification_preferences")
+}
+
+// Một browser/PWA installation có một Web Push subscription. DELETE API chỉ
+// đặt active=false để delivery đang chờ có thể được worker kết thúc an toàn.
+model PushSubscription {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  deviceId       String
+  endpoint       String    @unique @db.Text
+  p256dh         String    @db.Text
+  authKey        String    @db.Text
+  expirationTime DateTime?
+  deviceLabel    String?
+  active         Boolean   @default(true)
+  lastSeenAt     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries PushDelivery[]
+
+  @@index([userId, active])
+  @@index([deviceId])
+  @@map("push_subscriptions")
+}
+
+// Durable outbox: mỗi inbox notification được gửi tối đa một lần đến mỗi
+// subscription. attemptCount chỉ tăng ngay trước network call thật sự.
+model PushDelivery {
+  id             Int                @id @default(autoincrement())
+  notificationId Int
+  subscriptionId Int
+  payload        Json
+  tag            String
+  status         PushDeliveryStatus @default(PENDING)
+  attemptCount   Int                @default(0)
+  nextAttemptAt  DateTime           @default(now())
+  lockedAt       DateTime?
+  sentAt         DateTime?
+  lastError      String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  notification UserNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  subscription PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@unique([notificationId, subscriptionId])
+  @@index([status, nextAttemptAt])
+  @@index([subscriptionId, tag, status])
+  @@map("push_deliveries")
+}
+
+// Singleton id=1 dùng để phân biệt queue backlog với cron/worker không còn chạy.
+model PushWorkerState {
+  id                     Int       @id
+  lastCronAttemptAt      DateTime?
+  lastCronSuccessAt      DateTime?
+  lastImmediateAttemptAt DateTime?
+  lastImmediateSuccessAt DateTime?
+  lastError              String?
+  lastClaimed            Int       @default(0)
+  lastSent               Int       @default(0)
+  lastRetried            Int       @default(0)
+  lastDead               Int       @default(0)
+  lastCancelled          Int       @default(0)
+  updatedAt              DateTime  @updatedAt
+
+  @@map("push_worker_state")
+}
+
+// ==================================================================
+// ------------------------- Payments ------------------------------
+// ==================================================================
+
+model CompanyBankAccount {
+  id            Int             @id @default(autoincrement())
+  provider      PaymentProvider @default(PAYOS)
+  bankBin       String
+  bankCode      String
+  bankName      String
+  accountNumber String
+  accountName   String
+  isActive      Boolean         @default(true)
+  isDefault     Boolean         @default(false)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  paymentIntents     PaymentIntent[]
+  defaultForSettings PaymentSettings[]
+
+  @@unique([provider, bankBin, accountNumber])
+  @@index([isActive, isDefault])
+  @@map("company_bank_accounts")
+}
+
+model PaymentSettings {
+  id                                         Int      @id
+  defaultBankAccountId                       Int?
+  allowOrderCreationWithoutPaymentAccount   Boolean  @default(false)
+  autoApprovalEnabled                        Boolean  @default(false)
+  autoApprovalMaxAmount                      BigInt   @default(50000000)
+  evidenceEnabled                            Boolean  @default(false)
+  evidenceDelayMinutes                       Int      @default(15)
+  updatedById                                Int?
+  createdAt                                  DateTime @default(now())
+  updatedAt                                  DateTime @updatedAt
+
+  defaultBankAccount CompanyBankAccount? @relation(fields: [defaultBankAccountId], references: [id], onDelete: Restrict)
+  updatedBy          User?               @relation("PaymentSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([defaultBankAccountId])
+  @@map("payment_settings")
+}
+
+model PaymentIntent {
+  id                    Int                 @id @default(autoincrement())
+  publicId              String              @unique @default(uuid()) @db.Uuid
+  orderId               Int
+  bankAccountId         Int
+  expectedAmount        BigInt
+  currency              String              @default("VND")
+  paymentCode           String
+  provider              PaymentProvider     @default(PAYOS)
+  bankBinSnapshot       String
+  bankCodeSnapshot      String
+  bankNameSnapshot      String
+  accountNumberSnapshot String
+  accountNameSnapshot   String
+  status                PaymentIntentStatus @default(ACTIVE)
+  paidAt                DateTime?
+  closedAt              DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  order                 Order                         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  bankAccount           CompanyBankAccount            @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  allocations           PaymentAllocation[]
+  reviewCases           PaymentReviewCase[]
+  evidenceSubmissions   PaymentEvidenceSubmission[]
+  evidenceUploadTickets PaymentEvidenceUploadTicket[]
+  auditEvents           PaymentAuditEvent[]
+  providerRequest       PaymentProviderRequest?
+
+  @@index([orderId, status])
+  @@index([paymentCode])
+  @@index([bankAccountId])
+  @@map("payment_intents")
+}
+
+model PaymentProviderRequest {
+  id                     BigInt                       @id @default(autoincrement())
+  paymentIntentId        Int                          @unique
+  provider               PaymentProvider              @default(PAYOS)
+  providerOrderCode      BigInt
+  providerPaymentId      String?
+  status                 PaymentProviderRequestStatus @default(PENDING)
+  qrPayload              String?                      @db.Text
+  checkoutUrl            String?
+  destinationBin         String?
+  destinationAccount     String?
+  destinationAccountName String?
+  providerStatus         String?
+  attemptCount           Int                          @default(0)
+  nextAttemptAt          DateTime                     @default(now())
+  lockedAt               DateTime?
+  readyAt                DateTime?
+  lastSyncedAt           DateTime?
+  cancelledAt            DateTime?
+  lastError              String?
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerOrderCode])
+  @@unique([provider, providerPaymentId])
+  @@index([status, nextAttemptAt])
+  @@index([providerPaymentId])
+  @@map("payment_provider_requests")
+}
+
+model WebhookInbox {
+  id                  BigInt             @id @default(autoincrement())
+  provider            PaymentProvider
+  deliveryFingerprint String             @unique
+  rawBody             String?            @db.Text
+  safeHeaders         Json?
+  providerTimestamp   DateTime
+  status              WebhookInboxStatus @default(RECEIVED)
+  attemptCount        Int                @default(0)
+  nextAttemptAt       DateTime           @default(now())
+  lockedAt            DateTime?
+  processedAt         DateTime?
+  lastError           String?
+  retentionDeletedAt  DateTime?
+  receivedAt          DateTime           @default(now())
+
+  bankTransactions BankTransaction[]
+
+  @@index([status, nextAttemptAt])
+  @@index([receivedAt])
+  @@map("webhook_inbox")
+}
+
+model BankTransaction {
+  id                   BigInt                      @id @default(autoincrement())
+  provider             PaymentProvider
+  webhookInboxId       BigInt?
+  direction            PaymentDirection
+  destinationAccount   String
+  amount               BigInt
+  occurredAt           DateTime
+  content              String?                     @db.Text
+  bankReference        String?
+  paymentCode          String?
+  providerPaymentId    String?
+  providerOrderCode    BigInt?
+  status               BankTransactionStatus       @default(UNMATCHED)
+  reconciliationStatus PaymentReconciliationStatus @default(UNRECONCILED)
+  reconciledAt         DateTime?
+  reconciliationNote   String?
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+
+  webhookInbox WebhookInbox?                   @relation(fields: [webhookInboxId], references: [id], onDelete: SetNull)
+  identifiers  ProviderTransactionIdentifier[]
+  allocations  PaymentAllocation[]
+  reviewCases  PaymentReviewCase[]
+  auditEvents  PaymentAuditEvent[]
+
+  @@index([provider, occurredAt])
+  @@index([destinationAccount, occurredAt])
+  @@index([paymentCode])
+  @@index([provider, providerPaymentId])
+  @@index([provider, providerOrderCode])
+  @@index([status, createdAt])
+  @@index([reconciliationStatus, occurredAt])
+  @@map("bank_transactions")
+}
+
+model ProviderTransactionIdentifier {
+  id                BigInt                       @id @default(autoincrement())
+  bankTransactionId BigInt
+  provider          PaymentProvider
+  namespace         ProviderTransactionNamespace
+  externalId        String
+  createdAt         DateTime                     @default(now())
+
+  bankTransaction BankTransaction @relation(fields: [bankTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, namespace, externalId])
+  @@index([bankTransactionId])
+  @@map("provider_transaction_identifiers")
+}
+
+model PaymentAllocation {
+  id                BigInt                  @id @default(autoincrement())
+  bankTransactionId BigInt
+  paymentIntentId   Int
+  allocatedAmount   BigInt
+  source            PaymentAllocationSource
+  allocatedById     Int?
+  note              String?
+  releasedAt        DateTime?
+  releasedById      Int?
+  releaseNote       String?
+  createdAt         DateTime                @default(now())
+
+  bankTransaction BankTransaction @relation(fields: [bankTransactionId], references: [id], onDelete: Restrict)
+  paymentIntent   PaymentIntent   @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  allocatedBy     User?           @relation("PaymentAllocationAllocatedBy", fields: [allocatedById], references: [id], onDelete: SetNull)
+  releasedBy      User?           @relation("PaymentAllocationReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+
+  @@index([paymentIntentId, releasedAt])
+  @@index([bankTransactionId, releasedAt])
+  @@map("payment_allocations")
+}
+
+model PaymentReviewCase {
+  id                BigInt                   @id @default(autoincrement())
+  bankTransactionId BigInt
+  paymentIntentId   Int?
+  orderId           Int?
+  reason            PaymentReviewReason
+  candidateCode     String?
+  status            PaymentReviewStatus      @default(OPEN)
+  resolution        PaymentReviewResolution?
+  resolutionNote    String?
+  resolvedById      Int?
+  resolvedAt        DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  bankTransaction BankTransaction @relation(fields: [bankTransactionId], references: [id], onDelete: Restrict)
+  paymentIntent   PaymentIntent?  @relation(fields: [paymentIntentId], references: [id], onDelete: SetNull)
+  order           Order?          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  resolvedBy      User?           @relation("PaymentReviewResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([bankTransactionId])
+  @@index([paymentIntentId])
+  @@index([orderId])
+  @@map("payment_review_cases")
+}
+
+model PaymentEvidenceSubmission {
+  id                 BigInt    @id @default(autoincrement())
+  publicId           String    @unique @default(uuid()) @db.Uuid
+  paymentIntentId    Int
+  trackingTokenId    Int?
+  mutationId         String    @unique @db.Uuid
+  customerNote       String?
+  retentionDeletedAt DateTime?
+  createdAt          DateTime  @default(now())
+
+  paymentIntent PaymentIntent         @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  trackingToken TrackingToken?        @relation(fields: [trackingTokenId], references: [id], onDelete: SetNull)
+  files         PaymentEvidenceFile[]
+
+  @@unique([paymentIntentId])
+  @@index([trackingTokenId])
+  @@map("payment_evidence_submissions")
+}
+
+model PaymentEvidenceFile {
+  id                 BigInt                         @id @default(autoincrement())
+  submissionId       BigInt
+  storageBucket      String
+  storageKey         String?                        @unique
+  mimeType           String
+  sizeBytes          Int
+  sha256             String
+  retentionStatus    PaymentEvidenceRetentionStatus @default(ACTIVE)
+  retentionDeletedAt DateTime?
+  createdAt          DateTime                       @default(now())
+
+  submission PaymentEvidenceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@index([submissionId])
+  @@index([retentionStatus, createdAt])
+  @@map("payment_evidence_files")
+}
+
+model PaymentEvidenceUploadTicket {
+  id                String    @id @default(uuid()) @db.Uuid
+  paymentIntentId   Int
+  trackingTokenId   Int?
+  storageBucket     String
+  storageKey        String    @unique
+  expectedMimeType  String
+  expectedSizeBytes Int
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  paymentIntent PaymentIntent  @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  trackingToken TrackingToken? @relation(fields: [trackingTokenId], references: [id], onDelete: SetNull)
+
+  @@index([expiresAt, consumedAt])
+  @@index([paymentIntentId])
+  @@index([trackingTokenId])
+  @@map("payment_evidence_upload_tickets")
+}
+
+model PaymentAuditEvent {
+  id                BigInt                @id @default(autoincrement())
+  eventType         String
+  orderId           Int?
+  paymentIntentId   Int?
+  bankTransactionId BigInt?
+  actorType         PaymentActorType
+  actorId           Int?
+  actorDisplay      String?
+  decisionSource    PaymentDecisionSource
+  reason            PaymentReviewReason?
+  metadata          Json
+  createdAt         DateTime              @default(now())
+
+  order           Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  paymentIntent   PaymentIntent?   @relation(fields: [paymentIntentId], references: [id], onDelete: SetNull)
+  bankTransaction BankTransaction? @relation(fields: [bankTransactionId], references: [id], onDelete: SetNull)
+  actor           User?            @relation("PaymentAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([paymentIntentId, createdAt])
+  @@index([bankTransactionId, createdAt])
+  @@map("payment_audit_events")
+}
+
+model PaymentWorkerState {
+  id                    String              @id
+  apiV2Cursor           String?
+  lastAttemptAt         DateTime?
+  lastSuccessAt         DateTime?
+  lastWebhookReceivedAt DateTime?
+  health                PaymentWorkerHealth @default(UNKNOWN)
+  lastError             String?
+  lastProcessedCount    Int                 @default(0)
+  updatedAt             DateTime            @updatedAt
+
+  @@map("payment_worker_state")
+}
+
+// ==================================================================
+// ------------------------- Idempotency --------------------------
+// ==================================================================
+
+model MutationIdempotency {
+  id         Int      @id @default(autoincrement())
+  mutationId String   @unique
+  resultHash String?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([expiresAt])
+  @@map("mutation_idempotency")
+}
+
+// ==================================================================
+// ------------------------ Tracking Token ------------------------
+// ==================================================================
+
+model TrackingToken {
+  id          Int       @id @default(autoincrement())
+  tokenHash   String    @unique
+  orderId     Int
+  createdById Int?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  scopes      Json
+  createdAt   DateTime  @default(now())
+
+  order                 Order                         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy             User?                         @relation("TrackingTokenCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  evidenceSubmissions   PaymentEvidenceSubmission[]
+  evidenceUploadTickets PaymentEvidenceUploadTicket[]
+
+  @@index([orderId])
+  @@index([expiresAt])
+  @@map("tracking_tokens")
+}
+
+// ==================================================================
+// -------------------------- Rate Limit --------------------------
+// ==================================================================
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+  @@map("rate_limit_buckets")
+}

@@ -1,0 +1,671 @@
+.dashboardViews {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.viewSelector {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.viewSelector button {
+  min-height: 44px;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.viewSelector button[aria-pressed="true"] {
+  background: var(--color-primary);
+  color: white;
+}
+
+.viewSelector button:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.page {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.hero,
+.chartCard,
+.trendCard {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.heroInfo,
+.sectionHeader>div,
+.chartHeader>div {
+  min-width: 0;
+}
+
+.eyebrow,
+.sectionEyebrow {
+  margin: 0 0 0.3rem;
+  color: var(--color-primary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.title,
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--color-text);
+}
+
+.title {
+  font-size: clamp(1.35rem, 2vw, 1.65rem);
+}
+
+.titleIcon {
+  color: var(--color-primary);
+  flex: 0 0 auto;
+}
+
+.description {
+  max-width: 680px;
+  margin: 0.45rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.description strong {
+  color: var(--color-text);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.sectionTitle {
+  font-size: 1.08rem;
+  font-weight: 750;
+}
+
+.sectionTitle svg {
+  color: var(--color-primary);
+}
+
+.sectionBadge {
+  flex: 0 0 auto;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.actionGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.actionCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 94px;
+  padding: 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-sm);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.actionCard:hover,
+.chartCard:hover,
+.trendCard:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.actionDanger {
+  border-left: 4px solid var(--color-danger);
+}
+
+.actionWarning {
+  border-left: 4px solid var(--color-warning);
+}
+
+.actionIcon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-warning);
+}
+
+.actionDanger .actionIcon,
+.actionDanger .actionValue {
+  color: var(--color-danger);
+}
+
+.actionCopy {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.actionCopy strong {
+  color: var(--color-text);
+  font-size: 0.86rem;
+}
+
+.actionCopy span {
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.actionValue {
+  color: var(--color-warning);
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.actionCard>svg {
+  color: var(--color-muted);
+}
+
+.overviewGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.0fr) minmax(390px, 0.7fr);
+  gap: 1rem;
+}
+
+.classificationGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.chartCard,
+.trendCard {
+  padding: 1.1rem;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.chartHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.chartTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 0.98rem;
+  font-weight: 750;
+}
+
+.chartDescription {
+  max-width: 470px;
+  margin: 0.3rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.chartIcon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-bg);
+  color: var(--color-primary);
+}
+
+.totalLink {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 0.35rem;
+  min-width: 94px;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.totalLink:hover,
+.legendLink:hover,
+.trendHint a:hover {
+  color: var(--color-primary);
+}
+
+.totalLink:hover {
+  border-color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.totalLink strong {
+  grid-row: span 2;
+  font-size: 1.25rem;
+}
+
+.totalLink svg {
+  justify-self: end;
+}
+
+.trendScroll {
+  margin-top: 1.25rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.trendBars {
+  --trend-gap: 0.25rem;
+  display: grid;
+  grid-template-columns: repeat(var(--trend-columns), minmax(5px, 1fr));
+  gap: var(--trend-gap);
+  min-width: calc(var(--trend-columns) * 5px + (var(--trend-columns) - 1) * var(--trend-gap));
+  width: 100%;
+}
+
+.trendBars.trendCompact {
+  --trend-gap: 0.2rem;
+}
+
+.trendBars.trendDense {
+  --trend-gap: 2px;
+}
+
+.trendDay {
+  display: grid;
+  grid-template-rows: 156px auto auto;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: transform 150ms ease;
+}
+
+.trendDay:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.trendTrack {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  padding: 0 1px;
+  border-bottom: 1px solid var(--color-border);
+  background-image: repeating-linear-gradient(to bottom,
+      transparent 0,
+      transparent 38px,
+      var(--color-border) 39px);
+  cursor: pointer;
+}
+
+.trendStack {
+  display: flex;
+  width: 100%;
+  max-width: 22px;
+  min-width: 8px;
+  min-height: 1px;
+  flex-direction: column-reverse;
+  overflow: hidden;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  box-shadow: var(--shadow-sm);
+  transition: max-width 150ms ease, filter 150ms ease, transform 150ms ease;
+}
+
+.trendBars.trendDense .trendStack {
+  max-width: 14px;
+  border-radius: 2px 2px 0 0;
+}
+
+.trendDay:hover .trendStack,
+.trendTrack:hover .trendStack {
+  filter: brightness(1.18);
+  transform: scaleY(1.03);
+  transform-origin: bottom;
+}
+
+.trendSegment {
+  min-height: 0;
+  flex-basis: 0;
+}
+
+.trendDay strong {
+  color: var(--color-text);
+  font-size: 0.75rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.trendDay:hover strong {
+  color: var(--color-primary);
+}
+
+.trendBars.trendCompact .trendDay strong {
+  font-size: 0.68rem;
+}
+
+.trendBars.trendDense .trendDay strong {
+  font-size: 0.62rem;
+  letter-spacing: -0.02em;
+}
+
+.trendDay time {
+  color: var(--color-muted);
+  font-size: 0.66rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.trendDay:hover time {
+  color: var(--color-text);
+}
+
+.trendBars.trendCompact .trendDay time {
+  font-size: 0.6rem;
+}
+
+.trendBars.trendDense .trendDay time {
+  font-size: 0.56rem;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  margin-top: 2px;
+  letter-spacing: -0.02em;
+}
+
+.trendHint {
+  margin: 1rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.trendHint a,
+.chartFooter a {
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 0.16em;
+}
+
+.donutBody {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  min-height: 175px;
+  margin-top: 0.75rem;
+}
+
+.donut {
+  display: grid;
+  width: 150px;
+  height: 150px;
+  place-items: center;
+  border-radius: 50%;
+  transform: rotate(-90deg);
+}
+
+.donutCenter {
+  display: grid;
+  width: 78px;
+  height: 78px;
+  place-content: center;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: center;
+  transform: rotate(90deg);
+  box-shadow: var(--shadow-sm);
+}
+
+.donutCenter strong {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.donutCenter span {
+  margin-top: 0.2rem;
+  color: var(--color-muted);
+  font-size: 0.68rem;
+}
+
+.chartLegend {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.legendLink {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.35rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-muted);
+  font-size: 0.74rem;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.legendLink:hover {
+  background: var(--color-bg);
+}
+
+.legendMarker {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.legendLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legendLink strong {
+  color: var(--color-text);
+  font-size: 0.76rem;
+}
+
+.legendPercent {
+  min-width: 30px;
+  color: var(--color-muted);
+  text-align: right;
+}
+
+.chartFooter {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.chartFooter>span:last-child {
+  flex: 0 0 auto;
+  text-align: right;
+}
+
+.chartEmpty {
+  display: grid;
+  min-height: 160px;
+  place-content: center;
+  gap: 0.5rem;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.chartEmpty p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 1180px) {
+  .actionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overviewGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    gap: 1.15rem;
+  }
+
+  .hero {
+    padding: 1rem;
+  }
+
+  .sectionHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .sectionBadge {
+    white-space: normal;
+  }
+
+  .actionGrid,
+  .classificationGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chartCard,
+  .trendCard {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .viewSelector { width: 100%; }
+
+  .viewSelector button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 0.4rem;
+    font-size: 0.8rem;
+  }
+
+  .actionCard {
+    min-height: 82px;
+  }
+
+  .actionCopy span {
+    display: none;
+  }
+
+  .chartHeader {
+    gap: 0.65rem;
+  }
+
+  .totalLink {
+    min-width: 78px;
+  }
+
+  .donutBody {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 0.7rem;
+  }
+
+  .donut {
+    width: 104px;
+    height: 104px;
+  }
+
+  .donutCenter {
+    width: 64px;
+    height: 64px;
+  }
+
+  .legendLink {
+    grid-template-columns: 9px minmax(0, 1fr) auto auto;
+  }
+
+  .legendLink>svg {
+    display: none;
+  }
+
+  .chartFooter {
+    flex-direction: column;
+  }
+
+  .chartFooter>span:last-child {
+    text-align: left;
+  }
+}

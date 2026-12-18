@@ -1,0 +1,14 @@
+{
+  "id": 92704,
+  "gateway": "Vietcombank",
+  "transactionDate": "2026-08-28 09:15:30",
+  "accountNumber": "1017588888",
+  "code": "BH12345",
+  "content": "BH12345 thanh toan don hang",
+  "transferType": "in",
+  "transferAmount": 5000000,
+  "accumulated": 19077000,
+  "subAccount": null,
+  "referenceCode": "FT26082800001",
+  "description": ""
+}

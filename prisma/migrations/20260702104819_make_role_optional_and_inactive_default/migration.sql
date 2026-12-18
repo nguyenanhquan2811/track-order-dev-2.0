@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "users" ALTER COLUMN "isActive" SET DEFAULT false,
+ALTER COLUMN "roleId" DROP NOT NULL;
