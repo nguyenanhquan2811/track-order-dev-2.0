@@ -156,7 +156,6 @@ export async function advanceProductionCommand(
       }
       revalidatePath(`/orders/${order.id}`);
       revalidatePath(`/orders/${order.id}/edit`);
-      revalidatePath(`/orders/${order.id}/actions`);
       revalidatePath("/orders/production");
       revalidatePath(`/orders/production/${result.caseId}`);
     } catch (error) {

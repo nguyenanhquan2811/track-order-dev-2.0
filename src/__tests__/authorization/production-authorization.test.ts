@@ -95,6 +95,20 @@ describe("production authorization", () => {
     expect(authorizeBusinessAction(warehouse, A.PRODUCTION.VIEW_DETAIL, atStage("SUPPLIER_ORDERED")).allowed).toBe(false);
     expect(authorizeBusinessAction(warehouse, A.PRODUCTION.VIEW_DETAIL, context).allowed).toBe(true);
   });
+  it("requires the distinct dashboard grant as well as production view and retains actor scope", () => {
+    const dashboardPermission = PERMISSIONS.PRODUCTION.DASHBOARD_VIEW;
+    const warehouse = actor({ id: 15, roleSlug: "warehouse", permissions: [
+      PERMISSIONS.PRODUCTION.VIEW, dashboardPermission,
+    ] });
+    const dashboard = authorizeBusinessAction(warehouse, A.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" });
+    expect(dashboard.allowed).toBe(true);
+    expect(dashboard.scope).toMatchObject({ kind: "production", activeStages: ["PULLING", "WAREHOUSE_RECEIVED", "CUTTING", "CUT"] });
+    expect(authorizeBusinessAction({ ...warehouse, permissions: [dashboardPermission] }, A.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed).toBe(false);
+    expect(authorizeBusinessAction({ ...warehouse, permissions: [PERMISSIONS.PRODUCTION.VIEW] }, A.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed).toBe(false);
+    expect(authorizeBusinessAction({ ...warehouse, roleSlug: "custom", id: 101 }, A.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).scope)
+      .toMatchObject({ kind: "production", grants: ["CREATED_BY_ACTOR"] });
+    expect(authorizeBusinessAction({ ...warehouse, permissions: [PERMISSIONS.ORDER.VIEW_ENTIRE] }, A.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed).toBe(false);
+  });
   it("does not let a malformed active case use the legacy NO_STOCK path", () => {
     const sales = actor();
     const queue = resolveProductionScope(sales, { kind: "queue" }, A.PRODUCTION.VIEW_QUEUE);

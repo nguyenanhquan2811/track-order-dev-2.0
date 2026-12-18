@@ -31,7 +31,6 @@ export const BUSINESS_ACTIONS = {
   DASHBOARD: {
     PAGE_VIEW: "dashboard.page.view",
     ORDER_METRICS_READ: "dashboard.order_metrics.read",
-    RECENT_ORDERS_READ: "dashboard.recent_orders.read"
   },
 
   ORDER: {
@@ -143,6 +142,7 @@ export const BUSINESS_ACTIONS = {
   },
   PRODUCTION: {
     VIEW_QUEUE: "production.queue.view",
+    DASHBOARD_VIEW: "production.dashboard.view",
     VIEW_DETAIL: "production.detail.view",
     MARK_NO_STOCK: "production.mark_no_stock",
     CREATE_CUT_ORDER: "production.create_cut_order",

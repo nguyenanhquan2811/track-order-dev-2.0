@@ -23,6 +23,7 @@ import {
 } from "@/modules/orders/domain/orderDetailActions";
 import { loadOrderProduction, loadProductionSupplierCatalog, type ProductionSearchParams, type SupplierCatalog } from "../production/productionPageData";
 import { getProductionOrderPresentation, productionStageLabel } from "../production/productionPresentation";
+import { dashboardReturn } from "../../dashboardLocation";
 import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import type { ShipperOption } from "./DeliveryActions";
 import type { VehicleOption } from "@/modules/vehicles/types";
@@ -39,6 +40,7 @@ export type OrderDetailContextResult =
       found: true;
       actorId: number;
       returnTo: string;
+      fromDashboard: boolean;
       order: Extract<Awaited<ReturnType<typeof getOrderByIdScoped>>, { success: true }>["data"];
       photosWithCapabilities: OrderPhotoView[];
       photosByType: Record<PhotoType, OrderPhotoView[]>;
@@ -77,7 +79,9 @@ export async function loadOrderDetailContext(
 ): Promise<OrderDetailContextResult> {
   const actor = await requireActor();
   const orderId = Number(orderIdRaw);
-  const returnTo = sanitizeInternalReturnTo(resolvedSearchParams.returnTo, "/orders");
+  const dashboardTarget = Number.isSafeInteger(orderId) && orderId > 0
+    ? dashboardReturn(resolvedSearchParams.returnTo, orderId) : null;
+  const returnTo = dashboardTarget ?? sanitizeInternalReturnTo(resolvedSearchParams.returnTo);
 
   const orderResult = await getOrderByIdScoped(actor, orderId);
   if (!orderResult.success) {
@@ -211,7 +215,7 @@ export async function loadOrderDetailContext(
       loadProductionSupplierCatalog(
         productionDetail,
         productionCapabilities,
-        options.actionPathname ?? `/orders/${order.id}/actions`,
+        options.actionPathname ?? `/orders/${order.id}`,
         resolvedSearchParams,
       ),
       canViewPaymentOperations && showPaymentPanel
@@ -265,7 +269,8 @@ export async function loadOrderDetailContext(
     paymentHasReconcilableTx,
     photoUploadCapabilities,
     savedPhotoTypes: [...new Set(order.photos.map((p) => p.photoType))],
-  });
+  }).filter((task) => !dashboardTarget || task.id !== "dispatch" || (order.orderStatus === OrderStatus.PREPARED &&
+    (order.activeProductionStage === null || order.activeProductionStage === "CUT")));
 
   const requestedTask =
     typeof resolvedSearchParams.task === "string" ? resolvedSearchParams.task : undefined;
@@ -287,6 +292,7 @@ export async function loadOrderDetailContext(
     found: true,
     actorId: actor.id,
     returnTo,
+    fromDashboard: dashboardTarget !== null,
     order,
     photosWithCapabilities,
     photosByType,

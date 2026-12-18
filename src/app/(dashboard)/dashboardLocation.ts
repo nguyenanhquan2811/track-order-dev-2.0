@@ -1,0 +1,65 @@
+import type { DashboardSla, DashboardWorkGroup, DashboardWorkInput, DashboardWorkStage } from "@/modules/orders/queries";
+import { isValidVietnamDate } from "@/shared/utils/timezone";
+
+export type DashboardSearchParams = Record<string, string | string[] | undefined>;
+export const scalar = (value: string | string[] | undefined) => typeof value === "string" ? value : undefined;
+export const STAGE_LABELS: Record<DashboardWorkStage, string> = {
+  CREATED: "Kiểm tra hàng (Điều phối)",
+  AWAITING_CUT_ORDER: "Lập lệnh cắt (Sales)",
+  CUT_ORDER_CREATED: "Đặt nhà cung cấp (Thu mua)",
+  SUPPLIER_ORDERED: "Bắt đầu kéo hàng (Thu mua)",
+  PULLING: "Chứng từ và nhập kho (Kho)",
+  WAREHOUSE_RECEIVED: "Bắt đầu cắt (Điều phối)",
+  CUTTING: "Xác nhận cắt xong (Điều phối)",
+  CUT: "Đã cắt, chờ điều phối",
+  DISPATCH: "Phân công giao/nhận",
+  START: "Bắt đầu giao hàng",
+  FINISH: "Hoàn tất giao hàng",
+  PICKUP: "Bàn giao cho khách tự lấy",
+  COORDINATION: "Chờ phối hợp",
+};
+export const SLA_LABELS: Record<DashboardSla, string> = {
+  overdue: "Quá hạn", "due-soon": "Sắp đến hạn · 2 giờ",
+  "outside-window": "Còn hơn 2 giờ", unavailable: "Không hiện SLA",
+};
+export const GROUP_LABELS: Record<DashboardWorkGroup, string> = {
+  needs: "Cần xử lý", waiting: "Chờ phối hợp", done: "Đã làm hôm nay",
+};
+
+export function dashboardLocation(params: DashboardSearchParams) {
+  const isKey = <T extends string>(value: string | undefined, labels: Record<T, string>): value is T =>
+    !!value && Object.hasOwn(labels, value);
+  const { group, stage, sla, q, cursor, period, startDate, endDate } = Object.fromEntries(
+    Object.entries(params).map(([key, value]) => [key, scalar(value)]),
+  );
+  const activeGroup = isKey(group, GROUP_LABELS) ? group : "needs";
+  const work: DashboardWorkInput = {
+    group: activeGroup, q: q?.trim().slice(0, 64) || undefined,
+    stage: activeGroup !== "done" && isKey(stage, STAGE_LABELS) ? stage : undefined,
+    sla: activeGroup !== "done" && isKey(sla, SLA_LABELS) ? sla : undefined,
+    cursor: cursor && /^[1-9]\d{0,9}$/.test(cursor) && Number(cursor) <= 2_147_483_647 ? Number(cursor) : undefined,
+  };
+  const dates: Record<string, string> = {};
+  if (period === "today" || period === "week" || period === "month" || period === "custom") dates.period = period;
+  else if (!period && (startDate || endDate)) dates.period = "custom";
+  if (dates.period === "custom" && startDate && isValidVietnamDate(startDate)) dates.startDate = startDate;
+  if (dates.period === "custom" && endDate && isValidVietnamDate(endDate)) dates.endDate = endDate;
+  return { work, dates };
+}
+
+export function dashboardHref(path: "/" | "/monitoring", dates: Record<string, string>, work: DashboardWorkInput, focus?: number) {
+  const params = new URLSearchParams(dates);
+  for (const [name, value] of Object.entries(work)) if (value) params.set(name, String(value));
+  return `${path}${params.size ? `?${params}` : ""}${focus ? `#order-${focus}` : ""}`;
+}
+
+export function dashboardReturn(raw: unknown, orderId: number) {
+  if (typeof raw !== "string" || /[\\\r\n\t]/.test(raw)) return null;
+  const path = raw.split(/[?#]/, 1)[0];
+  if (path !== "/" && path !== "/monitoring") return null;
+  const url = new URL(raw, "https://local.invalid");
+  if (url.pathname !== path) return null;
+  const { work, dates } = dashboardLocation(Object.fromEntries(url.searchParams));
+  if (!url.searchParams.has("group")) delete work.group;
+  return dashboardHref(path, dates, work, orderId);
+}

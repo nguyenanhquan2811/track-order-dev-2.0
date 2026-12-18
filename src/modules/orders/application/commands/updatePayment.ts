@@ -194,7 +194,6 @@ export async function updatePaymentCommand(input: unknown) {
       revalidatePath("/orders");
       revalidatePath(`/orders/${data.orderId}`);
       revalidatePath(`/orders/${data.orderId}/edit`);
-      revalidatePath(`/orders/${data.orderId}/actions`);
     }
     return orderResult.success(
       { unchanged: committed.unchanged, version: committed.version },

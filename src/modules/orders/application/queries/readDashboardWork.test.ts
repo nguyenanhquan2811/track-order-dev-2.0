@@ -1,0 +1,245 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PERMISSIONS } from "@/permissions/registry";
+import { getDashboardWork } from "../../queries";
+import { dashboardSlaGroup } from "./readDashboardWork";
+
+const m = vi.hoisted(() => ({ actor: vi.fn(), count: vi.fn(), find: vi.fn(), cursor: vi.fn(), events: vi.fn(), eventCount: vi.fn(), logs: vi.fn() }));
+vi.mock("@/infrastructure/db", () => {
+  const db = {
+    order: { count: m.count, findMany: m.find, findFirst: m.cursor },
+    orderProductionEvent: { findMany: m.events, count: m.eventCount },
+    orderStatusLog: { findMany: m.logs, fields: { newDeliveryPersonId: { $field: "newDeliveryPersonId" } } },
+  };
+  return { prisma: { $transaction: (run: (tx: typeof db) => unknown) => run(db) } };
+});
+vi.mock("@/modules/authz", () => ({
+  requireActor: m.actor,
+  AuthorizationError: class extends Error { constructor(message: string, readonly code: string) { super(message); } },
+}));
+
+const P = PERMISSIONS.PRODUCTION;
+const O = PERMISSIONS.ORDER;
+const baseOrder = [O.VIEW, O.VIEW_DETAIL];
+const actor = (id: number, roleSlug: string, permissions: string[]) => ({ id, roleSlug, isActive: true, permissions });
+const salesA = actor(3, "sales", [...baseOrder, O.CREATE, P.VIEW, P.CREATE_CUT_ORDER]);
+const salesB = { ...salesA, id: 4 };
+const coordinator = actor(7, "coordinator", [...baseOrder, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.UPDATE_STATUS, P.VIEW, P.MARK_NO_STOCK, P.START_CUTTING, P.FINISH_CUTTING]);
+const procurement = actor(8, "procurement", [P.VIEW, P.DASHBOARD_VIEW, P.CONFIRM_SUPPLIER_ORDER, P.START_PULLING]);
+const warehouse = actor(9, "warehouse", [P.VIEW, P.DASHBOARD_VIEW, P.CONFIRM_WAREHOUSE_RECEIPT]);
+const driver = actor(21, "delivery", [...baseOrder, O.UPDATE_DELIVERY, O.UPDATE_STATUS]);
+const NOW = new Date("2026-12-31T18:00:00.000Z");
+const byTime = (value: string) => new Date(`2026-12-31T${value}Z`);
+const caseId = (orderId: number, cycle: number) => `c${`${orderId}${cycle}`.padStart(24, "0")}`;
+const pc = (orderId: number, stage: string, cycle = 1, closedAt: Date | null = null, events: Data[] = []) => ({
+  id: caseId(orderId, cycle), orderId, stage, cycle, createdAt: byTime("16:00:00"), closedAt, events,
+});
+type Data = Record<string, unknown>;
+function row(id: number, fields: Data = {}) {
+  return {
+    id, orderCode: `BH-${id}`, orderStatus: "NO_STOCK", orderDelivery: "DELIVERY", createdById: 3,
+    deliveryPersonId: null, slaDeadline: NOW, createdAt: new Date("2026-10-05T03:00:00Z"),
+    productionCases: [], customerName: "fixture PII", totalAmount: 50000, ...fields,
+  };
+}
+
+// Fixture implements only the operators this query sends to Prisma. This checks
+// that policy selection happens before count/take; real SQL remains an E2E gate.
+function matches(record: Data, where: Data = {}): boolean {
+  return Object.entries(where).every(([key, predicate]) => {
+    if (key === "AND" || key === "OR" || key === "NOT") {
+      const clauses = Array.isArray(predicate) ? predicate : [predicate as Data];
+      const decisions = clauses.map((part) => matches(record, part));
+      return key === "OR" ? decisions.some(Boolean) : key === "AND" ? decisions.every(Boolean) : !decisions.some(Boolean);
+    }
+    const value = record[key];
+    if (predicate === null || typeof predicate !== "object") return predicate === value;
+    if (predicate instanceof Date) return comparable(predicate) === comparable(value);
+    const filter = predicate as Data;
+    if ("some" in filter || "none" in filter) {
+      const found = (value as Data[]).some((obj) => matches(obj, (filter.some ?? filter.none) as Data));
+      return "some" in filter ? found : !found;
+    }
+    if ("is" in filter) return value != null && matches(value as Data, filter.is as Data);
+    if ("contains" in filter) {
+      return String(value).toLowerCase().includes(String(filter.contains).replace(/\\([\\%_])/g, "$1").toLowerCase());
+    }
+    if ("in" in filter) return (filter.in as unknown[]).includes(value);
+    if ("notIn" in filter) return !(filter.notIn as unknown[]).includes(value);
+    if ("not" in filter) return filter.not !== value;
+    if ("equals" in filter) {
+      const right = record[(filter.equals as { $field: string }).$field];
+      return value === right;
+    }
+    if (filter.gt !== undefined || filter.gte !== undefined || filter.lt !== undefined || filter.lte !== undefined) {
+      const x = comparable(value);
+      return (filter.gt === undefined || x > comparable(filter.gt)) && (filter.gte === undefined || x >= comparable(filter.gte)) &&
+        (filter.lt === undefined || x < comparable(filter.lt)) && (filter.lte === undefined || x <= comparable(filter.lte));
+    }
+    return value != null && matches(value as Data, filter);
+  });
+}
+const comparable = (value: unknown) => value instanceof Date ? value.getTime() : Number(value);
+function fixture(orders: Data[], events: Data[] = [], logs: Data[] = []) {
+  m.count.mockImplementation(({ where }: { where: Data }) => orders.filter((order) => matches(order, where)).length);
+  m.find.mockImplementation(({ where, take }: { where: Data; take: number }) => orders.filter((order) => matches(order, where))
+    .sort((a, b) => comparable(a.slaDeadline) - comparable(b.slaDeadline) || comparable(a.id) - comparable(b.id))
+    .slice(0, take).map((order) => ({ ...order, productionCases: (order.productionCases as Data[]).filter((entry) => entry.closedAt === null) })));
+  m.cursor.mockImplementation(({ where }: { where: Data }) => orders.find((order) => matches(order, where)) ?? null);
+  m.events.mockImplementation(({ where }: { where: Data }) => events.filter((event) => matches(event, where)));
+  m.eventCount.mockImplementation(({ where }: { where: Data }) => events.filter((event) => matches(event, where)).length);
+  m.logs.mockImplementation(({ where }: { where: Data }) => logs.filter((log) => matches(log, where)).map((log) => {
+    const order = log.order as Data;
+    return { ...log, order: { ...order, productionCases: [...order.productionCases as Data[]]
+      .sort((a, b) => comparable(b.cycle) - comparable(a.cycle)).slice(0, 1) } };
+  }));
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers(); vi.setSystemTime(NOW);
+  fixture([]);
+});
+afterEach(() => vi.useRealTimers());
+
+describe("dashboard work public adapter", () => {
+  it("denies either grant alone before DB reads and does not reuse earlier authorization", async () => {
+    m.actor.mockResolvedValueOnce(warehouse).mockResolvedValueOnce({ ...warehouse, permissions: [P.VIEW] })
+      .mockResolvedValueOnce({ ...warehouse, permissions: [P.DASHBOARD_VIEW] });
+    await getDashboardWork();
+    expect(m.logs).not.toHaveBeenCalled();
+    vi.clearAllMocks();
+    for (const group of ["waiting", "done"] as const) await expect(getDashboardWork({ group, q: "BH" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(m.find).not.toHaveBeenCalled(); expect(m.count).not.toHaveBeenCalled();
+    expect(m.logs).not.toHaveBeenCalled(); expect(m.events).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [coordinator, "CREATED", row(10, { orderStatus: "CREATED" })],
+    [salesA, "AWAITING_CUT_ORDER", row(10)],
+    [salesA, "AWAITING_CUT_ORDER", row(10, { productionCases: [pc(10, "AWAITING_CUT_ORDER")] })],
+    [procurement, "CUT_ORDER_CREATED", row(10, { productionCases: [pc(10, "CUT_ORDER_CREATED")] })],
+    [procurement, "SUPPLIER_ORDERED", row(10, { productionCases: [pc(10, "SUPPLIER_ORDERED")] })],
+    [warehouse, "PULLING", row(10, { productionCases: [pc(10, "PULLING")] })],
+    [coordinator, "WAREHOUSE_RECEIVED", row(10, { productionCases: [pc(10, "WAREHOUSE_RECEIVED")] })],
+    [coordinator, "CUTTING", row(10, { orderStatus: "PREPARING", productionCases: [pc(10, "CUTTING")] })],
+  ])("selects its responsibility for $roleSlug with independent write grants", async (who, stage, order) => {
+    m.actor.mockResolvedValue(who);
+    fixture([order]);
+    const result = await getDashboardWork();
+    expect(result.items).toMatchObject([{ orderId: 10, stage }]);
+    expect(result.counts.needs).toBe(1);
+    expect(JSON.stringify(result)).not.toMatch(/slaDeadline|customerName|deliveryPersonId|Address|totalAmount|supplier|fixture PII/);
+  });
+
+  it("restricts delivery, finish and pickup to their assignee and uses the CUT readiness gate", async () => {
+    const delivery = (id: number, person: number | null, fields?: Data) => row(id, {
+      orderStatus: "PREPARED", deliveryPersonId: person, ...fields,
+    });
+    const selfPickup = delivery(5, driver.id, { orderDelivery: "SELF_PICKUP" });
+    fixture([
+      delivery(1, driver.id), delivery(2, 22), delivery(3, null),
+      delivery(4, driver.id, { orderStatus: "DELIVERING", productionCases: [pc(4, "CUT")] }), selfPickup,
+      delivery(6, driver.id, { productionCases: [pc(6, "CUTTING")] }),
+    ]);
+    m.actor.mockResolvedValueOnce(driver).mockResolvedValueOnce({ ...driver, id: 22 }).mockResolvedValueOnce(coordinator);
+    expect((await getDashboardWork()).items.map(({ orderId, stage }) => [orderId, stage])).toEqual([[1, "START"], [4, "FINISH"], [5, "PICKUP"]]);
+    expect((await getDashboardWork()).items.map(({ orderId, stage }) => [orderId, stage])).toEqual([[2, "START"]]);
+    const dispatch = await getDashboardWork();
+    expect(dispatch.counts.needs).toBe(1);
+    expect(dispatch.items.map(({ orderId, stage }) => [orderId, stage])).toEqual([[3, "DISPATCH"]]);
+  });
+
+  it("does not expose another owner's F02, or create writes for view-only/custom roles", async () => {
+    fixture([row(1, { productionCases: [pc(1, "AWAITING_CUT_ORDER")] }), row(2, { orderStatus: "PREPARED" })]);
+    m.actor.mockResolvedValueOnce(salesB).mockResolvedValueOnce(actor(3, "custom", [...baseOrder, P.VIEW]));
+    expect((await getDashboardWork({ q: "BH-1" })).counts).toEqual({ needs: 0, waiting: 0, done: 0 });
+    const readOnly = await getDashboardWork({ group: "waiting" });
+    expect(readOnly.counts.needs).toBe(0);
+    expect(readOnly.items).toMatchObject([{ orderId: 1, stage: "AWAITING_CUT_ORDER" }, { orderId: 2, stage: "DISPATCH" }]);
+    expect(readOnly.items.every((item) => !item.caseId)).toBe(true);
+  });
+
+  it("shows waiting only for current scope and participation in the active round", async () => {
+    const participant = { actorId: warehouse.id, toStage: "WAREHOUSE_RECEIVED" };
+    fixture([
+      row(1, { productionCases: [pc(1, "WAREHOUSE_RECEIVED", 2, null, [participant])] }),
+      row(2, { productionCases: [pc(2, "WAREHOUSE_RECEIVED", 1, NOW, [participant]), pc(2, "WAREHOUSE_RECEIVED", 2)] }),
+      row(3, { productionCases: [pc(3, "CUT_ORDER_CREATED", 1, null, [participant])] }),
+      row(4, { productionCases: [pc(4, "PULLING")] }),
+    ]);
+    m.actor.mockResolvedValue(warehouse);
+    const result = await getDashboardWork({ group: "waiting", q: "bH-" });
+    expect(result.items).toMatchObject([{ orderId: 1, stage: "WAREHOUSE_RECEIVED" }]);
+    expect(result.counts).toEqual({ needs: 1, waiting: 1, done: 0 });
+    expect(result.stageCounts.WAREHOUSE_RECEIVED).toBe(1);
+  });
+
+  it("does not use a warehouse actor's order grant as a shortcut into production work or history", async () => {
+    const warehouseWithOrder = { ...warehouse, permissions: [P.VIEW, P.CONFIRM_WAREHOUSE_RECEIPT, ...baseOrder, O.VIEW_ENTIRE] };
+    m.actor.mockResolvedValue(warehouseWithOrder);
+    fixture([row(1, { createdById: warehouse.id, productionCases: [pc(1, "PULLING")] })]);
+    for (const group of ["needs", "waiting", "done"] as const) {
+      const data = await getDashboardWork({ group, q: "BH-1" });
+      expect(data.items).toEqual([]);
+      expect(data.counts).toEqual({ needs: 0, waiting: 0, done: 0 });
+    }
+    expect(m.events).not.toHaveBeenCalled();
+    expect(m.eventCount).not.toHaveBeenCalled();
+  });
+
+  it("filters literal substring in the entire eligible set, paginates by deadline then ID and ignores unauthorized cursors", async () => {
+    m.actor.mockResolvedValue(driver);
+    const job = (id: number, fields?: Data) => row(id, { orderStatus: "PREPARED", deliveryPersonId: driver.id, ...fields });
+    fixture([
+      ...Array.from({ length: 33 }, (_, index) => job(index + 1, { orderCode: `Bc%-${index + 1}` })),
+      job(41, { orderCode: "BCx-no-match", slaDeadline: byTime("17:00:00") }),
+      job(42, { orderCode: "BC%-hidden", deliveryPersonId: 22, slaDeadline: byTime("20:00:00") }),
+      job(43, { orderCode: "BC%-early", slaDeadline: byTime("17:00:00") }),
+    ]);
+    const first = await getDashboardWork({ q: " bc% " });
+    expect(first.matchedCount).toBe(34);
+    expect(first.items[0].orderId).toBe(43);
+    expect(first.nextCursor).toBe(29);
+    expect(JSON.stringify(m.find.mock.calls[0][0].where)).not.toContain("createdAt");
+    expect((await getDashboardWork({ q: "bc%", cursor: first.nextCursor! })).items.map((item) => item.orderId)).toEqual([30, 31, 32, 33]);
+    expect((await getDashboardWork({ q: "bc%", cursor: 42 })).items).toEqual(first.items);
+  });
+
+  it("classifies exact inclusive SLA edges and count/list use the same captured now", async () => {
+    const deadlines = [byTime("17:59:59.999"), NOW, byTime("20:00:00"), byTime("20:00:00.001")];
+    fixture(deadlines.map((slaDeadline, i) => row(i + 1, { slaDeadline, orderStatus: "PREPARED", deliveryPersonId: driver.id })));
+    m.actor.mockResolvedValue(driver);
+    const result = await getDashboardWork({ sla: "due-soon" });
+    expect(result.items.map((item) => item.orderId)).toEqual([2, 3]);
+    expect(result.slaCounts).toEqual({ overdue: 1, "due-soon": 2, "outside-window": 1, unavailable: 0 });
+    expect(result.matchedCount).toBe(2);
+    expect(dashboardSlaGroup(null, NOW)).toBe("unavailable");
+  });
+
+  it("reads the actor's real effects since midnight VN, skips duplicate status/old cycles/note-only logs", async () => {
+    m.actor.mockResolvedValue(coordinator);
+    const current = row(1, { orderStatus: "PREPARED", productionCases: [pc(1, "CUT")] });
+    const old = row(2, { productionCases: [pc(2, "CUT", 1, NOW), { ...pc(2, "CUT", 2), createdAt: byTime("17:30:00") }], orderStatus: "PREPARED" });
+    const event = (id: string, action: string, when: string, order = current, round = 0, actorId = coordinator.id) => ({
+      id, action, createdAt: byTime(when), actorId, toStage: "CUT", productionCase: { ...(order.productionCases as Data[])[round], order },
+    });
+    const log = (id: number, fields: Data = {}) => ({
+      id, order: current, changedById: coordinator.id, createdAt: byTime("17:20:00"), fromStatus: "PREPARING", toStatus: "PREPARED",
+      typeNotification: "UPDATE_ORDER_STATUS", oldDeliveryPersonId: null, newDeliveryPersonId: null, ...fields,
+    });
+    fixture([current, old], [
+      event("one", "START_CUTTING", "17:00:00"), event("two", "FINISH_CUTTING", "17:20:00"),
+      event("before", "START_CUTTING", "16:59:59.999"), event("old", "START_CUTTING", "17:25:00", old),
+      event("other", "FINISH_CUTTING", "17:30:00", current, 0, warehouse.id),
+    ], [
+      log(1), log(2, { typeNotification: "UPDATE_DELIVERY_INFO" }),
+      log(3, { createdAt: byTime("17:30:00"), typeNotification: "UPDATE_DELIVERY_INFO", newDeliveryPersonId: 21 }),
+      log(4, { fromStatus: "PREPARED", toStatus: "DELIVERING", changedById: driver.id }),
+      log(5, { order: old, typeNotification: "UPDATE_DELIVERY_PERSON", newDeliveryPersonId: 23 }),
+    ]);
+    const result = await getDashboardWork({ group: "done", q: "BH" });
+    expect(result.items.map(({ effect }) => effect)).toEqual(["ASSIGNMENT", "FINISH_CUTTING", "START_CUTTING"]);
+    expect(result.counts).toEqual({ needs: 2, waiting: 0, done: 3 });
+    expect(JSON.stringify(m.events.mock.calls[0][0].where)).toContain('"lt":"2027-01-01T17:00:00.000Z"');
+  });
+});

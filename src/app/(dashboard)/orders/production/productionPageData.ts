@@ -18,6 +18,7 @@ export type SupplierCatalog = {
   items: SupplierItems;
   canCreate: boolean;
   pathname: string;
+  view?: string;
   task?: string;
   returnTo?: string;
   search: string;
@@ -49,9 +50,11 @@ export async function loadProductionSupplierCatalog(
   const { ncc, nccAfter, returnTo: rawReturnTo } = params;
   const search = typeof ncc === "string" ? ncc.trim() : "";
   const returnTo = typeof rawReturnTo === "string" && /^\/(?![/\\])[^\r\n\\]*$/.test(rawReturnTo) ? rawReturnTo : undefined;
-  const task = pathname.endsWith("/actions") ? "supplier" : undefined;
+  const view = params.view === "actions" ? "actions" : undefined;
+  const task = view ? "supplier" : undefined;
   const href = (cursor?: string, includeSearch = true) => {
     const query = new URLSearchParams();
+    if (view) query.set("view", view);
     if (task) query.set("task", task);
     if (returnTo) query.set("returnTo", returnTo);
     if (search && search.length <= 100 && includeSearch) query.set("ncc", search);
@@ -59,7 +62,7 @@ export async function loadProductionSupplierCatalog(
     return query.size ? `${pathname}?${query.toString()}` : pathname;
   };
   const base = {
-    items: [], canCreate: capabilities.canCreateSupplier, pathname, ...(task ? { task } : {}), returnTo,
+    items: [], canCreate: capabilities.canCreateSupplier, pathname, ...(view ? { view } : {}), ...(task ? { task } : {}), returnTo,
     search, firstHref: href(), nextHref: null, pageChanged: nccAfter !== undefined,
   };
   if (!capabilities.canViewSuppliers) return { ...base, state: "denied" };

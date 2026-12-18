@@ -92,6 +92,10 @@ describe("Production queue", () => {
 
   it("only reconstructs local queue locations with the current row", () => {
     expect(queueReturn("/orders/production?beforeOrderId=80&q=BH&next=x#order-12", 42)).toBe("/orders/production?beforeOrderId=80&q=BH#order-42");
+    expect(queueReturn("/monitoring?stage=PULLING&sla=due-soon&q=BH&cursor=50", 42)).toBe("/monitoring?q=BH&stage=PULLING&sla=due-soon&cursor=50#order-42");
+    expect(queueReturn("/monitoring?stage=private", 42)).toBe("/monitoring#order-42");
+    expect(queueReturn("/?period=week&group=needs&stage=START&sla=overdue&q=BH&cursor=50&next=x", 42))
+      .toBe("/?period=week&group=needs&q=BH&stage=START&sla=overdue&cursor=50#order-42");
     for (const target of ["//other", "/orders/production/../admin", "/orders/production?beforeOrderId=-1", ["/orders/production"]]) {
       expect(queueReturn(target, 42)).toBe("/orders/production");
     }
@@ -139,6 +143,16 @@ describe("Scoped order and supplier catalog UI", () => {
     const params = new URLSearchParams(catalog?.nextHref?.split("?")[1]);
     expect(params.get("ncc")).toBe("Thép");
     expect(params.get("nccAfter")).toBe(nextSupplierId);
+  });
+
+  it("keeps the action view and task in supplier pagination", async () => {
+    vi.mocked(getProductionSuppliers).mockResolvedValue({ items: [], nextAfterSupplierId: nextSupplierId });
+    const catalog = await loadProductionSupplierCatalog(order, caps, "/orders/42", { view: "actions", returnTo: "/?group=needs" });
+    expect(catalog).toMatchObject({ view: "actions", task: "supplier", returnTo: "/?group=needs" });
+    const params = new URLSearchParams(catalog?.nextHref?.split("?")[1]);
+    expect(params.get("view")).toBe("actions");
+    expect(params.get("task")).toBe("supplier");
+    expect(params.get("returnTo")).toBe("/?group=needs");
   });
 
   it("renders a real select with the catalog result on scoped case detail", async () => {

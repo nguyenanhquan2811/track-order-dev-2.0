@@ -31,3 +31,35 @@ export function vietnamDateRange(
   const endExclusive = new Date(startOfVietnamDate(endDate).getTime() + 24 * 60 * 60 * 1000);
   return { startDate, endDate, startInclusive, endExclusive };
 }
+
+export type DashboardPeriod = "today" | "week" | "month" | "custom";
+
+/** Calendar periods use Vietnam dates and half-open UTC bounds for server queries. */
+export function vietnamDashboardDateRange(
+  requestedPeriod?: string,
+  requestedStart?: string,
+  requestedEnd?: string,
+  now = new Date(),
+) {
+  const period: DashboardPeriod = requestedPeriod === "week" || requestedPeriod === "month" || requestedPeriod === "custom"
+    ? requestedPeriod
+    : !requestedPeriod && (requestedStart || requestedEnd) ? "custom" : "today";
+  if (period === "custom") return { ...vietnamDateRange(requestedStart, requestedEnd, now), period };
+
+  const today = vietnamDateString(now);
+  const start = new Date(`${today}T00:00:00Z`);
+  let startDate = today;
+  let endDate = today;
+  if (period === "week") {
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 6);
+    startDate = start.toISOString().slice(0, 10);
+    endDate = end.toISOString().slice(0, 10);
+  } else if (period === "month") {
+    const [year, month] = today.split("-").map(Number);
+    startDate = `${year}-${String(month).padStart(2, "0")}-01`;
+    endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  }
+  return { ...vietnamDateRange(startDate, endDate, now), period };
+}

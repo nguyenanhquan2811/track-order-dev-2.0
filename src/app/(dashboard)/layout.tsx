@@ -57,9 +57,12 @@ export default async function DashboardLayout({
   ] as const;
   const actionNeededAllowed = authorizeBusinessAction(actor, A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW, undefined).allowed;
   const productionNavAllowed = authorizeBusinessAction(actor, A.PRODUCTION.VIEW_QUEUE, { kind: "queue" }).allowed;
-  const allowedHrefs = actor.isActive ? [...navDefinitions
+  const productionDashboardAllowed = authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed;
+  const allowedHrefs = actor.isActive ? [...new Set([...navDefinitions
     .filter(([href, action]) => authorizeBusinessAction(actor, action, undefined).allowed && !(href.includes("ownByMe=own") && actionNeededAllowed))
-    .map(([href]) => href), ...(productionNavAllowed ? ["/orders/production"] : [])] : [];
+    .map(([href]) => href),
+  ...(productionDashboardAllowed ? ["/", "/monitoring"] : []),
+  ...(productionNavAllowed ? ["/orders/production"] : [])])] : [];
 
   return (
     <NotificationProvider

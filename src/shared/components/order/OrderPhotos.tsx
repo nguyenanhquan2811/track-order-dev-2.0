@@ -20,6 +20,9 @@ import { compressImages } from "@/shared/utils/upload-photos-helper";
 import { isMobileCaptureDevice } from "@/shared/utils/device";
 import { useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
 
+export function OrderPhotoInput({ accept = "image/*", ...props }: Omit<ComponentProps<"input">, "type">) {
+    return <input {...props} type="file" accept={accept} />;
+}
 
 
 
@@ -38,7 +41,7 @@ export default function PhotoUploadSection({
     label: string;
     existingPhotos?: OrderPhotoView[];
     disabled?: boolean;
-    onUploadingChange?: (uploading: boolean) => void;
+    onUploadingChange?: (uploading: boolean, inputId: string) => void;
     onSavedChange?: () => void;
 }) {
     const router = useRouter();
@@ -50,10 +53,10 @@ export default function PhotoUploadSection({
     const setFormDirty = dirtyForms?.setFormDirty;
     useEffect(() => {
         setFormDirty?.(inputId, isUploading);
-        onUploadingChange?.(isUploading);
+        onUploadingChange?.(isUploading, inputId);
         return () => {
             setFormDirty?.(inputId, false);
-            onUploadingChange?.(false);
+            onUploadingChange?.(false, inputId);
         };
     }, [inputId, isUploading, onUploadingChange, setFormDirty]);
     const [isOver, setIsOver] = useState(false);
@@ -210,17 +213,15 @@ export default function PhotoUploadSection({
             {/* Form upload */}
             <div style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {/* input để chọn file upload */}
-                <input
-                    type="file"
+                <OrderPhotoInput
                     name="file"
-                    accept="image/*"
                     multiple
                     disabled={disabled || isUploading}
                     style={{ display: "none" }}
                     onChange={handleFileChange}
                     id={inputId}
                 />
-                <input ref={cameraInput} type="file" accept="image/*" capture="environment"
+                <OrderPhotoInput ref={cameraInput} capture="environment"
                     disabled={disabled || isUploading} onChange={handleFileChange} tabIndex={-1}
                     aria-hidden="true" style={{ position: "fixed", top: -9999, left: -9999, opacity: 0, pointerEvents: "none" }} />
                 <label

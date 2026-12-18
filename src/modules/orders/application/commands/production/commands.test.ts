@@ -412,6 +412,35 @@ describe("transactional production and legacy status", () => {
     expect(db.events).toHaveLength(1);
   });
 
+  it("rejects stale dashboard handover snapshots while retaining the existing legacy flow", async () => {
+    setStage("CUT", OrderStatus.PREPARED);
+    db.order.orderDelivery = OrderDelivery.SELF_PICKUP;
+    db.order.deliveryAddress = "";
+    db.order.vehicleInfo = "";
+    db.photos = [PhotoType.AFTER_DELIVERY];
+    as(driver);
+    const pickup = { orderId: db.order.id, toStatus: OrderStatus.DELIVERED };
+    await expect(transitionOrderStatusCommand({ ...pickup, version: db.order.version - 1 })).resolves.toMatchObject(stale);
+    expect(db.order.orderStatus).toBe(OrderStatus.PREPARED);
+    await expect(transitionOrderStatusCommand({ ...pickup, version: db.order.version })).resolves.toMatchObject(ok);
+    expect(db.order.orderStatus).toBe(OrderStatus.DELIVERED);
+    expect(db.statusLogs.at(-1)).toMatchObject({ changedById: driver.id, fromStatus: OrderStatus.PREPARED, toStatus: OrderStatus.DELIVERED });
+  });
+
+  it.each([
+    ["deliveryAddress", "Thiếu địa chỉ giao hàng"],
+    ["vehicleInfo", "Thiếu thông tin xe giao"],
+  ] as const)("does not start DELIVERY if %s is missing, even with saved before evidence", async (field, reason) => {
+    setStage("CUT", OrderStatus.PREPARED);
+    db.order[field] = "";
+    db.photos = [PhotoType.BEFORE_DELIVERY];
+    as(driver);
+    await expect(legacy(OrderStatus.DELIVERING)).resolves.toMatchObject({ success: false,
+      error: { code: "INVALID_STATUS_TRANSITION", message: `${reason}.` } });
+    expect(db.order.orderStatus).toBe(OrderStatus.PREPARED);
+    expect(db.statusLogs).toEqual([]);
+  });
+
   it.each([OrderDelivery.DELIVERY, OrderDelivery.SELF_PICKUP])("after CUT preserves %s assignee/photos and tracking expiry", async (method) => {
     setStage("CUT", OrderStatus.PREPARED);
     db.order.orderDelivery = method;

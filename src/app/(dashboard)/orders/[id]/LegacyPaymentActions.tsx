@@ -22,6 +22,7 @@ interface LegacyPaymentActionsProps {
   canApprove: boolean;
   photos?: OrderPhotoView[];
   onDirtyChange?: (dirty: boolean) => void;
+  onUploadingChange?: (uploading: boolean, inputId: string) => void;
   onSuccess?: (message: string, toPayment: PaymentStatus) => void;
 }
 
@@ -34,6 +35,7 @@ export function LegacyPaymentActions({
   canApprove,
   photos,
   onDirtyChange,
+  onUploadingChange,
   onSuccess,
 }: LegacyPaymentActionsProps) {
   const { version, acceptVersion, refresh } = useOrderActionPanel();
@@ -178,6 +180,7 @@ export function LegacyPaymentActions({
                 photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
                 label="Ảnh thanh toán nhân viên"
                 existingPhotos={paymentPhotos}
+                onUploadingChange={onUploadingChange}
               />
             </div>
           )}
@@ -257,6 +260,7 @@ export function LegacyPaymentActions({
                 photoType={PhotoType.CONFIRM_RECEIPT_PAYMENT}
                 label="Ảnh thanh toán nhân viên (bắt buộc trước khi duyệt)"
                 existingPhotos={paymentPhotos}
+                onUploadingChange={onUploadingChange}
               />
             </div>
           ) : null}

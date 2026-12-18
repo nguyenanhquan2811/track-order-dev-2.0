@@ -1,4 +1,4 @@
-/* Container-first UX styles for /orders/[id], /orders/[id]/edit, /orders/[id]/actions */
+/* Container-first UX styles for /orders/[id] and /orders/[id]/edit */
 
 .shell {
   container: order-shell / inline-size;
@@ -568,6 +568,14 @@
   gap: 12px;
 }
 
+.mobileModeSwitch {
+  width: 100%;
+}
+
+.workspaceSubmitRow {
+  justify-content: flex-end;
+}
+
 .footSub {
   color: var(--ux-mute);
   font-size: 13px;
@@ -754,5 +762,18 @@
   .footRow {
     padding-inline: 14px;
     padding-right: 70px;
+  }
+}
+
+@media (max-width: 768px) {
+  .mobileActionsFooter {
+    position: fixed;
+    inset-inline: 0;
+    margin-top: 0;
+  }
+
+  .withMobileActions {
+    /* 48px button, 24px footer padding, border, and the usual page padding. */
+    padding-bottom: calc(97px + env(safe-area-inset-bottom));
   }
 }

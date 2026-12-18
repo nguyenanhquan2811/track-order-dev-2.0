@@ -12,6 +12,7 @@ import type { SupplierCatalog } from "./productionPageData";
 import { productionStageLabel } from "./productionPresentation";
 import { handoff } from "./ProductionFeedback";
 import { useReceiptDraftGuard } from "./useReceiptDraftGuard";
+import { OrderPhotoInput } from "@/shared/components/order/OrderPhotos";
 import styles from "./production.module.css";
 
 type ReceiptKind = Parameters<typeof uploadProductionReceipt>[1];
@@ -33,6 +34,7 @@ type Props = {
   orderVersion: number;
   supplierCatalog?: SupplierCatalog;
   onlyAction?: ProductionOnlyAction;
+  requireReadbackOnUnknown?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onCompleted?: (message: string) => void;
 };
@@ -78,6 +80,7 @@ function ProductionPanelBody({
   orderVersion,
   supplierCatalog,
   onlyAction,
+  requireReadbackOnUnknown = false,
   onDirtyChange,
   onCompleted,
 }: Props) {
@@ -85,6 +88,7 @@ function ProductionPanelBody({
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [needsReadback, setNeedsReadback] = useState(false);
   const [supplier, setSupplier] = useState(detail?.supplier?.id ?? "");
   const [supplierName, setSupplierName] = useState("");
   const [createdSupplier, setCreatedSupplier] = useState<{ id: string; name: string } | null>(null);
@@ -158,7 +162,8 @@ function ProductionPanelBody({
         if (!result.success) { setError(result.error.message); return; }
         onCompleted?.(handoff[action]);
       } catch {
-        setError("Không thể cập nhật tiến độ. Hãy tải lại và thử lại.");
+        if (requireReadbackOnUnknown) setNeedsReadback(true);
+        else setError("Không thể cập nhật tiến độ. Hãy tải lại và thử lại.");
       }
     });
   };
@@ -177,7 +182,8 @@ function ProductionPanelBody({
         setSupplierName("");
         setNotice("Đã tạo và chọn nhà cung cấp. Chưa xác nhận đặt hàng.");
       } catch {
-        setError("Không tạo được nhà cung cấp. Hãy thử lại.");
+        if (requireReadbackOnUnknown) setNeedsReadback(true);
+        else setError("Không tạo được nhà cung cấp. Hãy thử lại.");
       }
     });
   };
@@ -237,6 +243,10 @@ function ProductionPanelBody({
         }
         setError(`${result.error.message} Nếu ảnh sai hoặc trùng, hãy bỏ ảnh đã chọn rồi tải ảnh thay thế.`);
       } catch {
+        if (requireReadbackOnUnknown) {
+          setNeedsReadback(true);
+          return;
+        }
         setError("Không thể xác nhận nhập kho. Hãy kiểm tra lại trạng thái chứng từ.");
       }
       await refreshProofs();
@@ -264,6 +274,11 @@ function ProductionPanelBody({
       setDiscarding(null);
     }
   };
+
+  if (needsReadback) return <p role="alert" className={styles.alertError}>
+    Chưa xác nhận được kết quả lưu. Tải lại hồ sơ để kiểm tra trước khi thao tác tiếp.{" "}
+    <button type="button" className={styles.inlineRetryBtn} onClick={() => window.location.reload()}>Tải lại hồ sơ</button>
+  </p>;
 
   const messages = <>
     {error && <p role="alert" className={styles.alertError}>{error} <button type="button" className={styles.inlineRetryBtn} onClick={() => router.refresh()}>Cập nhật trang</button></p>}
@@ -353,6 +368,7 @@ function ProductionPanelBody({
         <legend className={styles.legend}>Nhà cung cấp</legend>
         {supplierCatalog.state !== "denied" && (
           <form method="get" action={supplierCatalog.pathname} key={supplierCatalog.search} className={styles.inlineRow}>
+            {supplierCatalog.view && <input type="hidden" name="view" value={supplierCatalog.view} />}
             {supplierCatalog.task && <input type="hidden" name="task" value={supplierCatalog.task} />}
             {supplierCatalog.returnTo && <input type="hidden" name="returnTo" value={supplierCatalog.returnTo} />}
             <label className={`${styles.fieldLabel} ${styles.inlineGrow}`}>
@@ -403,7 +419,7 @@ function ProductionPanelBody({
             <div className={styles.fieldLabel}>
               <label htmlFor={`receipt-${kind}`} className={styles.proofTitle}>{receiptLabels[kind]}</label>
               <div className={styles.proofControls}>
-                <input id={`receipt-${kind}`} type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
+                <OrderPhotoInput id={`receipt-${kind}`} accept="image/jpeg,image/png,image/webp" className={styles.fileInput} disabled={Boolean(pendingEvidence[kind]) || receiptBusy || receipt.state !== "ready"}
                   ref={(el) => { fileInputs.current[kind] = el; }}
                   onChange={(e) => {
                     const chosen = e.target.files?.[0] ?? null;

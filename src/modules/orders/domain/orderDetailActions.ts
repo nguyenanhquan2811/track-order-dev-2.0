@@ -159,7 +159,7 @@ export function getMissingDeliveryPhotos(
 }
 
 /**
- * Giải danh sách công việc hợp lệ theo quyền và trạng thái hiện tại cho route `/actions`.
+ * Giải danh sách công việc hợp lệ theo quyền và trạng thái hiện tại của đơn.
  * Không sinh nhóm rỗng, không cấp quyền ngầm.
  */
 export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): OrderActionTask[] {

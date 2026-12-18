@@ -6,6 +6,7 @@ import { getProductionCapabilities, getProductionCaseDetail } from "@/modules/or
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
 import { ProductionPanel } from "../ProductionPanel";
 import { queueReturn } from "../queueLocation";
+import { dashboardReturn } from "../../../dashboardLocation";
 import { loadProductionSupplierCatalog, type ProductionSearchParams } from "../productionPageData";
 import { productionStageLabel } from "../productionPresentation";
 import styles from "../production.module.css";
@@ -64,11 +65,14 @@ export default async function ProductionCasePage({ params, searchParams }: {
   const supplierCatalog = await loadProductionSupplierCatalog(workDetail, capabilities, `/orders/production/${caseId}`, query);
   const currentStageIdx = STAGE_ORDER.indexOf(detail.stage);
   const stageClass = styles[`stage_${detail.stage}` as keyof typeof styles] ?? "";
+  const dashboardTarget = dashboardReturn(query.returnTo, detail.orderId);
 
   return (
     <main className={styles.caseContainer}>
       <nav className={styles.crumb} aria-label="Điều hướng hồ sơ sản xuất">
-        <Link href={queueReturn(query.returnTo, detail.orderId)} className={styles.backLink}>← Hàng chờ sản xuất</Link>
+        <Link href={dashboardTarget ?? queueReturn(query.returnTo, detail.orderId)} className={styles.backLink} prefetch={false}>
+          ← {dashboardTarget ? "Giám sát vận hành" : "Hàng chờ sản xuất"}
+        </Link>
       </nav>
 
       <header className={styles.headerCard}>
@@ -117,6 +121,7 @@ export default async function ProductionCasePage({ params, searchParams }: {
               orderId={detail.orderId}
               orderVersion={detail.orderVersion}
               supplierCatalog={supplierCatalog}
+              requireReadbackOnUnknown={dashboardTarget !== null}
             />
           </div>
         </section>

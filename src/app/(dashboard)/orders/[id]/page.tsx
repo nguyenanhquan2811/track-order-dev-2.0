@@ -1,7 +1,7 @@
 import NotFound from "@/shared/components/404Page";
 import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 import { loadOrderDetailContext } from "./orderDetailContext.server";
-import { OrderDetailView } from "./OrderDetailView";
+import { OrderDetailFrame } from "./OrderDetailFrame";
 
 export default async function OrderDetailPage({
   params,
@@ -11,7 +11,11 @@ export default async function OrderDetailPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const [{ id }, resolvedSearchParams] = await Promise.all([params, searchParams]);
-  const ctx = await loadOrderDetailContext(id, resolvedSearchParams);
+  const showActions = resolvedSearchParams.view === "actions";
+  const ctx = await loadOrderDetailContext(id, resolvedSearchParams, {
+    includeActionData: showActions,
+    actionPathname: `/orders/${id}`,
+  });
 
   if (!ctx.found) {
     return <NotFound href={ctx.returnTo} />;
@@ -20,7 +24,7 @@ export default async function OrderDetailPage({
   return (
     <>
       <OrderDetailRealtimeRefresh orderId={ctx.order.id} version={ctx.order.version} />
-      <OrderDetailView ctx={ctx} />
+      <OrderDetailFrame key={ctx.order.id} ctx={ctx} showActions={showActions} />
     </>
   );
 }

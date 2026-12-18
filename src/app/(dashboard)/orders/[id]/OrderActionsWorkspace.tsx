@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -18,7 +17,6 @@ import {
 } from "lucide-react";
 import { OrderDelivery, OrderStatus, PhotoType } from "@prisma/client";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
-import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
 import {
   getMissingPreparedRequirements,
   PREPARED_REQUIREMENT_LABELS,
@@ -29,7 +27,6 @@ import {
   type OrderActionTask,
   type OrderActionTaskId,
 } from "@/modules/orders/domain/orderDetailActions";
-import { CopyButton } from "@/shared/components/CopyButton";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
@@ -45,7 +42,6 @@ import {
   useOrderActionPanel,
   type DeliverySnapshot,
 } from "./OrderActionPanelContext";
-import { OrderHistoryDrawer } from "./OrderHistoryDrawer";
 import { ProductionPanel, type ProductionOnlyAction } from "../production/ProductionPanel";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import styles from "./orderDetailUx.module.css";
@@ -107,22 +103,23 @@ function taskIcon(taskId: OrderActionTaskId) {
   }
 }
 
-function buildDetailHref(orderId: number, returnTo: string) {
-  return returnTo && returnTo !== "/orders"
-    ? `/orders/${orderId}?returnTo=${encodeURIComponent(returnTo)}`
-    : `/orders/${orderId}`;
-}
-
 function buildActionHref(orderId: number, returnTo: string, taskId: OrderActionTaskId) {
   const params = new URLSearchParams();
+  params.set("view", "actions");
   params.set("task", taskId);
   if (returnTo && returnTo !== "/orders") {
     params.set("returnTo", returnTo);
   }
-  return `/orders/${orderId}/actions?${params.toString()}`;
+  return `/orders/${orderId}?${params.toString()}`;
 }
 
-export function OrderActionsWorkspace({ ctx }: { ctx: FoundContext }) {
+type WorkspaceProps = {
+  ctx: FoundContext;
+  detailHref: string;
+  requestExitRef: RefObject<((href: string) => void) | null>;
+};
+
+export function OrderActionsWorkspace({ ctx, detailHref, requestExitRef }: WorkspaceProps) {
   const { order } = ctx;
   const serverDeliverySnapshot: DeliverySnapshot = {
     deliveryAddress: order.deliveryAddress?.trim() || null,
@@ -136,12 +133,12 @@ export function OrderActionsWorkspace({ ctx }: { ctx: FoundContext }) {
       initialVersion={order.version}
       initialDeliverySnapshot={serverDeliverySnapshot}
     >
-      <OrderActionsWorkspaceBody ctx={ctx} />
+      <OrderActionsWorkspaceBody ctx={ctx} detailHref={detailHref} requestExitRef={requestExitRef} />
     </OrderActionPanelProvider>
   );
 }
 
-function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
+function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef }: WorkspaceProps) {
   const router = useRouter();
   const { order, returnTo, tasks, defaultTaskSelection, productionPresentation } = ctx;
   const {
@@ -152,14 +149,16 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
     deliverySnapshot,
   } = useOrderActionPanel();
 
-  const detailHref = buildDetailHref(order.id, returnTo);
+  const workspaceBackHref = ctx.fromDashboard ? returnTo : detailHref;
 
   const [userSelectedTaskId, setUserSelectedTaskId] = useState<OrderActionTaskId | null>(null);
   const [note, setNote] = useState("");
+  const [needsMutationReadback, setNeedsMutationReadback] = useState(false);
   const [acknowledgedStatus, setAcknowledgedStatus] = useState<OrderStatus>(order.orderStatus);
   const [statusConflict, setStatusConflict] = useState<OrderStatus | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadingCount, setUploadingCount] = useState(0);
+  const [uploadingInputs, setUploadingInputs] = useState<Set<string>>(() => new Set());
+  const uploadingCount = uploadingInputs.size;
   const [childDirty, setChildDirty] = useState(false);
   const [pendingActionConfirm, setPendingActionConfirm] = useState<{
     title: string;
@@ -170,7 +169,7 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
   } | null>(null);
   const [pendingNavDiscard, setPendingNavDiscard] = useState<
     | { kind: "task"; taskId: OrderActionTaskId }
-    | { kind: "detail" }
+    | { kind: "exit"; href: string }
     | null
   >(null);
 
@@ -208,8 +207,14 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
   const selectedTaskId: OrderActionTaskId | null =
     selectionState.kind === "selected" ? selectionState.taskId : null;
 
-  const handleUploadStateChange = useCallback((uploading: boolean) => {
-    setUploadingCount((c) => Math.max(0, c + (uploading ? 1 : -1)));
+  const handleUploadStateChange = useCallback((uploading: boolean, inputId: string) => {
+    setUploadingInputs((current) => {
+      if (current.has(inputId) === uploading) return current;
+      const next = new Set(current);
+      if (uploading) next.add(inputId);
+      else next.delete(inputId);
+      return next;
+    });
   }, []);
 
   const activeTask: OrderActionTask | undefined = selectedTaskId
@@ -240,14 +245,20 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
     [isAnyWorkspaceDirty, selectedTaskId, switchTaskImmediate],
   );
 
-  const requestReturnToDetail = useCallback(() => {
+  const requestExit = useCallback((href: string) => {
+    if (isSubmitting) return;
     if (isAnyWorkspaceDirty) {
-      setPendingNavDiscard({ kind: "detail" });
+      setPendingNavDiscard({ kind: "exit", href });
       return;
     }
     markClean();
-    router.push(detailHref);
-  }, [detailHref, isAnyWorkspaceDirty, markClean, router]);
+    router.push(href);
+  }, [isAnyWorkspaceDirty, isSubmitting, markClean, router]);
+
+  useEffect(() => {
+    requestExitRef.current = requestExit;
+    return () => { requestExitRef.current = null; };
+  }, [requestExitRef, requestExit]);
 
   async function executeStatusTransition(toStatus: OrderStatus, skipNote = false) {
     setFeedback(null);
@@ -256,7 +267,7 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
       const result = await transitionOrderStatusCommand({
         orderId: order.id,
         version,
-        expectedOrderStatus: acknowledgedStatus,
+        expectedOrderStatus: ctx.fromDashboard ? undefined : acknowledgedStatus,
         toStatus,
         note: skipNote ? undefined : note.trim() || undefined,
       });
@@ -273,9 +284,13 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
       setNote("");
       setStatusConflict(null);
       markClean();
-      router.replace(detailHref);
+      router.replace(workspaceBackHref);
       router.refresh();
     } catch (error) {
+      if (ctx.fromDashboard) {
+        setNeedsMutationReadback(true);
+        return;
+      }
       setFeedback({
         type: "error",
         text: error instanceof Error ? error.message : "Không thể cập nhật trạng thái đơn hàng.",
@@ -378,7 +393,6 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
       ? getMissingDeliveryPhotos(activeTask.id, order.orderDelivery, savedPhotoTypes)
       : [];
 
-  const statusLabel = productionPresentation.statusLabel ?? STATUS_LABELS[order.orderStatus];
   const deliverySubtitle =
     order.orderDelivery === OrderDelivery.SELF_PICKUP
       ? "Khách tự lấy"
@@ -422,6 +436,8 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
             initialShipperId={order.deliveryPersonId}
             initialDispatchNote={order.dispatchNote}
             vehicleOnly={task.id === "vehicle"}
+            exactVersion={ctx.fromDashboard}
+            onUncertainSave={ctx.fromDashboard ? () => setNeedsMutationReadback(true) : undefined}
             onDirtyChange={setChildDirty}
           />
           <p className={styles.flag}>
@@ -574,7 +590,7 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
             </div>
           ))}
           <div>
-            <button type="button" className={styles.primaryBtn} onClick={requestReturnToDetail}>
+            <button type="button" className={styles.primaryBtn} onClick={() => requestExit(workspaceBackHref)}>
               Xong
             </button>
           </div>
@@ -600,11 +616,12 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
           orderVersion={order.version}
           supplierCatalog={ctx.supplierCatalog}
           onlyAction={onlyAction}
+          requireReadbackOnUnknown={ctx.fromDashboard}
           onDirtyChange={setChildDirty}
           onCompleted={(message) => {
             rememberHandoff(order.id, message);
             markClean();
-            router.replace(detailHref);
+            router.replace(workspaceBackHref);
             router.refresh();
           }}
         />
@@ -651,6 +668,7 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
           canApprove={ctx.paymentCapabilities.canApprove}
           photos={ctx.photosWithCapabilities}
           onDirtyChange={setChildDirty}
+          onUploadingChange={handleUploadStateChange}
           onSuccess={() => {
             markClean();
             router.replace(detailHref);
@@ -732,316 +750,263 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
     );
   };
 
+  if (needsMutationReadback) return (
+    <section role="alert">
+      <h2>Chưa xác nhận được kết quả lưu</h2>
+      <p>Tải lại đơn để kiểm tra dữ liệu đã lưu trước khi thao tác tiếp.</p>
+      <button type="button" className={styles.secondaryBtn} onClick={() => window.location.reload()}>Tải lại đơn</button>
+    </section>
+  );
+
   return (
-    <div className={styles.shell}>
-      <div className={styles.wrap}>
-        {/* Dialogs */}
-        {statusConflict && (
-          <ConfirmDialog
-            isOpen
-            variant="warning"
-            title="Có cập nhật mới"
-            description="Trạng thái đơn vừa thay đổi trên máy chủ. Bạn muốn nhận trạng thái mới hay giữ ghi chú đang nhập?"
-            confirmText="Chấp nhận thay đổi"
-            cancelText="Tiếp tục chỉnh sửa"
-            onConfirm={() => {
-              setAcknowledgedStatus(statusConflict);
-              setNote("");
-              setStatusConflict(null);
-            }}
-            onCancel={() => {
-              setAcknowledgedStatus(statusConflict);
-              setStatusConflict(null);
-            }}
-          />
-        )}
+    <>
+      {/* Dialogs */}
+      {statusConflict && (
+        <ConfirmDialog
+          isOpen
+          variant="warning"
+          title="Có cập nhật mới"
+          description="Trạng thái đơn vừa thay đổi trên máy chủ. Bạn muốn nhận trạng thái mới hay giữ ghi chú đang nhập?"
+          confirmText="Chấp nhận thay đổi"
+          cancelText="Tiếp tục chỉnh sửa"
+          onConfirm={() => {
+            setAcknowledgedStatus(statusConflict);
+            setNote("");
+            setStatusConflict(null);
+          }}
+          onCancel={() => {
+            setAcknowledgedStatus(statusConflict);
+            setStatusConflict(null);
+          }}
+        />
+      )}
 
-        {pendingActionConfirm && (
-          <ConfirmDialog
-            isOpen
-            variant={pendingActionConfirm.variant}
-            badge={`Đơn hàng ${order.orderCode}`}
-            title={pendingActionConfirm.title}
-            description={pendingActionConfirm.description}
-            note={note.trim() || undefined}
-            confirmText={isSubmitting ? "Đang xử lý..." : pendingActionConfirm.confirmText}
-            cancelText="Quay lại"
-            isSubmitting={isSubmitting}
-            onCancel={() => setPendingActionConfirm(null)}
-            onConfirm={() => {
-              const target = pendingActionConfirm.toStatus;
-              setPendingActionConfirm(null);
-              void executeStatusTransition(target);
-            }}
-          />
-        )}
+      {pendingActionConfirm && (
+        <ConfirmDialog
+          isOpen
+          variant={pendingActionConfirm.variant}
+          badge={`Đơn hàng ${order.orderCode}`}
+          title={pendingActionConfirm.title}
+          description={pendingActionConfirm.description}
+          note={note.trim() || undefined}
+          confirmText={isSubmitting ? "Đang xử lý..." : pendingActionConfirm.confirmText}
+          cancelText="Quay lại"
+          isSubmitting={isSubmitting}
+          onCancel={() => setPendingActionConfirm(null)}
+          onConfirm={() => {
+            const target = pendingActionConfirm.toStatus;
+            setPendingActionConfirm(null);
+            void executeStatusTransition(target);
+          }}
+        />
+      )}
 
-        {pendingNavDiscard && (
-          <ConfirmDialog
-            isOpen
-            variant="warning"
-            title="Bỏ thay đổi?"
-            description="Dữ liệu đang chỉnh sửa hoặc ảnh đang tải chưa hoàn tất."
-            confirmText="Bỏ thay đổi"
-            cancelText="Tiếp tục sửa"
-            onCancel={() => setPendingNavDiscard(null)}
-            onConfirm={() => {
-              const next = pendingNavDiscard;
-              setPendingNavDiscard(null);
-              setNote("");
-              setChildDirty(false);
-              markClean();
-              if (next.kind === "detail") {
-                router.push(detailHref);
-              } else {
-                switchTaskImmediate(next.taskId);
-              }
-            }}
-          />
-        )}
+      {pendingNavDiscard && (
+        <ConfirmDialog
+          isOpen
+          variant="warning"
+          title="Bỏ thay đổi?"
+          description="Dữ liệu đang chỉnh sửa hoặc ảnh đang tải chưa hoàn tất."
+          confirmText="Bỏ thay đổi"
+          cancelText="Tiếp tục sửa"
+          onCancel={() => setPendingNavDiscard(null)}
+          onConfirm={() => {
+            const next = pendingNavDiscard;
+            setPendingNavDiscard(null);
+            setNote("");
+            setChildDirty(false);
+            markClean();
+            if (next.kind === "exit") {
+              router.push(next.href);
+            } else {
+              switchTaskImmediate(next.taskId);
+            }
+          }}
+        />
+      )}
 
-        {/* Crumb row */}
-        <nav className={styles.crumb} aria-label="Điều hướng xử lý đơn">
-          <button
-            type="button"
-            className={`${styles.plainBtn} ${styles.crumbBack}`}
-            onClick={requestReturnToDetail}
-          >
-            <ArrowLeft size={16} />
-            <span>Chi tiết đơn</span>
-          </button>
-          <OrderHistoryDrawer
-            orderCode={order.orderCode}
-            createdAt={order.createdAt}
-            statusLogs={order.statusLogs}
-            statusLabels={productionPresentation.logLabels}
-            productionEvents={ctx.productionHistory ?? ctx.productionEvents}
-          />
-        </nav>
+      <ActionFeedback value={feedback} onDismiss={clearFeedback} />
 
-        {/* Hero */}
-        <header className={styles.hero}>
-          <div className={styles.heroMain}>
-            <div className={styles.heroTitleRow}>
-              <span className={styles.bh}>
-                <h1>{order.orderCode}</h1>
-                <CopyButton
-                  text={order.orderCode}
-                  title={`Sao chép mã ${order.orderCode}`}
-                  ariaLabel={`Sao chép mã ${order.orderCode}`}
-                  className={styles.copyBtn}
-                />
-              </span>
-              <span
-                className={styles.pill}
-                style={{
-                  backgroundColor: STATUS_COLORS[order.orderStatus],
-                  color: STATUS_TEXT_COLORS[order.orderStatus],
-                }}
-              >
-                {statusLabel}
-              </span>
-            </div>
-            <p className={styles.heroSub}>
-              {order.customerName} · {deliverySubtitle}
+      {/* Empty / Unavailable / Risky-only / Active Workspace */}
+      {tasks.length === 0 ? (
+        <section className={styles.card}>
+          <div className={`${styles.cardInner} ${styles.stack}`}>
+            <p className={styles.flag}>
+              Tài khoản của bạn hiện không có thao tác khả dụng cho đơn hàng ở trạng thái này.
             </p>
+            <div>
+              <button type="button" className={styles.primaryBtn} onClick={() => requestExit(detailHref)}>
+                Về chi tiết đơn
+              </button>
+            </div>
           </div>
-        </header>
+        </section>
+      ) : (
+        <div className={styles.gridWork}>
+          {/* Left Rail (Desktop) */}
+          <aside className={`${styles.card} ${styles.sideRail}`} aria-label="Thao tác khả dụng">
+            <div className={styles.railInner}>
+              <small className={styles.kicker}>THAO TÁC KHẢ DỤNG</small>
+              {tasks.map((t) => {
+                const isOn = activeTask?.id === t.id;
+                const isDanger = t.id === "cancel" || t.id === "delete";
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`${styles.railBtn} ${isOn ? styles.railBtnOn : ""} ${
+                      isDanger ? styles.railBtnDanger : ""
+                    }`}
+                    aria-current={isOn ? "step" : undefined}
+                    onClick={() => requestTaskSwitch(t.id)}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                      {taskIcon(t.id)}
+                      <span>{t.label}</span>
+                    </span>
+                    {t.blocked && <span className={styles.railDot}>Thiếu</span>}
+                  </button>
+                );
+              })}
 
-        <ActionFeedback value={feedback} onDismiss={clearFeedback} />
-
-        {/* Empty / Unavailable / Risky-only / Active Workspace */}
-        {tasks.length === 0 ? (
-          <section className={styles.card}>
-            <div className={`${styles.cardInner} ${styles.stack}`}>
-              <p className={styles.flag}>
-                Tài khoản của bạn hiện không có thao tác khả dụng cho đơn hàng ở trạng thái này.
-              </p>
-              <div>
-                <Link href={detailHref} className={styles.primaryBtn} prefetch={false}>
-                  Về chi tiết đơn
-                </Link>
+              <div className={`${styles.rule} ${styles.stack}`} style={{ marginTop: 10 }}>
+                <div className={styles.field}>
+                  <small>Khách hàng</small>
+                  <strong>{order.customerName}</strong>
+                </div>
+                <div className={styles.field}>
+                  <small>Nhận hàng</small>
+                  <strong>{deliverySubtitle}</strong>
+                </div>
+                <div className={styles.field}>
+                  <small>Phụ trách</small>
+                  <strong>{order.deliveryPerson?.name || "Chưa gán"}</strong>
+                </div>
               </div>
             </div>
-          </section>
-        ) : (
-          <div className={styles.gridWork}>
-            {/* Left Rail (Desktop) */}
-            <aside className={`${styles.card} ${styles.sideRail}`} aria-label="Thao tác khả dụng">
-              <div className={styles.railInner}>
-                <small className={styles.kicker}>THAO TÁC KHẢ DỤNG</small>
-                {tasks.map((t) => {
-                  const isOn = activeTask?.id === t.id;
-                  const isDanger = t.id === "cancel" || t.id === "delete";
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      className={`${styles.railBtn} ${isOn ? styles.railBtnOn : ""} ${
-                        isDanger ? styles.railBtnDanger : ""
-                      }`}
-                      aria-current={isOn ? "step" : undefined}
-                      onClick={() => requestTaskSwitch(t.id)}
-                    >
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+          </aside>
+
+          {/* Right Active Task Area */}
+          <div>
+            {/* Mobile selector */}
+            {(tasks.length > 1 || selectionState.kind !== "selected") && (
+              <div className={styles.mobileChoiceWrap}>
+                <select
+                  aria-label="Chọn thao tác"
+                  className={styles.mobileChoiceSelect}
+                  value={activeTask?.id ?? ""}
+                  onChange={(event) => {
+                    const val = event.target.value as OrderActionTaskId;
+                    if (val) requestTaskSwitch(val);
+                  }}
+                >
+                  {!activeTask && <option value="">— Chọn thao tác —</option>}
+                  {tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                      {t.blocked ? " (cần bổ sung)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {selectionState.kind === "unavailable" && !activeTask && (
+              <section className={styles.card}>
+                <div className={`${styles.cardInner} ${styles.stack}`}>
+                  <div className={`${styles.flag} ${styles.flagWarn}`} role="alert">
+                    <strong>Thao tác không còn khả dụng.</strong>
+                    <p>Vui lòng chọn một thao tác hợp lệ trong danh sách hoặc quay về chi tiết đơn.</p>
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {tasks.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={styles.secondaryBtn}
+                        onClick={() => requestTaskSwitch(t.id)}
+                      >
                         {taskIcon(t.id)}
                         <span>{t.label}</span>
-                      </span>
-                      {t.blocked && <span className={styles.railDot}>Thiếu</span>}
-                    </button>
-                  );
-                })}
-
-                <div className={`${styles.rule} ${styles.stack}`} style={{ marginTop: 10 }}>
-                  <div className={styles.field}>
-                    <small>Khách hàng</small>
-                    <strong>{order.customerName}</strong>
-                  </div>
-                  <div className={styles.field}>
-                    <small>Nhận hàng</small>
-                    <strong>{deliverySubtitle}</strong>
-                  </div>
-                  <div className={styles.field}>
-                    <small>Phụ trách</small>
-                    <strong>{order.deliveryPerson?.name || "Chưa gán"}</strong>
-                  </div>
-                </div>
-              </div>
-            </aside>
-
-            {/* Right Active Task Area */}
-            <div>
-              {/* Mobile selector */}
-              {(tasks.length > 1 || selectionState.kind !== "selected") && (
-                <div className={styles.mobileChoiceWrap}>
-                  <select
-                    aria-label="Chọn thao tác"
-                    className={styles.mobileChoiceSelect}
-                    value={activeTask?.id ?? ""}
-                    onChange={(event) => {
-                      const val = event.target.value as OrderActionTaskId;
-                      if (val) requestTaskSwitch(val);
-                    }}
-                  >
-                    {!activeTask && <option value="">— Chọn thao tác —</option>}
-                    {tasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label}
-                        {t.blocked ? " (cần bổ sung)" : ""}
-                      </option>
+                      </button>
                     ))}
-                  </select>
+                    <button type="button" className={styles.plainBtn} onClick={() => requestExit(detailHref)}>
+                      Về chi tiết đơn
+                    </button>
+                  </div>
                 </div>
-              )}
+              </section>
+            )}
 
-              {selectionState.kind === "unavailable" && !activeTask && (
-                <section className={styles.card}>
-                  <div className={`${styles.cardInner} ${styles.stack}`}>
-                    <div className={`${styles.flag} ${styles.flagWarn}`} role="alert">
-                      <strong>Thao tác không còn khả dụng.</strong>
-                      <p>Vui lòng chọn một thao tác hợp lệ trong danh sách hoặc quay về chi tiết đơn.</p>
-                    </div>
-                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                      {tasks.map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className={styles.secondaryBtn}
-                          onClick={() => requestTaskSwitch(t.id)}
-                        >
-                          {taskIcon(t.id)}
-                          <span>{t.label}</span>
-                        </button>
-                      ))}
-                      <Link href={detailHref} className={styles.plainBtn} prefetch={false}>
-                        Về chi tiết đơn
-                      </Link>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {selectionState.kind === "choose_risky" && !activeTask && (
-                <section className={styles.card}>
-                  <div className={styles.cardTitle}>
-                    <AlertTriangle size={20} />
-                    <h2>Chọn thao tác</h2>
-                  </div>
-                  <div className={`${styles.cardInner} ${styles.stack}`}>
-                    <p className={styles.flag}>
-                      Chỉ còn các thao tác có tác động lớn. Chọn một thao tác bên dưới nếu bạn muốn tiếp tục.
-                    </p>
-                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                      {tasks.map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className={t.id === "cancel" || t.id === "delete" ? styles.dangerBtn : styles.secondaryBtn}
-                          onClick={() => requestTaskSwitch(t.id)}
-                        >
-                          {taskIcon(t.id)}
-                          <span>{t.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {activeTask && (
-                <section className={styles.card} aria-labelledby="active-task-heading">
-                  <div className={styles.cardTitle}>
-                    {taskIcon(activeTask.id)}
-                    <h2 id="active-task-heading">{activeTask.label}</h2>
-                    {activeTask.blocked && (
-                      <span
-                        className={styles.railDot}
-                        style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }}
+            {selectionState.kind === "choose_risky" && !activeTask && (
+              <section className={styles.card}>
+                <div className={styles.cardTitle}>
+                  <AlertTriangle size={20} />
+                  <h2>Chọn thao tác</h2>
+                </div>
+                <div className={`${styles.cardInner} ${styles.stack}`}>
+                  <p className={styles.flag}>
+                    Chỉ còn các thao tác có tác động lớn. Chọn một thao tác bên dưới nếu bạn muốn tiếp tục.
+                  </p>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    {tasks.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={t.id === "cancel" || t.id === "delete" ? styles.dangerBtn : styles.secondaryBtn}
+                        onClick={() => requestTaskSwitch(t.id)}
                       >
-                        Chưa đủ điều kiện
+                        {taskIcon(t.id)}
+                        <span>{t.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {activeTask && (
+              <section className={styles.card} aria-labelledby="active-task-heading">
+                <div className={styles.cardTitle}>
+                  {taskIcon(activeTask.id)}
+                  <h2 id="active-task-heading">{activeTask.label}</h2>
+                  {activeTask.blocked && (
+                    <span
+                      className={styles.railDot}
+                      style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }}
+                    >
+                      Chưa đủ điều kiện
+                    </span>
+                  )}
+                  {!activeTask.blocked &&
+                    (activeTask.id === "start" || activeTask.id === "finish" || activeTask.id === "pickup") && (
+                      <span
+                        style={{
+                          marginLeft: "auto",
+                          color: "#087459",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
+                      >
+                        <CheckCircle2 size={15} />
+                        Sẵn sàng
                       </span>
                     )}
-                    {!activeTask.blocked &&
-                      (activeTask.id === "start" || activeTask.id === "finish" || activeTask.id === "pickup") && (
-                        <span
-                          style={{
-                            marginLeft: "auto",
-                            color: "#087459",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 4,
-                            fontSize: 13,
-                            fontWeight: 700,
-                          }}
-                        >
-                          <CheckCircle2 size={15} />
-                          Sẵn sàng
-                        </span>
-                      )}
-                  </div>
-                  <div className={styles.cardInner}>{renderTaskPanelBody(activeTask)}</div>
-                </section>
-              )}
-            </div>
+                </div>
+                <div className={styles.cardInner}>{renderTaskPanelBody(activeTask)}</div>
+              </section>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Footer sticky cho các thao tác chuyển trạng thái chính */}
       {showFooterSubmit && activeTask && (
         <footer className={styles.foot}>
-          <div className={styles.footRow}>
-            <button
-              type="button"
-              className={`${styles.plainBtn} ${styles.desktopOnly}`}
-              onClick={requestReturnToDetail}
-            >
-              <ArrowLeft size={16} />
-              <span>Quay lại</span>
-            </button>
-            <span className={`${styles.footSub} ${styles.desktopOnly}`}>
-              {order.orderCode} · {statusLabel}
-            </span>
+          <div className={`${styles.footRow} ${styles.workspaceSubmitRow}`}>
             <button
               type="button"
               className={activeTask.id === "cancel" ? styles.dangerBtn : styles.primaryBtn}
@@ -1053,6 +1018,6 @@ function OrderActionsWorkspaceBody({ ctx }: { ctx: FoundContext }) {
           </div>
         </footer>
       )}
-    </div>
+    </>
   );
 }

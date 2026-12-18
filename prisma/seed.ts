@@ -71,6 +71,7 @@ const PERMISSIONS = [
 
   // Production
   { code: "production:view", description: "Xem hồ sơ sản xuất", group: "production" },
+  { code: "production:dashboard:view", description: "Xem tổng quan sản xuất theo phạm vi được phép", group: "production" },
   { code: "production:mark_no_stock", description: "Đánh dấu đơn thiếu hàng", group: "production" },
   { code: "production:create_cut_order", description: "Lập lệnh cắt", group: "production" },
   { code: "production:view_suppliers", description: "Xem nhà cung cấp sản xuất", group: "production" },
@@ -122,7 +123,7 @@ const ROLES = [
 ] as const;
 
 const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
-  admin: PERMISSIONS.map((p) => p.code),
+  admin: PERMISSIONS.map((p) => p.code).filter((code) => code !== "production:dashboard:view"),
   sales: [
     "order:view",
     "order:create",
@@ -170,6 +171,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
   ],
   procurement: [
     "production:view",
+    "production:dashboard:view",
     "production:view_suppliers",
     "production:create_supplier",
     "production:confirm_supplier_order",
@@ -177,6 +179,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
   ],
   warehouse: [
     "production:view",
+    "production:dashboard:view",
     "production:upload_receipt",
     "production:confirm_warehouse_receipt",
   ],

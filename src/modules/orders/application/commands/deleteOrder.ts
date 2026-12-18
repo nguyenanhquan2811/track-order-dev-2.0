@@ -193,7 +193,6 @@ export async function deleteOrderCommand(input: unknown) {
   revalidatePath("/orders");
   revalidatePath(`/orders/${data.orderId}`);
   revalidatePath(`/orders/${data.orderId}/edit`);
-  revalidatePath(`/orders/${data.orderId}/actions`);
     return orderResult.success(
       { orderCode: result.orderCode },
       "Xóa đơn hàng thành công.",

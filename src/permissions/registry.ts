@@ -46,6 +46,7 @@ export const PERMISSIONS = {
     /** Theo dõi tiến độ sản xuất đơn hàng. */
     PRODUCTION: {
         VIEW: "production:view",
+        DASHBOARD_VIEW: "production:dashboard:view",
         MARK_NO_STOCK: "production:mark_no_stock",
         CREATE_CUT_ORDER: "production:create_cut_order",
         VIEW_SUPPLIERS: "production:view_suppliers",
@@ -83,8 +84,8 @@ export const PERMISSIONS = {
 export type PermissionCode =
     | typeof PERMISSIONS.ORDER[keyof typeof PERMISSIONS.ORDER]
     | typeof PERMISSIONS.PAYMENT[keyof typeof PERMISSIONS.PAYMENT]
-    | typeof PERMISSIONS.USER[keyof typeof PERMISSIONS.USER]
     | typeof PERMISSIONS.PRODUCTION[keyof typeof PERMISSIONS.PRODUCTION]
+    | typeof PERMISSIONS.USER[keyof typeof PERMISSIONS.USER]
     | typeof PERMISSIONS.ROLE[keyof typeof PERMISSIONS.ROLE]
     | typeof PERMISSIONS.AUDIT[keyof typeof PERMISSIONS.AUDIT]
     | typeof PERMISSIONS.SYSTEM_SETTING[keyof typeof PERMISSIONS.SYSTEM_SETTING];

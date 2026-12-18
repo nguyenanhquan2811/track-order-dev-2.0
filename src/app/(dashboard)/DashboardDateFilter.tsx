@@ -1,116 +1,48 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Calendar } from "lucide-react";
+import type { DashboardPeriod } from "@/shared/utils/timezone";
+import styles from "./dashboard-monitoring.module.css";
 
-interface DashboardDateFilterProps {
-  defaultStartDate: string;
-  defaultEndDate: string;
-}
-
-export default function DashboardDateFilter({ defaultStartDate, defaultEndDate }: DashboardDateFilterProps) {
+export default function DashboardDateFilter({ defaultStartDate, defaultEndDate, defaultPeriod }: {
+  defaultStartDate: string; defaultEndDate: string; defaultPeriod: DashboardPeriod;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  function setPeriod(period: string, start?: string, end?: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("period", period);
+    params.delete("startDate");
+    params.delete("endDate");
+    if (start) params.set("startDate", start);
+    if (end) params.set("endDate", end);
+    router.push(`/?${params}`, { scroll: false });
+  }
 
-  const handleStartChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newStart = e.target.value;
-    const currentEnd = searchParams.get('endDate') || defaultEndDate;
-    if (newStart) {
-      router.push(`/?startDate=${newStart}&endDate=${currentEnd}`);
-    } else {
-      router.push(`/`);
-    }
-  };
-
-  const handleEndChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newEnd = e.target.value;
-    const currentStart = searchParams.get('startDate') || defaultStartDate;
-    if (newEnd) {
-      router.push(`/?startDate=${currentStart}&endDate=${newEnd}`);
-    } else {
-      router.push(`/`);
-    }
-  };
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: "0.5rem",
-        backgroundColor: "var(--color-bg)",
-        padding: "0.4rem 0.65rem",
-        borderRadius: "var(--radius-md)",
-        border: "1px solid var(--color-border)",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-        <Calendar size={16} color="var(--color-primary)" style={{ flexShrink: 0 }} />
-        <label
-          style={{
-            fontSize: "0.825rem",
-            fontWeight: "600",
-            color: "var(--color-muted)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          Từ:
-        </label>
-        <input
-          type="date"
-          name="startDate"
-          defaultValue={defaultStartDate}
-          onChange={handleStartChange}
-          style={{
-            padding: "0.35rem 0.5rem",
-            borderRadius: "var(--radius-sm)",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--color-surface)",
-            color: "var(--color-text)",
-            fontSize: "0.85rem",
-            cursor: "pointer",
-            outline: "none",
-            WebkitAppearance: "none",
-            minHeight: "32px",
-            lineHeight: "1.2",
-            fontFamily: "inherit",
-          }}
-        />
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-        <label
-          style={{
-            fontSize: "0.825rem",
-            fontWeight: "600",
-            color: "var(--color-muted)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          Đến:
-        </label>
-        <input
-          type="date"
-          name="endDate"
-          defaultValue={defaultEndDate}
-          onChange={handleEndChange}
-          style={{
-            padding: "0.35rem 0.5rem",
-            borderRadius: "var(--radius-sm)",
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--color-surface)",
-            color: "var(--color-text)",
-            fontSize: "0.85rem",
-            cursor: "pointer",
-            outline: "none",
-            WebkitAppearance: "none",
-            minHeight: "32px",
-            lineHeight: "1.2",
-            fontFamily: "inherit",
-          }}
-        />
-      </div>
-    </div>
-  );
+  return <div className={styles.dateFilter} role="group" aria-label="Kỳ báo cáo">
+    <label>Kỳ báo cáo
+      <select value={defaultPeriod} onChange={(event) => {
+        const period = event.target.value;
+        if (period === "custom") setPeriod(period, defaultStartDate, defaultEndDate);
+        else setPeriod(period);
+      }}>
+        <option value="today">Hôm nay</option>
+        <option value="week">Tuần (T2–CN)</option>
+        <option value="month">Tháng</option>
+        <option value="custom">Tùy chọn</option>
+      </select>
+    </label>
+    <label>Từ ngày
+      <input key={defaultStartDate} type="date" defaultValue={defaultStartDate} onChange={(event) => {
+        const value = event.target.value;
+        if (value && event.target.validity.valid) setPeriod("custom", value, defaultEndDate < value ? value : defaultEndDate);
+      }} />
+    </label>
+    <label>Đến ngày
+      <input key={defaultEndDate} type="date" defaultValue={defaultEndDate} onChange={(event) => {
+        const value = event.target.value;
+        if (value && event.target.validity.valid) setPeriod("custom", defaultStartDate > value ? value : defaultStartDate, value);
+      }} />
+    </label>
+  </div>;
 }

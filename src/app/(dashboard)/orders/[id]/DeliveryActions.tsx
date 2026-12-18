@@ -67,8 +67,10 @@ interface DeliveryActionsProps {
   initialShipperId?: number | null;
   initialDispatchNote?: string | null;
   vehicleOnly?: boolean;
+  exactVersion?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSavedSuccess?: (message: string) => void;
+  onUncertainSave?: () => void;
 }
 
 /**
@@ -211,7 +213,9 @@ export function DeliveryActions(props: DeliveryActionsProps) {
       const result = await updateDeliveryFromPanelCommand({
         orderId,
         version,
-        expected: {
+        // Dashboard dispatch rejects stale snapshots instead of opting into
+        // the general editor's semantic rebase.
+        expected: props.exactVersion ? undefined : {
           ...(allowAddressPatch ? { deliveryAddress: acknowledged.deliveryAddress } : {}),
           ...(allowVehiclePatch ? { vehicleInfo: acknowledged.vehicleInfo } : {}),
           ...(allowDriverPatch ? { deliveryPersonId: acknowledged.deliveryPersonId } : {}),
@@ -247,6 +251,10 @@ export function DeliveryActions(props: DeliveryActionsProps) {
       onSavedSuccess?.("Đã lưu thông tin giao hàng.");
       refresh();
     } catch (error) {
+      if (props.onUncertainSave) {
+        props.onUncertainSave();
+        return;
+      }
       console.error(error);
       setFeedback({
         type: "error",

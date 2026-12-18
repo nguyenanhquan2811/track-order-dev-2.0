@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { OrderStatus } from "@prisma/client";
 import Link from "next/link";
 import {
@@ -13,14 +13,18 @@ import {
   Truck,
 } from "lucide-react";
 import styles from "./page.module.css";
-import { formatDateTime } from "@/shared/utils/dateTime";
 import { getDashboardStats } from "@/modules/orders/queries";
-import { requireBusinessActionV1 } from "@/modules/authz";
+import { notFound } from "next/navigation";
+import { requireActor } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import DashboardDateFilter from "./DashboardDateFilter";
-import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
+import { DashboardLoading, ProductionDashboardView } from "./ProductionDashboardView";
+import { dashboardHref, dashboardLocation, scalar } from "./dashboardLocation";
+import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
-import { vietnamDateRange } from "@/shared/utils/timezone";
+import DashboardViewSelector from "./DashboardViewSelector";
+import { vietnamDashboardDateRange } from "@/shared/utils/timezone";
 
 type ChartSegment = {
   label: string;
@@ -137,18 +141,51 @@ function DonutChart({
 export default async function DashboardHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ startDate?: string; endDate?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined);
+  const actor = await requireActor();
+  const canViewOrderDashboard = authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined).allowed;
+  const canViewProductionDashboard = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed;
+  if (!canViewOrderDashboard && !canViewProductionDashboard) notFound();
   const params = await searchParams;
+  return (
+    <>
+      <DashboardRealtimeRefresh />
+      <DashboardViewSelector monitoring={<Suspense fallback={<DashboardLoading title="Giám sát vận hành" />}>
+        <ProductionDashboardView mode="monitoring" searchParams={params} embedded />
+      </Suspense>} overview={<Suspense fallback={<DashboardLoading title="Tổng quan vận hành" />}>
+        {canViewOrderDashboard ? <OrderOverview actor={actor} params={params} /> : <ProductionDashboardView mode="overview" searchParams={params} embedded />}
+      </Suspense>} />
+    </>
+  );
+}
+
+async function OrderOverview({ actor, params }: {
+  actor: Awaited<ReturnType<typeof requireActor>>;
+  params: Record<string, string | string[] | undefined>;
+}) {
   const {
+    period,
     startDate: startDateStr,
     endDate: endDateStr,
     startInclusive,
     endExclusive,
-  } = vietnamDateRange(params.startDate, params.endDate);
+  } = vietnamDashboardDateRange(scalar(params.period), scalar(params.startDate), scalar(params.endDate));
 
-  const stats = await getDashboardStats(actor, startInclusive, endExclusive, 100);
+  const stats = await getDashboardStats(actor, startInclusive, endExclusive).catch(() => null);
+  if (!stats) {
+    const { dates, work } = dashboardLocation(params);
+    return (
+      <section className={styles.page}>
+        <header className={styles.hero}>
+          <h1 className={styles.title}>Tổng quan vận hành</h1>
+          <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} defaultPeriod={period} />
+          <p role="alert">Không thể tải báo cáo. <a href={dashboardHref("/", dates, work)}>Thử lại</a></p>
+        </header>
+      </section>
+    );
+  }
+
   const {
     totalOrders,
     slaViolatedOrders,
@@ -162,13 +199,15 @@ export default async function DashboardHomePage({
     allUnpaidOrders,
     statusDistribution,
     dailyOrderStats,
-    recentOrders,
   } = stats;
 
   const startDate = displayDate(startDateStr);
   const endDate = displayDate(endDateStr);
   const isSingleDay = startDateStr === endDateStr;
-  const dateRangeLabel = isSingleDay ? `Hôm nay (${startDate})` : `${startDate} – ${endDate}`;
+  const dateRangeLabel = period === "today" ? `Hôm nay (${startDate})`
+    : period === "week" ? `Tuần này (${startDate} – ${endDate})`
+      : period === "month" ? `Tháng ${startDateStr.slice(5, 7)}/${startDateStr.slice(0, 4)}`
+        : isSingleDay ? startDate : `${startDate} – ${endDate}`;
   const dateQuery = `startDate=${startDateStr}&endDate=${endDateStr}`;
   const maxDailyTotal = Math.max(...dailyOrderStats.map((day) => day.totalOrders), 1);
 
@@ -211,8 +250,6 @@ export default async function DashboardHomePage({
 
   return (
     <section className={styles.page}>
-      <DashboardRealtimeRefresh />
-
       <header className={styles.hero}>
         <div className={styles.heroInfo}>
           <p className={styles.eyebrow}>Theo dõi đơn hàng</p>
@@ -224,7 +261,7 @@ export default async function DashboardHomePage({
             Xin chào <strong>{actor.name}</strong>. Xem nhanh khối lượng đơn, trạng thái hiện tại và các việc cần ưu tiên.
           </p>
         </div>
-        <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} />
+        <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} defaultPeriod={period} />
       </header>
 
       <section aria-labelledby="priority-title">
@@ -413,60 +450,6 @@ export default async function DashboardHomePage({
             detail="Phân loại theo phương thức giao hàng đã chọn"
           />
         </div>
-      </section>
-
-      <section className={styles.recentOrdersSection} aria-labelledby="recent-orders-title">
-        <div className={styles.recentHeader}>
-          <div>
-            <p className={styles.sectionEyebrow}>Danh sách mới nhất</p>
-            <h2 id="recent-orders-title" className={styles.recentTitle}>
-              {isSingleDay ? `Đơn hàng hôm nay (${startDate})` : `Đơn hàng từ ${startDate} đến ${endDate}`}
-              <span className={styles.recentCountBadge}>{recentOrders.length} đơn</span>
-            </h2>
-          </div>
-          <Link href={`/orders?${dateQuery}`} className={styles.viewAllLink} prefetch={false}>
-            Xem toàn bộ trong kỳ <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </div>
-
-        {recentOrders.length === 0 ? (
-          <div className={styles.chartEmpty}>
-            <Inbox size={36} aria-hidden="true" />
-            <p>Chưa có đơn hàng nào trong khoảng thời gian này.</p>
-          </div>
-        ) : (
-          <div className={styles.tableWrapper}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Mã đơn</th>
-                  <th>Khách hàng</th>
-                  <th>Trạng thái</th>
-                  <th>Người giao</th>
-                  <th>Ngày tạo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentOrders.map((order) => (
-                  <tr key={order.id} className={styles.tableRow}>
-                    <td><Link href={`/orders/${order.id}`} className={styles.orderCodeLink} prefetch={false}>{order.orderCode}</Link></td>
-                    <td><span className={styles.customerName}>{order.customerName}</span></td>
-                    <td>
-                      <span
-                        className={styles.statusBadge}
-                        style={{ backgroundColor: STATUS_COLORS[order.orderStatus], color: STATUS_TEXT_COLORS[order.orderStatus] }}
-                      >
-                        {STATUS_LABELS[order.orderStatus]}
-                      </span>
-                    </td>
-                    <td><span className={styles.deliveryPerson}>{order.deliveryPerson?.name || "—"}</span></td>
-                    <td><span className={styles.dateCell}>{formatDateTime(order.createdAt)}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </section>
     </section>
   );

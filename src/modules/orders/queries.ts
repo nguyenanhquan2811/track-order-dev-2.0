@@ -1,5 +1,10 @@
 import "server-only";
 
 export { getDashboardStats } from "./application/queries/getDashboardStats";
+export { getDashboardWork } from "./application/queries/readDashboardWork";
+export type {
+  DashboardEffect, DashboardSla, DashboardWorkGroup, DashboardWorkInput,
+  DashboardWorkItem, DashboardWorkResult, DashboardWorkStage,
+} from "./application/queries/readDashboardWork";
 export { getAssignableDrivers, getOrderByIdScoped } from "./application/queries/getOrderById";
 export { getOrderList, getOrderListUpdates } from "./application/queries/getOrderList";

@@ -3,6 +3,7 @@ import { PERMISSIONS, type PermissionCode } from "@/permissions/registry";
 
 const productionExpected = {
   VIEW: "production:view",
+  DASHBOARD_VIEW: "production:dashboard:view",
   MARK_NO_STOCK: "production:mark_no_stock",
   CREATE_CUT_ORDER: "production:create_cut_order",
   VIEW_SUPPLIERS: "production:view_suppliers",
@@ -25,6 +26,7 @@ describe("production permission registry", () => {
   it("exports each required key with its exact code", () => {
     expect(Object.keys(PERMISSIONS.PRODUCTION).sort()).toEqual(Object.keys(productionExpected).sort());
     expect(PERMISSIONS.PRODUCTION.VIEW).toBe("production:view");
+    expect(PERMISSIONS.PRODUCTION.DASHBOARD_VIEW).toBe("production:dashboard:view");
     expect(PERMISSIONS.PRODUCTION.MARK_NO_STOCK).toBe("production:mark_no_stock");
     expect(PERMISSIONS.PRODUCTION.CREATE_CUT_ORDER).toBe("production:create_cut_order");
     expect(PERMISSIONS.PRODUCTION.VIEW_SUPPLIERS).toBe("production:view_suppliers");

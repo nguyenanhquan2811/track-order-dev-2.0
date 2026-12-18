@@ -106,6 +106,23 @@ describe("updateDeliveryFromPanelCommand", () => {
     expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
   });
 
+  it("supports dashboard dispatch without rebase and leaves PREPARED unchanged", async () => {
+    mocks.tx.order.findUnique.mockResolvedValue({ ...order, orderStatus: OrderStatus.PREPARED });
+    mocks.tx.user.findFirst.mockResolvedValue({ id: 30 });
+    const assign = { orderId: 1, deliveryPersonId: 30 };
+    await expect(updateDeliveryFromPanelCommand({ ...assign, version: 4 })).resolves.toMatchObject({
+      success: false, error: { code: "VERSION_CONFLICT" },
+    });
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+    await expect(updateDeliveryFromPanelCommand({ ...assign, version: 5 })).resolves.toMatchObject({ success: true });
+    expect(mocks.tx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: 1, version: 5 }, data: { deliveryPersonId: 30, version: { increment: 1 } },
+    });
+    expect(mocks.tx.orderStatusLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ changedById: 10, fromStatus: "PREPARED", toStatus: "PREPARED", oldDeliveryPersonId: 20, newDeliveryPersonId: 30 }),
+    }));
+  });
+
   it("only writes vehicle information when that is the dirty field", async () => {
     await expect(updateDeliveryFromPanelCommand({
       orderId: 1,

@@ -275,7 +275,7 @@ export function authorizeBusinessAction<Action extends BusinessAction>(subject: 
   if (action.startsWith("production.")) {
     const productionContext = context as ProductionActionContext;
     if (!productionContext || typeof productionContext !== "object") return deny(action, "INCOMPLETE_CONTEXT", permissions);
-    const isQueueAction = action === A.PRODUCTION.VIEW_QUEUE;
+    const isQueueAction = action === A.PRODUCTION.VIEW_QUEUE || action === A.PRODUCTION.DASHBOARD_VIEW;
     const isSupplierAction = action === A.PRODUCTION.VIEW_SUPPLIERS || action === A.PRODUCTION.CREATE_SUPPLIER;
     if ((isQueueAction && productionContext.kind !== "queue") || (isSupplierAction && productionContext.kind !== "supplier_catalog") || (!isQueueAction && !isSupplierAction && productionContext.kind !== "record"))
       return deny(action, "INCOMPLETE_CONTEXT", permissions);

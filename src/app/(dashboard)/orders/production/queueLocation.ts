@@ -1,3 +1,5 @@
+import { dashboardReturn } from "../../dashboardLocation";
+
 export const queuePath = "/orders/production";
 
 export function queueHref(cursor?: number, search = "", focus?: number) {
@@ -8,7 +10,11 @@ export function queueHref(cursor?: number, search = "", focus?: number) {
 }
 
 export function queueReturn(raw: unknown, orderId: number) {
-  if (typeof raw !== "string" || raw.split(/[?#]/)[0] !== queuePath) return queuePath;
+  if (typeof raw !== "string") return queuePath;
+  const dashboard = dashboardReturn(raw, orderId);
+  if (dashboard) return dashboard;
+  const path = raw.split(/[?#]/)[0];
+  if (path !== queuePath || /[\\\r\n\t]/.test(raw)) return queuePath;
   const url = new URL(raw, "https://local.invalid");
   const cursor = url.searchParams.get("beforeOrderId");
   if (cursor !== null && (!/^[1-9]\d{0,9}$/.test(cursor) || Number(cursor) > 2147483647)) return queuePath;
