@@ -53,7 +53,9 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
   const SlaIcon = sla.icon;
 
   const editHref = withReturnTo(`/orders/${order.id}/edit`, returnTo);
-  const dispatchTask = tasks.find((t) => t.id === "dispatch" || t.id === "vehicle");
+  const dispatchTask =
+    tasks.find((t) => t.id === "dispatch" || t.id === "vehicle") ??
+    (order.orderStatus === OrderStatus.DELIVERED ? tasks.find((t) => t.id === "photos") : undefined);
   const dispatchShortcutHref = dispatchTask
     ? withReturnTo(`/orders/${order.id}`, returnTo, { view: "actions", task: dispatchTask.id })
     : null;

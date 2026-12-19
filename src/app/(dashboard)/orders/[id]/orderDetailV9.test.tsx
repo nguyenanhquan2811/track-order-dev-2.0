@@ -67,6 +67,31 @@ describe("OD-V9 presentation", () => {
     expect(unclaim).not.toMatch(/<details[^>]*open/);
   });
 
+  it.each([true, false])("prioritizes primary transition over claim when both are available (mobile=%s)", (mobile) => {
+    const html = renderToStaticMarkup(<OrderDetailTaskMenu mobile={mobile} orderId={42} returnTo="/orders"
+      tasks={[task("prepare")]} version={6} actorId={7} canClaimDelivery />);
+    expect(html).toContain('class="');
+    expect(html).toMatch(/primaryBtn[^>]*>prepare<\/a>/);
+    expect(html).toContain("Nhận giao");
+    if (mobile) {
+      expect(html).toMatch(/<div class="[^"]*v9Menu[^"]*">.*Nhận giao.*<\/div>.*primaryBtn[^>]*>prepare<\/a>/);
+    } else {
+      expect(html).toMatch(/primaryBtn[^>]*>prepare<\/a>.*Nhận giao/);
+    }
+  });
+
+  it("prioritizes dispatch over start and claim when preferDispatch is enabled", () => {
+    const result = classifyOrderDetailTasks([task("dispatch"), task("start"), task("cancel", "risky")], { preferDispatch: true });
+    expect(result.primary?.id).toBe("dispatch");
+    expect(result.secondary.map((item) => item.id)).toEqual(["start", "cancel"]);
+    const html = renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/orders"
+      tasks={[task("dispatch"), task("start")]} version={6} actorId={7} canClaimDelivery preferDispatch />);
+    expect(html).toMatch(/primaryBtn[^>]*>dispatch<\/a>/);
+    expect(html).toContain("task=dispatch");
+    expect(html).toContain("Nhận giao");
+    expect(html).toContain("task=start");
+  });
+
   it.each([true, false])("puts unclaim and order cancellation in one danger group (mobile=%s)", (mobile) => {
     const html = renderToStaticMarkup(<OrderDetailTaskMenu mobile={mobile} orderId={42} returnTo="/orders"
       tasks={[task("prepare"), task("cancel", "risky")]} version={6} actorId={7} canUnclaimDelivery />);

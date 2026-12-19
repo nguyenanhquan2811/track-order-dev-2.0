@@ -4,7 +4,7 @@ import { classifyOrderDetailTasks, taskHref } from "./orderDetailV9";
 import styles from "./orderDetailUx.module.css";
 import ReceiptOrder, { UnReciptOrder } from "../receipt_order";
 
-export function OrderDetailTaskMenu({ orderId, returnTo, tasks, mobile = false, onSelect, version, actorId, canClaimDelivery = false, canUnclaimDelivery = false }: {
+export function OrderDetailTaskMenu({ orderId, returnTo, tasks, mobile = false, onSelect, version, actorId, canClaimDelivery = false, canUnclaimDelivery = false, preferDispatch = false }: {
   orderId: number;
   returnTo: string;
   tasks: readonly OrderActionTask[];
@@ -14,8 +14,9 @@ export function OrderDetailTaskMenu({ orderId, returnTo, tasks, mobile = false, 
   actorId?: number;
   canClaimDelivery?: boolean;
   canUnclaimDelivery?: boolean;
+  preferDispatch?: boolean;
 }) {
-  const { primary, secondary } = classifyOrderDetailTasks(tasks);
+  const { primary, secondary } = classifyOrderDetailTasks(tasks, { preferDispatch });
   const claim = canClaimDelivery && version !== undefined && actorId !== undefined
     ? <ReceiptOrder orderId={orderId} userId={actorId} version={version} /> : null;
   const unclaim = canUnclaimDelivery && version !== undefined && actorId !== undefined
@@ -43,7 +44,7 @@ export function OrderDetailTaskMenu({ orderId, returnTo, tasks, mobile = false, 
     );
   }
   const choices = <>
-    {claim && primary && taskLink(primary, mobile ? undefined : styles.secondaryBtn)}
+    {primary && claim}
     {other.map((task) => taskLink(task, mobile ? undefined : styles.secondaryBtn))}
     {(danger.length > 0 || unclaim) && <details className={styles.v9Danger}>
       <summary>Vùng nguy hiểm</summary>
@@ -59,7 +60,7 @@ export function OrderDetailTaskMenu({ orderId, returnTo, tasks, mobile = false, 
         <summary aria-label={hasPrimary ? "Thao tác khác" : "Thao tác đơn hàng"}>{hasPrimary ? "•••" : "Thao tác đơn hàng"}</summary>
         <div className={styles.v9Menu}>{choices}</div>
       </details>}
-      {claim ?? (primary && taskLink(primary, styles.primaryBtn))}
+      {(primary && taskLink(primary, styles.primaryBtn)) ?? claim}
       {!mobile && choices}
     </div>
   );

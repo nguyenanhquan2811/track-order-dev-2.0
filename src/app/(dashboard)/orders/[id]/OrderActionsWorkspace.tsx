@@ -428,6 +428,11 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     }
 
     if (task.id === "dispatch" || task.id === "vehicle") {
+      const photoTypes: PhotoType[] = [
+        ...(ctx.photoUploadCapabilities.canUploadBefore ? [PhotoType.BEFORE_DELIVERY] : []),
+        ...(ctx.photoUploadCapabilities.canUploadAfter ? [PhotoType.AFTER_DELIVERY] : []),
+        ...(ctx.photoUploadCapabilities.canUploadReceipt ? [PhotoType.RECEIPT] : []),
+      ];
       return (
         <div className={styles.stack}>
           <DeliveryActions
@@ -456,6 +461,24 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
               ? " Đang giao nên không thể đổi người phụ trách."
               : ""}
           </p>
+          {photoTypes.length > 0 && (
+            <>
+              <div className={`${styles.sectionLine} ${styles.rule}`}>
+                <h3>Ảnh giao nhận</h3>
+              </div>
+              {photoTypes.map((photoType) => (
+                <div key={photoType} className={styles.proofBox}>
+                  <PhotoUploadSection
+                    orderId={order.id}
+                    photoType={photoType}
+                    label={PHOTO_SECTION_TITLES[photoType]}
+                    existingPhotos={ctx.photosByType[photoType]}
+                    onUploadingChange={handleUploadStateChange}
+                  />
+                </div>
+              ))}
+            </>
+          )}
         </div>
       );
     }

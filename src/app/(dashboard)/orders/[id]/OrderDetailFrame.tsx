@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { OrderStatus } from "@prisma/client";
 import { CopyButton } from "@/shared/components/CopyButton";
 import GenerateTrackingLinkButton from "@/modules/tracking/client/GenerateTrackingLinkButton";
 import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
@@ -64,6 +65,10 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
   if (returnTo !== "/orders") query.set("returnTo", returnTo);
   const detailHref = query.size ? `${path}?${query}` : path;
   const canOpenActions = ctx.tasks.length > 0;
+  const preferDispatch =
+    order.orderStatus === OrderStatus.PREPARED &&
+    order.deliveryPersonId === null &&
+    ctx.deliveryCapabilities.canAssignAnyDriver;
   const activeActionCtx = actions.loaded;
   const isSheetOpen = !ctx.deliveryReadOnly && actions.loaded !== null && actions.isOpen;
 
@@ -169,6 +174,7 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
             actorId={ctx.actorId}
             canClaimDelivery={ctx.canClaimDelivery}
             canUnclaimDelivery={ctx.canUnclaimDelivery}
+            preferDispatch={preferDispatch}
           />
         </div>
         {!canOpenActions && <div className={styles.bottomClearance} />}
@@ -184,6 +190,7 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
           actorId={ctx.actorId}
           canClaimDelivery={ctx.canClaimDelivery}
           canUnclaimDelivery={ctx.canUnclaimDelivery}
+          preferDispatch={preferDispatch}
         />
       )}
 

@@ -2,9 +2,15 @@ import { OrderStatus } from "@prisma/client";
 import type { OrderActionTask, OrderActionTaskId } from "@/modules/orders/domain/orderDetailActions";
 
 /** Presentation only: the server-supplied task list remains the authority. */
-export function classifyOrderDetailTasks(tasks: readonly OrderActionTask[]) {
+export function classifyOrderDetailTasks(
+  tasks: readonly OrderActionTask[],
+  options?: { preferDispatch?: boolean },
+) {
+  const dispatch = options?.preferDispatch
+    ? tasks.find((task) => task.id === "dispatch" && task.riskLevel === "normal" && !task.blocked)
+    : undefined;
   const forward: OrderActionTaskId[] = ["finish", "pickup", "start", "cut", "supplier", "pulling", "stock", "cutting_start", "cutting_finish", "prepare"];
-  const primary = forward.map((id) => tasks.find((task) => task.id === id && task.riskLevel === "normal")).find(Boolean);
+  const primary = dispatch ?? forward.map((id) => tasks.find((task) => task.id === id && task.riskLevel === "normal")).find(Boolean);
   const secondary = tasks.filter((task) => task.id !== primary?.id && !["dispatch", "vehicle"].includes(task.id) && (task.id !== "check_stock" || (!tasks.some((item) => item.id === "missing") && !primary)));
   return { primary, secondary };
 }
