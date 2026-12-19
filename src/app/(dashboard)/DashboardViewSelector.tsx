@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { dashboardHref } from "./dashboardLocation";
+import { dashboardHref, dashboardOverviewHref } from "./dashboardLocation";
 import styles from "./page.module.css";
 
 export default function DashboardViewSelector({ current, canOverview, workHref, canMonitor, dates }: {
@@ -14,7 +14,7 @@ export default function DashboardViewSelector({ current, canOverview, workHref, 
 
   return <nav className={styles.viewNav} aria-label="Màn hình Dashboard">
     <div className={styles.viewSelector}>
-      {canOverview && <Link href={dashboardHref("/", dates, {})} prefetch={false}
+      {canOverview && <Link href={dashboardOverviewHref(dates)} prefetch={false}
         aria-current={current === "overview" ? "page" : undefined}>Tổng quan</Link>}
       {workHref && <Link href={workHref} prefetch={false}
         aria-current={current === "work" ? "page" : undefined}>Công việc của tôi</Link>}

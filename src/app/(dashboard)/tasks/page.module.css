@@ -135,7 +135,11 @@ a.metric:hover { border-color: var(--blue); }
 @container tasks (max-width: 750px) {
   .columns { display: none; }
   .heading { margin-bottom: 8px; }
-  /* The selected view already names this screen. Keep the heading as a focus target. */
+  /* Keep the heading for screen readers; show keyboard focus on the group below without moving touch targets. */
+  [data-dashboard-view="work"]:has(nav[aria-label="Màn hình Dashboard"]) .heading:focus-within ~ .metrics {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
   [data-dashboard-view="work"]:has(nav[aria-label="Màn hình Dashboard"]) .heading {
     position: absolute;
     inline-size: 1px;
@@ -145,13 +149,14 @@ a.metric:hover { border-color: var(--blue); }
     margin: 0;
     white-space: nowrap;
   }
-  :is(.metrics, .skeletonMetrics) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
-  .metric { min-height: 48px; padding: 5px 8px; font-size: 13px; }
-  .metric > span:last-child { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 4px; }
-  .metric strong { margin: 0; font-size: 20px; }
-  .metric small { text-align: right; }
-  .tile { display: none; }
-  .skeletonMetrics span { height: 48px; }
+  :is(.metrics, .skeletonMetrics) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .metric { gap: 8px; min-height: 52px; padding: 7px 9px; font-size: 12px; line-height: 1.25; }
+  .metric > span:last-child { min-width: 0; display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 2px; }
+  .metric strong { margin: 0; font-size: 18px; line-height: 1.05; }
+  .metric small { font-size: 11px; line-height: 1.2; text-align: left; }
+  .tile { display: grid; width: 30px; height: 30px; border-radius: 9px; }
+  .tile svg { width: 16px; height: 16px; }
+  .skeletonMetrics span { height: 52px; }
   .tools { --tool-inset: 8px; --filter-width: 84px; }
   .advanced summary { padding-inline: 4px; gap: 3px; white-space: nowrap; }
   .search input, .tools select { font-size: 16px; }
@@ -170,5 +175,9 @@ a.metric:hover { border-color: var(--blue); }
 }
 
 @container tasks (max-width: 380px) {
+  .metric { gap: 7px; padding: 6px 8px; font-size: 11.5px; }
+  .tile { width: 26px; height: 26px; border-radius: 8px; }
+  .tile svg { width: 15px; height: 15px; }
+  .metric strong { font-size: 16px; }
   .advancedFields { grid-template-columns: minmax(0, 1fr); }
 }

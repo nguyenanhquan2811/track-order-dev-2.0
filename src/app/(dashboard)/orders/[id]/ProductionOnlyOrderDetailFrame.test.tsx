@@ -2,8 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { ProductionOnlyOrderDetailFrame } from "./ProductionOnlyOrderDetailFrame";
+import type { ReactNode } from "react";
+
+vi.mock("@/shared/components/Portal", () => ({ Portal: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 vi.mock("../production/ProductionFeedback", () => ({ ProductionFeedback: () => null }));
+vi.mock("./orderDetailActions", () => ({ loadProductionOnlyActionContext: vi.fn() }));
 vi.mock("./ProductionOnlyActions", () => ({
   ProductionOnlyActions: ({ detailHref, returnHref, onlyAction }: { detailHref: string; returnHref: string; onlyAction?: string }) => (
     <div>Action detail: {detailHref} · return: {returnHref} · action: {onlyAction}</div>
@@ -39,7 +43,8 @@ describe("ProductionOnlyOrderDetailFrame", () => {
     expect(html).toContain("BH00042");
     expect(html).toContain("Lượt 2");
     expect(html).toContain("NCC được phép");
-    expect(html).toContain("/orders/42?view=actions&amp;returnTo=");
+    expect(html).toContain("/orders/42?view=actions&amp;task=supplier&amp;returnTo=");
+    expect(html).toContain("Xác nhận đặt NCC");
     expect(html).not.toContain("Khách hàng");
     expect(html).not.toContain("Số điện thoại");
     expect(html).not.toContain("caseId");
@@ -54,7 +59,8 @@ describe("ProductionOnlyOrderDetailFrame", () => {
     expect(html).toContain("Action detail: /orders/42?returnTo=%2F%3Fwork%3D1%26group%3Dwaiting%26q%3DBH42%23order-42");
     expect(html).toContain("return: /?work=1&amp;group=waiting&amp;q=BH42#order-42");
     expect(html).toContain("action: CONFIRM_SUPPLIER_ORDER");
-    expect(html).not.toContain("Xử lý sản xuất");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain("Thông tin sản xuất được phép xem");
   });
 
   it("does not substitute another limited form for an invalid or stale task hint", () => {

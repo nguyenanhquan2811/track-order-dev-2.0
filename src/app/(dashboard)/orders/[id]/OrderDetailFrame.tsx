@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import { ArrowLeft } from "lucide-react";
 import { CopyButton } from "@/shared/components/CopyButton";
 import GenerateTrackingLinkButton from "@/modules/tracking/client/GenerateTrackingLinkButton";
 import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
@@ -11,7 +10,11 @@ import { formatDateTime } from "@/shared/utils/dateTime";
 import { ProductionFeedback } from "../production/ProductionFeedback";
 import { productionStageLabel } from "../production/productionPresentation";
 import { isTaskReturnHref } from "./orderDetailNavigation";
+import { OrderDetailTaskMenu } from "./OrderDetailTaskMenu";
+import { OrderActionOverlay } from "./OrderActionOverlay";
 import { loadOrderActionContext } from "./orderDetailActions";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
+import type { OrderActionTask } from "@/modules/orders/domain/orderDetailActions";
 import { OrderActionsWorkspace } from "./OrderActionsWorkspace";
 import { OrderDetailView } from "./OrderDetailView";
 import { OrderHistoryDrawer } from "./OrderHistoryDrawer";
@@ -25,7 +28,7 @@ type ActionsState = {
   showActions: boolean;
   isOpen: boolean;
   loaded: FoundContext | null;
-  status: "idle" | "loading" | "error";
+  status: "idle" | "loading" | "error" | "revalidating";
 };
 
 function initialActions(ctx: FoundContext, showActions: boolean): ActionsState {
@@ -33,7 +36,7 @@ function initialActions(ctx: FoundContext, showActions: boolean): ActionsState {
     source: ctx,
     showActions,
     isOpen: showActions,
-    loaded: null,
+    loaded: showActions ? ctx : null,
     status: "idle",
   };
 }
@@ -44,36 +47,31 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
   const [actions, setActions] = useState(() => initialActions(ctx, showActions));
   // Order version tracks writes, not actor permissions or the navigation context.
   if (actions.source !== ctx || actions.showActions !== showActions) {
-    setActions(initialActions(ctx, showActions));
+    // Photo uploads refresh the server tree. Keep the mounted draft, never the
+    // old authorization: hide it until the action context is read back.
+    const directSelection = actions.loaded?.defaultTaskSelection;
+    const keepSheet = !ctx.deliveryReadOnly && showActions === actions.showActions && actions.isOpen && actions.loaded &&
+      (!showActions || (directSelection?.kind === "selected" && directSelection.taskId !== "supplier" &&
+        ((ctx.defaultTaskSelection.kind === "selected" && ctx.defaultTaskSelection.taskId === directSelection.taskId) ||
+          (ctx.defaultTaskSelection.kind === "unavailable" && ctx.defaultTaskSelection.requestedTask === directSelection.taskId)))) &&
+      actions.source.actorId === ctx.actorId && actions.source.order.id === ctx.order.id &&
+      actions.source.returnTo === ctx.returnTo;
+    setActions(keepSheet ? { ...actions, source: ctx, status: "revalidating" } : initialActions(ctx, showActions));
   }
   const { order, returnTo, productionDetail, productionPresentation } = ctx;
   const path = `/orders/${order.id}`;
   const query = new URLSearchParams();
   if (returnTo !== "/orders") query.set("returnTo", returnTo);
   const detailHref = query.size ? `${path}?${query}` : path;
-  query.set("view", "actions");
-  const actionsHref = `${path}?${query}`;
   const canOpenActions = ctx.tasks.length > 0;
-  const activeActionCtx = showActions ? ctx : actions.loaded;
-  const isActionsView = actions.isOpen && activeActionCtx !== null;
-  const isLoadingActions = actions.status === "loading";
-  const showOpenActions = !isActionsView && canOpenActions;
+  const activeActionCtx = actions.loaded;
+  const isSheetOpen = !ctx.deliveryReadOnly && actions.loaded !== null && actions.isOpen;
 
-  // Invalidate on commit/unmount before a stale response can touch state or history.
-  useLayoutEffect(() => () => {
-    pendingLoad.current = null;
-  }, [ctx, showActions]);
-
-  const openActions = useCallback(async () => {
-    if (!canOpenActions || pendingLoad.current) return;
-    if (activeActionCtx) {
-      setActions((current) => ({ ...current, isOpen: true }));
-      window.history.replaceState(window.history.state, "", actionsHref);
-      return;
-    }
+  useLayoutEffect(() => () => { pendingLoad.current = null; }, [ctx, showActions]);
+  const loadTask = useCallback(async (taskId: string) => {
+    if (pendingLoad.current) return;
     const request = Symbol();
     pendingLoad.current = request;
-    setActions((current) => ({ ...current, status: "loading" }));
     try {
       const loaded = await loadOrderActionContext(order.id, returnTo);
       if (pendingLoad.current !== request) return;
@@ -81,21 +79,37 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
         setActions((current) => ({ ...current, status: "error" }));
         return;
       }
-      setActions((current) => ({ ...current, loaded, isOpen: true, status: "idle" }));
-      window.history.replaceState(window.history.state, "", actionsHref);
+      const task = loaded.tasks.find((candidate) => candidate.id === taskId);
+      const selection = task
+        ? { kind: "selected" as const, taskId: task.id }
+        : { kind: "unavailable" as const, requestedTask: taskId };
+      setActions((current) => ({ ...current, loaded: { ...loaded, defaultTaskSelection: selection }, isOpen: true, status: "idle" }));
     } catch {
-      if (pendingLoad.current === request) {
-        setActions((current) => ({ ...current, status: "error" }));
-      }
+      if (pendingLoad.current === request) setActions((current) => ({ ...current, status: "error" }));
     } finally {
       if (pendingLoad.current === request) pendingLoad.current = null;
     }
-  }, [activeActionCtx, actionsHref, canOpenActions, ctx.actorId, order.id, returnTo]);
+  }, [ctx.actorId, order.id, returnTo]);
+
+  const openTask = (task: OrderActionTask) => {
+    if (pendingLoad.current) return;
+    setActions((current) => ({ ...current, status: "loading" }));
+    void loadTask(task.id);
+  };
+  const selection = actions.loaded?.defaultTaskSelection;
+  useEffect(() => {
+    if (!isSheetOpen || actions.status !== "revalidating") return;
+    if (selection?.kind !== "selected" && selection?.kind !== "unavailable") return;
+    const id = selection.kind === "selected" ? selection.taskId : selection.requestedTask;
+    // Coalesce consecutive RSC updates before issuing another server action.
+    const timer = window.setTimeout(() => void loadTask(id), 0);
+    return () => window.clearTimeout(timer);
+  }, [ctx, isSheetOpen, actions.status, selection, loadTask]);
 
   const exitToDetail = useCallback(() => {
-    setActions((current) => ({ ...current, isOpen: false }));
-    window.history.replaceState(window.history.state, "", detailHref);
-  }, [detailHref]);
+    pendingLoad.current = null;
+    setActions((current) => ({ ...current, isOpen: false, loaded: null, status: "idle" }));
+  }, []);
 
   const backLabel = isTaskReturnHref(returnTo) ? "Công việc của tôi"
     : ctx.fromDashboard ? "Về Giám sát vận hành"
@@ -106,17 +120,11 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
 
   return (
     <div className={styles.shell}>
-      <div className={showOpenActions ? `${styles.wrap} ${styles.withMobileActions}` : styles.wrap}>
+      <div className={styles.wrap}>
         <nav className={styles.crumb} aria-label="Điều hướng đơn hàng">
-          {isActionsView ? (
-            <button type="button" className={`${styles.plainBtn} ${styles.crumbBack}`} onClick={() => requestExitRef.current?.(returnTo)}>
-              <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
-            </button>
-          ) : (
-            <Link href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
-              <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
-            </Link>
-          )}
+          <Link href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
+            <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
+          </Link>
           <OrderHistoryDrawer
             orderCode={order.orderCode}
             createdAt={order.createdAt}
@@ -125,13 +133,9 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
             productionEvents={ctx.productionHistory ?? ctx.productionEvents}
           />
         </nav>
-        {!isActionsView && <ProductionFeedback key={order.id} orderId={order.id} />}
-        {actions.status === "error" && !isActionsView && (
-          <ActionFeedback
-            value={{ type: "error", text: "Không thể tải dữ liệu xử lý đơn. Vui lòng thử lại." }}
-            onDismiss={() => setActions((current) => ({ ...current, status: "idle" }))}
-          />
-        )}
+        <ProductionFeedback key={order.id} orderId={order.id} />
+        {actions.status === "loading" && <p role="status">Đang tải thao tác...</p>}
+        {!isSheetOpen && actions.status === "error" && <ActionFeedback value={{ type: "error", text: "Không thể tải dữ liệu xử lý đơn. Vui lòng thử lại." }} onDismiss={() => setActions((current) => ({ ...current, status: "idle" }))} />}
 
         <header className={styles.hero}>
           <div className={styles.heroMain}>
@@ -151,54 +155,52 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
               title={`Sao chép mã ${order.orderCode}`} ariaLabel={`Sao chép mã ${order.orderCode}`}
               className={styles.secondaryBtn} />
             {ctx.canManageTracking && <GenerateTrackingLinkButton orderCode={order.orderCode} className={styles.secondaryBtn} />}
-            {isActionsView ? (
-              <button type="button" className={styles.primaryBtn} onClick={() => requestExitRef.current?.(detailHref)}>
-                <ArrowLeft size={17} aria-hidden="true" /> Về chi tiết
-              </button>
-            ) : canOpenActions && (
-              <button
-                type="button"
-                className={`${styles.primaryBtn} ${styles.desktopOnly}`}
-                onClick={() => void openActions()}
-                disabled={isLoadingActions}
-              >
-                {isLoadingActions ? "Đang tải..." : <>Xử lý đơn <ArrowRight size={17} aria-hidden="true" /></>}
-              </button>
-            )}
           </div>
         </header>
 
-        <div hidden={isActionsView}>
+        <div className={styles.v9DetailLayout}>
           <OrderDetailView ctx={ctx} />
+          <OrderDetailTaskMenu orderId={order.id} returnTo={returnTo} tasks={ctx.tasks} onSelect={(task) => void openTask(task)}
+            version={order.version} actorId={ctx.actorId} canClaimDelivery={ctx.canClaimDelivery} canUnclaimDelivery={ctx.canUnclaimDelivery} />
         </div>
-        {activeActionCtx && (
-          <div hidden={!isActionsView}>
-            <OrderActionsWorkspace
-              key={`${ctx.actorId}:${order.id}:${returnTo}`}
-              ctx={activeActionCtx}
-              detailHref={detailHref}
-              requestExitRef={requestExitRef}
-              onExitToDetail={exitToDetail}
-            />
-          </div>
-        )}
-        {!isActionsView && !canOpenActions && <div className={styles.bottomClearance} />}
+        {!canOpenActions && <div className={styles.bottomClearance} />}
       </div>
 
-      {showOpenActions && (
-        <footer className={`${styles.foot} ${styles.mobileOnly} ${styles.mobileActionsFooter}`}>
-          <div className={`${styles.footRow} ${styles.mobileModeSwitch}`}>
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              onClick={() => void openActions()}
-              disabled={isLoadingActions}
-            >
-              {isLoadingActions ? "Đang tải..." : <>Xử lý đơn <ArrowRight size={17} aria-hidden="true" /></>}
-            </button>
-          </div>
-        </footer>
+      {(canOpenActions || ctx.canClaimDelivery || ctx.canUnclaimDelivery) && (
+        <OrderDetailTaskMenu orderId={order.id} returnTo={returnTo} tasks={ctx.tasks} mobile onSelect={(task) => void openTask(task)}
+          version={order.version} actorId={ctx.actorId} canClaimDelivery={ctx.canClaimDelivery} canUnclaimDelivery={ctx.canUnclaimDelivery} />
       )}
+      {isSheetOpen && activeActionCtx && <OrderActionOverlay title={`Xử lý đơn · ${order.orderCode}`} closeHref={detailHref} onRequestClose={() => requestExitRef.current?.(detailHref)}
+        onSubmitCapture={(event) => {
+          const form = event.target;
+          if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "get" || !form.elements.namedItem("ncc")) return;
+          const url = new URL(form.action, window.location.origin);
+          if (url.origin !== window.location.origin || url.pathname !== path) return;
+          event.preventDefault();
+          const params = new URLSearchParams();
+          for (const [key, value] of new FormData(form)) if (typeof value === "string") params.append(key, value);
+          params.set("view", "actions"); params.set("task", "supplier");
+          if (returnTo !== "/orders") params.set("returnTo", returnTo);
+          requestExitRef.current?.(`${url.pathname}?${params}`);
+        }}
+        onClickCapture={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          const anchor = (event.target as Element).closest("a");
+          if (!anchor) return;
+          const url = new URL(anchor.href, window.location.origin);
+          if (url.origin !== window.location.origin || url.pathname !== path || (!url.searchParams.has("ncc") && !url.searchParams.has("nccAfter"))) return;
+          event.preventDefault();
+          event.stopPropagation();
+          url.searchParams.set("view", "actions"); url.searchParams.set("task", "supplier");
+          if (returnTo !== "/orders") url.searchParams.set("returnTo", returnTo);
+          requestExitRef.current?.(`${url.pathname}${url.search}${url.hash}`);
+        }}>
+        {actions.status === "revalidating" && <p role="status">Đang cập nhật dữ liệu đơn…</p>}
+        {actions.status === "error" && <button type="button" className={styles.secondaryBtn} onClick={() => setActions((current) => ({ ...current, status: "revalidating" }))}>Không tải được dữ liệu. Thử lại</button>}
+        <div data-workspace hidden={actions.status !== "idle"}>
+          <OrderActionsWorkspace key={`${ctx.actorId}:${order.id}:${returnTo}`} ctx={activeActionCtx} detailHref={detailHref} requestExitRef={requestExitRef} onExitToDetail={exitToDetail} />
+        </div>
+      </OrderActionOverlay>}
     </div>
   );
 }

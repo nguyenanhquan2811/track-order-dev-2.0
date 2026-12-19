@@ -14,13 +14,13 @@ import {
 } from "lucide-react";
 import styles from "./page.module.css";
 import { getDashboardStats } from "@/modules/orders/queries";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { requireActor } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import DashboardDateFilter from "./DashboardDateFilter";
 import { DashboardLoading, ProductionDashboardView } from "./ProductionDashboardView";
-import { dashboardHref, dashboardLocation, scalar } from "./dashboardLocation";
+import { dashboardLocation, dashboardOverviewHref, scalar } from "./dashboardLocation";
 import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
 import DashboardViewSelector from "./DashboardViewSelector";
@@ -155,9 +155,14 @@ export default async function DashboardHomePage({
   if (!canViewOverview && !canViewWork) notFound();
   const params = await searchParams;
   const { dates, work } = dashboardLocation(params);
-  const showWork = scalar(params.work) === "1";
+  const workParam = scalar(params.work);
+  const showWork = workParam === "1"
+    ? true
+    : params.work === undefined
+      ? canViewWork
+      : false;
   if (showWork && !canViewWork) notFound();
-  if (!showWork && !canViewOverview) redirect(taskHref(work, dates));
+  if (!showWork && !canViewOverview) notFound();
 
   return (
     <div className={styles.dashboardViews} data-dashboard-view={showWork ? "work" : "overview"}>
@@ -165,14 +170,17 @@ export default async function DashboardHomePage({
       <DashboardViewSelector current={showWork ? "work" : "overview"} dates={dates}
         canOverview={canViewOverview} workHref={canViewWork ? taskHref(showWork ? work : {}, dates) : null}
         canMonitor={canViewProductionDashboard} />
-      {showWork ? <Suspense key="work" fallback={<WorkLoading />}>
-        <MyWork params={params} dates={dates} />
-      </Suspense> : <div className={styles.overviewStack}>
-        <h1 className={styles.title}><Layers size={26} className={styles.titleIcon} aria-hidden="true" />Tổng quan vận hành</h1>
-        <Suspense fallback={<DashboardLoading title="Báo cáo vận hành" />}>
-          {canViewOrderDashboard ? <OrderOverview actor={actor} params={dates} /> : <ProductionDashboardView mode="overview" searchParams={dates} embedded />}
+      {showWork ?
+        <Suspense key="work" fallback={<WorkLoading />}>
+          <MyWork params={params} dates={dates} />
         </Suspense>
-      </div>}
+        :
+        <div className={styles.overviewStack}>
+          <h1 className={styles.title}><Layers size={26} className={styles.titleIcon} aria-hidden="true" />Tổng quan vận hành</h1>
+          <Suspense fallback={<DashboardLoading title="Báo cáo vận hành" />}>
+            {canViewOrderDashboard ? <OrderOverview actor={actor} params={dates} /> : <ProductionDashboardView mode="overview" searchParams={dates} embedded />}
+          </Suspense>
+        </div>}
     </div>
   );
 }
@@ -197,7 +205,7 @@ async function OrderOverview({ actor, params }: {
         <header className={styles.hero}>
           <h2 className={styles.title}>Báo cáo đơn hàng</h2>
           <DashboardDateFilter defaultStartDate={startDateStr} defaultEndDate={endDateStr} defaultPeriod={period} />
-          <p role="alert">Không thể tải báo cáo. <a href={dashboardHref("/", dates, {})}>Thử lại</a></p>
+          <p role="alert">Không thể tải báo cáo. <a href={dashboardOverviewHref(dates)}>Thử lại</a></p>
         </header>
       </section>
     );

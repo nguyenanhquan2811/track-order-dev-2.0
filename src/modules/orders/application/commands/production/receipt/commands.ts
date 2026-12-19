@@ -7,7 +7,7 @@ import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { AuthorizationError, requireActor } from "@/modules/authz";
 import { orderErrors, orderResult, type OrderOperationFailure, type OrderOperationResult } from "../../../../domain/types";
-import { prepareReceiptUpload, ReceiptStorageError, verifyReceiptObject } from "../../../../server/productionReceiptStorage";
+import { prepareReceiptUpload, ReceiptStorageError, signReceiptViewUrls, verifyReceiptObject } from "../../../../server/productionReceiptStorage";
 import { lockOrderForMutation } from "../../orderMutationConcurrency";
 import { productionRecord, readActiveProductionCase } from "../lifecycle";
 import { issueReceiptSchema, receiptEvidenceSchema, receiptSnapshotSchema, type ReceiptBinding, type ReceiptKind, type ReceiptProof, type ReceiptSnapshot } from "./input";
@@ -160,10 +160,19 @@ export async function finalizeProductionReceipt(input: unknown): Promise<OrderOp
 export async function getProductionReceiptStatus(input: unknown) {
   const parsed = receiptSnapshotSchema.safeParse(input);
   if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
-  return runReceipt("status", () => withScope(parsed.data, async (tx, binding) => {
-    const rows = await listVerifiedReceipts(tx, binding);
-    return orderResult.success(rows.map(({ evidenceId, kind }) => proof(evidenceId, kind)));
-  }));
+  return runReceipt("status", async () => {
+    const scoped = await withScope(parsed.data, async (tx, binding) => {
+      const rows = await listVerifiedReceipts(tx, binding);
+      return orderResult.success({ rows, binding });
+    });
+    if (!scoped.success) return scoped;
+    const { rows, binding } = scoped.data;
+    const urls = await signReceiptViewUrls(rows.map(({ evidenceId, kind }) => ({ ...binding, evidenceId, kind })));
+    return orderResult.success(rows.map(({ evidenceId, kind }, index) => ({
+      ...proof(evidenceId, kind),
+      viewUrl: urls[index] ?? null,
+    })));
+  });
 }
 
 export async function discardProductionReceipt(input: unknown) {

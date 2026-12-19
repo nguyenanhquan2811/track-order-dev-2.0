@@ -36,6 +36,7 @@ export const BUSINESS_ACTIONS = {
   ORDER: {
     LIST_VIEW: "order.list.view",
     DETAIL_VIEW: "order.detail.view",
+    DELIVERY_DETAIL_VIEW: "order.delivery.detail.view",
     CREATE_PAGE_VIEW: "order.create.page.view",
     CREATE: "order.create",
     DELIVERY_ASSIGNEE_OPTIONS_VIEW: "order.delivery.assignee_options.view",

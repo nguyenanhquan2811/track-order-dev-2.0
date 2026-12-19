@@ -14,7 +14,7 @@ import { PushNotificationBridge } from "@/shared/components/notification/PushNot
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS as A } from "@/lib/authorization/business-actions";
 import { getHelpContextLinks } from "@/modules/help/queries";
-import { FloatingActionGroup } from "@/shared/components/FloatingActionGroup";
+import { FloatingActionGroup, type QuickNavAction } from "@/shared/components/FloatingActionGroup";
 import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
 
 export const maxDuration = 60;
@@ -65,6 +65,17 @@ export default async function DashboardLayout({
   ...(productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed ? ["/"] : []),
   ...(productionNavAllowed ? ["/orders/production"] : [])])] : [];
 
+  const quickLinks: QuickNavAction[] = actor.isActive ? [
+    ...((productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed)
+      ? [{ key: "my-work" as const, label: "Công việc của tôi", href: "/" }] : []),
+    ...(authorizeBusinessAction(actor, A.ORDER.CREATE_PAGE_VIEW, undefined).allowed
+      ? [{ key: "create-order" as const, label: "Tạo đơn mới", href: "/orders/create" }] : []),
+    ...(authorizeBusinessAction(actor, A.TRACKING.MANAGE_PAGE_VIEW, undefined).allowed
+      ? [{ key: "tracking-link" as const, label: "Tạo link tra cứu", href: "/generateLinkTracking" }] : []),
+    ...(authorizeBusinessAction(actor, A.PAYMENT.REVIEW_QUEUE_VIEW, undefined).allowed
+      ? [{ key: "payment-review" as const, label: "Duyệt thanh toán", href: "/payments/review" }] : []),
+  ] : [];
+
   return (
     <NotificationProvider
       initialItems={initialNotifications.data}
@@ -102,7 +113,7 @@ export default async function DashboardLayout({
           </div>
 
           {/* Cụm phím tắt tiện ích nổi (Làm mới trang, Hướng dẫn, Lên đầu trang) */}
-          {session && <FloatingActionGroup helpLinks={getHelpContextLinks(actor)} />}
+          {session && <FloatingActionGroup helpLinks={getHelpContextLinks(actor)} quickLinks={quickLinks} />}
 
           {/* speed insights vercel */}
           <SpeedInsights sampleRate={0.1} />

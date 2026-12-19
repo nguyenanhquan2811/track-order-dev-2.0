@@ -60,7 +60,7 @@ function resolveProductionTaskSelection(raw: unknown, detail: Omit<ProductionDet
     cutting_start: { action: "START_CUTTING", allowed: ["START_CUTTING"] },
     cutting_finish: { action: "FINISH_CUTTING", allowed: ["FINISH_CUTTING"] },
   };
-  const requested = tasks[raw];
+  const requested = Object.hasOwn(tasks, raw) ? tasks[raw] : undefined;
   if (!requested || !requested.allowed.some((action) => detail.allowedActions.includes(action as never))) {
     return { kind: "unavailable", requestedTask: raw };
   }
@@ -92,6 +92,9 @@ export type OrderDetailContextResult =
       canEditBasic: boolean;
       canManageTracking: boolean;
       isAssignedDriver: boolean;
+      deliveryReadOnly: boolean;
+      canClaimDelivery: boolean;
+      canUnclaimDelivery: boolean;
       allowedTransitions: OrderStatus[];
       statusLabels: Partial<Record<OrderStatus, string>> | undefined;
       deliveryCapabilities: OrderDeliveryCapabilities;
@@ -184,9 +187,17 @@ export async function loadOrderDetailContext(
 
   const order = orderResult.data;
   const orderContext = { createdById: order.createdById, deliveryPersonId: order.deliveryPersonId };
-  const canDeleteOrder = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELETE, orderContext).allowed;
-  const canEditBasic = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.BASIC_INFO_UPDATE, orderContext).allowed;
-  const canManageTracking = authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
+  const legacyDetailAccess = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, orderContext).allowed;
+  const deliveryReadOnly = !legacyDetailAccess && order.deliveryPersonId !== actor.id;
+  const canClaimDelivery = order.deliveryPersonId === null &&
+    order.orderStatus !== OrderStatus.DELIVERING && order.orderStatus !== OrderStatus.DELIVERED && order.orderStatus !== OrderStatus.CANCELLED &&
+    authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_CLAIM, { ...orderContext, targetDeliveryPersonId: actor.id }).allowed;
+  const canUnclaimDelivery = !deliveryReadOnly && order.deliveryPersonId === actor.id &&
+    order.orderStatus !== OrderStatus.DELIVERING && order.orderStatus !== OrderStatus.DELIVERED && order.orderStatus !== OrderStatus.CANCELLED &&
+    authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_UNCLAIM, { ...orderContext, targetDeliveryPersonId: null }).allowed;
+  const canDeleteOrder = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELETE, orderContext).allowed;
+  const canEditBasic = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.BASIC_INFO_UPDATE, orderContext).allowed;
+  const canManageTracking = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
   const isAssignedDriver = order.deliveryPersonId === actor.id;
 
   const [{ detail: productionDetail, capabilities: productionCapabilities, canMarkNoStock, productionEvents }, productionHistory] =
@@ -198,7 +209,7 @@ export async function loadOrderDetailContext(
   const productionPresentation = getProductionOrderPresentation(order, productionDetail, order.statusLogs);
 
   // X2: Server checks actual open case independently of actor's production read permission.
-  const allowedTransitions = getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
+  const allowedTransitions = deliveryReadOnly ? [] : getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
     if (
       !isTransitionAllowedByProduction({
         orderStatus: order.orderStatus,
@@ -227,16 +238,18 @@ export async function loadOrderDetailContext(
   const statusLabels = canReturnToCutLabel ? { PREPARED: productionStageLabel.CUT } : undefined;
 
   const deliveryCapabilities: OrderDeliveryCapabilities = {
-    canEditAddress: authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE, orderContext).allowed,
-    canEditVehicle: authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_VEHICLE_UPDATE, orderContext).allowed,
-    canEditDispatchNote: authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE, orderContext).allowed,
-    canAssignAnyDriver: authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN, {
+    canEditAddress: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE, orderContext).allowed,
+    canEditVehicle: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_VEHICLE_UPDATE, orderContext).allowed,
+    canEditDispatchNote: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE, orderContext).allowed,
+    canAssignAnyDriver: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN, {
       ...orderContext,
       targetDeliveryPersonId: actor.id + 1,
     }).allowed,
   };
 
-  const photoUploadCapabilities = resolveDeliveryPhotoUploadCapabilities(actor, order, allowedTransitions);
+  const photoUploadCapabilities = deliveryReadOnly
+    ? { canUploadAny: false, canUploadBefore: false, canUploadAfter: false, canUploadReceipt: false }
+    : resolveDeliveryPhotoUploadCapabilities(actor, order, allowedTransitions);
 
   const paymentContext = { createdById: order.createdById, deliveryPersonId: order.deliveryPersonId };
   const canViewPaymentOperations = [
@@ -278,7 +291,7 @@ export async function loadOrderDetailContext(
     filePath: photo.filePath,
     thumbnailPath: photo.thumbnailPath,
     photoType: photo.photoType,
-    canDelete: photoDeleteCapabilities.get(photo.id) ?? false,
+    canDelete: !deliveryReadOnly && (photoDeleteCapabilities.get(photo.id) ?? false),
   }));
   const photosByType: Record<PhotoType, OrderPhotoView[]> = {
     BEFORE_DELIVERY: photosWithCapabilities.filter((p) => p.photoType === PhotoType.BEFORE_DELIVERY),
@@ -293,7 +306,7 @@ export async function loadOrderDetailContext(
   let paymentOperations: Awaited<ReturnType<typeof getPaymentOperations>> | null = null;
   let paymentLoadError = false;
 
-  if (options.includeActionData) {
+  if (options.includeActionData && !deliveryReadOnly) {
     const canEditDeliveryNow =
       canEditAnyOrderDeliveryField(deliveryCapabilities) &&
       order.orderStatus !== OrderStatus.DELIVERED &&
@@ -347,7 +360,7 @@ export async function loadOrderDetailContext(
       intent?.transactions.some((tx) => tx.allocated),
   );
 
-  const tasks = resolveOrderActionTasks({
+  const tasks = deliveryReadOnly ? [] : resolveOrderActionTasks({
     orderStatus: order.orderStatus,
     orderDelivery: order.orderDelivery,
     deliveryPersonId: order.deliveryPersonId,
@@ -386,7 +399,6 @@ export async function loadOrderDetailContext(
     deliveryMissingRequired,
     paymentActionPending,
   });
-
   return {
     found: true,
     access: "full",
@@ -400,6 +412,9 @@ export async function loadOrderDetailContext(
     canEditBasic,
     canManageTracking,
     isAssignedDriver,
+    deliveryReadOnly,
+    canClaimDelivery,
+    canUnclaimDelivery,
     allowedTransitions,
     statusLabels,
     deliveryCapabilities,

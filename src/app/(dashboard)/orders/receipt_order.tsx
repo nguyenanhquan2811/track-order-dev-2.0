@@ -1,6 +1,5 @@
 "use client";
 
-import { assignDriverCommand } from "@/modules/orders/actions";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
@@ -20,7 +19,8 @@ interface BaseDriverActionButtonProps {
   label: string;
   variant: "primary" | "danger";
   successMessage: string;
-  onSuccessNavigate?: boolean;
+  successHref?: string;
+  expectedDeliveryPersonId: number | null;
 }
 
 function BaseDriverActionButton({
@@ -31,7 +31,8 @@ function BaseDriverActionButton({
   label,
   variant,
   successMessage,
-  onSuccessNavigate = false,
+  successHref,
+  expectedDeliveryPersonId,
 }: BaseDriverActionButtonProps) {
   const router = useRouter();
   const { feedback, setSuccess, setError, clearFeedback } = useFeedback(3500);
@@ -39,20 +40,22 @@ function BaseDriverActionButton({
 
   const handleAction = async () => {
     if (isPending) return;
+    if (variant === "danger" && !window.confirm("Hủy nhận giao đơn này? Đơn hàng sẽ quay về hàng chờ giao.")) return;
     clearFeedback();
     try {
+      const { assignDriverCommand } = await import("@/modules/orders/actions");
       const result = await assignDriverCommand({
         orderId,
         driverIdOrNull,
         version,
+        expectedDeliveryPersonId,
         note,
       });
 
       if (result.success) {
         setSuccess(successMessage);
-        if (onSuccessNavigate) {
-          router.push(`/orders/${orderId}`);
-        }
+        if (successHref) router.push(successHref);
+        else router.refresh();
       } else {
         setError(result.error.message);
       }
@@ -74,11 +77,11 @@ function BaseDriverActionButton({
           backgroundColor:
             variant === "primary" ? "var(--color-primary)" : "var(--color-danger)",
           padding: "12px 4px",
-          minHeight: "20px",
+          minHeight: "50px",
           borderRadius: "var(--radius-sm)",
           border: "none",
           cursor: isPending ? "not-allowed" : "pointer",
-          fontSize: "0.7rem",
+          fontSize: "0.9rem",
           fontWeight: 700,
           letterSpacing: "-0.2px",
           width: "100%",
@@ -102,33 +105,34 @@ function BaseDriverActionButton({
 // ─── Exported Components ──────────────────────────────────────────────────────
 
 // Component nhận đơn giao hàng (tài xế tự nhận đơn)
-export default function ReceiptOrder({ orderId, userId, version }: ReceiptOrderProps) {
+export default function ReceiptOrder({ orderId, userId, version }: ReceiptOrderProps & { userId: number }) {
   return (
     <BaseDriverActionButton
       orderId={orderId}
-      driverIdOrNull={userId ?? null}
+      driverIdOrNull={userId}
       version={version}
       note="Tài xế tự nhận giao hàng"
-      label="Nhận giao"
+      label="Nhận giao hàng"
       variant="primary"
       successMessage="Đã nhận giao hàng."
-      onSuccessNavigate={true}
+      expectedDeliveryPersonId={null}
     />
   );
 }
 
 // Component hủy nhận đơn giao hàng
-export function UnReciptOrder({ orderId, version }: ReceiptOrderProps) {
+export function UnReciptOrder({ orderId, version, userId, returnToUrl }: ReceiptOrderProps & { userId: number; returnToUrl: string }) {
   return (
     <BaseDriverActionButton
       orderId={orderId}
       driverIdOrNull={null}
       version={version}
       note="Tài xế hủy giao hàng"
-      label="Hủy giao"
+      label="Hủy giao hàng"
       variant="danger"
       successMessage="Đã hủy giao hàng."
-      onSuccessNavigate={false}
+      expectedDeliveryPersonId={userId}
+      successHref={returnToUrl}
     />
   );
 }

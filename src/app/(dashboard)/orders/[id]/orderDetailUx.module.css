@@ -1,4 +1,86 @@
 /* Container-first UX styles for /orders/[id] and /orders/[id]/edit */
+.v9Actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 16px; background: var(--color-surface, #fff); border: 1px solid #dce4ec; border-radius: 16px; }
+.v9Actions a { white-space: normal; text-align: center; }
+@container order-shell (min-width: 900px) { .v9DetailLayout:has(> .v9Actions) { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 18px; align-items: start; } }
+.v9MobileBar { display: none; }
+.v9Overlay { --ux-blue: var(--color-primary, #0369a1); --ux-ink: #102f4c; --ux-line: var(--color-border, #dce4ec); --ux-mute: #52677d; --ux-green: #087459; }
+.v9Backdrop { position: fixed; inset: 0; z-index: 9998; background: #0b223e80; }
+.v9Dialog { position: fixed; inset: 0 0 0 auto; z-index: 9999; padding: 0; border: 0; width: min(720px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 16px 0 0 16px; color: var(--color-text, #142940); background: var(--color-surface, #fff); display: flex; flex-direction: column; }
+.v9DialogHeader { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #dce4ec; }
+.v9DialogBody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; }
+/* Let long production forms overflow the scrollable body instead of shrinking and clipping the card. */
+.v9DialogBody > .card { flex-shrink: 0; }
+.v9DialogBody > [data-workspace]:not([hidden]) { display: contents; }
+.v9DialogBody .gridWork { flex: 1 0 auto; }
+.v9DialogBody .foot { flex: none; margin-top: auto; }
+.v9Dialog .foot { position: sticky; bottom: 0; }
+.v9Dialog .footRow { padding-inline: 12px; }
+@media (max-width: 768px) {
+  .v9Dialog { width: 100%; height: min(91dvh, 900px); max-height: 91dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+}
+.v9More > summary { display: grid; place-items: center; cursor: pointer; list-style: none; padding: 12px; min-height: 50px; min-width: 50px; box-sizing: border-box; border: 1px solid #b8d5e6; border-radius: 11px; color: #0369a1; background: white; font-weight: 650; }
+.v9MoreOnly { flex: 1; min-width: 0; }
+.v9MoreOnly > summary { width: 100%; text-align: center; color: #fff; background: var(--color-primary, #0369a1); border-color: var(--color-primary, #0369a1); }
+.v9Responsible { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #d6e8f1; border-radius: 12px; background: #f2f9fc; }
+.v9ResponsibleAvatar { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #d4edf6; color: #075985; font-weight: 700; }
+.v9ResponsibleBody { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.v9ResponsibleBody small { color: #52677d; }
+.v9ResponsibleBody strong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.v9ResponsibleBody strong small { color: #185c84; background: #dbeefa; border-radius: 6px; padding: 2px 7px; font-size: 12px; }
+.v9ResponsibleBody span { display: flex; align-items: center; gap: 6px; color: var(--ux-blue); font-weight: 600; }
+.v9More > summary::-webkit-details-marker { display: none; }
+.v9Danger { border: 1px solid #f1ced0; background: #fff7f6; border-radius: 10px; color: #a82732; }
+.v9Danger summary { padding: 12px; cursor: pointer; font-weight: 650; }
+.v9Danger a, .v9Menu .v9Danger a { display: block; padding: 12px; text-align: left; color: inherit; border-top: 1px solid #f1ced0; text-decoration: none; }
+.v9Danger:not([open]) > a { display: none; }
+.v9Actions > small { color: var(--ux-mute); font-weight: 600; }
+.v9Menu {
+  position: absolute;
+  z-index: 30;
+  bottom: 100%;
+  inset-inline-start: var(--action-bar-start);
+  width: min(300px, calc(100% - var(--action-bar-start) - var(--action-bar-end)));
+  max-height: 50dvh;
+  overflow: auto;
+  background: white;
+  border: 1px solid #dce4ec;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px #102f4c30;
+  padding: 6px;
+}
+.v9Menu a { display: block; padding: 12px; min-height: 44px; color: #102f4c; text-decoration: none; border-radius: 8px; }
+.v9Menu a:hover, .v9Menu a:focus { background: #eaf4fc; }
+@container order-shell (max-width: 899px) {
+  .v9Actions { display: none; }
+  .v9MobileBar,
+  .hero .v9ProductionBar {
+    --action-bar-start: max(14px, env(safe-area-inset-left));
+    --action-bar-end: calc(56px + max(14px, env(safe-area-inset-right)));
+    position: fixed;
+    bottom: 0;
+    inset-inline: 0;
+    z-index: 20;
+    display: flex;
+    gap: 8px;
+    box-sizing: border-box;
+    width: auto;
+    padding: 10px var(--action-bar-end) calc(10px + env(safe-area-inset-bottom)) var(--action-bar-start);
+    background: var(--color-surface, #fff);
+    border-top: 1px solid var(--ux-line);
+  }
+  .v9MobileBar > a,
+  .hero .v9ProductionBar > a { flex: 1; min-width: 0; white-space: normal; text-align: center; }
+  .wrap:has(.v9ProductionBar),
+  .shell:has(> .v9MobileBar) > .wrap { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  /* The dashboard sidebar remains visible above the mobile viewport breakpoint. */
+  @media (min-width: 769px) {
+    .v9MobileBar,
+    .hero .v9ProductionBar {
+      inset-inline: auto 1.5rem;
+      width: 100cqi;
+    }
+  }
+}
 
 .shell {
   container: order-shell / inline-size;
@@ -244,7 +326,7 @@
 
 .gridWork {
   display: grid;
-  grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.6fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -463,62 +545,6 @@
   color: var(--ux-green);
 }
 
-/* Action workspace rail */
-.sideRail {
-  position: sticky;
-  top: 16px;
-}
-
-.railInner {
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.kicker {
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  font-weight: 750;
-  color: var(--ux-mute);
-  margin-bottom: 4px;
-}
-
-.railBtn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: 11px;
-  background: transparent;
-  color: var(--ux-ink);
-  font-size: 14px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.railBtn:hover {
-  background: #f1f5f9;
-}
-
-.railBtnOn {
-  background: #e5f3ff;
-  color: var(--ux-blue);
-}
-
-.railBtnOn:hover {
-  background: #d8ecff;
-}
-
-.railBtnDanger {
-  color: #a32c27;
-}
-
 .railDot {
   font-size: 11px;
   font-weight: 700;
@@ -527,23 +553,6 @@
   background: #fff0d9;
   color: #854807;
   flex: none;
-}
-
-.mobileChoiceWrap {
-  display: none;
-  margin-bottom: 12px;
-}
-
-.mobileChoiceSelect {
-  width: 100%;
-  min-height: 46px;
-  padding: 10px 12px;
-  border: 1px solid #c8d5e1;
-  border-radius: 10px;
-  background: var(--color-surface, #fff);
-  color: var(--ux-ink);
-  font-size: 16px;
-  font-weight: 600;
 }
 
 /* Sticky footer cleared of FloatingActionGroup */
@@ -665,17 +674,12 @@
     order: -1;
   }
 
-  .sideRail,
   .desktopOnly {
     display: none;
   }
 
   .mobileOnly {
     display: flex;
-  }
-
-  .mobileChoiceWrap {
-    display: block;
   }
 
   .hero {
@@ -766,14 +770,13 @@
 }
 
 @media (max-width: 768px) {
-  .mobileActionsFooter {
+  .shell .foot {
     position: fixed;
     inset-inline: 0;
     margin-top: 0;
   }
 
-  .withMobileActions {
-    /* 48px button, 24px footer padding, border, and the usual page padding. */
-    padding-bottom: calc(97px + env(safe-area-inset-bottom));
+  .wrap:has(.foot:not([hidden])) {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
   }
 }

@@ -15,7 +15,7 @@ import {
   Truck,
   XCircle,
 } from "lucide-react";
-import { OrderDelivery, OrderStatus, PhotoType } from "@prisma/client";
+import { OrderStatus, PhotoType } from "@prisma/client";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
 import {
   getMissingPreparedRequirements,
@@ -102,16 +102,6 @@ function taskIcon(taskId: OrderActionTaskId) {
     default:
       return <Truck size={17} />;
   }
-}
-
-function buildActionHref(orderId: number, returnTo: string, taskId: OrderActionTaskId) {
-  const params = new URLSearchParams();
-  params.set("view", "actions");
-  params.set("task", taskId);
-  if (returnTo && returnTo !== "/orders") {
-    params.set("returnTo", returnTo);
-  }
-  return `/orders/${orderId}?${params.toString()}`;
 }
 
 type WorkspaceProps = {
@@ -235,10 +225,8 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       setNote("");
       setChildDirty(false);
       clearFeedback();
-      const href = buildActionHref(order.id, returnTo, nextTaskId);
-      window.history.replaceState(window.history.state, "", href);
     },
-    [clearFeedback, order.id, returnTo],
+    [clearFeedback],
   );
 
   const requestTaskSwitch = useCallback(
@@ -276,6 +264,11 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     return () => { requestExitRef.current = null; };
   }, [requestExitRef, requestExit]);
 
+  function finishAction() {
+    onExitToDetail?.();
+    router.replace(detailHref);
+  }
+
   async function executeStatusTransition(toStatus: OrderStatus, skipNote = false) {
     setFeedback(null);
     setIsSubmitting(true);
@@ -300,7 +293,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       setNote("");
       setStatusConflict(null);
       markClean();
-      router.replace(workspaceBackHref);
+      finishAction();
       router.refresh();
     } catch {
       // Missing a response does not mean the status change was rolled back.
@@ -402,11 +395,6 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       ? getMissingDeliveryPhotos(activeTask.id, order.orderDelivery, savedPhotoTypes)
       : [];
 
-  const deliverySubtitle =
-    order.orderDelivery === OrderDelivery.SELF_PICKUP
-      ? "Khách tự lấy"
-      : order.deliveryAddress || "Chưa có địa chỉ giao";
-
   const showFooterSubmit =
     activeTask &&
     ["start", "pickup", "finish", "prepare", "rollback", "cancel", "reopen", "missing"].includes(
@@ -466,7 +454,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
             exactVersion={exactVersion}
             onSavedSuccess={() => {
               markClean();
-              router.replace(workspaceBackHref);
+              finishAction();
             }}
             onUncertainSave={() => setNeedsMutationReadback(true)}
             onDirtyChange={setChildDirty}
@@ -652,7 +640,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
           onCompleted={(message) => {
             rememberHandoff(order.id, message);
             markClean();
-            router.replace(workspaceBackHref);
+            finishAction();
             router.refresh();
           }}
         />
@@ -681,7 +669,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
           onDirtyChange={setChildDirty}
           onCompleted={() => {
             markClean();
-            router.replace(workspaceBackHref);
+            finishAction();
             router.refresh();
           }}
         />
@@ -702,7 +690,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
           onUploadingChange={handleUploadStateChange}
           onSuccess={() => {
             markClean();
-            router.replace(workspaceBackHref);
+            finishAction();
             router.refresh();
           }}
         />
@@ -874,93 +862,15 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
         </section>
       ) : (
         <div className={styles.gridWork}>
-          {/* Left Rail (Desktop) */}
-          <aside className={`${styles.card} ${styles.sideRail}`} aria-label="Thao tác khả dụng">
-            <div className={styles.railInner}>
-              <small className={styles.kicker}>THAO TÁC KHẢ DỤNG</small>
-              {tasks.map((t) => {
-                const isOn = activeTask?.id === t.id;
-                const isDanger = t.id === "cancel" || t.id === "delete";
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`${styles.railBtn} ${isOn ? styles.railBtnOn : ""} ${
-                      isDanger ? styles.railBtnDanger : ""
-                    }`}
-                    aria-current={isOn ? "step" : undefined}
-                    onClick={() => requestTaskSwitch(t.id)}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 9, minWidth: 0 }}>
-                      {taskIcon(t.id)}
-                      <span>{t.label}</span>
-                    </span>
-                    {t.blocked && <span className={styles.railDot}>Thiếu</span>}
-                  </button>
-                );
-              })}
-
-              <div className={`${styles.rule} ${styles.stack}`} style={{ marginTop: 10 }}>
-                <div className={styles.field}>
-                  <small>Khách hàng</small>
-                  <strong>{order.customerName}</strong>
-                </div>
-                <div className={styles.field}>
-                  <small>Nhận hàng</small>
-                  <strong>{deliverySubtitle}</strong>
-                </div>
-                <div className={styles.field}>
-                  <small>Phụ trách</small>
-                  <strong>{order.deliveryPerson?.name || "Chưa gán"}</strong>
-                </div>
-              </div>
-            </div>
-          </aside>
-
-          {/* Right Active Task Area */}
           <div>
-            {/* Mobile selector */}
-            {(tasks.length > 1 || selectionState.kind !== "selected") && (
-              <div className={styles.mobileChoiceWrap}>
-                <select
-                  aria-label="Chọn thao tác"
-                  className={styles.mobileChoiceSelect}
-                  value={activeTask?.id ?? ""}
-                  onChange={(event) => {
-                    const val = event.target.value as OrderActionTaskId;
-                    if (val) requestTaskSwitch(val);
-                  }}
-                >
-                  {!activeTask && <option value="">— Chọn thao tác —</option>}
-                  {tasks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                      {t.blocked ? " (cần bổ sung)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
             {selectionState.kind === "unavailable" && !activeTask && (
               <section className={styles.card}>
                 <div className={`${styles.cardInner} ${styles.stack}`}>
                   <div className={`${styles.flag} ${styles.flagWarn}`} role="alert">
                     <strong>Thao tác không còn khả dụng.</strong>
-                    <p>Vui lòng chọn một thao tác hợp lệ trong danh sách hoặc quay về chi tiết đơn.</p>
+                    <p>Vui lòng quay về chi tiết đơn.</p>
                   </div>
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    {tasks.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={styles.secondaryBtn}
-                        onClick={() => requestTaskSwitch(t.id)}
-                      >
-                        {taskIcon(t.id)}
-                        <span>{t.label}</span>
-                      </button>
-                    ))}
                     <button type="button" className={styles.plainBtn} onClick={() => requestExit(workspaceBackHref)}>
                       Về chi tiết đơn
                     </button>

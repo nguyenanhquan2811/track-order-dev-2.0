@@ -1,6 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import OrderDetailPage from "./page";
+import type { ReactNode } from "react";
+import { loadOrderActionContext } from "./orderDetailActions";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+
+// SSR Portal intentionally returns null; inline it only in this rendering fixture.
+vi.mock("@/shared/components/Portal", () => ({ Portal: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 const mocks = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("./orderDetailContext.server", () => ({ loadOrderDetailContext: mocks.load }));
@@ -26,7 +33,7 @@ const detailContext = {
   returnTo: "/orders",
   productionPresentation: {},
   productionEvents: [],
-  tasks: [{ id: "missing" }],
+  tasks: [{ id: "missing", label: "Ghi nhận thiếu hàng", riskLevel: "normal" }],
 };
 
 beforeEach(() => {
@@ -35,13 +42,25 @@ beforeEach(() => {
 });
 
 describe("order detail modes", () => {
+  it("keeps pre-claim detail read-only even when an actions URL is opened", async () => {
+    mocks.load.mockResolvedValue({ ...detailContext, actorId: 7, deliveryReadOnly: true, canClaimDelivery: true, tasks: [] });
+    const html = renderToStaticMarkup(await OrderDetailPage({
+      params: Promise.resolve({ id: "42" }), searchParams: Promise.resolve({ view: "actions", task: "start" }),
+    }));
+    expect(html).toContain("Detail view");
+    expect(html).toContain("Nhận giao hàng");
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain("Actions view");
+    await expect(loadOrderActionContext(42, "/orders")).resolves.toBeNull();
+  });
   it("shows details without loading action data by default", async () => {
     const html = renderToStaticMarkup(await OrderDetailPage({ params: Promise.resolve({ id: "42" }), searchParams: Promise.resolve({}) }));
     expect(html).toContain("Detail view");
     expect(html).not.toContain("Actions view");
     expect(html).toContain("Realtime");
     expect(html).toContain("<h1>BH42</h1>");
-    expect(html).toContain("Xử lý đơn");
+    expect(html).toContain("Ghi nhận thiếu hàng");
+    expect(html).toContain("task=missing");
     expect(mocks.load).toHaveBeenCalledWith("42", {}, { includeActionData: false, actionPathname: "/orders/42" });
   });
 
@@ -54,7 +73,7 @@ describe("order detail modes", () => {
       fromDashboard: false,
       productionPresentation: {},
       productionEvents: [],
-      tasks: [{ id: "missing" }],
+      tasks: [{ id: "missing", label: "Ghi nhận thiếu hàng", riskLevel: "normal" }],
     });
 
     const html = renderToStaticMarkup(await OrderDetailPage({
@@ -64,7 +83,8 @@ describe("order detail modes", () => {
 
     expect(html).toContain("Công việc của tôi");
     expect(html).toContain('href="/tasks?group=needs&amp;q=BH42#order-42"');
-    expect(html).toContain("Xử lý đơn");
+    expect(html).toContain("Ghi nhận thiếu hàng");
+    expect(html).toContain("task=missing");
   });
 
   it("labels the canonical personal-work return URL as Công việc của tôi", async () => {
@@ -76,7 +96,7 @@ describe("order detail modes", () => {
       fromDashboard: true,
       productionPresentation: {},
       productionEvents: [],
-      tasks: [{ id: "missing" }],
+      tasks: [{ id: "missing", label: "Ghi nhận thiếu hàng", riskLevel: "normal" }],
     });
 
     const html = renderToStaticMarkup(await OrderDetailPage({
@@ -98,12 +118,24 @@ describe("order detail modes", () => {
     });
     const html = renderToStaticMarkup(await OrderDetailPage({ params: Promise.resolve({ id: "42" }), searchParams: Promise.resolve(params) }));
     expect(html).toContain('<div data-task="cutting_start">Actions view</div>');
-    expect(html).toContain('<div hidden=""><div>Detail view</div></div>');
+    expect(html).toContain("Detail view");
+    expect(html).toContain('role="dialog"');
     expect(html).toContain("Realtime");
     expect(html).toContain("<h1>BH42</h1>");
-    expect(html).toContain("Về chi tiết");
     expect(html).toContain("Công việc của tôi");
     expect(mocks.load).toHaveBeenCalledTimes(1);
+    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
+  });
+
+  it.each(["dispatch", "vehicle", "supplier", "finish"])("opens legacy task %s in the overlay on detail", async (task) => {
+    const params = { view: "actions", task, returnTo: "/tasks?group=needs#order-42" };
+    mocks.load.mockResolvedValue({ ...detailContext, returnTo: params.returnTo,
+      tasks: [{ id: task, label: task, riskLevel: "normal" }], defaultTaskSelection: { kind: "selected", taskId: task } });
+    const html = renderToStaticMarkup(await OrderDetailPage({ params: Promise.resolve({ id: "42" }), searchParams: Promise.resolve(params) }));
+    expect(html).toContain("Detail view");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain(`data-task="${task}"`);
+    expect(html).toContain("/tasks?group=needs#order-42");
     expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
   });
 

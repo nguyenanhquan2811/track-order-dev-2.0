@@ -57,9 +57,23 @@ beforeEach(() => {
 });
 
 describe("Dashboard routes render and read only the requested screen", () => {
-  it("keeps the overview selected by default, including when personal filters were attached to a legacy root link", async () => {
+  it("keeps work selected by default when no work param is given", async () => {
     m.actor.mockResolvedValue(full);
-    const html = await render({ period: "custom", startDate: "2026-12-28", endDate: "2027-01-02", q: "BH", stage: "START", cursor: "42" });
+    const html = await render({ period: "week", q: "BH", stage: "PULLING", cursor: "42" });
+    expect(html).toContain(styles.dashboardViews);
+    expect(html).toContain('aria-label="Màn hình Dashboard"');
+    expect(html).toContain('aria-current="page">Công việc của tôi</a>');
+    expect(html).toContain('id="my-work"');
+    expect(html).toContain('href="/?work=0&amp;period=week">Tổng quan</a>');
+    expect(html).toContain('href="/monitoring?period=week"');
+    expect(html).not.toMatch(/Tổng quan vận hành|Báo cáo (đơn hàng|sản xuất)|Giám sát vận hành|\bhidden=""/);
+    expect(m.work).toHaveBeenCalledExactlyOnceWith({ group: "needs", stage: "PULLING", q: "BH", cursor: 42, sla: undefined });
+    for (const read of [m.stats, m.production, m.monitor]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("renders overview when work=0 is explicitly requested, without personal filters", async () => {
+    m.actor.mockResolvedValue(full);
+    const html = await render({ work: "0", period: "custom", startDate: "2026-12-28", endDate: "2027-01-02", q: "BH", stage: "START", cursor: "42" });
     expect(html).toContain(styles.dashboardViews);
     expect(html).toContain('aria-label="Màn hình Dashboard"');
     expect(html).toContain('aria-current="page">Tổng quan</a>');
@@ -77,7 +91,7 @@ describe("Dashboard routes render and read only the requested screen", () => {
     const html = await render({ work: "1", period: "week", q: "BH", stage: "PULLING", cursor: "42" });
     expect(html).toContain('aria-current="page">Công việc của tôi</a>');
     expect(html).toContain('id="my-work"');
-    expect(html).toContain('href="/?period=week">Tổng quan</a>');
+    expect(html).toContain('href="/?work=0&amp;period=week">Tổng quan</a>');
     expect(html).toContain('href="/monitoring?period=week"');
     expect(html).not.toMatch(/Tổng quan vận hành|Báo cáo (đơn hàng|sản xuất)|Giám sát vận hành|\bhidden=""/);
     expect(m.work).toHaveBeenCalledExactlyOnceWith({ group: "needs", stage: "PULLING", q: "BH", cursor: 42, sla: undefined });
@@ -89,7 +103,7 @@ describe("Dashboard routes render and read only the requested screen", () => {
     m.work.mockResolvedValue({ ...empty, counts: { ...empty.counts, needs: 1 }, matchedCount: 1,
       items: [{ group: "needs", key: "order-1", orderId: 1, orderCode: "BH-PROD", stage: "PULLING", sla: "unavailable",
         responsibility: "department", targetTask: "stock", identity: { primary: { kind: "cutOrder", value: "LC-01" }, secondary: null } }] });
-    const html = await render({ period: "week", q: "BH", group: "needs", stage: "PULLING" });
+    const html = await render({ work: "0", period: "week", q: "BH", group: "needs", stage: "PULLING" });
     expect(m.stats).not.toHaveBeenCalled();
     expect(m.production).toHaveBeenCalledExactlyOnceWith({ period: "week" });
     expect(m.work).not.toHaveBeenCalled();
@@ -110,8 +124,12 @@ describe("Dashboard routes render and read only the requested screen", () => {
     { ...production, permissions: [PERMISSIONS.PRODUCTION.VIEW] },
   ])("allows a work-only actor ($roleSlug) without reading or rendering either report", async actor => {
     m.actor.mockResolvedValue(actor);
-    await expect(render({ group: "waiting", cursor: "88" })).rejects.toThrow("REDIRECT:/?work=1&group=waiting&cursor=88");
-    for (const read of [m.work, m.stats, m.production, m.monitor]) expect(read).not.toHaveBeenCalled();
+    const defaultHtml = await render({ group: "waiting", cursor: "88" });
+    expect(defaultHtml).toContain("Công việc của tôi");
+    expect(m.work).toHaveBeenCalledExactlyOnceWith({ group: "waiting", stage: undefined, q: undefined, sla: undefined, cursor: 88 });
+    for (const read of [m.stats, m.production, m.monitor]) expect(read).not.toHaveBeenCalled();
+    m.work.mockClear();
+    await expect(render({ work: "0" })).rejects.toThrow("DASHBOARD_NOT_FOUND");
     const html = await render({ work: "1", period: "month", group: "waiting", cursor: "88" });
     expect(html).toContain("Công việc của tôi");
     expect(html).not.toMatch(/Tổng quan|Kỳ báo cáo|Báo cáo (đơn hàng|sản xuất)|\/monitoring/);
@@ -130,7 +148,7 @@ describe("Dashboard routes render and read only the requested screen", () => {
     expect(m.stats).not.toHaveBeenCalled();
     expect(m.production).not.toHaveBeenCalled();
     expect(m.monitor).toHaveBeenCalledExactlyOnceWith({ group: "waiting", stage: undefined, q: "MON", sla: undefined, cursor: undefined });
-    expect(html).toContain('href="/?period=week">← Về Dashboard');
+    expect(html).toContain('href="/?work=0&amp;period=week">← Về Dashboard');
     expect(html).toContain('href="/monitoring?period=week&amp;q=MON&amp;group=waiting"');
     expect(html).not.toMatch(/Công việc của tôi|work=1|\/tasks/);
   });

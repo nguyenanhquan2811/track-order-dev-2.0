@@ -16,8 +16,7 @@ import {
   getSlaIndicator,
 } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/dateTime";
-import ReceiptOrder, { UnReciptOrder } from "./receipt_order";
-import { OrderStatus, PaymentStatus } from "@/modules/orders/types";
+import { PaymentStatus } from "@/modules/orders/types";
 import type { OrderListItem as Order, SerializedOrderListItem } from "@/modules/orders/types";
 import { deserializeOrderListItem, mergeOrderListUpdates } from "@/modules/orders/client/orderListUpdates";
 import { useRealtimeRefresh } from "@/shared/hooks/useRealtimeRefresh";
@@ -31,7 +30,6 @@ interface OrdersTableProps {
   initialNextCursor: string | null;
   filters: Record<string, string | undefined>;
   returnToUrl: string;
-  sessionUserId: number;
   viewSearch: boolean;
   viewOrderDelivery: boolean;
   viewOrderStatus: boolean;
@@ -42,13 +40,11 @@ interface OrdersTableProps {
   viewCreateBy: boolean;
   viewDeliveryPerson: boolean;
   viewCreateAt: boolean;
-  canReceiptOrder: boolean;
 }
 
 interface OrderRowProps {
   order: Order;
   returnToUrl: string;
-  sessionUserId: number;
   viewSearch: boolean;
   viewOrderDelivery: boolean;
   viewOrderStatus: boolean;
@@ -59,7 +55,6 @@ interface OrderRowProps {
   viewCreateBy: boolean;
   viewDeliveryPerson: boolean;
   viewCreateAt: boolean;
-  canReceiptOrder: boolean;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -71,7 +66,6 @@ const PAGE_LIMIT = ORDER_LIST_PAGE_SIZE;
 const OrderRow = React.memo(function OrderRow({
   order,
   returnToUrl,
-  sessionUserId,
   viewSearch,
   viewOrderDelivery,
   viewOrderStatus,
@@ -82,7 +76,6 @@ const OrderRow = React.memo(function OrderRow({
   viewDeliveryPerson,
   viewCreateAt,
   viewDispatchNote,
-  canReceiptOrder,
 }: OrderRowProps) {
   const sla = order.slaDeadline
     ? getSlaIndicator(order.slaDeadline, order.orderStatus)
@@ -107,18 +100,6 @@ const OrderRow = React.memo(function OrderRow({
             >
               {order.orderCode}
             </Link>
-            {/* hiển thị nút nhận khi đơn hàng chưa có tài xế và đơn chưa được giao */}
-            {canReceiptOrder && order.orderStatus !== OrderStatus.CANCELLED && order.orderStatus !== OrderStatus.DELIVERED ? (
-              !order.deliveryPerson ? (
-                <ReceiptOrder
-                  orderId={order.id}
-                  userId={sessionUserId}
-                  version={order.version}
-                />
-              ) : order.deliveryPerson?.id === sessionUserId ? (
-                <UnReciptOrder orderId={order.id} version={order.version} />
-              ) : null
-            ) : null}
           </div>
         </td>
       )}
@@ -263,7 +244,6 @@ export default function OrdersTable({
   initialNextCursor,
   filters,
   returnToUrl,
-  sessionUserId,
   viewSearch,
   viewOrderDelivery,
   viewOrderStatus,
@@ -274,7 +254,6 @@ export default function OrdersTable({
   viewCreateBy,
   viewDeliveryPerson,
   viewCreateAt,
-  canReceiptOrder,
 }: OrdersTableProps) {
   const [isPendingTransition, startTransition] = useTransition();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
@@ -525,7 +504,6 @@ export default function OrdersTable({
                 key={order.id}
                 order={order}
                 returnToUrl={returnToUrl}
-                sessionUserId={sessionUserId}
                 viewSearch={viewSearch}
                 viewOrderDelivery={viewOrderDelivery}
                 viewOrderStatus={viewOrderStatus}
@@ -536,7 +514,6 @@ export default function OrdersTable({
                 viewDeliveryPerson={viewDeliveryPerson}
                 viewCreateAt={viewCreateAt}
                 viewDispatchNote={viewDispatchNote}
-                canReceiptOrder={canReceiptOrder}
               />
             ))}
           </tbody>

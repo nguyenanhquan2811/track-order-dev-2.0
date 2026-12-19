@@ -8,7 +8,7 @@ import {
 import { vietnamDashboardDateRange } from "@/shared/utils/timezone";
 import DashboardDateFilter from "./DashboardDateFilter";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
-import { dashboardHref, dashboardLocation, GROUP_LABELS, SLA_LABELS, STAGE_LABELS, type DashboardSearchParams } from "./dashboardLocation";
+import { dashboardHref, dashboardLocation, dashboardOverviewHref, GROUP_LABELS, SLA_LABELS, STAGE_LABELS, type DashboardSearchParams } from "./dashboardLocation";
 import styles from "./dashboard-monitoring.module.css";
 
 const SLA_TONE: Record<DashboardSla, string> = {
@@ -114,7 +114,7 @@ export function ProductionDashboardView({ mode, searchParams = {}, embedded = fa
   const { work, dates } = dashboardLocation(searchParams);
   return <section className={styles.page} id={mode === "monitoring" ? "giam-sat" : undefined}>
     {!embedded && <DashboardRealtimeRefresh />}
-    {!embedded && <Link href={dashboardHref("/", dates, {})} prefetch={false} className={styles.secondaryLink}>← Về Dashboard</Link>}
+    {!embedded && <Link href={dashboardOverviewHref(dates)} prefetch={false} className={styles.secondaryLink}>← Về Dashboard</Link>}
     <header className={styles.hero}>
       <div>
         <p className={styles.eyebrow}>{mode === "overview" ? "Theo dõi sản xuất" : "Tóm tắt công việc"}</p>
@@ -122,6 +122,6 @@ export function ProductionDashboardView({ mode, searchParams = {}, embedded = fa
         <p>{mode === "overview" ? "Thống kê sản xuất trong phạm vi được xem." : "Xem khối lượng trong phạm vi giám sát. Việc đang chờ bao gồm cả đơn từ ngày trước."}</p>
       </div>
     </header>
-    {mode === "overview" ? <Summary dates={dates} retryHref={dashboardHref("/", dates, {})} /> : <MonitorQueue work={work} dates={dates} />}
+    {mode === "overview" ? <Summary dates={dates} retryHref={dashboardOverviewHref(dates)} /> : <MonitorQueue work={work} dates={dates} />}
   </section>;
 }

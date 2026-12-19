@@ -1,3 +1,6 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { productionStageLabel } from "../production/productionPresentation";
@@ -5,6 +8,10 @@ import { ProductionFeedback } from "../production/ProductionFeedback";
 import { isTaskReturnHref } from "./orderDetailNavigation";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { ProductionOnlyActions } from "./ProductionOnlyActions";
+import { OrderActionOverlay } from "./OrderActionOverlay";
+import { loadProductionOnlyActionContext } from "./orderDetailActions";
+import { taskHref } from "./orderDetailV9";
+import type { OrderActionTaskId } from "@/modules/orders/domain/orderDetailActions";
 import styles from "./orderDetailUx.module.css";
 
 type ProductionOnlyContext = Extract<OrderDetailContextResult, { found: true; access: "production-only" }>;
@@ -29,23 +36,64 @@ export function ProductionOnlyOrderDetailFrame({
   showActions: boolean;
 }) {
   const { order, productionDetail, returnTo } = ctx;
+  const [loaded, setLoaded] = useState<ProductionOnlyContext | null>(showActions ? ctx : null);
+  const [source, setSource] = useState(ctx);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const request = useRef<symbol | null>(null);
+  const requestExitRef = useRef<(() => void) | null>(null);
+  if (source !== ctx) {
+    setSource(ctx);
+    setLoaded(showActions ? ctx : null);
+    setLoading(false);
+    setError(false);
+  }
+  useLayoutEffect(() => () => { request.current = null; }, [ctx, showActions]);
   const detailHref = withReturnTo(`/orders/${order.id}`, returnTo);
+  const closeOverlay = () => {
+    setLoaded(null);
+  };
   const actionsParams = new URLSearchParams({ view: "actions" });
   if (returnTo !== "/orders") actionsParams.set("returnTo", returnTo);
   const actionsHref = `/orders/${order.id}?${actionsParams}`;
   const stageLabel = productionStageLabel[productionDetail.stage];
+  const options: { allowed: string[]; task: OrderActionTaskId; label: string }[] = [
+    { allowed: ["CREATE_CUT_ORDER"], task: "cut", label: "Lập lệnh cắt" },
+    { allowed: ["CONFIRM_SUPPLIER_ORDER"], task: "supplier", label: "Xác nhận đặt NCC" },
+    { allowed: ["START_PULLING"], task: "pulling", label: "Xác nhận đang kéo hàng" },
+    { allowed: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"], task: "stock", label: "Xác nhận nhập kho" },
+    { allowed: ["START_CUTTING"], task: "cutting_start", label: "Bắt đầu cắt" },
+    { allowed: ["FINISH_CUTTING"], task: "cutting_finish", label: "Xác nhận đã cắt" },
+  ];
+  const task = options.find((option) => option.allowed.some((allowed) => productionDetail.allowedActions.includes(allowed as never)));
+  async function openTask(taskId: OrderActionTaskId) {
+    if (request.current) return;
+    const token = Symbol();
+    request.current = token;
+    setLoading(true); setError(false);
+    try {
+      const next = await loadProductionOnlyActionContext(order.id, returnTo, taskId);
+      if (request.current !== token) return;
+      if (!next || next.order.id !== order.id || next.returnTo !== returnTo) { setError(true); return; }
+      setLoaded(next);
+    } catch {
+      if (request.current === token) setError(true);
+    } finally {
+      if (request.current === token) { request.current = null; setLoading(false); }
+    }
+  }
 
   return (
     <div className={styles.shell}>
       <div className={styles.wrap}>
-        {!showActions && (
+        {(
           <nav className={styles.crumb} aria-label="Điều hướng đơn hàng">
             <Link href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
               <ArrowLeft size={16} aria-hidden="true" /> {returnLabel(returnTo)}
             </Link>
           </nav>
         )}
-        {!showActions && <ProductionFeedback key={order.id} orderId={order.id} />}
+        <ProductionFeedback key={order.id} orderId={order.id} />
         <header className={styles.hero}>
           <div className={styles.heroMain}>
             <div className={styles.heroTitleRow}>
@@ -55,41 +103,18 @@ export function ProductionOnlyOrderDetailFrame({
               {stageLabel}{productionDetail.case ? ` · Lượt ${productionDetail.case.cycle}` : ""} · Chi tiết sản xuất giới hạn
             </p>
           </div>
-          {!showActions && productionDetail.allowedActions.length > 0 && (
-            <div className={styles.quick}>
-              <Link href={actionsHref} className={styles.primaryBtn} prefetch={false}>
-                Xử lý sản xuất <ArrowRight size={17} aria-hidden="true" />
+          {productionDetail.allowedActions.length > 0 && (
+            <div className={`${styles.quick} ${styles.v9ProductionBar}`}>
+              <Link href={task ? taskHref(order.id, returnTo, task.task) : actionsHref} className={styles.primaryBtn} prefetch={false} onClick={task ? (event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); void openTask(task.task); } : undefined}>
+                {task?.label ?? "Xử lý sản xuất"} <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </div>
           )}
         </header>
+        {loading && <p role="status">Đang tải thao tác...</p>}
+        {error && <p role="alert">Không thể tải thao tác. Vui lòng thử lại.</p>}
 
-        {showActions && ctx.actionTaskSelection?.kind === "unavailable" ? (
-          <section className={styles.card} role="alert">
-            <div className={styles.cardTitle}>
-              <h2>Thao tác không còn khả dụng</h2>
-            </div>
-            <div className={`${styles.cardInner} ${styles.stack}`}>
-              <p className={styles.flag}>Công việc được yêu cầu không còn hợp lệ cho lượt sản xuất hiện tại. Không có biểu mẫu thay thế nào được mở.</p>
-              <div>
-                <Link href={returnTo} className={styles.primaryBtn} prefetch={false}>
-                  <ArrowLeft size={16} aria-hidden="true" /> {returnLabel(returnTo)}
-                </Link>
-              </div>
-            </div>
-          </section>
-        ) : showActions ? (
-          <ProductionOnlyActions
-            orderId={order.id}
-            orderCode={order.orderCode}
-            orderVersion={order.version}
-            detail={productionDetail}
-            supplierCatalog={ctx.supplierCatalog}
-            detailHref={detailHref}
-            returnHref={ctx.fromDashboard ? returnTo : detailHref}
-            onlyAction={ctx.actionTaskSelection?.kind === "selected" ? ctx.actionTaskSelection.action : undefined}
-          />
-        ) : (
+        {(
           <section className={styles.card} aria-labelledby="production-only-detail-title">
             <div className={styles.cardTitle}>
               <h2 id="production-only-detail-title">Thông tin sản xuất được phép xem</h2>
@@ -120,6 +145,15 @@ export function ProductionOnlyOrderDetailFrame({
           </section>
         )}
       </div>
+      {loaded && <OrderActionOverlay title={`Xử lý sản xuất · ${order.orderCode}`} closeHref={detailHref} onRequestClose={() => requestExitRef.current ? requestExitRef.current() : closeOverlay()}>
+        {loaded.actionTaskSelection?.kind !== "unavailable" ? <ProductionOnlyActions
+          orderId={loaded.order.id} orderCode={loaded.order.orderCode} orderVersion={loaded.order.version}
+          detail={loaded.productionDetail} supplierCatalog={loaded.supplierCatalog} detailHref={detailHref}
+          returnHref={loaded.fromDashboard ? loaded.returnTo : detailHref}
+          onlyAction={loaded.actionTaskSelection?.action} requestExitRef={requestExitRef}
+          onExitToDetail={closeOverlay} onCompleted={closeOverlay}
+        /> : <section role="alert"><h2>Thao tác không còn khả dụng</h2><p>Không có biểu mẫu thay thế nào được mở.</p><button type="button" className={styles.secondaryBtn} onClick={closeOverlay}>Đóng</button></section>}
+      </OrderActionOverlay>}
     </div>
   );
 }

@@ -6,19 +6,13 @@ import type { ProductionHistoryEntry } from "@/modules/orders/productionQueries"
 import { formatDateTime } from "@/shared/utils/dateTime";
 import OrderBasicInfor from "@/shared/components/order/OrderBasicInfor";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
-import { OrderStatusActions } from "../[id]/OrderStatusActions";
+import { resolveOrderActionTasks } from "@/modules/orders/domain/orderDetailActions";
+import { OrderDetailTaskMenu } from "../[id]/OrderDetailTaskMenu";
 import { getProductionOrderPresentation } from "./productionPresentation";
 
 vi.mock("@/shared/components/order/OrderBasicInforEdit", () => ({ default: () => null }));
 vi.mock("@/shared/components/CopyButton", () => ({ CopyButton: () => null }));
 vi.mock("@/modules/tracking/client/GenerateTrackingLinkButton", () => ({ default: () => null }));
-vi.mock("@/modules/orders/actions", () => ({ transitionOrderStatusCommand: vi.fn() }));
-vi.mock("@/shared/hooks/useDirtyGuard", () => ({ useDirtyGuard: () => ({ markClean: vi.fn(), markDirty: vi.fn() }) }));
-vi.mock("../[id]/OrderActionPanelContext", () => ({
-  useOrderActionPanel: () => ({ version: 9, refresh: vi.fn(), deliveryIsDirty: false, deliverySnapshot: {
-    deliveryAddress: null, vehicleInfo: null, deliveryPersonId: null, dispatchNote: null,
-  } }),
-}));
 
 const timestamp = new Date("2026-12-08T02:00:00Z");
 const detail = {
@@ -71,12 +65,21 @@ describe("Current production labels on order detail", () => {
     const result = getProductionOrderPresentation(delivering, detail, [log(13, "PREPARED", "DELIVERING"), ...activeLogs]);
     expect(result).toMatchObject({ cutStage: "CUT", logLabels: { 13: { from: "Đã cắt" } } });
     expect(renderBadge(delivering.orderStatus, result.statusLabel)).toContain(`>${STATUS_LABELS.DELIVERING}</span>`);
-    const renderButtons = (labels?: { PREPARED: string }) => renderToStaticMarkup(
-      <OrderStatusActions orderId={42} orderCode="FIXTURE-42" currentStatus="DELIVERING"
-        orderDelivery="DELIVERY" allowedTransitions={["PREPARED"]} statusLabels={labels} />,
-    );
-    expect(renderButtons({ PREPARED: "Đã cắt" })).toContain(">Đã cắt</button>");
-    expect(renderButtons()).toContain(`>${STATUS_LABELS.PREPARED}</button>`);
+    const renderRollback = (cutStage?: "CUT" | "CUTTING") => {
+      const tasks = resolveOrderActionTasks({
+        orderStatus: "DELIVERING", orderDelivery: "DELIVERY", allowedTransitions: ["PREPARED"], cutStage,
+        deliveryPersonId: 7, deliveryAddress: "Kho", vehicleInfo: "Xe 1", paymentStatus: "NOT_CONFIRMED",
+        canMarkNoStock: false, productionAllowedActions: [], canDeleteOrder: false,
+        deliveryCapabilities: { canEditAddress: false, canEditVehicle: false, canEditDispatchNote: false, canAssignAnyDriver: false },
+        paymentHasIntent: false, paymentLoadError: false,
+        paymentCapabilities: { canView: false, canUpdate: false, canApprove: false },
+        photoUploadCapabilities: { canUploadAny: false, canUploadBefore: false, canUploadAfter: false, canUploadReceipt: false },
+        savedPhotoTypes: [],
+      });
+      return renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/orders" tasks={tasks} />);
+    };
+    expect(renderRollback(result.cutStage)).toContain(">Quay về Đã cắt</a>");
+    expect(renderRollback()).toContain(`>Quay về ${STATUS_LABELS.PREPARED}</a>`);
   });
 });
 

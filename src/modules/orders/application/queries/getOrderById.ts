@@ -15,11 +15,20 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     if (!Number.isInteger(orderId) || orderId <= 0) {
       return orderResult.failure(orderErrors.invalidInput());
     }
+    const detailScope = buildOrderVisibilityWhere(actor, "detail");
+    const canUseDeliveryDetail = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DETAIL_VIEW, {
+      createdById: actor.id,
+      deliveryPersonId: actor.id,
+    }).allowed;
     const order = await prisma.order.findFirst({
     where: {
       AND: [
         { id: orderId },
-        buildOrderVisibilityWhere(actor, "detail"),
+        canUseDeliveryDetail ? { OR: [
+          detailScope,
+          { deliveryPersonId: actor.id },
+          { deliveryPersonId: null, orderStatus: { notIn: ["DELIVERED", "CANCELLED", "DELIVERING"] } },
+        ] } : detailScope,
       ],
     },
 
@@ -50,7 +59,10 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     },
   });
     if (!order) return orderResult.failure(orderErrors.notFound());
-    if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, order).allowed) {
+    const detailAccess = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, order).allowed;
+    const deliveryReadAccess = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DETAIL_VIEW, order).allowed &&
+      (order.deliveryPersonId !== null || !["DELIVERED", "CANCELLED", "DELIVERING"].includes(order.orderStatus));
+    if (!detailAccess && !deliveryReadAccess) {
       return orderResult.failure(orderErrors.notFound());
     }
     const photos = await signPhotoPaths(order.photos);

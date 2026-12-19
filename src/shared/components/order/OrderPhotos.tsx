@@ -3,11 +3,12 @@
     this component use to upload photos, delete photos, and view photos
 */
 
-import { useState, useEffect, useRef, useId, DragEvent, ClipboardEvent, ChangeEvent, type ComponentProps } from "react";
+import { useState, useEffect, useRef, useId, DragEvent, ClipboardEvent, ChangeEvent, type ComponentProps, type ReactNode } from "react";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
 import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import styles from "@/shared/components/order/orderDetail.module.css"
+import { orderErrors, orderResult, type OrderOperationResult } from "@/modules/orders/domain/types";
 import { deletePhotoCommand } from "@/modules/orders/actions";
 import { uploadOrderPhotosDirect } from "@/modules/orders/client/uploadOrderPhotos";
 import { PhotoType } from "@prisma/client";
@@ -47,7 +48,6 @@ export default function PhotoUploadSection({
     const router = useRouter();
     const [isUploading, setIsUploading] = useState(false);
     const uploadInFlight = useRef(false);
-    const cameraInput = useRef<HTMLInputElement>(null);
     const inputId = useId();
     const dirtyForms = useDirtyFormsContext();
     const setFormDirty = dirtyForms?.setFormDirty;
@@ -59,19 +59,14 @@ export default function PhotoUploadSection({
             onUploadingChange?.(false, inputId);
         };
     }, [inputId, isUploading, onUploadingChange, setFormDirty]);
-    const [isOver, setIsOver] = useState(false);
     const { feedback, setFeedback, clearFeedback } = useFeedback();
 
-    // Camera states cho máy tính
-    const [showWebcam, setShowWebcam] = useState(false);
-    const isMobile = useIsMobile();
-
     // HÀM CORE DÙNG CHUNG: Xử lý upload mảng các file ảnh nhận được
-    const uploadFiles = async (files: FileList | File[]) => {
-        if (disabled || uploadInFlight.current || !files || files.length === 0) return;
+    const uploadFiles = async (files: File[]) => {
+        if (disabled || uploadInFlight.current || files.length === 0) return;
 
         // Lọc chỉ lấy các file là hình ảnh
-        const fileArray = Array.from(files).filter(file => {
+        const fileArray = files.filter(file => {
             // trên ios hoặc desktop
             if (file.type.startsWith("image/")) return true;
 
@@ -113,73 +108,99 @@ export default function PhotoUploadSection({
         }
     };
 
-    // 1. Xử lý khi chọn file truyền thống qua nút bấm (input change)
-    const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(e.currentTarget.files ?? []);
-        e.currentTarget.value = "";
-        await uploadFiles(files);
+    return (
+        <OrderPhotoPicker
+            label={label}
+            multiple
+            disabled={disabled}
+            isUploading={isUploading}
+            uploadingLabel="Đang nén & Upload ..."
+            onFilesSelected={uploadFiles}
+        >
+            <ActionFeedback value={feedback} onClose={clearFeedback} />
+            <ViewImageMulti
+                filePaths={existingPhotos.map((photo) => photo.filePath)}
+                thumbnailPaths={existingPhotos.map((photo) => photo.thumbnailPath)}
+                photoIds={existingPhotos.map((photo) => Number(photo.id))}
+                deletePermissions={existingPhotos.map((photo) => photo.canDelete ?? false)}
+                onDeleted={() => {
+                    onSavedChange?.();
+                    router.refresh();
+                }}
+            />
+        </OrderPhotoPicker>
+    );
+}
+
+export function OrderPhotoPicker({
+    label,
+    accept = "image/*",
+    multiple = false,
+    disabled = false,
+    isUploading = false,
+    uploadingLabel = "Đang tải ảnh...",
+    onFilesSelected,
+    children,
+}: {
+    label: string;
+    accept?: string;
+    multiple?: boolean;
+    disabled?: boolean;
+    isUploading?: boolean;
+    uploadingLabel?: string;
+    onFilesSelected: (files: File[]) => void;
+    children?: ReactNode;
+}) {
+    const inputId = useId();
+    const fileInput = useRef<HTMLInputElement>(null);
+    const cameraInput = useRef<HTMLInputElement>(null);
+    const [isOver, setIsOver] = useState(false);
+    const [showWebcam, setShowWebcam] = useState(false);
+    const isMobile = useIsMobile();
+    const unavailable = disabled || isUploading;
+
+    const selectFiles = (files: File[]) => {
+        if (!unavailable && files.length > 0) onFilesSelected(files);
     };
 
-    // 2. Xử lý KÉO THẢ (Drag & Drop)
-    const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        if (!disabled && !uploadInFlight.current) setIsOver(true);
+    const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        selectFiles(files);
     };
 
-    // handle drag leave
-    const handleDragLeave = () => {
+    const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        if (!unavailable) setIsOver(true);
+    };
+
+    const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+        if (event.dataTransfer.files.length === 0) return;
+        event.preventDefault();
         setIsOver(false);
+        selectFiles(Array.from(event.dataTransfer.files));
     };
 
-    // 
-    const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        setIsOver(false);
-        if (!disabled && e.dataTransfer.files) {
-            await uploadFiles(e.dataTransfer.files);
+    const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+        if (unavailable) return;
+        const files: File[] = [];
+        for (const item of Array.from(event.clipboardData.items)) {
+            const file = item.kind === "file" ? item.getAsFile() : null;
+            if (file?.type.startsWith("image/")) files.push(file);
         }
+        if (files.length === 0) return;
+        event.preventDefault();
+        selectFiles(files);
     };
 
-    // 3. Xử lý DÁN ẢNH (Ctrl + V / Paste)
-    const handlePaste = async (e: ClipboardEvent<HTMLDivElement>) => {
-        if (disabled) return;
-        const items = e.clipboardData.items;
-        const filesToUpload: File[] = [];
-
-        for (let i = 0; i < items.length; i++) {
-            if (items[i].kind === "file") {
-                const file = items[i].getAsFile();
-                if (file && file.type.startsWith("image/")) {
-                    filesToUpload.push(file);
-                }
-            }
-        }
-
-        if (filesToUpload.length > 0) {
-            e.preventDefault(); // Chặn hành vi dán text mặc định nếu có ảnh
-            await uploadFiles(filesToUpload);
-        }
-    };
-
-
-
-    // xử lý mở camera trên mobile
     const handleOpenCamera = () => {
-        if (disabled || isUploading) return;
-
-        // Phát hiện thiết bị di động
-        const isMobileDevice = isMobileCaptureDevice(navigator);
-
-        if (isMobileDevice) {
-            // Keep the native input mounted; cancel support varies across mobile browsers.
+        if (isMobileCaptureDevice(navigator)) {
             cameraInput.current?.click();
         } else {
-            // Trên Desktop/Laptop: Mở WebRTC Modal
             setShowWebcam(true);
         }
     };
-
-    const photoIds = existingPhotos.map((photo) => Number(photo.id));
 
     return (
         <div style={{
@@ -188,47 +209,40 @@ export default function PhotoUploadSection({
             outline: isOver ? "2px dashed #2775FF" : "none"
         }}
             // Bắt buộc phải có thuộc tính này để thẻ div có thể "Focus", từ đó mới nhận được lệnh Paste
-            tabIndex={disabled ? -1 : 0}
+            role="group"
+            aria-labelledby={inputId}
+            tabIndex={unavailable ? -1 : 0}
             onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
+            onDragLeave={() => setIsOver(false)}
             onDrop={handleDrop}
             onPaste={handlePaste}
         >
 
-            <ActionFeedback value={feedback} onClose={clearFeedback} />
-            <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
-
-            {/* view ảnh đã chụp */}
-            <ViewImageMulti
-                filePaths={existingPhotos.map((photo) => photo.filePath)}
-                thumbnailPaths={existingPhotos.map((photo) => photo.thumbnailPath)}
-                photoIds={photoIds}
-                deletePermissions={existingPhotos.map((photo) => photo.canDelete ?? false)}
-                onDeleted={() => {
-                    onSavedChange?.();
-                    router.refresh();
-                }}
-            />
+            <div id={inputId} style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.35rem" }}>{label}</div>
+            {children}
 
             {/* Form upload */}
             <div style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {/* input để chọn file upload */}
                 <OrderPhotoInput
-                    name="file"
-                    multiple
-                    disabled={disabled || isUploading}
+                    ref={fileInput}
+                    accept={accept}
+                    multiple={multiple}
+                    disabled={unavailable}
                     style={{ display: "none" }}
                     onChange={handleFileChange}
-                    id={inputId}
                 />
-                <OrderPhotoInput ref={cameraInput} capture="environment"
-                    disabled={disabled || isUploading} onChange={handleFileChange} tabIndex={-1}
+                <OrderPhotoInput ref={cameraInput} accept={accept} capture="environment"
+                    disabled={unavailable} onChange={handleFileChange} tabIndex={-1}
                     aria-hidden="true" style={{ position: "fixed", top: -9999, left: -9999, opacity: 0, pointerEvents: "none" }} />
-                <label
+                <button
+                    type="button"
                     className={styles.button_capture}
-                    htmlFor={inputId}
+                    disabled={unavailable}
+                    onClick={() => fileInput.current?.click()}
                     style={{
                         marginRight: "10px",
+                        border: "none",
                         // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
                         backgroundColor: disabled
                             ? "#6b7280"
@@ -246,7 +260,7 @@ export default function PhotoUploadSection({
                     {isUploading ?
                         <>
                             <Loader2 size={28} className="animate-spin" />
-                            <span>Đang nén & Upload ...</span>
+                            <span>{uploadingLabel}</span>
                         </> :
                         isOver ?
                             <>
@@ -261,14 +275,14 @@ export default function PhotoUploadSection({
                                     <span>Chọn/ Kéo thả<br /> Paste ảnh</span>
                                 )}
                             </>}
-                </label>
+                </button>
 
                 {/* capture image */}
                 <button
                     type="button"
                     className={styles.button_capture}
                     onClick={handleOpenCamera}
-                    disabled={disabled || isUploading}
+                    disabled={unavailable}
                     style={{
                         marginLeft: "10px",
                         backgroundColor: disabled
@@ -284,7 +298,7 @@ export default function PhotoUploadSection({
                     {isUploading ?
                         <>
                             <Loader2 size={28} className="animate-spin" />
-                            <span>Đang nén & Upload ...</span>
+                            <span>{uploadingLabel}</span>
                         </> :
                         <>
                             <Camera size={28} />
@@ -300,21 +314,26 @@ export default function PhotoUploadSection({
             <WebcamCaptureModal
                 isOpen={showWebcam}
                 onClose={() => setShowWebcam(false)}
-                onCapture={(file) => uploadFiles([file])}
+                onCapture={(file) => selectFiles([file])}
             />
         </div>
     );
 }
 
 // xem 1 ảnh full screen
-export function ViewImage({ filePath, photoId }: { filePath: string; photoId: number }) {
+export function ViewImage({ filePath, photoId, onReload }: {
+    filePath: string;
+    photoId: string | number;
+    onReload?: () => void;
+}) {
     const router = useRouter();
     const [failed, setFailed] = useState(false);
     if (failed) return (
         <button type="button" onClick={(event) => {
             event.stopPropagation();
             setFailed(false);
-            router.refresh();
+            if (onReload) onReload();
+            else router.refresh();
         }}>
             Không tải được ảnh. Tải lại
         </button>
@@ -339,13 +358,15 @@ export function ViewImage({ filePath, photoId }: { filePath: string; photoId: nu
     );
 }
 
-type ViewImageMultiProps = {
+type ViewImageMultiProps<Id extends string | number> = {
     filePaths: string[];
     thumbnailPaths?: readonly (string | null | undefined)[];
-    photoIds: number[];
+    photoIds: Id[];
     deletePermission?: boolean;
     deletePermissions?: readonly boolean[];
     onDeleted?: () => void;
+    onDeletePhoto?: (id: Id) => Promise<OrderOperationResult<unknown>>;
+    onReload?: () => void;
 };
 
 function ThumbnailImage(props: ComponentProps<typeof NextImage>) {
@@ -355,11 +376,13 @@ function ThumbnailImage(props: ComponentProps<typeof NextImage>) {
 }
 
 // xem nhiều ảnh 
-export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions, onDeleted }: ViewImageMultiProps) {
-    const [isDeletingId, setIsDeletingId] = useState<number | null>(null); // Đổi thành kiểu number để khớp với photoId
+export function ViewImageMulti<Id extends string | number>({
+    filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions, onDeleted, onDeletePhoto, onReload,
+}: ViewImageMultiProps<Id>) {
+    const [isDeletingId, setIsDeletingId] = useState<Id | null>(null);
     const deletionInFlight = useRef(false);
     const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
-    const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+    const [deleteConfirmId, setDeleteConfirmId] = useState<Id | null>(null);
     const [isOpen, setIsOpen] = useState(false);
     const [requestedIndex, setCurrentIndex] = useState(0);
     const currentIndex = Math.max(0, Math.min(requestedIndex, filePaths.length - 1));
@@ -414,7 +437,11 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
             deletionInFlight.current = true;
             clearDeleteFeedback();
             setIsDeletingId(currentId);
-            const result = await deletePhotoCommand({ photoId: currentId });
+            const result = onDeletePhoto
+                ? await onDeletePhoto(currentId)
+                : typeof currentId === "number"
+                    ? await deletePhotoCommand({ photoId: currentId })
+                    : orderResult.failure(orderErrors.invalidInput());
             if (!result.success) {
                 setDeleteError(result.error.message);
                 setIsDeletingId(null);
@@ -566,7 +593,7 @@ export function ViewImageMulti({ filePaths, thumbnailPaths, photoIds, deletePerm
 
                     {/* Ảnh Fullscreen */}
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "20px" }}>
-                        <ViewImage key={filePaths[currentIndex]} filePath={filePaths[currentIndex]} photoId={photoIds[currentIndex]} />
+                        <ViewImage key={filePaths[currentIndex]} filePath={filePaths[currentIndex]} photoId={photoIds[currentIndex]} onReload={onReload} />
                     </div>
 
                     {/* Nút Next */}

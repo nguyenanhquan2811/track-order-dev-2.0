@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCheck, ChevronDown, CircleAlert, Clock3, Inbox, ListChecks, Search, UsersRound } from "lucide-react";
-import { AuthorizationError } from "@/modules/authz";
+import { AuthorizationError, requireActor } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getMyWork, type DashboardEffect, type DashboardWorkGroup, type DashboardWorkStage, type IdentityLine, type MyWorkItem, type MyWorkResult, type MyWorkTask } from "@/modules/orders/queries";
 import { GROUP_LABELS, SLA_LABELS, STAGE_LABELS, type DashboardSearchParams } from "../dashboardLocation";
 import { taskHref, taskLocation, taskOrderHref } from "../taskLocation";
@@ -94,6 +96,15 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
   const cursorReset = data.cursorReset || (params.cursor !== undefined && work.cursor === undefined);
   const currentPage = cursorReset ? firstPage : work;
   const filtered = Boolean(q || stage || sla);
+  let emptyWorkHref: string | null = null;
+  if (data.items.length === 0 && !filtered && params.cursor === undefined && data.counts.needs === 0 && data.counts.waiting === 0) {
+    const actor = await requireActor();
+    if (actor.roleSlug === "delivery" && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined).allowed) {
+      emptyWorkHref = "/orders";
+    } else if (actor.roleSlug === "sales" && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined).allowed) {
+      emptyWorkHref = "/orders/create";
+    }
+  }
   const advancedCount = Number(Boolean(stage)) + Number(Boolean(sla));
   const filterLabels = [q && `Mã: ${q}`, stage && STAGE_LABELS[stage], sla && SLA_LABELS[sla]].filter(Boolean);
   const stages = (Object.keys(STAGE_LABELS) as DashboardWorkStage[])
@@ -167,6 +178,7 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
         <Inbox size={30} aria-hidden="true" />
         <h2>{filtered ? "Không tìm thấy kết quả phù hợp" : currentPage.cursor ? "Không có kết quả trên trang này" : "Chưa có việc trong nhóm này"}</h2>
         <p>{filtered ? "Thử mã đơn khác hoặc xóa bộ lọc." : currentPage.cursor ? "Về trang đầu để xem kết quả mới nhất." : "Bạn có thể xem các nhóm công việc khác."}</p>
+        {emptyWorkHref && <Link className={styles.control} href={emptyWorkHref}>{emptyWorkHref === "/orders" ? "Mở danh sách đơn" : "Tạo đơn hàng"} <ArrowRight size={16} aria-hidden="true" /></Link>}
       </div>}
       <footer className={styles.foot}>
         <p role="status">{data.matchedCount} {group === "done" ? "lượt xử lý" : "đơn"} phù hợp</p>

@@ -130,7 +130,7 @@ describe("production-only order detail context", () => {
     expect(result.supplierCatalog?.items).toEqual([{ id: "supplier-1", name: "NCC được phép" }]);
   });
 
-  it.each(["dispatch", "pulling"])("rejects an invalid or stale limited task hint without loading a replacement form: %s", async (task) => {
+  it.each(["dispatch", "pulling", "constructor", "__proto__", "toString"])("rejects an invalid or stale limited task hint without loading a replacement form: %s", async (task) => {
     const result = await loadOrderDetailContext("42", { view: "actions", task }, { includeActionData: true });
 
     expect(result).toMatchObject({

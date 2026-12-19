@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthorizationError } from "@/modules/authz";
+import { BUSINESS_ACTIONS as A } from "@/lib/authorization/business-actions";
 import type { MyWorkItem, MyWorkResult, MyWorkTask } from "@/modules/orders/queries";
 import { dashboardLocation, type DashboardSearchParams } from "../dashboardLocation";
 import TasksError from "./error";
@@ -10,9 +11,10 @@ import TasksPage from "./page";
 import { MyWork } from "./MyWork";
 import { taskFocusTarget } from "./TaskReturnFocus";
 
-const { getMyWork } = vi.hoisted(() => ({ getMyWork: vi.fn() }));
+const { getMyWork, requireActor, authorize } = vi.hoisted(() => ({ getMyWork: vi.fn(), requireActor: vi.fn(), authorize: vi.fn() }));
 vi.mock("@/modules/orders/queries", () => ({ getMyWork }));
-vi.mock("@/modules/authz", () => ({ AuthorizationError: class AuthorizationError extends Error {} }));
+vi.mock("@/modules/authz", () => ({ AuthorizationError: class AuthorizationError extends Error {}, requireActor }));
+vi.mock("@/lib/authorization/authorize-business-action.server", () => ({ authorizeBusinessAction: authorize }));
 vi.mock("next/navigation", () => ({ redirect: (href: string) => { throw new Error(href); } }));
 
 const empty: MyWorkResult = {
@@ -44,9 +46,30 @@ function groupNav(html: string) {
 
 beforeEach(() => {
   getMyWork.mockReset().mockResolvedValue(empty);
+  requireActor.mockReset().mockResolvedValue({ id: 4, roleSlug: "other", isActive: true, permissions: [] });
+  authorize.mockReset().mockReturnValue({ allowed: false });
 });
 
 describe("Công việc của tôi", () => {
+  it("offers role-specific empty-work destinations only with matching permission and no refinements", async () => {
+    requireActor.mockResolvedValue({ id: 8, roleSlug: "delivery", isActive: true, permissions: [] });
+    authorize.mockReturnValue({ allowed: true });
+    expect(await render()).toContain('href="/orders"');
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({ roleSlug: "delivery" }), A.ORDER.LIST_VIEW, undefined);
+
+    requireActor.mockResolvedValue({ id: 9, roleSlug: "sales", isActive: true, permissions: [] });
+    const sales = await render();
+    expect(sales).toContain('href="/orders/create"');
+    expect(authorize).toHaveBeenLastCalledWith(expect.objectContaining({ roleSlug: "sales" }), A.ORDER.CREATE_PAGE_VIEW, undefined);
+
+    authorize.mockReturnValue({ allowed: false });
+    expect(await render()).not.toContain('href="/orders/create"');
+    expect(await render({ q: "BH" })).not.toContain('href="/orders"');
+    expect(await render({ cursor: "20" })).not.toContain('href="/orders"');
+    getMyWork.mockResolvedValue({ ...empty, counts: { needs: 1, waiting: 0, done: 0 } });
+    expect(await render()).not.toContain('href="/orders/create"');
+  });
+
   it("renders one group nav with four cards, separate pagination, and a distinct CTA only where provided", async () => {
     getMyWork.mockResolvedValue({ ...empty, counts: { needs: 75, waiting: 4, done: 2 }, matchedCount: 75, items: [warehouse, delivery], nextCursor: 51 });
     const html = await render();

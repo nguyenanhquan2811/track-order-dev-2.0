@@ -34,20 +34,28 @@ export async function assignDriverCommand(input: unknown) {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
     const deliveryAction = data.driverIdOrNull === null
-      ? BUSINESS_ACTIONS.ORDER.DELIVERY_UNCLAIM
+      ? order.deliveryPersonId === actor.id
+        ? BUSINESS_ACTIONS.ORDER.DELIVERY_UNCLAIM
+        : BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN
       : data.driverIdOrNull === actor.id && order.deliveryPersonId === null
         ? BUSINESS_ACTIONS.ORDER.DELIVERY_CLAIM
         : BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN;
     const authorization = authorizeBusinessAction(actor, deliveryAction, { ...order, targetDeliveryPersonId: data.driverIdOrNull });
     if (!authorization.allowed) return orderResult.failure(orderErrors.forbidden());
 
+    if (data.expectedDeliveryPersonId !== undefined && order.deliveryPersonId !== data.expectedDeliveryPersonId) {
+      return orderResult.failure(orderErrors.versionConflict());
+    }
     if (order.deliveryPersonId === data.driverIdOrNull) {
       return orderResult.success({ version: order.version, mutation: null, unchanged: true as const });
     }
     if (order.orderStatus === OrderStatus.DELIVERING) {
       return orderResult.failure(orderErrors.driverChangeLocked());
     }
-
+    if (deliveryAction !== BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN &&
+      (order.orderStatus === OrderStatus.DELIVERED || order.orderStatus === OrderStatus.CANCELLED)) {
+      return orderResult.failure(orderErrors.invalidStatusTransition("Không thể nhận hoặc bỏ nhận đơn đã kết thúc"));
+    }
     if (data.driverIdOrNull !== null) {
       const driver = await tx.user.findFirst({
         where: {

@@ -66,7 +66,6 @@ export default async function OrdersPage({
   const viewCreateBy = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATOR_VIEW, undefined).allowed;
   const viewDeliveryPerson = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DELIVERY_PERSON_VIEW, undefined).allowed;
   const viewCreateAt = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATED_AT_VIEW, undefined).allowed;
-  const canReceiptOrder = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_CLAIM, { createdById: actor.id, deliveryPersonId: null }).allowed;
   const canCreate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined).allowed;
 
   // Text mô tả theo quyền sở hữu
@@ -356,7 +355,6 @@ export default async function OrdersPage({
             initialNextCursor={nextCursor}
             filters={params as Record<string, string | undefined>}
             returnToUrl={returnToUrl}
-            sessionUserId={actor.id}
             viewSearch={viewSearch}
             viewOrderDelivery={viewOrderDelivery}
             viewOrderStatus={viewOrderStatus}
@@ -367,7 +365,6 @@ export default async function OrdersPage({
             viewCreateBy={viewCreateBy}
             viewDeliveryPerson={viewDeliveryPerson}
             viewCreateAt={viewCreateAt}
-            canReceiptOrder={canReceiptOrder}
           />
       </div>
 

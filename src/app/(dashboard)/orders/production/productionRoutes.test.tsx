@@ -155,12 +155,12 @@ describe("Scoped order and supplier catalog UI", () => {
     expect(params.get("returnTo")).toBe("/?group=needs");
   });
 
-  it("renders a real select with the catalog result on scoped case detail", async () => {
+  it("renders the supplier combobox and collapsed create card on scoped case detail", async () => {
     const html = await detail();
     expect(getProductionCaseDetail).toHaveBeenCalledWith(caseId);
-    expect(html).toContain("<select");
-    expect(html).toContain(`<option value="${supplierId}">Nhà cung cấp fixture</option>`);
-    expect(html).toContain("Tạo nhà cung cấp");
+    expect(html).toContain('role="combobox"');
+    expect(html).toMatch(/<legend[^>]*><span[^>]*>Nhà cung cấp<\/span><button[^>]*aria-label="Thêm nhà cung cấp"[^>]*aria-expanded="false"/);
+    expect(html).not.toContain("Tên nhà cung cấp mới");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Xác nhận đã đặt NCC<\/button>/);
   });
 

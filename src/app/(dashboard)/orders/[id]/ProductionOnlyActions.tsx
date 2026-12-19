@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type MouseEvent, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { ProductionPanel } from "../production/ProductionPanel";
 import type { ProductionDetail } from "@/modules/orders/productionQueries";
@@ -22,6 +22,9 @@ export function ProductionOnlyActions({
   detailHref,
   returnHref,
   onlyAction,
+  requestExitRef,
+  onExitToDetail,
+  onCompleted,
 }: {
   orderId: number;
   orderCode: string;
@@ -31,11 +34,15 @@ export function ProductionOnlyActions({
   detailHref: string;
   returnHref: string;
   onlyAction?: import("../production/ProductionPanel").ProductionOnlyAction;
+  requestExitRef?: RefObject<(() => void) | null>;
+  onExitToDetail?: () => void;
+  onCompleted?: () => void;
 }) {
   const router = useRouter();
 
   const [dirty, setDirty] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [pendingSearchHref, setPendingSearchHref] = useState<string | null>(null);
   const { markDirty, markClean } = useDirtyGuard(router.refresh);
 
   useEffect(() => {
@@ -67,18 +74,29 @@ export function ProductionOnlyActions({
     };
   }, [dirty, detail.stage]);
 
-  const requestExit = () => {
+  const navigateExit = useCallback(() => {
+    if (onExitToDetail) onExitToDetail();
+    else router.push(returnHref);
+  }, [onExitToDetail, returnHref, router]);
+  const requestExit = useCallback(() => {
     if (dirty) {
+      setPendingSearchHref(null);
       setConfirmExit(true);
       return;
     }
-    router.push(returnHref);
-  };
+    navigateExit();
+  }, [dirty, navigateExit]);
+  useEffect(() => {
+    if (!requestExitRef) return;
+    requestExitRef.current = requestExit;
+    return () => { requestExitRef.current = null; };
+  }, [requestExit, requestExitRef]);
 
   const discardAndExit = () => {
     setConfirmExit(false);
     markClean();
-    router.push(returnHref);
+    if (pendingSearchHref) router.push(pendingSearchHref, { scroll: false });
+    else navigateExit();
   };
 
   const preserveDraftOnSupplierSearch = (event: FormEvent<HTMLElement>) => {
@@ -92,11 +110,27 @@ export function ProductionOnlyActions({
     for (const [name, value] of new FormData(form)) {
       if (typeof value === "string") params.append(name, value);
     }
-    router.push(`${target.pathname}?${params.toString()}`, { scroll: false });
+    if (onExitToDetail) { params.set("view", "actions"); params.set("task", "supplier"); }
+    const href = `${target.pathname}?${params.toString()}`;
+    if (onExitToDetail && dirty) { setPendingSearchHref(href); setConfirmExit(true); }
+    else router.push(href, { scroll: false });
+  };
+
+  const guardSupplierPage = (event: MouseEvent<HTMLElement>) => {
+    if (!onExitToDetail || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = (event.target as Element).closest("a");
+    if (!anchor) return;
+    const target = new URL(anchor.href, window.location.origin);
+    if (target.origin !== window.location.origin || target.pathname !== window.location.pathname || (!target.searchParams.has("ncc") && !target.searchParams.has("nccAfter"))) return;
+    event.preventDefault(); event.stopPropagation();
+    target.searchParams.set("view", "actions"); target.searchParams.set("task", "supplier");
+    const href = `${target.pathname}${target.search}${target.hash}`;
+    if (dirty) { setPendingSearchHref(href); setConfirmExit(true); }
+    else router.push(href, { scroll: false });
   };
 
   return (
-    <section className={styles.card} aria-labelledby="production-actions-title" onSubmitCapture={preserveDraftOnSupplierSearch}>
+    <section className={styles.card} aria-labelledby="production-actions-title" onSubmitCapture={preserveDraftOnSupplierSearch} onClickCapture={guardSupplierPage}>
       <div className={styles.cardTitle}>
         <h2 id="production-actions-title">Xử lý sản xuất · {orderCode}</h2>
         <button type="button" className={styles.plainBtn} onClick={requestExit}>
@@ -115,7 +149,8 @@ export function ProductionOnlyActions({
           onCompleted={(message) => {
             rememberHandoff(orderId, message);
             markClean();
-            router.replace(returnHref);
+            onCompleted?.();
+            router.replace(detailHref);
             router.refresh();
           }}
         />
@@ -126,9 +161,9 @@ export function ProductionOnlyActions({
           variant="warning"
           title="Bỏ bản nháp sản xuất?"
           description="Thông tin đang nhập hoặc ảnh chưa xác minh sẽ không được lưu."
-          confirmText="Bỏ nháp và về chi tiết"
+          confirmText={pendingSearchHref ? "Bỏ nháp và tìm NCC" : "Bỏ nháp và về chi tiết"}
           cancelText="Tiếp tục sửa"
-          onCancel={() => setConfirmExit(false)}
+          onCancel={() => { setConfirmExit(false); setPendingSearchHref(null); }}
           onConfirm={discardAndExit}
         />
       )}

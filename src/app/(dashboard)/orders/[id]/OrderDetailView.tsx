@@ -7,6 +7,8 @@ import {
   FileText,
   Pencil,
   Truck,
+  Users,
+  ArrowRight,
 } from "lucide-react";
 import { OrderDelivery, OrderStatus, PhotoType } from "@prisma/client";
 import { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
@@ -19,6 +21,7 @@ import {
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { productionStageLabel } from "../production/productionPresentation";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
+import { nextResponsible, nextWork } from "./orderDetailV9";
 import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
@@ -70,6 +73,14 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
   );
 
   const totalAmountStr = order.totalAmount?.toString() ?? null;
+  const responsible = nextResponsible({ status: order.orderStatus, productionStage: productionDetail?.stage, creator: order.createdBy.name, driver: order.deliveryPerson?.name });
+  const responsiblePerson = productionDetail?.stage === "AWAITING_CUT_ORDER"
+    ? order.createdBy.name
+    : !productionDetail && (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERING) ? order.deliveryPerson?.name : null;
+  const initials = responsiblePerson?.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase();
+  const responsibleRelation = responsiblePerson ? (productionDetail?.stage === "AWAITING_CUT_ORDER" ? "Người tạo đơn" : "Người giao hàng") : null;
+  const work = order.orderStatus === OrderStatus.PREPARING && !productionDetail && !tasks.some((task) => task.id === "prepare")
+    ? null : nextWork(order.orderStatus, productionDetail?.stage);
 
   return (
     <div className={`${styles.grid} ${isDriverPriorityMobile ? styles.driverPriority : ""}`}>
@@ -96,6 +107,14 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
               <small>Khách hàng</small>
               <strong>{order.customerName}</strong>
             </div>
+            {responsible && <div className={`${styles.wide} ${styles.v9Responsible}`} role="group" aria-label="Phụ trách bước tiếp theo">
+              <span className={styles.v9ResponsibleAvatar} aria-hidden="true">{initials || <Users size={20} />}</span>
+              <div className={styles.v9ResponsibleBody}>
+                <small>Phụ trách bước tiếp theo</small>
+                <strong>{responsible}{responsibleRelation && <small>{responsibleRelation}</small>}</strong>
+                {work && <span><ArrowRight size={16} aria-hidden="true" />{work}</span>}
+              </div>
+            </div>}
             <div className={styles.field}>
               <small>Loại đơn</small>
               <strong>{ORDER_TYPE_DETAIL_LABELS[order.orderType]}</strong>

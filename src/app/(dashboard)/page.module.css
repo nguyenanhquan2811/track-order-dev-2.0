@@ -16,20 +16,21 @@
   display: flex;
   width: fit-content;
   max-width: 100%;
-  gap: 2px;
-  padding: 2px;
+  gap: 3px;
+  padding: 3px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .viewSelector a, .monitorLink {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.35rem 0.85rem;
-  border-radius: var(--radius-sm);
+  min-height: 40px;
+  padding: 0.4rem 0.95rem;
+  border-radius: calc(var(--radius-md) - 3px);
   background: transparent;
   color: var(--color-muted);
   font: inherit;
@@ -37,11 +38,14 @@
   font-weight: 700;
   text-align: center;
   line-height: 1.2;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 .viewSelector a[aria-current="page"] {
   background: var(--color-primary);
   color: white;
+  box-shadow: var(--shadow-sm);
 }
 
 .monitorLink {
@@ -638,11 +642,12 @@
   .viewSelector { flex: 1; }
 
   .viewSelector a {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
+    min-height: 38px;
   }
 
-  .viewSelector a, .monitorLink { padding-inline: 0.35rem; font-size: 0.8rem; }
+  .viewSelector a, .monitorLink { padding-inline: 0.5rem; font-size: 0.8125rem; }
 
   .actionCard {
     min-height: 82px;

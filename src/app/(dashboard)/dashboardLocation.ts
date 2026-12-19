@@ -55,14 +55,22 @@ export function dashboardHref(path: "/" | "/monitoring", dates: Record<string, s
   return `${path}${params.size ? `?${params}` : ""}${focus ? `#order-${focus}` : ""}`;
 }
 
+export function dashboardOverviewHref(dates: Record<string, string>, work: DashboardWorkInput = {}, focus?: number) {
+  const params = new URLSearchParams({ work: "0", ...dates });
+  for (const [name, value] of Object.entries(work)) if (value) params.set(name, String(value));
+  return `/?${params}${focus ? `#order-${focus}` : ""}`;
+}
+
 export function dashboardReturn(raw: unknown, orderId: number) {
   if (typeof raw !== "string" || /[\\\r\n\t]/.test(raw)) return null;
   const path = raw.split(/[?#]/, 1)[0];
   if (path !== "/" && path !== "/monitoring") return null;
   const url = new URL(raw, "https://local.invalid");
   if (url.pathname !== path) return null;
-  if (path === "/" && url.searchParams.has("work")) return null;
+  const workValues = url.searchParams.getAll("work");
+  if (path === "/" && (workValues.length > 1 || (workValues.length === 1 && workValues[0] !== "0"))) return null;
   const { work, dates } = dashboardLocation(Object.fromEntries(url.searchParams));
   if (!url.searchParams.has("group")) delete work.group;
+  if (path === "/" && workValues[0] === "0") return dashboardOverviewHref(dates, work, orderId);
   return dashboardHref(path, dates, work, orderId);
 }

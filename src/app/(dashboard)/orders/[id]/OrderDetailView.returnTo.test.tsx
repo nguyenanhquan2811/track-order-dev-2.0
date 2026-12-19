@@ -54,4 +54,18 @@ describe("OrderDetailView task return context", () => {
 
     expect(html).toContain("href=\"/orders/42/edit?returnTo=%2Ftasks%3Fgroup%3Dneeds%26q%3DBH42%23order-42\"");
   });
+  it.each(["dispatch", "vehicle"] as const)("preserves the %s edit shortcut", (id) => {
+    const withTask = { ...ctx, tasks: [{ id }] } as unknown as typeof ctx;
+    const html = renderToStaticMarkup(<OrderDetailView ctx={withTask} />);
+    expect(html).toContain(`task=${id}`);
+    expect(html).toContain("returnTo=%2Ftasks%3Fgroup%3Dneeds%26q%3DBH42%23order-42");
+  });
+  it("places the next responsibility immediately after the customer and hides it for terminal orders", () => {
+    const html = renderToStaticMarkup(<OrderDetailView ctx={ctx} />);
+    expect(html.indexOf("Khách kiểm thử")).toBeLessThan(html.indexOf('aria-label="Phụ trách bước tiếp theo"'));
+    expect(html.indexOf('aria-label="Phụ trách bước tiếp theo"')).toBeLessThan(html.indexOf("Loại đơn"));
+    expect(html).toContain("Điều phối");
+    const done = { ...ctx, order: { ...ctx.order, orderStatus: OrderStatus.DELIVERED } };
+    expect(renderToStaticMarkup(<OrderDetailView ctx={done} />)).not.toContain('aria-label="Phụ trách bước tiếp theo"');
+  });
 });

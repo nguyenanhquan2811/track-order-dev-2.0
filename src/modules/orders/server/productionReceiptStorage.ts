@@ -44,6 +44,23 @@ export async function prepareReceiptUpload(sizeBytes: number) {
   };
 }
 
+/** Call only for verified objects returned by the authorized receipt query. */
+export async function signReceiptViewUrls(objects: ReceiptObject[]) {
+  if (objects.length === 0) return [];
+  const paths = objects.map(receiptObjectPath);
+  try {
+    const { bucket } = await privateReceiptBucket(AbortSignal.timeout(8_000));
+    const { data, error } = await bucket.createSignedUrls(paths, 15 * 60);
+    if (!error && data) {
+      const urls = new Map(data.map((entry) => [entry.path, entry.error ? null : entry.signedUrl]));
+      return paths.map((path) => urls.get(path) ?? null);
+    }
+  } catch {
+    // A preview outage must not change the receipt's verified status.
+  }
+  return paths.map(() => null);
+}
+
 // Bound concurrent downloads and native decode buffers per server process.
 let activeVerifications = 0;
 export async function verifyReceiptObject(object: ReceiptObject, expected: { mimeType: ReceiptMimeType; sizeBytes: number }) {

@@ -229,9 +229,21 @@ describe("private production receipt actions", () => {
     expect(m.save).toHaveBeenCalledOnce();
   });
 
-  it("returns only scoped proofs and discards an unconsumed proof without deleting storage or changing the snapshot", async () => {
+  it("signs the scoped proof for viewing and discards it without deleting storage or changing the snapshot", async () => {
+    const viewUrl = "https://storage.test/signed-receipt";
+    const createSignedUrls = vi.fn().mockResolvedValue({ data: [{ path, signedUrl: viewUrl }], error: null });
+    const from = vi.fn().mockReturnValue({ createSignedUrls });
+    m.privateStorage.mockReturnValue({ getBucket: async () => ({ data: { id: RECEIPT_BUCKET, public: false } }), from });
     m.list.mockResolvedValueOnce([{ ...storageTicket, evidenceId, kind: "GOODS" }]).mockResolvedValueOnce([]);
-    await expect(getProductionReceiptStatusAction(scope)).resolves.toMatchObject({ success: true, data: [verified] });
+    await expect(getProductionReceiptStatusAction(scope)).resolves.toMatchObject({
+      success: true, data: [{ ...verified, viewUrl }],
+    });
+    expect(from).toHaveBeenCalledWith(RECEIPT_BUCKET);
+    expect(createSignedUrls).toHaveBeenCalledWith([path], 15 * 60);
+
+    m.actor.mockResolvedValueOnce(wrongRole);
+    await expect(getProductionReceiptStatusAction(scope)).resolves.toMatchObject({ success: false });
+    expect(createSignedUrls).toHaveBeenCalledOnce();
     expect(m.list).toHaveBeenCalledWith(tx, bound);
     m.discard.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     await expect(discardProductionReceiptAction(finalize)).resolves.toMatchObject({ success: true, data: { discarded: true } });
