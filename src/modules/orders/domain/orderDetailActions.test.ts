@@ -69,6 +69,34 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
     expect(resolveDefaultOrderTask(withF01, "check_stock")).toEqual({ kind: "selected", taskId: "check_stock" });
   });
 
+  it("lets the driver complete delivery details before starting delivery", () => {
+    const input = baseInput({
+      deliveryAddress: null,
+      vehicleInfo: null,
+      allowedTransitions: [OrderStatus.DELIVERING],
+      savedPhotoTypes: [PhotoType.BEFORE_DELIVERY],
+      deliveryCapabilities: {
+        canEditAddress: true,
+        canEditVehicle: true,
+        canEditDispatchNote: false,
+        canAssignAnyDriver: false,
+      },
+    });
+    const tasks = resolveOrderActionTasks(input);
+    expect(tasks.find((task) => task.id === "dispatch")).toMatchObject({ blocked: false });
+    expect(tasks.find((task) => task.id === "start")).toMatchObject({
+      blocked: true,
+      remediationTaskId: "dispatch",
+    });
+
+    const readyTasks = resolveOrderActionTasks({
+      ...input,
+      deliveryAddress: "KCN Hoa Khanh",
+      vehicleInfo: "43C-123.45",
+    });
+    expect(readyTasks.find((task) => task.id === "start")).toMatchObject({ blocked: false });
+  });
+
   it("X3: locks dispatch task when DELIVERING and actor can only assign driver", () => {
     const tasks = resolveOrderActionTasks(
       baseInput({
@@ -102,7 +130,7 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
     expect(tasks.find((t) => t.id === "dispatch")?.blocked).toBe(false);
   });
 
-  it("X5: blocks start/finish/pickup until required saved photos exist, without requiring receipt on SELF_PICKUP", () => {
+  it("X5: requires after-delivery photo for ePOD/pickup and keeps pickup independent of receipt", () => {
     const startMissing = resolveOrderActionTasks(
       baseInput({
         orderStatus: OrderStatus.PREPARED,
@@ -144,7 +172,8 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
         savedPhotoTypes: [PhotoType.AFTER_DELIVERY],
       }),
     );
-    expect(finishMissingReceipt.find((t) => t.id === "finish")?.blocked).toBe(true);
+    expect(finishMissingReceipt.find((t) => t.id === "finish")?.blocked).toBe(false);
+    expect(getMissingDeliveryPhotos("finish", OrderDelivery.DELIVERY, [PhotoType.AFTER_DELIVERY])).toEqual([]);
   });
 
   it("S06: labels rollback as Đã cắt only when cutStage is CUT", () => {

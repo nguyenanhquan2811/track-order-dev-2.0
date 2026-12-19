@@ -246,6 +246,7 @@ model User {
   deliveryOrders             Order[]                      @relation("OrderDeliveryPerson")
   statusLogs                 OrderStatusLog[]             @relation("StatusLogChangedBy")
   uploadedPhotos             DeliveryPhoto[]              @relation("PhotoUploadedBy")
+  epodSnapshots              DeliveryEpod[]
   oldDeliveryLogs            OrderStatusLog[]             @relation("StatusLogOldDeliveryPerson")
   newDeliveryLogs            OrderStatusLog[]             @relation("StatusLogNewDeliveryPerson")
   notifications              UserNotification[]
@@ -359,6 +360,7 @@ model Order {
   paymentReviewCases PaymentReviewCase[]
   paymentAuditEvents PaymentAuditEvent[]
   productionCases    OrderProductionCase[]
+  epodSnapshot       DeliveryEpod?
 
   @@index([orderCode])
   @@index([orderStatus])
@@ -470,6 +472,7 @@ model DeliveryPhoto {
 
   order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   uploadedBy User? @relation("PhotoUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  epodEvidenceFor DeliveryEpod[]
 
   @@index([orderId])
   @@map("delivery_photos")
@@ -1131,4 +1134,27 @@ model RateLimitBucket {
 
   @@index([resetAt])
   @@map("rate_limit_buckets")
+}
+
+// Private delivery proof. Signature bytes stay in PostgreSQL, never object storage.
+model DeliveryEpod {
+  id              String   @id @default(cuid())
+  orderId         Int      @unique
+  orderCode       String
+  actorId         Int
+  afterPhotoId    Int      @unique
+  recipientName   String
+  recipientType   String
+  deliveredItems  Json
+  signaturePng    Bytes
+  signatureSize   Int
+  capturedAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actor User  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  afterPhoto DeliveryPhoto @relation(fields: [afterPhotoId], references: [id], onDelete: Restrict)
+
+  @@index([actorId, capturedAt])
+  @@map("delivery_epods")
 }

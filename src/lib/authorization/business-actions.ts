@@ -176,6 +176,8 @@ export interface OrderAuthorizationContext {
   deliveryPersonId: number | null;
   /** Trạng thái order hiện tại, cần cho transition và quy tắc khóa ảnh. */
   orderStatus?: string;
+  /** Hình thức giao hàng, cần khi người giao bổ sung địa chỉ. */
+  orderDelivery?: string;
   /** Trạng thái thanh toán hiện tại, cần cho quy tắc ảnh chứng từ. */
   paymentStatus?: string;
   /** User đã upload ảnh đang xét; dùng cho ownership khi xóa ảnh. */

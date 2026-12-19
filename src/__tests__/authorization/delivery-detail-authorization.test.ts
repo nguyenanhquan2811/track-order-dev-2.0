@@ -29,4 +29,20 @@ describe("delivery detail read grant", () => {
     expect(authorizeBusinessAction(driver, A.PAYMENT.OPERATIONS_VIEW, record).allowed).toBe(false);
     expect(authorizeBusinessAction(driver, A.PRODUCTION.VIEW_DETAIL, { kind: "record", record: { orderId: 1, ...record, activeCase: null } }).allowed).toBe(false);
   });
+
+  it("lets the assigned driver edit the address of a prepared delivery", () => {
+    const driver = actor([P.ORDER.VIEW, P.ORDER.UPDATE_DELIVERY, P.ORDER.VIEW_ENTIRE]);
+    const delivery = { ...record, deliveryPersonId: driver.id, orderDelivery: "DELIVERY" };
+    const canEditAddress = (order: typeof delivery | typeof record) =>
+      authorizeBusinessAction(driver, A.ORDER.DELIVERY_ADDRESS_UPDATE, order).allowed;
+
+    expect(canEditAddress(delivery)).toBe(true);
+    expect(canEditAddress({ ...delivery, deliveryPersonId: 8 })).toBe(false);
+    expect(canEditAddress({ ...delivery, orderDelivery: "SELF_PICKUP" })).toBe(false);
+    expect(authorizeBusinessAction(driver, A.ORDER.DELIVERY_ADDRESS_UPDATE, {
+      ...delivery, orderStatus: "DELIVERING",
+    }).allowed).toBe(false);
+    expect(authorizeBusinessAction(driver, A.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE, delivery).allowed).toBe(false);
+    expect(authorizeBusinessAction(actor([P.ORDER.UPDATE_INFOR]), A.ORDER.DELIVERY_ADDRESS_UPDATE, record).allowed).toBe(true);
+  });
 });

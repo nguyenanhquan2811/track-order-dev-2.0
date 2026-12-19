@@ -5,6 +5,7 @@ import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { OrderDetailView } from "./OrderDetailView";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/modules/orders/actions", () => ({ getDeliveryEpodProofAction: vi.fn() }));
 vi.mock("@/shared/components/order/OrderPhotos", () => ({ ViewImageMulti: () => null }));
 
 const ctx = {

@@ -154,6 +154,13 @@ function contextualInvariant(
   subject: AuthorizationSubject,
   context: unknown
 ): boolean {
+  if (action === A.ORDER.DELIVERY_ADDRESS_UPDATE && !has(subject, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+    const order = context as OrderAuthorizationContext;
+    return order.deliveryPersonId === subject.id &&
+      order.orderStatus === "PREPARED" &&
+      order.orderDelivery === "DELIVERY";
+  }
+
   // kiểm tra action thông báo sự kiện (context có requiredPermissions là các permission cần có để nhận thông báo)
   if (action === A.NOTIFICATION.EVENT_RECEIVE) {
     const required = (context as { requiredPermissions?: readonly string[] } | undefined)?.requiredPermissions;

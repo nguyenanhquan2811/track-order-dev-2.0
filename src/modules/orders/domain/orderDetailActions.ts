@@ -142,9 +142,10 @@ export function getRequiredDeliveryPhotoTypes(
 ): PhotoType[] {
   if (taskId === "start") return [PhotoType.BEFORE_DELIVERY];
   if (taskId === "pickup") return [PhotoType.AFTER_DELIVERY];
-  return orderDelivery === OrderDelivery.DELIVERY
-    ? [PhotoType.AFTER_DELIVERY, PhotoType.RECEIPT]
-    : [PhotoType.AFTER_DELIVERY];
+  // Direct-signature ePOD persists the signature in the transactional snapshot;
+  // paper RECEIPT remains available through the separate photo workflow.
+  if (orderDelivery === OrderDelivery.DELIVERY) return [PhotoType.AFTER_DELIVERY];
+  return [PhotoType.AFTER_DELIVERY];
 }
 
 /**
@@ -273,16 +274,14 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
   }
 
   if (input.orderStatus === OrderStatus.DELIVERING && allowedSet.has(OrderStatus.DELIVERED)) {
-    const missingPhotos = getMissingDeliveryPhotos("finish", input.orderDelivery, input.savedPhotoTypes);
     tasks.push({
       id: "finish",
       label: "Hoàn tất giao hàng",
       group: "handover",
       riskLevel: "normal",
-      blocked: missingPhotos.length > 0,
-      blockedReasons: missingPhotos.length > 0
-        ? [`Cần bổ sung ${missingPhotos.map((p) => PHOTO_LABELS[p]).join(" và ")}.`]
-        : [],
+      // The photo gates completion, not entry into the signature step.
+      blocked: false,
+      blockedReasons: [],
       requiredPhotoTypes: getRequiredDeliveryPhotoTypes("finish", input.orderDelivery),
     });
   }

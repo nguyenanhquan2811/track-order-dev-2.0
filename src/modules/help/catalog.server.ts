@@ -296,8 +296,9 @@ export const HELP_ARTICLES: readonly Article[] = [
           "Khi đơn **Đã soạn**, kiểm tra đủ địa chỉ giao hàng, thông tin xe và người phụ trách giao hàng.",
           "Trong **Ảnh minh chứng**, tải vào nhóm **Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)** và đợi ảnh lưu thành công.",
           "Chọn **Đang giao**.",
-          "Sau khi giao, tải đủ hai nhóm: **Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)** và **Ảnh phiếu giao hàng + chữ ký (bắt buộc trước ĐÃ GIAO)**.",
-          "Chọn **Đã giao**, đọc hộp xác nhận hoàn thành và xác nhận khi thông tin đã đúng."
+          "Chọn **Xác nhận giao hàng**, nhập người nhận và hàng hóa. Khách kiểm tra, ký và chọn **Xác nhận ký nhận**. Sau đó nhân viên chụp ảnh sau giao, đợi ảnh lưu xong rồi chọn **Nhân viên chốt giao hàng**. Nếu dùng **Phiếu giấy**, tải ảnh phiếu đã ký và ảnh sau giao.",
+          "Nếu cần sửa thông tin sau khi khách xác nhận, quay lại chỉnh sửa; xác nhận khách sẽ bị hủy và cần làm lại. Khi mạng lỗi, giữ nguyên dữ liệu và thử gửi lại; nếu trạng thái chưa rõ, tải lại đơn trước khi thao tác tiếp.",
+          "Chọn **Đã giao** chỉ sau khi xác nhận bằng chứng và hàng hóa đã đúng."
         ],
         note: "Nếu cần quay về **Đã soạn** từ **Đang giao**, dùng nút trạng thái được app cung cấp và ghi rõ lý do."
       },

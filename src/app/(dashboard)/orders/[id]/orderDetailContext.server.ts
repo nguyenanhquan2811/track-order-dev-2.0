@@ -238,7 +238,7 @@ export async function loadOrderDetailContext(
   const statusLabels = canReturnToCutLabel ? { PREPARED: productionStageLabel.CUT } : undefined;
 
   const deliveryCapabilities: OrderDeliveryCapabilities = {
-    canEditAddress: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE, orderContext).allowed,
+    canEditAddress: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE, order).allowed,
     canEditVehicle: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_VEHICLE_UPDATE, orderContext).allowed,
     canEditDispatchNote: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE, orderContext).allowed,
     canAssignAnyDriver: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ASSIGN, {

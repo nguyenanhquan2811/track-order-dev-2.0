@@ -37,6 +37,7 @@ import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
 import { DeliveryActions } from "./DeliveryActions";
 import { LegacyPaymentActions } from "./LegacyPaymentActions";
 import { PaymentOperations } from "./PaymentOperations";
+import { EpodFinish } from "./EpodFinish";
 import {
   OrderActionPanelProvider,
   useOrderActionPanel,
@@ -321,16 +322,6 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       void executeStatusTransition(OrderStatus.DELIVERED);
       return;
     }
-    if (task.id === "finish") {
-      setPendingActionConfirm({
-        title: "Hoàn tất giao hàng?",
-        description: `${order.orderCode} · ${order.customerName}. Xác nhận đơn hàng đã giao thành công?`,
-        variant: "success",
-        confirmText: "Xác nhận đã giao",
-        toStatus: OrderStatus.DELIVERED,
-      });
-      return;
-    }
     if (task.id === "prepare") {
       const toStatus =
         order.orderStatus === OrderStatus.CREATED ? OrderStatus.PREPARING : OrderStatus.PREPARED;
@@ -397,7 +388,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
 
   const showFooterSubmit =
     activeTask &&
-    ["start", "pickup", "finish", "prepare", "rollback", "cancel", "reopen", "missing"].includes(
+    ["start", "pickup", "prepare", "rollback", "cancel", "reopen", "missing"].includes(
       activeTask.id,
     );
 
@@ -470,15 +461,29 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     }
 
     if (task.id === "start" || task.id === "pickup" || task.id === "finish") {
+      if (task.id === "finish") return <div className={styles.stack}>
+        <EpodFinish
+          afterPhoto={<PhotoUploadSection orderId={order.id} photoType={PhotoType.AFTER_DELIVERY} label={PHOTO_SECTION_TITLES.AFTER_DELIVERY} existingPhotos={ctx.photosByType[PhotoType.AFTER_DELIVERY]} onUploadingChange={handleUploadStateChange} />}
+          receiptPhoto={<PhotoUploadSection orderId={order.id} photoType={PhotoType.RECEIPT} label={PHOTO_SECTION_TITLES.RECEIPT} existingPhotos={ctx.photosByType[PhotoType.RECEIPT]} onUploadingChange={handleUploadStateChange} />}
+          key={`${order.id}:${version}`}
+          blocked={uploadingCount > 0 || isSubmitting || statusConflict !== null}
+          orderId={order.id}
+          orderCode={order.orderCode}
+          customerName={order.customerName}
+          address={order.deliveryAddress ?? "Chưa có địa chỉ"}
+          version={version}
+          hasAfterPhoto={ctx.photosByType[PhotoType.AFTER_DELIVERY].length > 0}
+          hasReceiptPhoto={ctx.photosByType[PhotoType.RECEIPT].length > 0}
+          onSuccess={(nextVersion) => { acceptVersion(nextVersion); markClean(); finishAction(); router.refresh(); }}
+        />
+      </div>;
       const requiredTypes = task.requiredPhotoTypes;
       const doneCount = requiredTypes.length - liveMissingPhotos.length;
       const pct = requiredTypes.length > 0 ? Math.round((100 * doneCount) / requiredTypes.length) : 100;
       return (
         <div className={styles.stack}>
           <p className={styles.heroSub} style={{ marginTop: 0 }}>
-            {task.id === "finish"
-              ? "Đối chiếu ảnh sau giao và phiếu có chữ ký trước khi xác nhận đã giao."
-              : task.id === "start"
+            {task.id === "start"
                 ? "Kiểm tra thông tin đã lưu và tải ảnh trước khi rời kho."
                 : "Khách tự lấy tại kho. Chỉ cần ảnh sau bàn giao, không yêu cầu xe hay phiếu."}
           </p>
@@ -508,7 +513,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
                     style={{ paddingInline: 0 }}
                     onClick={() => requestTaskSwitch(task.remediationTaskId!)}
                   >
-                    Mở Điều phối giao hàng để bổ sung →
+                    {task.remediationTaskId === "vehicle" ? "Cập nhật xe giao →" : "Bổ sung thông tin giao hàng →"}
                   </button>
                 ) : (
                   "Liên hệ điều phối để bổ sung thông tin còn thiếu."

@@ -152,7 +152,7 @@ public/sw.js                 # Service worker Web Push
 ## 5. Mô hình dữ liệu cần nhớ
 
 - RBAC: `User`, `Role`, `Permission`, `RolePermission`.
-- Order: `Order`, `OrderStatusLog`, `DeliveryPhoto`.
+- Order: `Order`, `OrderStatusLog`, `DeliveryPhoto`, `DeliveryEpod` (direct-signature delivery snapshot; private PNG bytes in PostgreSQL, RLS-enabled, no storage URL).
 - SLA/calendar: `HolidayCalendar`, `SystemSetting`.
 - Notification: `NotificationEvent`, `NotificationRule`, `NotificationRulePermission`, `UserNotificationPreference`, `UserNotification`.
 - Web Push: `PushSubscription`, `PushDelivery`, `PushWorkerState`.

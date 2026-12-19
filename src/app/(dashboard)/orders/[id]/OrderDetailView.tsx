@@ -22,6 +22,7 @@ import { formatDateTime } from "@/shared/utils/dateTime";
 import { productionStageLabel } from "../production/productionPresentation";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { nextResponsible, nextWork } from "./orderDetailV9";
+import { DeliveryEpodProofPanel } from "./DeliveryEpodProofPanel";
 import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
@@ -258,6 +259,10 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
             <p className={styles.heroSub} style={{ marginTop: 0 }}>
               Chưa có ảnh giao hàng.
             </p>
+          )}
+
+          {order.orderDelivery === OrderDelivery.DELIVERY && order.orderStatus === OrderStatus.DELIVERED && (
+            <DeliveryEpodProofPanel key={order.id} orderId={order.id} />
           )}
 
           {primaryHandoverTask && (

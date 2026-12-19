@@ -1,9 +1,11 @@
 import { OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
 
 const mocks = vi.hoisted(() => {
   const tx = {
-    deliveryPhoto: { findFirst: vi.fn() },
+    deliveryPhoto: { findFirst: vi.fn(), findMany: vi.fn() },
+    deliveryEpod: { create: vi.fn() },
     paymentIntent: { findFirst: vi.fn() },
     order: { updateMany: vi.fn() },
     orderProductionCase: { findFirst: vi.fn() },
@@ -117,6 +119,38 @@ describe("transitionOrderStatusCommand", () => {
     expect(mocks.publishPayment).toHaveBeenCalledTimes(2);
     expect(mocks.publishPayment).toHaveBeenCalledWith(expect.objectContaining({ publicPaymentId: "intent-cu" }));
     expect(mocks.publishPayment).toHaveBeenCalledWith(expect.objectContaining({ publicPaymentId: "intent-moi" }));
+  });
+
+  it.each(["stale", "invisible", "missing photo"])("rejects %s ePOD before delivery", async (reason) => {
+    mocks.lockOrder.mockResolvedValue({ ...order, orderStatus: OrderStatus.DELIVERING, deliveryPersonId: 7 });
+    mocks.tx.deliveryPhoto.findMany.mockResolvedValue(reason === "missing photo" ? [] : [{ photoType: "AFTER_DELIVERY" }]);
+    mocks.tx.deliveryPhoto.findFirst.mockResolvedValue({ id: 92 });
+    const png = await sharp({ create: { width: 120, height: 100, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0.004 } } }).png().toBuffer();
+    const result = await transitionOrderStatusCommand({
+      orderId: 10, toStatus: OrderStatus.DELIVERED, version: reason === "stale" ? 3 : 4,
+      expectedOrderStatus: OrderStatus.DELIVERING,
+      epod: { recipientName: "An", recipientType: "CUSTOMER", items: [{ name: "A", quantity: 1, unit: "hộp" }], signatureDataUrl: `data:image/png;base64,${png.toString("base64")}` },
+    });
+    expect(result.success).toBe(false);
+    if (reason === "stale") expect(result).toMatchObject({ error: { code: "VERSION_CONFLICT" } });
+    expect(mocks.tx.deliveryEpod.create).not.toHaveBeenCalled();
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("stores validated signature snapshot in the delivery transaction", async () => {
+    mocks.lockOrder.mockResolvedValue({ ...order, orderStatus: OrderStatus.DELIVERING, paymentStatus: PaymentStatus.NOT_CONFIRMED, deliveryPersonId: 7 });
+    mocks.tx.deliveryPhoto.findMany.mockResolvedValue([{ photoType: "AFTER_DELIVERY" }]);
+    mocks.tx.deliveryPhoto.findFirst.mockResolvedValue({ id: 92 });
+    const png = await sharp(Buffer.from('<svg width="100" height="100"><path d="M5 50 L95 50" stroke="black" stroke-width="8"/></svg>')).png().toBuffer();
+    const result = await transitionOrderStatusCommand({ orderId: 10, toStatus: OrderStatus.DELIVERED, version: 4,
+      epod: { recipientName: "Nguyen Van A", recipientType: "CUSTOMER", items: [{ name: "Mat hang", quantity: 2, unit: "thung" }], signatureDataUrl: `data:image/png;base64,${png.toString("base64")}` },
+    });
+    expect(result.success).toBe(true);
+    expect(mocks.tx.deliveryEpod.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      orderId: 10, orderCode: "BH12345", actorId: 7, afterPhotoId: 92, recipientName: "Nguyen Van A",
+      deliveredItems: [{ name: "Mat hang", quantity: 2, unit: "thung" }], signatureSize: expect.any(Number), signaturePng: expect.any(Uint8Array),
+    }) }));
+    expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderStatus: OrderStatus.DELIVERED }) }));
   });
 
   it("vẫn mở lại đơn nhưng không tạo intent khi công tắc cho phép bỏ qua tài khoản", async () => {

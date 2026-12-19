@@ -112,3 +112,9 @@ export async function updateDeliveryFromPanelCommand(input: unknown) {
 export async function updatePaymentCommand(input: unknown) {
   return runOrderResultAction("order.updatePayment", () => updatePayment(input));
 }
+
+// Private proof read: the query rechecks scoped order detail access server-side.
+export async function getDeliveryEpodProofAction(input: unknown) {
+  const { getDeliveryEpodProofCommand } = await import("./application/queries/getDeliveryEpodProof");
+  return getDeliveryEpodProofCommand(input);
+}
