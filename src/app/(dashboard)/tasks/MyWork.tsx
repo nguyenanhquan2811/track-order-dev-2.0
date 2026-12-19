@@ -12,7 +12,7 @@ import styles from "./page.module.css";
 
 const notes: Partial<Record<DashboardWorkGroup, string>> = {
   needs: "Việc bộ phận có thể xuất hiện cho nhiều người cùng quyền.",
-  done: "Một đơn có thể có nhiều lượt xử lý. Thời điểm theo giờ Việt Nam.",
+  done: "Hiển thị thao tác gần nhất bạn đã thực hiện trên mỗi đơn hôm nay, theo giờ Việt Nam.",
 };
 const departments: Record<DashboardWorkStage, string | null> = {
   CREATED: "Điều phối", PREPARING: "Điều phối", AWAITING_CUT_ORDER: "Sales", CUT_ORDER_CREATED: "Thu mua", SUPPLIER_ORDERED: "Thu mua",
@@ -77,7 +77,7 @@ function TaskRow({ item, href, actionHref }: { item: MyWorkItem; href: string; a
 
 export async function MyWork({ params, dates }: { params: DashboardSearchParams; dates: Record<string, string> }) {
   const work = taskLocation(params);
-  const { group = "needs", q, stage, sla } = work;
+  const { group = "needs", q, stage, sla, sort } = work;
   const hrefFor = (input: typeof work, focus?: string) => taskHref(input, dates, focus);
   const result = await getMyWork(work).then((data: MyWorkResult) => ({ data }), (error: unknown) => ({ error }));
   if ("error" in result || result.data.needsSla === undefined) {
@@ -105,7 +105,7 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
       emptyWorkHref = "/orders/create";
     }
   }
-  const advancedCount = Number(Boolean(stage)) + Number(Boolean(sla));
+  const advancedCount = Number(Boolean(stage)) + Number(Boolean(sla)) + Number(sort === "oldest");
   const filterLabels = [q && `Mã: ${q}`, stage && STAGE_LABELS[stage], sla && SLA_LABELS[sla]].filter(Boolean);
   const stages = (Object.keys(STAGE_LABELS) as DashboardWorkStage[])
     .filter(key => key === stage || Object.hasOwn(data.stageCounts, key));
@@ -126,7 +126,7 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
         </>;
         const current = active ? "true" : undefined;
         return count === null ? <div key={label} className={styles.metric} aria-current={current}>{content}</div>
-          : <Link key={label} className={styles.metric} href={hrefFor({ ...input, q })} aria-current={current}
+          : <Link key={label} className={styles.metric} href={hrefFor({ ...input, q, sort })} aria-current={current}
             scroll={false} prefetch={false}>{content}</Link>;
       })}
     </nav>
@@ -141,24 +141,30 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
             <button type="submit" aria-label="Tìm kiếm"><Search aria-hidden="true" size={18} /></button>
           </div>
         </div>
-        {group !== "done" && <details className={styles.advanced}>
+        <details className={styles.advanced}>
           <summary className={styles.control}>Lọc{advancedCount > 0 && ` (${advancedCount})`} <ChevronDown size={14} aria-hidden="true" /></summary>
           <div className={styles.advancedFields}>
-            <select name="stage" aria-label="Công đoạn" defaultValue={stage ?? ""}>
-              <option value="">Tất cả công đoạn</option>
-              {stages.map(key => <option key={key} value={key}>{STAGE_LABELS[key]}</option>)}
-            </select>
-            <select name="sla" aria-label="Mức hạn" defaultValue={sla ?? ""}>
-              <option value="">Tất cả mức hạn</option>
-              {Object.entries(SLA_LABELS).filter(([key]) => data.needsSla !== null || key === sla || key === "unavailable")
-                .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            {group !== "done" && <>
+              <select name="stage" aria-label="Công đoạn" defaultValue={stage ?? ""}>
+                <option value="">Tất cả công đoạn</option>
+                {stages.map(key => <option key={key} value={key}>{STAGE_LABELS[key]}</option>)}
+              </select>
+              <select name="sla" aria-label="Mức hạn" defaultValue={sla ?? ""}>
+                <option value="">Tất cả mức hạn</option>
+                {Object.entries(SLA_LABELS).filter(([key]) => data.needsSla !== null || key === sla || key === "unavailable")
+                  .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </>}
+            <select name="sort" aria-label={group === "done" ? "Sắp xếp theo giờ thao tác" : "Sắp xếp theo ngày tạo đơn"} defaultValue={sort ?? "newest"}>
+              <option value="newest">Mới nhất</option>
+              <option value="oldest">Cũ nhất</option>
             </select>
             <button className={`${styles.control} ${styles.submit}`} type="submit">Áp dụng</button>
           </div>
-        </details>}
+        </details>
         {filtered && <div className={styles.applied}>
           <p role="status">Đang lọc: {filterLabels.join(" · ")}</p>
-          <Link href={hrefFor({ group })} scroll={false} prefetch={false}>Xóa bộ lọc</Link>
+          <Link href={hrefFor({ group, sort })} scroll={false} prefetch={false}>Xóa bộ lọc</Link>
         </div>}
       </form>
       {cursorReset && <p className={styles.notice} role="status"><CircleAlert size={18} aria-hidden="true" />
@@ -181,7 +187,7 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
         {emptyWorkHref && <Link className={styles.control} href={emptyWorkHref}>{emptyWorkHref === "/orders" ? "Mở danh sách đơn" : "Tạo đơn hàng"} <ArrowRight size={16} aria-hidden="true" /></Link>}
       </div>}
       <footer className={styles.foot}>
-        <p role="status">{data.matchedCount} {group === "done" ? "lượt xử lý" : "đơn"} phù hợp</p>
+        <p role="status">{data.matchedCount} đơn phù hợp</p>
         {(currentPage.cursor || data.nextCursor) ? <nav className={styles.pager} aria-label="Phân trang công việc">
           {currentPage.cursor && <Link className={styles.control} href={hrefFor(firstPage, "tasks-title")} prefetch={false}><ArrowLeft size={16} aria-hidden="true" /> Trang đầu</Link>}
           {data.nextCursor && <Link className={styles.control} href={hrefFor({ ...firstPage, cursor: data.nextCursor }, "tasks-title")} prefetch={false}>Trang sau <ArrowRight size={16} aria-hidden="true" /></Link>}

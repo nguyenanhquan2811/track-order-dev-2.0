@@ -35,6 +35,7 @@ export function OrderActionOverlay({ title, onRequestClose, children, onSubmitCa
       window.history.pushState({ ...window.history.state, __orderActionOverlay: entry.token }, "", url);
     }
     const ownedEntry = entry;
+    const signatureDialog = () => element.querySelector<HTMLDialogElement>("dialog[data-epod][open]");
     const hasNestedDialog = () => Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'))
       .some((dialog) => dialog !== panel.current && !dialog.closest("[inert]") && dialog.getClientRects().length > 0);
     const onPop = (event: PopStateEvent) => {
@@ -44,13 +45,18 @@ export function OrderActionOverlay({ title, onRequestClose, children, onSubmitCa
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         return;
       }
+      const epod = signatureDialog();
+      if (epod) {
+        epod.dispatchEvent(new Event("cancel", { cancelable: true }));
+        return;
+      }
       close.current();
     };
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as Node | null;
       // Other Portal instances are added after the overlay and must handle their own keys.
       if (target && !element.contains(target) && target !== document.body) return;
-      if (hasNestedDialog()) return;
+      if (hasNestedDialog() || signatureDialog()) return;
       if (event.key === "Escape") {
         if (target instanceof HTMLElement && target.closest('[role="combobox"][aria-expanded="true"]')) return;
         event.preventDefault(); close.current(); return;

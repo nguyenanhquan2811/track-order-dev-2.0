@@ -92,8 +92,8 @@ describe("Production queue", () => {
 
   it("only reconstructs local queue locations with the current row", () => {
     expect(queueReturn("/orders/production?beforeOrderId=80&q=BH&next=x#order-12", 42)).toBe("/orders/production?beforeOrderId=80&q=BH#order-42");
-    expect(queueReturn("/monitoring?stage=PULLING&sla=due-soon&q=BH&cursor=50", 42)).toBe("/monitoring?q=BH&stage=PULLING&sla=due-soon&cursor=50#order-42");
-    expect(queueReturn("/monitoring?stage=private", 42)).toBe("/monitoring#order-42");
+    expect(queueReturn("/monitoring?stage=PULLING&sla=due-soon&q=BH&cursor=50", 42)).toBe("/orders/production");
+    expect(queueReturn("/monitoring?stage=private", 42)).toBe("/orders/production");
     expect(queueReturn("/?period=week&group=needs&stage=START&sla=overdue&q=BH&cursor=50&next=x", 42))
       .toBe("/?period=week&group=needs&q=BH&stage=START&sla=overdue&cursor=50#order-42");
     for (const target of ["//other", "/orders/production/../admin", "/orders/production?beforeOrderId=-1", ["/orders/production"]]) {

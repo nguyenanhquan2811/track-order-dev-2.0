@@ -113,7 +113,7 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
 
   const backLabel = isTaskReturnHref(returnTo) ? "Công việc của tôi"
     : ctx.fromDashboard ? "Về Giám sát vận hành"
-    : /^\/orders\/production(?:[?#]|$)/.test(returnTo) ? "Hàng chờ sản xuất" : "Đơn hàng";
+      : /^\/orders\/production(?:[?#]|$)/.test(returnTo) ? "Hàng chờ sản xuất" : "Đơn hàng";
   const subtitle = productionDetail?.case
     ? `Sản xuất: ${productionStageLabel[productionDetail.stage]}`
     : `Hạn ${formatDateTime(order.slaDeadline)}`;
@@ -160,47 +160,66 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
 
         <div className={styles.v9DetailLayout}>
           <OrderDetailView ctx={ctx} />
-          <OrderDetailTaskMenu orderId={order.id} returnTo={returnTo} tasks={ctx.tasks} onSelect={(task) => void openTask(task)}
-            version={order.version} actorId={ctx.actorId} canClaimDelivery={ctx.canClaimDelivery} canUnclaimDelivery={ctx.canUnclaimDelivery} />
+          <OrderDetailTaskMenu
+            orderId={order.id}
+            returnTo={returnTo}
+            tasks={ctx.tasks}
+            onSelect={(task) => void openTask(task)}
+            version={order.version}
+            actorId={ctx.actorId}
+            canClaimDelivery={ctx.canClaimDelivery}
+            canUnclaimDelivery={ctx.canUnclaimDelivery}
+          />
         </div>
         {!canOpenActions && <div className={styles.bottomClearance} />}
       </div>
 
       {(canOpenActions || ctx.canClaimDelivery || ctx.canUnclaimDelivery) && (
-        <OrderDetailTaskMenu orderId={order.id} returnTo={returnTo} tasks={ctx.tasks} mobile onSelect={(task) => void openTask(task)}
-          version={order.version} actorId={ctx.actorId} canClaimDelivery={ctx.canClaimDelivery} canUnclaimDelivery={ctx.canUnclaimDelivery} />
+        <OrderDetailTaskMenu
+          orderId={order.id}
+          returnTo={returnTo}
+          tasks={ctx.tasks}
+          mobile onSelect={(task) => void openTask(task)}
+          version={order.version}
+          actorId={ctx.actorId}
+          canClaimDelivery={ctx.canClaimDelivery}
+          canUnclaimDelivery={ctx.canUnclaimDelivery}
+        />
       )}
-      {isSheetOpen && activeActionCtx && <OrderActionOverlay title={`Xử lý đơn · ${order.orderCode}`} closeHref={detailHref} onRequestClose={() => requestExitRef.current?.(detailHref)}
-        onSubmitCapture={(event) => {
-          const form = event.target;
-          if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "get" || !form.elements.namedItem("ncc")) return;
-          const url = new URL(form.action, window.location.origin);
-          if (url.origin !== window.location.origin || url.pathname !== path) return;
-          event.preventDefault();
-          const params = new URLSearchParams();
-          for (const [key, value] of new FormData(form)) if (typeof value === "string") params.append(key, value);
-          params.set("view", "actions"); params.set("task", "supplier");
-          if (returnTo !== "/orders") params.set("returnTo", returnTo);
-          requestExitRef.current?.(`${url.pathname}?${params}`);
-        }}
-        onClickCapture={(event) => {
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          const anchor = (event.target as Element).closest("a");
-          if (!anchor) return;
-          const url = new URL(anchor.href, window.location.origin);
-          if (url.origin !== window.location.origin || url.pathname !== path || (!url.searchParams.has("ncc") && !url.searchParams.has("nccAfter"))) return;
-          event.preventDefault();
-          event.stopPropagation();
-          url.searchParams.set("view", "actions"); url.searchParams.set("task", "supplier");
-          if (returnTo !== "/orders") url.searchParams.set("returnTo", returnTo);
-          requestExitRef.current?.(`${url.pathname}${url.search}${url.hash}`);
-        }}>
-        {actions.status === "revalidating" && <p role="status">Đang cập nhật dữ liệu đơn…</p>}
-        {actions.status === "error" && <button type="button" className={styles.secondaryBtn} onClick={() => setActions((current) => ({ ...current, status: "revalidating" }))}>Không tải được dữ liệu. Thử lại</button>}
-        <div data-workspace hidden={actions.status !== "idle"}>
-          <OrderActionsWorkspace key={`${ctx.actorId}:${order.id}:${returnTo}`} ctx={activeActionCtx} detailHref={detailHref} requestExitRef={requestExitRef} onExitToDetail={exitToDetail} />
-        </div>
-      </OrderActionOverlay>}
+
+      {isSheetOpen && activeActionCtx &&
+        <OrderActionOverlay title={`Xử lý đơn · ${order.orderCode}`} closeHref={detailHref} onRequestClose={() => requestExitRef.current?.(detailHref)}
+          onSubmitCapture={(event) => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "get" || !form.elements.namedItem("ncc")) return;
+            const url = new URL(form.action, window.location.origin);
+            if (url.origin !== window.location.origin || url.pathname !== path) return;
+            event.preventDefault();
+            const params = new URLSearchParams();
+            for (const [key, value] of new FormData(form)) if (typeof value === "string") params.append(key, value);
+            params.set("view", "actions"); params.set("task", "supplier");
+            if (returnTo !== "/orders") params.set("returnTo", returnTo);
+            requestExitRef.current?.(`${url.pathname}?${params}`);
+          }}
+          onClickCapture={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const anchor = (event.target as Element).closest("a");
+            if (!anchor) return;
+            const url = new URL(anchor.href, window.location.origin);
+            if (url.origin !== window.location.origin || url.pathname !== path || (!url.searchParams.has("ncc") && !url.searchParams.has("nccAfter"))) return;
+            event.preventDefault();
+            event.stopPropagation();
+            url.searchParams.set("view", "actions"); url.searchParams.set("task", "supplier");
+            if (returnTo !== "/orders") url.searchParams.set("returnTo", returnTo);
+            requestExitRef.current?.(`${url.pathname}${url.search}${url.hash}`);
+          }}>
+
+          {actions.status === "revalidating" && <p role="status">Đang cập nhật dữ liệu đơn…</p>}
+          {actions.status === "error" && <button type="button" className={styles.secondaryBtn} onClick={() => setActions((current) => ({ ...current, status: "revalidating" }))}>Không tải được dữ liệu. Thử lại</button>}
+          <div data-workspace hidden={actions.status !== "idle"}>
+            <OrderActionsWorkspace key={`${ctx.actorId}:${order.id}:${returnTo}`} ctx={activeActionCtx} detailHref={detailHref} requestExitRef={requestExitRef} onExitToDetail={exitToDetail} />
+          </div>
+        </OrderActionOverlay>}
     </div>
   );
 }

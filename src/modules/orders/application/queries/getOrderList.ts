@@ -37,6 +37,7 @@ const OrderListSchema = z.object({
   startDate: optionalQueryFilter(DateOnlySchema),
   endDate: optionalQueryFilter(DateOnlySchema),
   sla: optionalQueryFilter(z.enum(["late", "on_time"])),
+  sort: optionalQueryFilter(z.enum(["newest", "oldest"])),
   cursor: optionalQueryFilter(z.string().max(200)),
   take: z.preprocess(
     emptyStringToUndefined,
@@ -158,11 +159,12 @@ export function buildOrderListWhere(
   const cursor = decodeOrderCursor(input.cursor);
   if (input.cursor && !cursor) return orderResult.failure(orderErrors.invalidCursor());
   if (cursor) {
+    const comparison = input.sort === "oldest" ? "gt" : "lt";
     const cursorDate = new Date(cursor.createdAt);
     filters.push({
       OR: [
-        { createdAt: { lt: cursorDate } },
-        { createdAt: cursorDate, id: { lt: cursor.id } },
+        { createdAt: { [comparison]: cursorDate } },
+        { createdAt: cursorDate, id: { [comparison]: cursor.id } },
       ],
     });
   }
@@ -195,10 +197,11 @@ export async function getOrderList(actor: Actor, rawInput: unknown) {
     const plan = buildOrderListWhere(actor, rawInput);
     if (!plan.success) return plan;
     const { where, input } = plan.data;
+    const direction = input.sort === "oldest" ? "asc" : "desc";
     const rows = await prisma.order.findMany({
       where,
       take: input.take + 1,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: [{ createdAt: direction }, { id: direction }],
       select: ORDER_LIST_SELECT,
     });
 
@@ -222,11 +225,12 @@ export async function getOrderListUpdates(actor: Actor, rawInput: unknown, rawId
     if (!ids.success || !filters.success) return orderResult.failure(orderErrors.invalidInput());
     const plan = buildOrderListWhere(actor, { ...filters.data, cursor: undefined });
     if (!plan.success) return plan;
+    const direction = plan.data.input.sort === "oldest" ? "asc" : "desc";
     const changedIds = [...new Set(ids.data)];
     const orders = await prisma.order.findMany({
       where: { AND: [plan.data.where, { id: { in: changedIds } }] },
       select: ORDER_LIST_SELECT,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: [{ createdAt: direction }, { id: direction }],
     });
     return orderResult.success({ orders, changedIds });
   });

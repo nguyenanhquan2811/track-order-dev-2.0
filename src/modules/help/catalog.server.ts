@@ -25,7 +25,7 @@ export const HELP_ARTICLES: readonly Article[] = [
           "Trên máy tính, dùng menu điều hướng. Trên điện thoại, mở nút menu để chọn màn hình.",
           "Trong **Dashboard**, chọn **Tổng quan** để xem báo cáo hoặc **Công việc của tôi** để xem danh sách riêng. Nếu tài khoản chỉ có quyền xem việc, danh sách mở thẳng. **Giám sát** là màn riêng và chỉ xuất hiện khi có quyền.",
           "Trong **Công việc của tôi**, dùng bốn thẻ **Cần xử lý**, **Quá hạn**, **Chờ phối hợp** và **Đã làm hôm nay** để đổi nhóm. **Quá hạn** chỉ hiện phần việc cần xử lý đã quá hạn. Khi chọn thẻ, mã đang tìm được giữ lại và danh sách về trang đầu. Dùng ô tìm mã hoặc mở **Lọc** để chọn công đoạn và mức hạn; dòng **Đang lọc** cho biết điều kiện đã áp dụng.",
-          "Chọn mã đơn để xem chi tiết; ở nhóm **Cần xử lý**, chọn hành động kế tiếp (ví dụ **Kiểm tra hàng**, **Nhập kho** hoặc **Bắt đầu giao**) để mở thẳng công đoạn được phép. **Đã làm hôm nay** đếm lượt xử lý của bạn theo giờ Việt Nam, không phải số đơn.",
+          "Chọn mã đơn để xem chi tiết; ở nhóm **Cần xử lý**, chọn hành động kế tiếp (ví dụ **Kiểm tra hàng**, **Nhập kho** hoặc **Bắt đầu giao**) để mở thẳng công đoạn được phép. **Đã làm hôm nay** đếm số đơn bạn đã xử lý theo giờ Việt Nam và hiển thị thao tác gần nhất của bạn trên mỗi đơn.",
           "Mở **Hướng dẫn sử dụng** và tìm theo việc cần làm, ví dụ: nhận đơn, ảnh giao hàng hoặc thông báo.",
           "Chọn một bài, đọc điều kiện hoặc khung lưu ý trước rồi làm theo các bước. Nếu bài có liên kết chức năng ở cuối, dùng liên kết đó để mở màn hình tương ứng."]
       },
@@ -296,9 +296,8 @@ export const HELP_ARTICLES: readonly Article[] = [
           "Khi đơn **Đã soạn**, kiểm tra đủ địa chỉ giao hàng, thông tin xe và người phụ trách giao hàng.",
           "Trong **Ảnh minh chứng**, tải vào nhóm **Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)** và đợi ảnh lưu thành công.",
           "Chọn **Đang giao**.",
-          "Chọn **Xác nhận giao hàng**, nhập người nhận và hàng hóa. Khách kiểm tra, ký và chọn **Xác nhận ký nhận**. Sau đó nhân viên chụp ảnh sau giao, đợi ảnh lưu xong rồi chọn **Nhân viên chốt giao hàng**. Nếu dùng **Phiếu giấy**, tải ảnh phiếu đã ký và ảnh sau giao.",
-          "Nếu cần sửa thông tin sau khi khách xác nhận, quay lại chỉnh sửa; xác nhận khách sẽ bị hủy và cần làm lại. Khi mạng lỗi, giữ nguyên dữ liệu và thử gửi lại; nếu trạng thái chưa rõ, tải lại đơn trước khi thao tác tiếp.",
-          "Chọn **Đã giao** chỉ sau khi xác nhận bằng chứng và hàng hóa đã đúng."
+          "Khách ký ngang và chọn **Xác nhận**. Nhân viên ghi tên người nhận, chụp ảnh sau giao rồi chọn **Hoàn tất giao hàng**. Nếu dùng **Phiếu giấy**, tải ảnh phiếu đã ký và ảnh sau giao.",
+          "Từ bước ảnh, **Quay lại** giữ nét ký. Chọn **Ký lại** để xóa và ký mới. Khi mạng lỗi, giữ nguyên màn hình để thử lại."
         ],
         note: "Nếu cần quay về **Đã soạn** từ **Đang giao**, dùng nút trạng thái được app cung cấp và ghi rõ lý do."
       },

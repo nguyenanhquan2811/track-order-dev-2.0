@@ -382,7 +382,7 @@ export default function OrdersTable({
     const data = payload.data;
     const updates = data.orders.map(deserializeOrderListItem);
     if (ids) {
-      setOrders((current) => mergeOrderListUpdates(current, data.changedIds ?? ids, updates, stateRef.current.hasMore));
+      setOrders((current) => mergeOrderListUpdates(current, data.changedIds ?? ids, updates, stateRef.current.hasMore, filters.sort === "oldest"));
     } else {
       stateRef.current = { ...stateRef.current, hasMore: data.hasMore, nextCursor: data.nextCursor };
       setOrders(updates);

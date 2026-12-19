@@ -16,6 +16,7 @@ const TWO_HOURS = 2 * 60 * 60 * 1000;
 const input = z.object({
   group: z.enum(GROUPS).default("needs"), q: z.string().trim().max(64).optional(),
   stage: z.enum(WORK_STAGES).optional(), sla: z.enum(SLA_GROUPS).optional(),
+  sort: z.enum(["newest", "oldest"]).optional(),
   cursor: z.number().int().min(1).max(2_147_483_647).optional(),
 }).strict();
 export type DashboardWorkInput = z.input<typeof input>;
@@ -114,11 +115,11 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
     productionCase: { closedAt: null, cycle: { gt: 0 }, order: and(policy.historyProduction, search) },
   };
   const [production, productionCount, delivery] = await Promise.all([
-    policy.canReadProduction && includeItems ? db.orderProductionEvent.findMany({
+    policy.canReadProduction && (includeItems || policy.personal) ? db.orderProductionEvent.findMany({
       where: productionWhere,
       select: { id: true, createdAt: true, action: true, productionCase: { select: { order: { select: identity } } } },
     }) : [],
-    policy.canReadProduction && !includeItems ? db.orderProductionEvent.count({ where: productionWhere }) : 0,
+    policy.canReadProduction && !includeItems && !policy.personal ? db.orderProductionEvent.count({ where: productionWhere }) : 0,
     policy.canReadOrder ? db.orderStatusLog.findMany({
       where: { changedById: actorId, createdAt, AND: [
         { order: { is: and(policy.order, search) } },
@@ -143,7 +144,15 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
     const latest = log.order.productionCases[0];
     return !latest || log.createdAt >= (latest.closedAt ?? latest.createdAt);
   });
-  if (!includeItems) return { count: productionCount + currentDelivery.length, items: [] };
+  if (!includeItems) {
+    const count = policy.personal
+      ? new Set([
+          ...production.map((event) => event.productionCase.order.id),
+          ...currentDelivery.flatMap((log) => log.order ? [log.order.id] : []),
+        ]).size
+      : productionCount + currentDelivery.length;
+    return { count, items: [] };
+  }
   const entry = (key: string, row: { id: number; orderCode: string }, at: Date, effect: DashboardEffect): DashboardWorkItem => ({
     key, orderId: row.id, orderCode: row.orderCode, stage: null, sla: "unavailable", performedAt: at.toISOString(), effect,
   });
@@ -154,7 +163,14 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
         log.toStatus === "PREPARING" ? "PREPARE" : log.toStatus === "PREPARED" ? "PREPARED" :
         log.toStatus === "DELIVERING" ? "START" : log.fromStatus === "PREPARED" ? "PICKUP" : "FINISH")] : []),
   ].sort((a, b) => (b.performedAt ?? "").localeCompare(a.performedAt ?? "") || a.key.localeCompare(b.key));
-  return { count: items.length, items };
+  if (!policy.personal) return { count: items.length, items };
+
+  // Keep the newest effect per order across both history sources before pagination.
+  const latestByOrder = new Map<number, DashboardWorkItem>();
+  for (const item of items) {
+    if (!latestByOrder.has(item.orderId)) latestByOrder.set(item.orderId, item);
+  }
+  return { count: latestByOrder.size, items: [...latestByOrder.values()] };
 }
 
 export async function getDashboardWork(value: DashboardWorkInput = {}): Promise<DashboardWorkResult> {
@@ -169,7 +185,7 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
   const actor = await requireActor();
   const policy = dashboardWorkPolicy(actor, "personal");
   if (!policy.allowed) throw new AuthorizationError("Bạn không có quyền xem công việc.", "UNAUTHORIZED", actor);
-  const filters = input.parse(value);
+  const filters = input.parse({ ...value, sort: value.sort ?? "newest" });
   return prisma.$transaction(async (db): Promise<MyWorkResult> => {
     const now = new Date();
     let result = await readWork(db, actor.id, policy, filters, now);
@@ -381,7 +397,7 @@ async function projectMyWorkIdentity(db: Prisma.TransactionClient, actor: Actor,
 }
 
 async function readWork(db: Prisma.TransactionClient, actorId: number, policy: ReturnType<typeof dashboardWorkPolicy>,
-  { group, stage, sla, cursor, q }: z.output<typeof input>, now = new Date()): Promise<DashboardWorkResult> {
+  { group, stage, sla, cursor, q, sort }: z.output<typeof input>, now = new Date()): Promise<DashboardWorkResult> {
   // Prisma ILIKE uses %, _ and backslash as pattern syntax: escape them for
   // literal substring search, including when this adapter is invoked directly.
   const search: Prisma.OrderWhereInput = q ? { orderCode: { contains: q.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } } : {};
@@ -406,9 +422,18 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
     // A supplied cursor must belong to this exact current scope and filter.
     // Explicit keyset avoids using another actor's row as an SLA oracle.
     const after = cursor ? await db.order.findFirst({ where: and(matching, { id: cursor }),
-      select: policy.hideSla ? { id: true } : { id: true, slaDeadline: true } }) : null;
+      select: sort ? { id: true, createdAt: true } : policy.hideSla ? { id: true } : { id: true, slaDeadline: true } }) : null;
     cursorReset = !!cursor && !after;
     const select = policy.hideSla ? { ...dashboardWorkSelect, slaDeadline: false } : dashboardWorkSelect;
+    if (sort) {
+      const direction = sort === "oldest" ? "asc" : "desc";
+      const comparison = sort === "oldest" ? "gt" : "lt";
+      const createdAt = (after as { createdAt: Date } | null)?.createdAt;
+      return db.order.findMany({
+        where: after ? and(matching, or({ createdAt: { [comparison]: createdAt } }, { createdAt, id: { [comparison]: after.id } })) : matching,
+        orderBy: [{ createdAt: direction }, { id: direction }], take: PAGE_SIZE + 1, select,
+      });
+    }
     if (policy.hideSla) return db.order.findMany({
       where: after ? and(matching, { id: { gt: after.id } }) : matching,
       orderBy: { id: "asc" }, take: PAGE_SIZE + 1, select,
@@ -426,8 +451,9 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
   const slaCounts = { overdue: slas[0], "due-soon": slas[1], "outside-window": slas[2], unavailable: slas[3] };
   const stageCounts = Object.fromEntries(stages);
   if (group === "done") {
+    const items = sort === "oldest" ? history.items.reverse() : history.items;
     const offset = cursor && cursor < history.count ? cursor : 0;
-    return { counts, slaCounts, stageCounts, matchedCount: history.count, ...(cursor && !offset ? { cursorReset: true } : {}), items: history.items.slice(offset, offset + PAGE_SIZE),
+    return { counts, slaCounts, stageCounts, matchedCount: history.count, ...(cursor && !offset ? { cursorReset: true } : {}), items: items.slice(offset, offset + PAGE_SIZE),
       nextCursor: offset + PAGE_SIZE < history.count ? offset + PAGE_SIZE : null };
   }
   const page = rows.slice(0, PAGE_SIZE);

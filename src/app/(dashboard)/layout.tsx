@@ -61,7 +61,7 @@ export default async function DashboardLayout({
   const allowedHrefs = actor.isActive ? [...new Set([...navDefinitions
     .filter(([href, action]) => authorizeBusinessAction(actor, action, undefined).allowed && !(href.includes("ownByMe=own") && actionNeededAllowed))
     .map(([href]) => href),
-  ...(productionDashboardAllowed ? ["/", "/monitoring"] : []),
+  ...(productionDashboardAllowed ? ["/"] : []),
   ...(productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed ? ["/"] : []),
   ...(productionNavAllowed ? ["/orders/production"] : [])])] : [];
 

@@ -31,7 +31,7 @@ export const GROUP_LABELS: Record<DashboardWorkGroup, string> = {
 export function dashboardLocation(params: DashboardSearchParams) {
   const isKey = <T extends string>(value: string | undefined, labels: Record<T, string>): value is T =>
     !!value && Object.hasOwn(labels, value);
-  const { group, stage, sla, q, cursor, period, startDate, endDate } = Object.fromEntries(
+  const { group, stage, sla, q, cursor, sort, period, startDate, endDate } = Object.fromEntries(
     Object.entries(params).map(([key, value]) => [key, scalar(value)]),
   );
   const activeGroup = isKey(group, GROUP_LABELS) ? group : "needs";
@@ -39,6 +39,7 @@ export function dashboardLocation(params: DashboardSearchParams) {
     group: activeGroup, q: q?.trim().slice(0, 64) || undefined,
     stage: activeGroup !== "done" && isKey(stage, STAGE_LABELS) ? stage : undefined,
     sla: activeGroup !== "done" && isKey(sla, SLA_LABELS) ? sla : undefined,
+    ...(sort === "newest" || sort === "oldest" ? { sort } : {}),
     cursor: cursor && /^[1-9]\d{0,9}$/.test(cursor) && Number(cursor) <= 2_147_483_647 ? Number(cursor) : undefined,
   };
   const dates: Record<string, string> = {};
@@ -49,7 +50,7 @@ export function dashboardLocation(params: DashboardSearchParams) {
   return { work, dates };
 }
 
-export function dashboardHref(path: "/" | "/monitoring", dates: Record<string, string>, work: DashboardWorkInput, focus?: number) {
+export function dashboardHref(path: "/", dates: Record<string, string>, work: DashboardWorkInput, focus?: number) {
   const params = new URLSearchParams(dates);
   for (const [name, value] of Object.entries(work)) if (value) params.set(name, String(value));
   return `${path}${params.size ? `?${params}` : ""}${focus ? `#order-${focus}` : ""}`;
@@ -64,7 +65,7 @@ export function dashboardOverviewHref(dates: Record<string, string>, work: Dashb
 export function dashboardReturn(raw: unknown, orderId: number) {
   if (typeof raw !== "string" || /[\\\r\n\t]/.test(raw)) return null;
   const path = raw.split(/[?#]/, 1)[0];
-  if (path !== "/" && path !== "/monitoring") return null;
+  if (path !== "/") return null;
   const url = new URL(raw, "https://local.invalid");
   if (url.pathname !== path) return null;
   const workValues = url.searchParams.getAll("work");

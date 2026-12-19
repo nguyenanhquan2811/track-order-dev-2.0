@@ -74,7 +74,9 @@ export function Navbar(
 
     const { state: { items: notifications, unreadCount }, markRead } = useNotifications();
     const [isOpen, setIsOpen] = useState(false);
+    const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const [logoutError, setLogoutError] = useState(false);
     const mobileDropdownRef = useRef<HTMLDivElement>(null);
     const desktopDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -294,12 +296,18 @@ export function Navbar(
     const handleLogout = async () => {
         if (isLoggingOut) return;
         setIsLoggingOut(true);
+        setLogoutError(false);
         try {
             await preparePushForLogout();
         } catch (error) {
             console.warn("Không thể hoàn tất cleanup Web Push khi đăng xuất", error);
-        } finally {
+        }
+        try {
             await signOut({ callbackUrl: "/login" });
+        } catch (error) {
+            console.warn("Không thể đăng xuất", error);
+            setLogoutError(true);
+            setIsLoggingOut(false);
         }
     };
 
@@ -447,13 +455,28 @@ export function Navbar(
                     <button
                         type="button"
                         className={styles.buttonLogout}
-                        onClick={handleLogout}
+                        onClick={() => {
+                            setLogoutError(false);
+                            setIsLogoutConfirmOpen(true);
+                        }}
                         disabled={isLoggingOut}
                     >
                         {isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
                     </button>
                 </div>
             </ul>
+            {isLogoutConfirmOpen && (
+                <ConfirmDialog
+                    title="Đăng xuất?"
+                    description={logoutError
+                        ? "Không thể đăng xuất. Vui lòng thử lại."
+                        : "Bạn có muốn đăng xuất khỏi tài khoản này không?"}
+                    confirmText={isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                    isSubmitting={isLoggingOut}
+                    onCancel={() => setIsLogoutConfirmOpen(false)}
+                    onConfirm={handleLogout}
+                />
+            )}
             {pendingNavHref && (
                 <ConfirmDialog
                     isOpen

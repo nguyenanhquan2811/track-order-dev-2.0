@@ -45,7 +45,7 @@ const TransitionOrderStatusSchema = z.object({
   epod: z.object({
     recipientName: z.string().trim().min(1).max(120),
     recipientType: z.enum(["CUSTOMER", "REPRESENTATIVE"]),
-    items: z.array(z.object({ name: z.string().trim().min(1).max(120), quantity: z.number().positive().max(100000).finite(), unit: z.string().trim().min(1).max(32) }).strict()).min(1).max(30),
+    items: z.array(z.object({ name: z.string().trim().min(1).max(120), quantity: z.number().positive().max(100000).finite(), unit: z.string().trim().min(1).max(32) }).strict()).min(1).max(30).optional(),
     signatureDataUrl: z.string().max(400000),
   }).strict().optional(),
 });
@@ -110,6 +110,7 @@ export async function transitionOrderStatusCommand(
     });
   }
   const data = parsed.data;
+  let stage = "validate";
 
   try {
     const actor = await requireActor();
@@ -170,6 +171,11 @@ export async function transitionOrderStatusCommand(
         if (data.toStatus !== OrderStatus.DELIVERED || order.orderDelivery !== OrderDelivery.DELIVERY) {
           return orderResult.failure(orderErrors.invalidStatusTransition());
         }
+        stage = "validate-signature";
+        if (typeof tx.deliveryEpod?.create !== "function") {
+          logger.error("Missing Prisma deliveryEpod delegate", { orderId: order.id });
+          return orderResult.failure({ code: "ORDER_OPERATION_FAILED", message: "Máy chủ chưa sẵn sàng lưu chữ ký. Giữ màn hình này và báo quản trị viên." });
+        }
         const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(data.epod.signatureDataUrl);
         if (!match || match[1].length > 350000) return orderResult.failure(orderErrors.invalidUpload());
         const raw = Buffer.from(match[1], "base64");
@@ -215,6 +221,7 @@ export async function transitionOrderStatusCommand(
 
       // Đây là mutation đầu tiên. Mọi lỗi nghiệp vụ phía trên đều đã trả Result,
       // nên conflict có thể trả Result mà không để transaction commit dở dang.
+      stage = "update-order";
       const updated = await compareAndSwapOrder(tx, order, {
         orderStatus: data.toStatus,
         paymentStatus: nextPaymentStatus,
@@ -223,14 +230,16 @@ export async function transitionOrderStatusCommand(
       if (!updated) return orderResult.failure(orderErrors.versionConflict());
 
       if (data.epod && epodBytes && epodAfterPhotoId !== null) {
+        stage = "save-signature";
         await tx.deliveryEpod.create({ data: {
           orderId: order.id, orderCode: order.orderCode, actorId: actor.id,
           afterPhotoId: epodAfterPhotoId, recipientName: data.epod.recipientName,
-          recipientType: data.epod.recipientType, deliveredItems: data.epod.items,
+          recipientType: data.epod.recipientType, deliveredItems: data.epod.items ?? [],
           signaturePng: new Uint8Array(epodBytes), signatureSize: epodBytes.length,
         } });
       }
 
+      stage = "record-transition";
       if (productionPlan === "open") {
         await openProductionCase(tx, { orderId: order.id, stage: "AWAITING_CUT_ORDER" }, {
           actorId: actor.id, action: "MARK_NO_STOCK", fromStage: null, toStage: "AWAITING_CUT_ORDER",
@@ -410,6 +419,8 @@ export async function transitionOrderStatusCommand(
     // xử lý lỗi không mong muốn
     logger.error("Unexpected order status transition failure", {
       orderId: data.orderId,
+      stage,
+      prismaCode: error instanceof Error && "code" in error && typeof error.code === "string" && /^P\d{4}$/.test(error.code) ? error.code : undefined,
       errorType: error instanceof Error ? error.name : "UnknownError",
     });
 

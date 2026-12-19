@@ -160,21 +160,19 @@ describe("Công việc của tôi", () => {
     ]));
   });
 
-  it("ignores SLA and stage on done and preserves distinct event keys for one order", async () => {
-    getMyWork.mockResolvedValue({ ...empty, counts: { ...empty.counts, done: 2 }, matchedCount: 2, items: [
+  it("ignores SLA and stage on done and displays the latest action per matching order", async () => {
+    getMyWork.mockResolvedValue({ ...empty, counts: { ...empty.counts, done: 1 }, matchedCount: 1, items: [
       { group: "done", orderId: 51, orderCode: "BH00051", identity: delivery.identity, key: "o-60", effect: "FINISH", performedAt: "2026-12-18T08:22:00.000Z" },
-      { group: "done", orderId: 51, orderCode: "BH00051", identity: delivery.identity, key: "o-59", effect: "START", performedAt: "2026-12-18T08:12:00.000Z" },
     ] });
     const html = await render({ group: "done", stage: "START", sla: "overdue", q: "BH" });
     expect(getMyWork).toHaveBeenCalledExactlyOnceWith({ group: "done", q: "BH", stage: undefined, sla: undefined, cursor: undefined });
     expect(html).not.toMatch(/name="(?:stage|sla)"|Không hiện SLA|view=actions/);
-    expect(html).toContain("2 lượt xử lý phù hợp");
+    expect(html).toContain("1 đơn phù hợp");
     expect(html).toContain("15:22");
     expect(html).toContain("Đã hoàn tất giao hàng");
     expect(html).toContain('id="o-60"');
-    expect(html).toContain('id="o-59"');
     expect(links(html).filter(url => url.pathname === "/orders/51").map(url => url.searchParams.get("returnTo"))).toEqual([
-      "/?work=1&group=done&q=BH#o-60", "/?work=1&group=done&q=BH#o-59",
+      "/?work=1&group=done&q=BH#o-60",
     ]);
   });
 

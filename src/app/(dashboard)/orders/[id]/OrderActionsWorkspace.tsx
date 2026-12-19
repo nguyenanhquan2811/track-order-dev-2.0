@@ -463,6 +463,8 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     if (task.id === "start" || task.id === "pickup" || task.id === "finish") {
       if (task.id === "finish") return <div className={styles.stack}>
         <EpodFinish
+          onExit={() => { markClean(); navigateExit(detailHref); }}
+          onDirtyChange={setChildDirty}
           afterPhoto={<PhotoUploadSection orderId={order.id} photoType={PhotoType.AFTER_DELIVERY} label={PHOTO_SECTION_TITLES.AFTER_DELIVERY} existingPhotos={ctx.photosByType[PhotoType.AFTER_DELIVERY]} onUploadingChange={handleUploadStateChange} />}
           receiptPhoto={<PhotoUploadSection orderId={order.id} photoType={PhotoType.RECEIPT} label={PHOTO_SECTION_TITLES.RECEIPT} existingPhotos={ctx.photosByType[PhotoType.RECEIPT]} onUploadingChange={handleUploadStateChange} />}
           key={`${order.id}:${version}`}

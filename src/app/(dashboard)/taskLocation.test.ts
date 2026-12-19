@@ -20,7 +20,7 @@ describe("personal work navigation", () => {
     expect(taskReturn("/?work=1&q=one%00two&monitor=1&period=custom&startDate=2026-12-18&endDate=2026-02-31", 7))
       .toBe("/?work=1&period=custom&startDate=2026-12-18#order-7");
     expect(dashboardReturn("/?work=0&work=1", 7)).toBeNull();
-    expect(dashboardReturn("/monitoring?group=waiting", 7)).toBe("/monitoring?group=waiting#order-7");
+    expect(dashboardReturn("/monitoring?group=waiting", 7)).toBeNull();
   });
   it.each(["//outside.invalid/tasks", "https://outside.invalid/tasks", "/tasks/../admin", "/tasks/%2e%2e", "/%74asks", "/tasks\\x", "/tasks\n", "/?work=1&work=1", "/?work=0", "/?q=BH", ["/tasks"]])("rejects a non-canonical destination %j", raw => {
     expect(taskReturn(raw, 7)).toBeNull();

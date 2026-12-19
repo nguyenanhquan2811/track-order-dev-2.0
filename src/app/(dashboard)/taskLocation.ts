@@ -7,11 +7,12 @@ export function taskLocation(params: DashboardSearchParams): DashboardWorkInput 
 
 export function taskHref(input: DashboardWorkInput, dates: Record<string, string> = {}, focus?: string) {
   const params = new URLSearchParams({ work: "1" });
-  const { group, stage, sla, q, cursor } = input;
+  const { group, stage, sla, q, cursor, sort } = input;
   if (group && group !== "needs") params.set("group", group);
   if (group !== "done" && stage) params.set("stage", stage);
   if (group !== "done" && sla) params.set("sla", sla);
   if (q?.trim()) params.set("q", q.trim().slice(0, 64));
+  if (sort) params.set("sort", sort);
   if (cursor) params.set("cursor", String(cursor));
   for (const [key, value] of Object.entries(dashboardLocation(dates).dates)) params.set(key, value);
   return `/?${params}${focus ? `#${encodeURIComponent(focus)}` : ""}`;
@@ -40,7 +41,7 @@ export function taskReturn(raw: unknown, orderId: number): string | null {
   const url = new URL(raw, "https://local.invalid");
   if (path === "/" && (url.searchParams.getAll("work").length !== 1 || url.searchParams.get("work") !== "1")) return null;
   const params: DashboardSearchParams = {};
-  for (const key of ["group", "stage", "sla", "q", "cursor", "period", "startDate", "endDate"]) {
+  for (const key of ["group", "stage", "sla", "q", "cursor", "sort", "period", "startDate", "endDate"]) {
     const values = url.searchParams.getAll(key);
     if (values.length === 1 && !/[\u0000-\u001f\u007f]/u.test(values[0])) params[key] = values[0];
   }

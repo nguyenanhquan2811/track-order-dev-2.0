@@ -16,6 +16,10 @@ describe("realtime list reconciliation", () => {
   it("does not append unseen rows beyond the loaded cursor", () => {
     expect(mergeOrderListUpdates([row(5), row(3)], [1], [row(1)], true).map((x) => x.id)).toEqual([5, 3]);
   });
+  it("keeps ascending order and leaves unseen rows beyond the loaded cursor out", () => {
+    const result = mergeOrderListUpdates([row(3), row(5)], [2, 4, 6], [row(6), row(4), row(2)], true, true);
+    expect(result.map((order) => order.id)).toEqual([2, 3, 4, 5]);
+  });
   it("accepts old matching rows when all pages were already loaded, including an empty list", () => {
     expect(mergeOrderListUpdates([], [1], [row(1)], false)).toEqual([row(1)]);
   });

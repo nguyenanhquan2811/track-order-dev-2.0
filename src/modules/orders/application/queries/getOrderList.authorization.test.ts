@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOrderListWhere } from "./getOrderList";
+import { buildOrderListWhere, encodeOrderCursor } from "./getOrderList";
 import type { Actor } from "@/modules/authz/domain/actor";
 import { PERMISSIONS } from "@/permissions/registry";
 
@@ -18,6 +18,18 @@ describe("getOrderList authorization boundary", () => {
     const result = buildOrderListWhere(actor([]), {});
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error.code).toBe("FORBIDDEN");
+  });
+
+  it.each([["newest", "lt"], ["oldest", "gt"]])("paginates %s by creation time and ID", (sort, comparison) => {
+    const createdAt = new Date("2026-09-14T00:00:00Z");
+    const cursor = encodeOrderCursor({ createdAt, id: 5 });
+    const result = buildOrderListWhere(actor([PERMISSIONS.ORDER.VIEW]), { sort, cursor });
+    expect(result.success && result.data.where).toMatchObject({
+      AND: expect.arrayContaining([{ OR: [
+        { createdAt: { [comparison]: createdAt } },
+        { createdAt, id: { [comparison]: 5 } },
+      ] }]),
+    });
   });
 
   it("accepts both list permission branches", () => {

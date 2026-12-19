@@ -191,6 +191,13 @@ export default async function OrdersPage({
                 </div>
               </div>
             )}
+            <div className={styles.inputGroup}>
+              <label htmlFor="orders-sort" className={styles.inputLabel}>Sắp xếp theo ngày tạo</label>
+              <select id="orders-sort" name="sort" defaultValue={params.sort === "oldest" ? "oldest" : "newest"} className={styles.select}>
+                <option value="newest">Mới nhất</option>
+                <option value="oldest">Cũ nhất</option>
+              </select>
+            </div>
           </div>
 
           <div className={styles.advancedFiltersContainer}>

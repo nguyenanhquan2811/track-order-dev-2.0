@@ -168,8 +168,7 @@ export default async function DashboardHomePage({
     <div className={styles.dashboardViews} data-dashboard-view={showWork ? "work" : "overview"}>
       <DashboardRealtimeRefresh />
       <DashboardViewSelector current={showWork ? "work" : "overview"} dates={dates}
-        canOverview={canViewOverview} workHref={canViewWork ? taskHref(showWork ? work : {}, dates) : null}
-        canMonitor={canViewProductionDashboard} />
+        canOverview={canViewOverview} workHref={canViewWork ? taskHref(showWork ? work : {}, dates) : null} />
       {showWork ?
         <Suspense key="work" fallback={<WorkLoading />}>
           <MyWork params={params} dates={dates} />
@@ -178,7 +177,11 @@ export default async function DashboardHomePage({
         <div className={styles.overviewStack}>
           <h1 className={styles.title}><Layers size={26} className={styles.titleIcon} aria-hidden="true" />Tổng quan vận hành</h1>
           <Suspense fallback={<DashboardLoading title="Báo cáo vận hành" />}>
-            {canViewOrderDashboard ? <OrderOverview actor={actor} params={dates} /> : <ProductionDashboardView mode="overview" searchParams={dates} embedded />}
+            {canViewOrderDashboard ?
+              <OrderOverview actor={actor} params={dates} /> :
+              <ProductionDashboardView mode="overview" searchParams={dates} embedded
+              />
+            }
           </Suspense>
         </div>}
     </div>

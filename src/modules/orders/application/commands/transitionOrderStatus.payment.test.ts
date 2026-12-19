@@ -135,18 +135,31 @@ describe("transitionOrderStatusCommand", () => {
     expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
   });
 
-  it("stores validated signature snapshot in the delivery transaction", async () => {
+  it("rejects a stale Prisma client before changing the order", async () => {
+    mocks.lockOrder.mockResolvedValue({ ...order, orderStatus: OrderStatus.DELIVERING, deliveryPersonId: 7 });
+    mocks.tx.deliveryPhoto.findMany.mockResolvedValue([{ photoType: "AFTER_DELIVERY" }]);
+    mocks.transaction.mockImplementationOnce(async callback => callback({ ...mocks.tx, deliveryEpod: undefined }));
+    const result = await transitionOrderStatusCommand({
+      orderId: 10, toStatus: OrderStatus.DELIVERED, version: 4,
+      epod: { recipientName: "An", recipientType: "CUSTOMER", signatureDataUrl: "data:image/png;base64,AA==" },
+    });
+    expect(result).toMatchObject({ success: false, error: { message: expect.stringContaining("chưa sẵn sàng lưu chữ ký") } });
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("stores validated signature snapshot (legacy items: %s)", async (legacy) => {
+    const items = legacy ? [{ name: "Mat hang", quantity: 2, unit: "thung" }] : undefined;
     mocks.lockOrder.mockResolvedValue({ ...order, orderStatus: OrderStatus.DELIVERING, paymentStatus: PaymentStatus.NOT_CONFIRMED, deliveryPersonId: 7 });
     mocks.tx.deliveryPhoto.findMany.mockResolvedValue([{ photoType: "AFTER_DELIVERY" }]);
     mocks.tx.deliveryPhoto.findFirst.mockResolvedValue({ id: 92 });
     const png = await sharp(Buffer.from('<svg width="100" height="100"><path d="M5 50 L95 50" stroke="black" stroke-width="8"/></svg>')).png().toBuffer();
     const result = await transitionOrderStatusCommand({ orderId: 10, toStatus: OrderStatus.DELIVERED, version: 4,
-      epod: { recipientName: "Nguyen Van A", recipientType: "CUSTOMER", items: [{ name: "Mat hang", quantity: 2, unit: "thung" }], signatureDataUrl: `data:image/png;base64,${png.toString("base64")}` },
+      epod: { recipientName: "Nguyen Van A", recipientType: "CUSTOMER", items, signatureDataUrl: `data:image/png;base64,${png.toString("base64")}` },
     });
     expect(result.success).toBe(true);
     expect(mocks.tx.deliveryEpod.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
       orderId: 10, orderCode: "BH12345", actorId: 7, afterPhotoId: 92, recipientName: "Nguyen Van A",
-      deliveredItems: [{ name: "Mat hang", quantity: 2, unit: "thung" }], signatureSize: expect.any(Number), signaturePng: expect.any(Uint8Array),
+      deliveredItems: items ?? [], signatureSize: expect.any(Number), signaturePng: expect.any(Uint8Array),
     }) }));
     expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderStatus: OrderStatus.DELIVERED }) }));
   });

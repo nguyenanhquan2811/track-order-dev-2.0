@@ -102,7 +102,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("personal work adapter", () => {
-  it("counts ordinary preparation but never counts the cutting status log a second time", async () => {
+  it("keeps the latest ordinary preparation per order and skips cutting status logs", async () => {
     m.actor.mockResolvedValue(coordinator);
     const order = row(1, { orderStatus: "PREPARED" });
     const cut = row(2, { orderStatus: "PREPARED", productionCases: [pc(2, "CUT")] });
@@ -112,10 +112,45 @@ describe("personal work adapter", () => {
       { ...log, id: 2, fromStatus: "PREPARING", toStatus: "PREPARED" },
       { ...log, id: 3, order: cut, fromStatus: "PREPARING", toStatus: "PREPARED" },
     ]);
-    expect((await getMyWork({ group: "done" })).items.map(item => item.group === "done" ? item.effect : null)).toEqual(["PREPARED", "PREPARE"]);
-    expect((await getMyWork()).counts.done).toBe(2);
-    expect(m.eventCount).toHaveBeenCalledTimes(1);
+    expect((await getMyWork({ group: "done" })).items).toMatchObject([
+      { orderId: 1, effect: "PREPARED" },
+    ]);
+    expect((await getMyWork()).counts.done).toBe(1);
   });
+
+  it("paginates unique orders and keeps the card count independent of search", async () => {
+    m.actor.mockResolvedValue(driver);
+    const orders = Array.from({ length: 31 }, (_, index) => row(index + 1, { deliveryPersonId: driver.id }));
+    const logs = orders.map((order) => ({
+      id: order.id,
+      order,
+      changedById: driver.id,
+      createdAt: byTime("17:20:00"),
+      fromStatus: "PREPARED",
+      toStatus: "DELIVERING",
+      typeNotification: "UPDATE_ORDER_STATUS",
+    }));
+    fixture(orders, [], [
+      ...logs,
+      { ...logs[0], id: 32, createdAt: byTime("17:40:00"), fromStatus: "DELIVERING", toStatus: "DELIVERED" },
+    ]);
+
+    const first = await getMyWork({ group: "done" });
+    expect(first.matchedCount).toBe(31);
+    expect(first.nextCursor).toBe(30);
+    const second = await getMyWork({ group: "done", cursor: first.nextCursor! });
+    expect(second.nextCursor).toBeNull();
+    expect(new Set([...first.items, ...second.items].map((item) => item.orderId)).size).toBe(31);
+    const oldest = await getMyWork({ group: "done", sort: "oldest" });
+    const oldestNext = await getMyWork({ group: "done", sort: "oldest", cursor: oldest.nextCursor! });
+    expect(oldest.items.map((item) => item.orderId)).not.toContain(1);
+    expect(oldestNext.items).toMatchObject([{ orderId: 1, effect: "FINISH" }]);
+
+    const filtered = await getMyWork({ group: "done", q: "BH-31" });
+    expect(filtered.matchedCount).toBe(1);
+    expect(filtered.counts.done).toBe(31);
+  });
+
   it("reuses unfiltered matched, group and SLA counts", async () => {
     m.actor.mockResolvedValue(actor(31, "custom", baseOrder));
     fixture([]);
@@ -168,7 +203,7 @@ describe("personal work adapter", () => {
       identity: { primary: null, secondary: { kind: "cycle", value: "1" } },
     }]);
     expect(result.needsSla).toBeNull();
-    expect(m.find.mock.calls.some(([query]) => query.orderBy && JSON.stringify(query.orderBy) === JSON.stringify({ id: "asc" }))).toBe(true);
+    expect(m.find.mock.calls.some(([query]) => query.orderBy && JSON.stringify(query.orderBy) === JSON.stringify([{ createdAt: "desc" }, { id: "desc" }]))).toBe(true);
     expect(m.find.mock.calls.some(([query]) => query.orderBy && query.select.slaDeadline === false)).toBe(true);
     expect((await getMyWork({ sla: "due-soon" })).matchedCount).toBe(0);
     await expect(getDashboardWork()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
@@ -184,7 +219,7 @@ describe("personal work adapter", () => {
     expect(overdue.matchedCount).toBe(0);
     expect(overdue.items).toEqual([]);
     expect(m.find.mock.calls.every(([query]) => query.select.slaDeadline === false &&
-      JSON.stringify(query.orderBy) === JSON.stringify({ id: "asc" }) && !JSON.stringify(query.where).includes("slaDeadline"))).toBe(true);
+      JSON.stringify(query.orderBy) === JSON.stringify([{ createdAt: "desc" }, { id: "desc" }]) && !JSON.stringify(query.where).includes("slaDeadline"))).toBe(true);
     expect(m.cursor).not.toHaveBeenCalled();
     expect(m.count.mock.calls.every(([query]) => !JSON.stringify(query.where).includes("slaDeadline"))).toBe(true);
   });
@@ -372,5 +407,10 @@ describe("dashboard work public adapter", () => {
     expect(result.items.map(({ effect }) => effect)).toEqual(["ASSIGNMENT", "FINISH_CUTTING", "START_CUTTING"]);
     expect(result.counts).toEqual({ needs: 2, waiting: 0, done: 3 });
     expect(JSON.stringify(m.events.mock.calls[0][0].where)).toContain('"lt":"2027-01-01T17:00:00.000Z"');
+
+    const personal = await getMyWork({ group: "done", q: "BH" });
+    expect(personal.items).toMatchObject([{ orderId: 1, effect: "ASSIGNMENT" }]);
+    expect(personal.matchedCount).toBe(1);
+    expect(personal.counts.done).toBe(1);
   });
 });
