@@ -84,6 +84,30 @@ describe("business authorization kernel", () => {
     expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_DELIVERY]), A.ORDER.DELIVERY_CLAIM, unassigned).allowed).toBe(true);
   });
 
+  it("requires a dedicated cancel grant and preserves the row scope and driver transitions", () => {
+    const driver = subject([P.ORDER.UPDATE_STATUS, P.ORDER.UPDATE_DELIVERY], { roleSlug: "delivery" });
+    const cancel = { ...assigned, orderStatus: "DELIVERING", toStatus: "CANCELLED" };
+    expect(authorizeBusinessAction(driver, A.ORDER.STATUS_TRANSITION, cancel).allowed).toBe(false);
+    expect(authorizeBusinessAction(driver, A.ORDER.STATUS_TRANSITION, { ...cancel, toStatus: "DELIVERED" }).allowed).toBe(true);
+    expect(authorizeBusinessAction(driver, A.ORDER.DELIVERY_UNCLAIM, assigned).allowed).toBe(true);
+    expect(authorizeBusinessAction(subject([P.ORDER.CANCEL]), A.ORDER.STATUS_TRANSITION, cancel).allowed).toBe(true);
+    expect(authorizeBusinessAction(subject([P.ORDER.CANCEL]), A.ORDER.STATUS_TRANSITION, { ...cancel, ...unassigned }).allowed).toBe(false);
+    expect(authorizeBusinessAction(subject([P.ORDER.CANCEL, P.ORDER.VIEW_ENTIRE]), A.ORDER.STATUS_TRANSITION, { ...cancel, ...unassigned }).allowed).toBe(true);
+  });
+
+  it("lets global viewers read without reopening and preserves the creator path", () => {
+    const reopen = { ...unassigned, orderStatus: "CANCELLED", toStatus: "CREATED" };
+    const viewer = subject([P.ORDER.VIEW_ENTIRE, P.ORDER.VIEW_DETAIL], { roleSlug: "accountant" });
+    expect(authorizeBusinessAction(viewer, A.ORDER.DETAIL_VIEW, reopen).allowed).toBe(true);
+    expect(authorizeBusinessAction(viewer, A.ORDER.STATUS_REOPEN, reopen).allowed).toBe(false);
+    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_INFOR]), A.ORDER.STATUS_REOPEN, reopen).allowed).toBe(false);
+    expect(authorizeBusinessAction(subject([P.ORDER.REOPEN, P.ORDER.VIEW_ENTIRE]), A.ORDER.STATUS_REOPEN, reopen).allowed).toBe(true);
+    expect(authorizeBusinessAction(subject([P.ORDER.REOPEN]), A.ORDER.STATUS_REOPEN, reopen).allowed).toBe(false);
+    const sales = subject([P.ORDER.CREATE], { roleSlug: "sales" });
+    expect(authorizeBusinessAction(sales, A.ORDER.STATUS_REOPEN, { ...reopen, createdById: sales.id }).allowed).toBe(true);
+    expect(authorizeBusinessAction(sales, A.ORDER.STATUS_REOPEN, reopen).allowed).toBe(false);
+  });
+
   it("authorizes user and role list views without target context", () => {
     expect(authorizeBusinessAction(subject([P.USER.VIEW_LIST]), A.USER.LIST_VIEW, undefined).allowed).toBe(true);
     expect(authorizeBusinessAction(subject([]), A.USER.LIST_VIEW, undefined).reasonCode).toBe("MISSING_PERMISSION");

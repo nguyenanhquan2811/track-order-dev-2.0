@@ -18,6 +18,8 @@ export const PERMISSIONS = {
         UPDATE_BASIC: "order:update:basic",
         UPDATE_INFOR: "order:update:infor",
         UPDATE_STATUS: "order:update:status",
+        CANCEL: "order:cancel",
+        REOPEN: "order:reopen",
         UPDATE_DELIVERY: "order:update:delivery",
         DELETE: "order:delete",
         VIEW_DETAIL: "order:view:detail",

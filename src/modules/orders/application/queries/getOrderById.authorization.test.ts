@@ -28,6 +28,13 @@ beforeEach(() => {
 });
 
 describe("scoped order detail before and after claiming", () => {
+  it.each(["admin", "coordinator"])("never narrows full %s detail scope to the delivery queue", async (roleSlug) => {
+    const manager = { ...driver, roleSlug, permissions: [...driver.permissions, P.ORDER.VIEW_ENTIRE, P.ORDER.VIEW_DETAIL] };
+    mocks.findFirst.mockResolvedValue({ ...order, orderStatus: OrderStatus.CANCELLED });
+    await expect(getOrderByIdScoped(manager, 42)).resolves.toMatchObject({ success: true });
+    expect(mocks.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { AND: [{ id: 42 }, {}] } }));
+  });
+
   it("includes queue rows in the scoped query and returns the existing full detail data", async () => {
     mocks.findFirst.mockResolvedValue(order);
     const result = await getOrderByIdScoped(driver, 42);

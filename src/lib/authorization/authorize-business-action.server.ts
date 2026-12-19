@@ -180,14 +180,17 @@ function contextualInvariant(
   // kiểm tra action mở lại đơn hàng (context có order là OrderAuthorizationContext)
   if (action === A.ORDER.STATUS_REOPEN) {
     const order = context as OrderAuthorizationContext;
-    return order.orderStatus === "CANCELLED" && order.toStatus === "CREATED" && ((has(subject, PERMISSIONS.ORDER.CREATE) && order.createdById === subject.id) || has(subject, PERMISSIONS.ORDER.UPDATE_INFOR) || has(subject, PERMISSIONS.ORDER.VIEW_ENTIRE));
+    return order.orderStatus === "CANCELLED" && order.toStatus === "CREATED" && (
+      has(subject, PERMISSIONS.ORDER.REOPEN) ||
+      (has(subject, PERMISSIONS.ORDER.CREATE) && order.createdById === subject.id)
+    );
   }
 
   // kiểm tra action chuyển trạng thái đơn hàng (context có order là OrderAuthorizationContext)
   if (action === A.ORDER.STATUS_TRANSITION) {
     const order = context as OrderAuthorizationContext;
     if (!order.toStatus) return false;
-    if (order.toStatus === "CANCELLED") return has(subject, PERMISSIONS.ORDER.UPDATE_STATUS);
+    if (order.toStatus === "CANCELLED") return has(subject, PERMISSIONS.ORDER.CANCEL);
     if (!has(subject, PERMISSIONS.ORDER.UPDATE_STATUS)) return false;
     const reachesDeliveryStage = order.toStatus === "DELIVERING" || order.toStatus === "DELIVERED";
     if (reachesDeliveryStage && order.deliveryPersonId !== subject.id) return false;

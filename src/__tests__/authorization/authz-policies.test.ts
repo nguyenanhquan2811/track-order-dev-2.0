@@ -96,13 +96,13 @@ describe("order command authorization", () => {
     });
   });
 
-  it("allows cancelling with status-update permission and no delete permission", () => {
+  it("allows cancelling with the dedicated grant and no status-update or delete permission", () => {
     const coordinator = actor({
       id: 4,
       roleSlug: "coordinator",
       permissions: [
         PERMISSIONS.ORDER.VIEW_ENTIRE,
-        "order:update:status",
+        PERMISSIONS.ORDER.CANCEL,
         "order:update:infor",
         "order:update:delivery",
       ],

@@ -1,6 +1,7 @@
 import { OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { PERMISSIONS as P } from "@/permissions/registry";
 
 const mocks = vi.hoisted(() => {
   const tx = {
@@ -16,7 +17,6 @@ const mocks = vi.hoisted(() => {
     tx,
     transaction: vi.fn(),
     lockOrder: vi.fn(),
-    authorize: vi.fn(),
     requireActor: vi.fn(),
     createIntent: vi.fn(),
     closeIntent: vi.fn(),
@@ -40,7 +40,6 @@ vi.mock("@/modules/authz", () => ({
   },
 }));
 
-vi.mock("@/lib/authorization/authorize-business-action.server", () => ({ authorizeBusinessAction: mocks.authorize }));
 vi.mock("@/modules/notifications/events/orderEvents", () => ({ deriveOrderNotificationEvents: mocks.deriveEvents }));
 vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: mocks.prepare }));
 vi.mock("./orderMutationConcurrency", async (importOriginal) => ({
@@ -76,8 +75,7 @@ const order = {
 describe("transitionOrderStatusCommand", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.requireActor.mockResolvedValue({ id: 7, name: "Quản trị viên", isActive: true, roleSlug: "admin", permissions: ["order:create", "order:update:status", "order:update:infor", "order:update:delivery", "order:view:entire"] });
-    mocks.authorize.mockReturnValue({ allowed: true });
+    mocks.requireActor.mockResolvedValue({ id: 7, name: "Quản trị viên", isActive: true, roleSlug: "admin", permissions: [P.ORDER.CREATE, P.ORDER.UPDATE_STATUS, P.ORDER.UPDATE_INFOR, P.ORDER.UPDATE_DELIVERY, P.ORDER.VIEW_ENTIRE, P.ORDER.CANCEL, P.ORDER.REOPEN] });
     mocks.lockOrder.mockResolvedValue(order);
     mocks.transaction.mockImplementation(async (callback) => callback(mocks.tx));
     mocks.tx.paymentIntent.findFirst.mockResolvedValue({ publicId: "intent-cu" });
@@ -288,6 +286,31 @@ describe("transitionOrderStatusCommand", () => {
 
     expect(mocks.tx.order.updateMany).toHaveBeenCalled();
     expect(mocks.tx.deliveryPhoto.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("chặn tài xế hủy đơn được giao trước mọi mutation", async () => {
+    mocks.requireActor.mockResolvedValue({ id: 7, name: "Tài xế", isActive: true, roleSlug: "delivery", permissions: [P.ORDER.UPDATE_STATUS, P.ORDER.UPDATE_DELIVERY] });
+    mocks.lockOrder.mockResolvedValue({ ...order, orderStatus: OrderStatus.DELIVERING, deliveryPersonId: 7 });
+    await expect(transitionOrderStatusCommand({ orderId: 10, version: 4, toStatus: OrderStatus.CANCELLED }))
+      .resolves.toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.orderStatusLog.create).not.toHaveBeenCalled();
+    expect(mocks.closeIntent).not.toHaveBeenCalled();
+  });
+
+  it("chặn người có quyền xem toàn cảnh mở lại nếu không có quyền thao tác", async () => {
+    mocks.requireActor.mockResolvedValue({ id: 7, name: "Kế toán", isActive: true, roleSlug: "accountant", permissions: [P.ORDER.VIEW_ENTIRE, P.ORDER.VIEW_DETAIL] });
+    await expect(transitionOrderStatusCommand({ orderId: 10, version: 4, toStatus: OrderStatus.CREATED }))
+      .resolves.toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
+    expect(mocks.createIntent).not.toHaveBeenCalled();
+  });
+
+  it("không cho hủy đơn đã giao kể cả khi có quyền hủy", async () => {
+    mocks.lockOrder.mockResolvedValue({ ...order, orderStatus: OrderStatus.DELIVERED });
+    await expect(transitionOrderStatusCommand({ orderId: 10, version: 4, toStatus: OrderStatus.CANCELLED }))
+      .resolves.toMatchObject({ success: false, error: { code: "INVALID_STATUS_TRANSITION" } });
+    expect(mocks.tx.order.updateMany).not.toHaveBeenCalled();
   });
 
   it("chặn chuyển sang Đang giao khi thiếu thông tin giao hàng", async () => {

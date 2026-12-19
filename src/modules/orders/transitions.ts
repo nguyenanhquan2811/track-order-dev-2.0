@@ -34,7 +34,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.PREPARING, OrderStatus.NO_STOCK],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
 
@@ -49,7 +49,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.PREPARING],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
 
@@ -64,7 +64,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.PREPARED, OrderStatus.NO_STOCK],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
     ],
@@ -74,7 +74,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.DELIVERING, OrderStatus.NO_STOCK],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
     ],
@@ -84,7 +84,7 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.DELIVERED, OrderStatus.PREPARED],
         },
         {
-            requiredPermissions: [PERMISSIONS.ORDER.UPDATE_STATUS],
+            requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
     ],
@@ -94,6 +94,10 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
     [OrderStatus.CANCELLED]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.CREATE],
+            allowedStatuses: [OrderStatus.CREATED],
+        },
+        {
+            requiredPermissions: [PERMISSIONS.ORDER.REOPEN],
             allowedStatuses: [OrderStatus.CREATED],
         },
     ],
