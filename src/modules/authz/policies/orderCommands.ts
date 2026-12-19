@@ -129,7 +129,7 @@ export function authorizeOrderStatusTransition(
   }
 
   if (toStatus === "CANCELLED") {
-    if (!hasPermission(actor, PERMISSIONS.ORDER.UPDATE_STATUS)) {
+    if (!hasPermission(actor, PERMISSIONS.ORDER.CANCEL)) {
       return { allowed: false, reason: "Bạn không có quyền hủy đơn hàng này." };
     }
     return { allowed: true };
@@ -138,8 +138,9 @@ export function authorizeOrderStatusTransition(
   if (order.orderStatus === "CANCELLED" && toStatus === "CREATED") {
     return (
       (hasPermission(actor, PERMISSIONS.ORDER.CREATE) && actor.id === order.createdById) ||
-      hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR) ||
-      hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)
+      (hasPermission(actor, PERMISSIONS.ORDER.REOPEN) &&
+        (actor.id === order.createdById || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR) ||
+          hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)))
     )
       ? { allowed: true }
       : { allowed: false, reason: "Bạn không có quyền mở lại đơn hàng này." };

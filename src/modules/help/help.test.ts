@@ -70,7 +70,8 @@ describe("help authorization and content projection", () => {
   it("requires the screen entry permissions as well as action permissions", () => {
     expect(slugs(actor([P.PAYMENT.APPROVE]))).not.toContain("duyet-thanh-toan");
     expect(slugs(actor([P.USER.UPDATE]))).not.toContain("nguoi-dung");
-    expect(slugs(actor([P.ORDER.UPDATE_STATUS, P.ORDER.VIEW_DETAIL]))).toContain("huy-don");
+    expect(slugs(actor([P.ORDER.UPDATE_STATUS, P.ORDER.VIEW_DETAIL]))).not.toContain("huy-don");
+    expect(slugs(actor([P.ORDER.CANCEL, P.ORDER.VIEW_DETAIL]))).toContain("huy-don");
     expect(slugs(actor([P.ORDER.UPDATE_STATUS, P.ORDER.VIEW_DETAIL]))).not.toContain("soan-hang");
   });
   it("does not expose linking from transaction view alone", () => {

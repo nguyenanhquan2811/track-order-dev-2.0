@@ -12,7 +12,7 @@ describe("Order Transitions", () => {
         );
         expect(transitions).toContain(OrderStatus.PREPARING);
         expect(transitions).toContain(OrderStatus.NO_STOCK);
-        expect(transitions).toContain(OrderStatus.CANCELLED);
+        expect(transitions).not.toContain(OrderStatus.CANCELLED);
     });
 
     it("documents allowed transitions for NO_STOCK status", () => {
@@ -22,7 +22,7 @@ describe("Order Transitions", () => {
             [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR]
         );
         expect(transitions).toContain(OrderStatus.PREPARING);
-        expect(transitions).toContain(OrderStatus.CANCELLED);
+        expect(transitions).not.toContain(OrderStatus.CANCELLED);
     });
 
     it("does not bypass permissions for SELF_PICKUP orders", () => {
@@ -32,6 +32,13 @@ describe("Order Transitions", () => {
             OrderStatus.PREPARED,
             OrderDelivery.SELF_PICKUP,
             [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_DELIVERY]
-        )).toEqual([OrderStatus.DELIVERED, OrderStatus.NO_STOCK, OrderStatus.CANCELLED]);
+        )).toEqual([OrderStatus.DELIVERED, OrderStatus.NO_STOCK]);
+    });
+
+    it("uses a distinct grant for cancellation, without enabling other transitions", () => {
+        expect(getAllowedTransitions(OrderStatus.DELIVERING, OrderDelivery.DELIVERY, [PERMISSIONS.ORDER.CANCEL]))
+            .toEqual([OrderStatus.CANCELLED]);
+        expect(getAllowedTransitions(OrderStatus.DELIVERED, OrderDelivery.DELIVERY, [PERMISSIONS.ORDER.CANCEL]))
+            .toEqual([]);
     });
 });

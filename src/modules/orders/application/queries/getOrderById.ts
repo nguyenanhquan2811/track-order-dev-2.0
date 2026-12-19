@@ -20,16 +20,18 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
       createdById: actor.id,
       deliveryPersonId: actor.id,
     }).allowed;
+    // Full detail scope compiles to {}. Prisma drops {} inside OR instead of
+    // treating it as a match-all branch, which would narrow managers to the delivery queue.
+    const visibleOrders = canUseDeliveryDetail && Object.keys(detailScope).length > 0 ? {
+      OR: [
+        detailScope,
+        { deliveryPersonId: actor.id },
+        { deliveryPersonId: null, orderStatus: { notIn: ["DELIVERED", "CANCELLED", "DELIVERING"] } },
+      ],
+    } : detailScope;
     const order = await prisma.order.findFirst({
     where: {
-      AND: [
-        { id: orderId },
-        canUseDeliveryDetail ? { OR: [
-          detailScope,
-          { deliveryPersonId: actor.id },
-          { deliveryPersonId: null, orderStatus: { notIn: ["DELIVERED", "CANCELLED", "DELIVERING"] } },
-        ] } : detailScope,
-      ],
+      AND: [{ id: orderId }, visibleOrders],
     },
 
     include: {

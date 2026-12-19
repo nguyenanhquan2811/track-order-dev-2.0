@@ -365,8 +365,8 @@ export const HELP_ARTICLES: readonly Article[] = [
       id: "reopen",
       title: "Mở lại",
       steps: [
-        "Mở chi tiết đơn đang **Huỷ đơn** thuộc phạm vi được phép của bạn.",
-        "Trong **Hành động chuyển trạng thái**, chọn **Đã tạo đơn** để mở lại.",
+        "Ở **Đơn hàng**, mở **Bộ lọc nâng cao** → chọn trạng thái **Huỷ đơn** và áp dụng. Có thể tìm thêm theo mã đơn.",
+        "Mở chi tiết đơn, vào **Thao tác đơn hàng** (hoặc **Thao tác khác**) và chọn **Mở lại đơn** để đưa đơn về **Đã tạo đơn**.",
         "Kiểm tra lại thông tin giao nhận và thanh toán trước khi tiếp tục soạn hàng."
       ],
       note: "**Tiền mặt** và **Đã thanh toán** được giữ nguyên khi mở lại. Các trạng thái thanh toán khác trở về **Chưa thanh toán**; app có thể tạo lại yêu cầu thanh toán nếu đủ điều kiện."

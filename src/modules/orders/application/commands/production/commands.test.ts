@@ -24,7 +24,7 @@ vi.mock("@/modules/payments/publicRealtime", () => ({ publishCommittedPublicPaym
 const P = PERMISSIONS.PRODUCTION;
 const O = PERMISSIONS.ORDER;
 const actor = (id: number, roleSlug: string, permissions: string[]): Actor => ({ id, name: roleSlug, roleSlug, permissions, isActive: true, roleId: 1, phone: "" });
-const coordinator = actor(1, "coordinator", [P.VIEW, P.MARK_NO_STOCK, P.START_CUTTING, P.FINISH_CUTTING, O.VIEW_DETAIL, O.VIEW_ENTIRE, O.UPDATE_STATUS, O.UPDATE_INFOR, O.UPDATE_DELIVERY]);
+const coordinator = actor(1, "coordinator", [P.VIEW, P.MARK_NO_STOCK, P.START_CUTTING, P.FINISH_CUTTING, O.VIEW_DETAIL, O.VIEW_ENTIRE, O.UPDATE_STATUS, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.CANCEL, O.REOPEN]);
 const sales = actor(2, "sales", [P.VIEW, P.CREATE_CUT_ORDER]);
 const procurement = actor(3, "procurement", [P.VIEW, P.CREATE_SUPPLIER, P.CONFIRM_SUPPLIER_ORDER, P.START_PULLING]);
 const warehouse = actor(4, "warehouse", [P.VIEW, P.CONFIRM_WAREHOUSE_RECEIPT]);
