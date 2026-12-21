@@ -87,8 +87,12 @@ function getNotificationTheme(item: NotificationItem): {
     };
   }
 
-  // Đã soạn xong
-  if (item.toStatus === OrderStatus.PREPARED) {
+  // Đã soạn xong / Đã có hàng / Đã nhập kho
+  if (
+    item.toStatus === OrderStatus.PREPARED ||
+    item.toStatus === OrderStatus.STOCK_READY ||
+    item.toStatus === OrderStatus.WAREHOUSE_RECEIVED
+  ) {
     return {
       icon: <Package size={18} />,
       themeClass: styles.themePrepared,
@@ -96,10 +100,16 @@ function getNotificationTheme(item: NotificationItem): {
     };
   }
 
-  // Đang soạn
-  if (item.toStatus === OrderStatus.PREPARING) {
+  // Đang soạn / Lệnh cắt / Đã đặt NCC / Đang kéo
+  if (
+    item.toStatus === OrderStatus.PREPARING ||
+    item.toStatus === OrderStatus.CUT_ORDER_CREATED ||
+    item.toStatus === OrderStatus.SUPPLIER_ORDERED ||
+    item.toStatus === OrderStatus.PULLING ||
+    item.eventCode === "order.production.cut_order_created"
+  ) {
     return {
-      icon: <Package size={18} />,
+      icon: item.toStatus === OrderStatus.PULLING ? <Truck size={18} /> : <Package size={18} />,
       themeClass: styles.themeWarning,
       barClass: styles.barWarning,
     };

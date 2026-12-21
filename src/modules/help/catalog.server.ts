@@ -93,13 +93,13 @@ export const HELP_ARTICLES: readonly Article[] = [
         id: "status",
         title: "Các trạng thái trên đơn",
         paragraphs: [
-          "**Đã tạo đơn**: đơn đã được ghi nhận.",
-          "**Đang soạn**: đang chuẩn bị hàng; nếu đơn thiếu hàng, việc tiếp tục xử lý theo quy trình sản xuất và lệnh cắt.",
-          "**Đã soạn**: đã chuẩn bị xong, chưa có nghĩa đã giao. Nếu có lệnh cắt, trạng thái này chỉ xuất hiện sau khi xác nhận đã cắt.",
-          "**Đang giao**: đang thực hiện vận chuyển.",
-          "**Đã giao**: đã xác nhận hoàn thành giao nhận. Đơn **Khách lấy** đi từ **Đã soạn** sang **Đã giao**, bỏ qua **Đang giao**.",
-          "**Chưa có hàng**: đơn cần xử lý qua quy trình sản xuất; đây không phải trạng thái để chuyển thẳng sang **Đang soạn**.",
-          "**Huỷ đơn**: đã dừng xử lý; khác với xóa đơn hoặc hủy nhận giao."
+          "**Đã tạo**: đơn mới được ghi nhận, chờ kiểm tra hàng hoặc bắt đầu soạn.",
+          "**Chưa có hàng → Lệnh cắt → Đã đặt NCC → Đang kéo → Đã nhập kho → Đã có hàng**: luồng trạng thái đơn hàng chính thức cho đơn thiếu hàng. Ở bước **Đã nhập kho**, Kho cần tải tối thiểu 1 ảnh chứng từ để hệ thống thông báo cho Điều phối xác nhận **Đã có hàng**.",
+          "**Đang soạn**: Điều phối bấm **Bắt đầu soạn** từ **Đã tạo** hoặc **Đã có hàng** (đồng thời đóng hồ sơ đợt cắt đang mở).",
+          "**Đã soạn**: đã chuẩn bị xong, sẵn sàng giao nhận (vẫn có đường lùi dự phòng về **Chưa có hàng** để mở đợt lệnh cắt tiếp theo nếu phát hiện thiếu).",
+          "**Đang giao**: tài xế được chỉ định đang vận chuyển hàng.",
+          "**Đã giao**: đã xác nhận hoàn thành giao nhận. Đơn **Khách lấy** đi thẳng từ **Đã soạn** sang **Đã giao**, bỏ qua **Đang giao**.",
+          "**Đã hủy**: đã dừng xử lý; khác với xóa đơn hoặc nút **Huỷ giao hàng** (trả đơn từ **Đang giao** về **Đã soạn**)."
         ]
       },
       {
@@ -294,20 +294,20 @@ export const HELP_ARTICLES: readonly Article[] = [
         title: "Đơn Vận chuyển",
         steps: [
           "Khi đơn **Đã soạn**, kiểm tra đủ địa chỉ giao hàng, thông tin xe và người phụ trách giao hàng.",
-          "Trong **Ảnh minh chứng**, tải vào nhóm **Ảnh trước khi giao (bắt buộc trước ĐANG GIAO)** và đợi ảnh lưu thành công.",
-          "Chọn **Đang giao**.",
-          "Khách ký ngang và chọn **Xác nhận**. Nhân viên ghi tên người nhận, chụp ảnh sau giao rồi chọn **Hoàn tất giao hàng**. Nếu dùng **Phiếu giấy**, tải ảnh phiếu đã ký và ảnh sau giao.",
+          "Trong **Ảnh minh chứng**, tải **Ảnh trước khi giao** và đợi ảnh lưu thành công.",
+          "Chọn **Bắt đầu giao hàng** để chuyển đơn sang **Đang giao**.",
+          "Khách ký ngang trên màn hình và chọn **Xác nhận**. Nhân viên ghi tên người nhận, chụp ảnh sau giao rồi chọn **Hoàn tất giao hàng**. Nếu dùng **Phiếu giấy**, tải ảnh phiếu đã ký và ảnh sau giao.",
           "Từ bước ảnh, **Quay lại** giữ nét ký. Chọn **Ký lại** để xóa và ký mới. Khi mạng lỗi, giữ nguyên màn hình để thử lại."
         ],
-        note: "Nếu cần quay về **Đã soạn** từ **Đang giao**, dùng nút trạng thái được app cung cấp và ghi rõ lý do."
+        note: "Nếu cần hủy chuyến giao hiện tại để điều phối lại, dùng thao tác **Huỷ giao hàng** để trả đơn từ **Đang giao** về **Đã soạn**."
       },
       {
         id: "pickup",
         title: "Đơn Khách lấy",
         steps: [
           "Khi đơn **Đã soạn**, kiểm tra bạn là người phụ trách trên đơn.",
-          "Trong **Ảnh minh chứng**, tải vào nhóm **Ảnh sau khi giao (bắt buộc trước ĐÃ GIAO)** và đợi ảnh lưu thành công.",
-          "Chọn **Đã giao**, đọc hộp xác nhận hoàn thành và xác nhận khi thông tin đã đúng."
+          "Trong thao tác **Bàn giao cho khách**, tải **Ảnh sau khi giao** và đợi ảnh lưu thành công.",
+          "Chọn **Xác nhận đã giao** để hoàn tất bàn giao."
         ],
         note: "**Khách lấy** chuyển thẳng từ **Đã soạn** sang **Đã giao**, không qua bước **Đang giao** và không bắt buộc ảnh biên nhận hay ảnh trước khi giao."
       }
@@ -342,17 +342,17 @@ export const HELP_ARTICLES: readonly Article[] = [
     category: "orders",
     audience: "cancel",
     title: "Hủy đơn hàng",
-    summary: "Dừng xử lý một đơn bằng trạng thái Huỷ đơn.",
+    summary: "Dừng xử lý một đơn bằng trạng thái Đã hủy.",
     sections: [{
       id: "cancel",
       noteKind: "warning",
       title: "Hủy đơn",
       steps: [
         "Mở đúng đơn, kiểm tra mã đơn và trạng thái hiện tại.",
-        "Nhập lý do vào **Ghi chú cập nhật đơn hàng** rồi chọn **Huỷ đơn** nếu nút này đang hiển thị.",
-        "Kiểm tra trạng thái đã đổi thành **Huỷ đơn**."
+        "Chọn thao tác **Hủy đơn**, nhập lý do vào ghi chú cập nhật (nếu có) và xác nhận.",
+        "Kiểm tra trạng thái đã đổi thành **Đã hủy**."
       ],
-      note: "Hủy đơn đóng yêu cầu thanh toán đang hoạt động. Thao tác này không phải hoàn tiền ngân hàng. Đơn đã **Đã giao** không có bước chuyển sang **Huỷ đơn**."
+      note: "Hủy đơn đóng yêu cầu thanh toán và hồ sơ sản xuất đang hoạt động. Thao tác này không phải hoàn tiền ngân hàng. Đơn đã **Đã giao** không có bước chuyển sang **Đã hủy**."
     }],
   },
   {
@@ -360,7 +360,7 @@ export const HELP_ARTICLES: readonly Article[] = [
     category: "orders",
     audience: "reopen",
     title: "Mở lại đơn đã hủy",
-    summary: "Tiếp tục xử lý từ Đã tạo đơn và kiểm tra lại thanh toán.",
+    summary: "Tiếp tục xử lý từ Đã tạo và kiểm tra lại thanh toán.",
     sections: [{
       id: "reopen",
       title: "Mở lại",

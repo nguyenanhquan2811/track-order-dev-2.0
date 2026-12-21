@@ -20,13 +20,14 @@ const m = vi.hoisted(() => ({
   compress: vi.fn(),
   advance: vi.fn(), reserve: vi.fn(), find: vi.fn(), claim: vi.fn(), save: vi.fn(), list: vi.fn(),
   consume: vi.fn(), discard: vi.fn(), claimCleanup: vi.fn(), forget: vi.fn(), remove: vi.fn(), privateStorage: vi.fn(),
+  prepareNotifications: vi.fn(),
 }));
 vi.mock("@/infrastructure/db", () => ({ prisma: { $transaction: m.tx } }));
 vi.mock("@/infrastructure/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 vi.mock("@/modules/authz", () => ({ requireActor: m.actor, AuthorizationError: class extends Error {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../../mutationSupport", () => ({ publishCommittedOrderMutation: vi.fn() }));
-vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: vi.fn() }));
+vi.mock("@/modules/notifications/persistence/prepareNotifications", () => ({ prepareOrderNotifications: m.prepareNotifications }));
 vi.mock("../../../../server/productionReceiptStorage", async (actual) => ({
   ...await actual<typeof import("../../../../server/productionReceiptStorage")>(),
   prepareReceiptUpload: m.prepare, verifyReceiptObject: m.verify, deleteReceiptObject: m.remove,
@@ -56,7 +57,7 @@ const reservation = { evidenceId, kind: "GOODS" as const, sizeBytes: 3, mimeType
 const path = `101/GOODS-${evidenceId}`;
 const storageTicket = { path, token: "fixture-only", bucket: "production-receipts" };
 const verified = { evidenceId, kind: "GOODS", status: "VERIFIED" };
-const order = { id: 101, orderStatus: OrderStatus.NO_STOCK, version: 10, createdById: 2, deliveryPersonId: null };
+const order = { id: 101, orderStatus: OrderStatus.PULLING, version: 10, createdById: 2, deliveryPersonId: null };
 const active = { id: scope.case.caseId, orderId: 101, cycle: 1, version: 3, stage: "PULLING", closedAt: null };
 let currentOrder: typeof order;
 let currentCase: typeof active | null;
@@ -306,21 +307,17 @@ describe("private production receipt actions", () => {
           marks.push("audit");
           if (auditFails) throw new Error("fixture audit failure");
         } },
+        orderStatusLog: { create: () => ({ id: 1 }) },
       };
       const result = await callback(apply);
       currentOrder = draftOrder;
       currentCase = draftCase;
       return result;
     });
-    m.consume.mockImplementationOnce(async () => { marks.push("verify:one"); return ["GOODS"]; });
-    await expect(confirmProductionReceiptAction(scope)).resolves.toMatchObject({ success: false, error: { code: "RECEIPT_EVIDENCE_REQUIRED" } });
-    expect(marks).toEqual(["order CAS", "verify:one"]);
-    expect(currentOrder.version).toBe(scope.orderVersion);
-    expect(currentCase?.stage).toBe("PULLING");
+    m.prepareNotifications.mockResolvedValue({ recipients: [], pushDeliveryIds: [] });
 
-    // A duplicate-only set is rejected by the real SQL fixture and yields no
-    // proof kinds to B2b, which must roll back its tentative CAS before audit.
-    marks.length = 0;
+    // An empty or duplicate-rejected set yields no proof kinds to B2b,
+    // which must roll back its tentative CAS before audit.
     m.consume.mockImplementationOnce(async () => { marks.push("verify:none"); return []; });
     await expect(confirmProductionReceiptAction(scope)).resolves.toMatchObject({ success: false, error: { code: "RECEIPT_EVIDENCE_REQUIRED" } });
     expect(marks).toEqual(["order CAS", "verify:none"]);
@@ -330,23 +327,23 @@ describe("private production receipt actions", () => {
     marks.length = 0;
     m.consume.mockImplementation(async (_transaction, b) => {
       expect(b).toEqual(bound);
-      marks.push("verify:both");
-      return ["GOODS", "DELIVERY_NOTE"];
+      marks.push("verify:one");
+      return ["GOODS"];
     });
     auditFails = true;
     await expect(confirmProductionReceiptAction(scope)).resolves.toMatchObject({ success: false });
-    expect(marks).toEqual(["order CAS", "verify:both", "case CAS", "audit"]);
+    expect(marks).toEqual(["order CAS", "verify:one", "case CAS", "audit"]);
     expect(currentOrder.version).toBe(scope.orderVersion);
     expect(currentCase?.stage).toBe("PULLING");
 
     auditFails = false;
     marks.length = 0;
     await expect(confirmProductionReceiptAction(scope)).resolves.toMatchObject({
-      success: true, data: { stage: "WAREHOUSE_RECEIVED", orderVersion: 11, caseVersion: 4 },
+      success: true, data: { stage: "WAREHOUSE_RECEIVED", orderStatus: "WAREHOUSE_RECEIVED", orderVersion: 11, caseVersion: 4 },
     });
-    expect(marks).toEqual(["order CAS", "verify:both", "case CAS", "audit"]);
+    expect(marks).toEqual(["order CAS", "verify:one", "case CAS", "audit"]);
     await expect(confirmProductionReceiptAction(scope)).resolves.toMatchObject({ success: false, error: { code: "VERSION_CONFLICT" } });
-    expect(m.consume).toHaveBeenCalledTimes(4);
+    expect(m.consume).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -16,8 +16,7 @@ export const productionAdvanceSchema = z.discriminatedUnion("action", [
   z.object({ ...active, action: z.literal("CONFIRM_SUPPLIER_ORDER"), supplierId: entityId }).strict(),
   z.object({ ...active, action: z.literal("START_PULLING") }).strict(),
   z.object({ ...active, action: z.literal("CONFIRM_WAREHOUSE_RECEIPT") }).strict(),
-  z.object({ ...active, action: z.literal("START_CUTTING") }).strict(),
-  z.object({ ...active, action: z.literal("FINISH_CUTTING") }).strict(),
+  z.object({ ...active, action: z.literal("CONFIRM_STOCK_READY") }).strict(),
 ]);
 
 export const createProductionSupplierSchema = z.object({ name: z.string().trim().min(1).max(255) }).strict();

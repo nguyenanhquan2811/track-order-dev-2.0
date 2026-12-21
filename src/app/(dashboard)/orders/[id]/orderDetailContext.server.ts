@@ -27,7 +27,7 @@ import {
   type OrderActionTask,
 } from "@/modules/orders/domain/orderDetailActions";
 import { loadOrderProduction, loadProductionSupplierCatalog, type ProductionSearchParams, type SupplierCatalog } from "../production/productionPageData";
-import { getProductionOrderPresentation, productionStageLabel } from "../production/productionPresentation";
+import { getProductionOrderPresentation } from "../production/productionPresentation";
 import { dashboardReturn } from "../../dashboardLocation";
 import { taskReturn } from "../../taskLocation";
 import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
@@ -35,7 +35,7 @@ import type { ShipperOption } from "./DeliveryActions";
 import type { VehicleOption } from "@/modules/vehicles/types";
 
 type ProductionTaskAction = "CREATE_CUT_ORDER" | "CONFIRM_SUPPLIER_ORDER" | "START_PULLING"
-  | "RECEIPT_AND_CONFIRM" | "START_CUTTING" | "FINISH_CUTTING";
+  | "RECEIPT_AND_CONFIRM" | "CONFIRM_STOCK_READY";
 type ProductionTaskSelection =
   | { kind: "selected"; action: ProductionTaskAction }
   | { kind: "unavailable"; requestedTask: string };
@@ -57,8 +57,7 @@ function resolveProductionTaskSelection(raw: unknown, detail: Omit<ProductionDet
     supplier: { action: "CONFIRM_SUPPLIER_ORDER", allowed: ["CONFIRM_SUPPLIER_ORDER"] },
     pulling: { action: "START_PULLING", allowed: ["START_PULLING"] },
     stock: { action: "RECEIPT_AND_CONFIRM", allowed: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"] },
-    cutting_start: { action: "START_CUTTING", allowed: ["START_CUTTING"] },
-    cutting_finish: { action: "FINISH_CUTTING", allowed: ["FINISH_CUTTING"] },
+    stock_ready: { action: "CONFIRM_STOCK_READY", allowed: ["CONFIRM_STOCK_READY"] },
   };
   const requested = Object.hasOwn(tasks, raw) ? tasks[raw] : undefined;
   if (!requested || !requested.allowed.some((action) => detail.allowedActions.includes(action as never))) {
@@ -233,9 +232,7 @@ export async function loadOrderDetailContext(
     }).allowed;
   });
 
-  const canReturnToCutLabel =
-    productionPresentation.cutStage === "CUT" && order.orderStatus === OrderStatus.DELIVERING;
-  const statusLabels = canReturnToCutLabel ? { PREPARED: productionStageLabel.CUT } : undefined;
+  const statusLabels = undefined;
 
   const deliveryCapabilities: OrderDeliveryCapabilities = {
     canEditAddress: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE, order).allowed,
@@ -368,7 +365,6 @@ export async function loadOrderDetailContext(
     vehicleInfo: order.vehicleInfo,
     paymentStatus: order.paymentStatus,
     allowedTransitions,
-    cutStage: productionPresentation.cutStage,
     canMarkNoStock,
     productionAllowedActions: productionDetail?.allowedActions ?? [],
     deliveryCapabilities,
@@ -382,7 +378,7 @@ export async function loadOrderDetailContext(
     photoUploadCapabilities,
     savedPhotoTypes: [...new Set(order.photos.map((p) => p.photoType))],
   }).filter((task) => !dashboardTarget || task.id !== "dispatch" || (order.orderStatus === OrderStatus.PREPARED &&
-    (order.activeProductionStage === null || order.activeProductionStage === "CUT")));
+    order.activeProductionStage === null));
 
   const requestedTask =
     typeof resolvedSearchParams.task === "string" ? resolvedSearchParams.task : undefined;

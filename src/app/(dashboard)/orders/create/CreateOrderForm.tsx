@@ -8,7 +8,7 @@ import { createOrderSchema } from "@/modules/orders/schema";
 import { OrderType, OrderDelivery, PaymentStatus, PhotoType } from "@prisma/client";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import { Camera, Upload, Loader2 } from "lucide-react";
-import Link from "next/link";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import Image from "next/image";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
@@ -601,9 +601,9 @@ export default function CreateOrderForm({
 
             {/* Actions */}
             <div className={styles.actions}>
-                <Link href="/orders" className={styles.cancelBtn} prefetch={false}>
+                <ReturnLink href="/orders" className={styles.cancelBtn} prefetch={false}>
                     Hủy bỏ
-                </Link>
+                </ReturnLink>
                 <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>
                     {isSubmitting ? "Đang tạo đơn..." : "Tạo đơn hàng"}
                 </button>

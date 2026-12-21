@@ -7,15 +7,27 @@ import { logger } from "@/infrastructure/logger";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { AuthorizationError, requireActor } from "@/modules/authz";
-import { deriveCutOrderCreatedEvent } from "@/modules/notifications/events/productionEvents";
+import { deriveProductionStatusEvent } from "@/modules/notifications/events/productionEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
-import { decideProductionTransition, type ProductionReceiptKind, type ProductionStage } from "../../../domain/productionStateMachine";
+import {
+  decideProductionTransition,
+  PRODUCTION_STAGE_ORDER_STATUS,
+  type ProductionReceiptKind,
+  type ProductionStage,
+} from "../../../domain/productionStateMachine";
 import { isValidStatusTransition } from "../../../domain/orderStateMachine";
 import { orderErrors, orderResult, type OrderOperationResult } from "../../../domain/types";
 import { compareAndSwapOrder, lockOrderForMutation } from "../orderMutationConcurrency";
 import { publishCommittedOrderMutation } from "../mutationSupport";
 import { createProductionSupplierSchema, productionAdvanceSchema } from "./input";
-import { openProductionCase, productionRecord, ProductionRollbackError, readActiveProductionCase, recordOrderStatusChange, updateProductionCase } from "./lifecycle";
+import {
+  openProductionCase,
+  productionRecord,
+  ProductionRollbackError,
+  readActiveProductionCase,
+  recordOrderStatusChange,
+  updateProductionCase,
+} from "./lifecycle";
 
 const P = BUSINESS_ACTIONS.PRODUCTION;
 
@@ -25,6 +37,7 @@ type ProductionAdvanceResult = {
   cycle: number;
   caseVersion: number;
   stage: ProductionStage;
+  orderStatus: OrderStatus;
 };
 
 /** Internal C1 seam, never passed to a Server Action. Bind verified artifacts to
@@ -37,7 +50,18 @@ export type VerifyProductionReceipt = (
   snapshot: Readonly<{ actorId: number; orderId: number; caseId: string; cycle: number; caseVersion: number; orderVersion: number }>,
 ) => Promise<readonly ProductionReceiptKind[]>;
 
-const evidenceRequired = { code: "RECEIPT_EVIDENCE_REQUIRED", message: "Cần xác minh ảnh hàng hóa và ảnh phiếu giao hàng trước khi xác nhận nhập kho." };
+const evidenceRequired = {
+  code: "RECEIPT_EVIDENCE_REQUIRED",
+  message: "Cần tải lên và xác minh tối thiểu 1 ảnh chứng từ trước khi xác nhận nhập kho.",
+};
+
+const NEXT_STAGE_FOR_ACTION = {
+  CREATE_CUT_ORDER: "CUT_ORDER_CREATED",
+  CONFIRM_SUPPLIER_ORDER: "SUPPLIER_ORDERED",
+  START_PULLING: "PULLING",
+  CONFIRM_WAREHOUSE_RECEIPT: "WAREHOUSE_RECEIVED",
+  CONFIRM_STOCK_READY: "STOCK_READY",
+} as const satisfies Record<string, ProductionStage>;
 
 async function runProductionOperation<T>(label: string, execute: () => Promise<OrderOperationResult<T>>): Promise<OrderOperationResult<T>> {
   try {
@@ -73,14 +97,13 @@ export async function advanceProductionCommand(
         activeCase.id === data.case.caseId && activeCase.cycle === data.case.cycle && activeCase.version === data.case.caseVersion
       );
       if (!decision.allowed) {
-        // A replay may have become out-of-stage. Only acknowledge stale versions for records this actor may already see.
         if (!matches && decision.reasonCode === "OUT_OF_SCOPE" && authorizeBusinessAction(actor, P.VIEW_DETAIL, { kind: "record", record }).allowed) {
           return orderResult.failure(orderErrors.versionConflict());
         }
         return orderResult.failure(orderErrors.forbidden());
       }
       if (!matches) return orderResult.failure(orderErrors.versionConflict());
-      // Scope may be authorized for a missing case only on explicit legacy NO_STOCK initialization.
+      // Scope may be authorized without an activeCase when creating cycle 2+ after a rollback to NO_STOCK (or legacy NO_STOCK).
       if (!activeCase && (data.action !== "CREATE_CUT_ORDER" || order.orderStatus !== OrderStatus.NO_STOCK)) {
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
@@ -92,16 +115,18 @@ export async function advanceProductionCommand(
         supplierId = supplier.id;
       }
       if (data.action === "CONFIRM_WAREHOUSE_RECEIPT" && !verifyReceipt) return orderResult.failure(evidenceRequired);
-      const statusMapping = data.action === "START_CUTTING" ? OrderStatus.PREPARING
-        : data.action === "FINISH_CUTTING" ? OrderStatus.PREPARED : undefined;
-      if (statusMapping && !isValidStatusTransition(order.orderStatus, statusMapping, order.orderDelivery)) {
+
+      const expectedNextStage = NEXT_STAGE_FOR_ACTION[data.action];
+      const nextOrderStatus = PRODUCTION_STAGE_ORDER_STATUS[expectedNextStage];
+      if (!isValidStatusTransition(order.orderStatus, nextOrderStatus, order.orderDelivery)) {
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
 
-      // Validate ordinary transitions before any write; the verifier path below can consume verified receipts in the same tx.
       const candidate = decideProductionTransition({ stage, action: data.action, supplierId });
-      if (!candidate.ok && candidate.reason !== "RECEIPT_EVIDENCE_REQUIRED") return orderResult.failure(orderErrors.invalidStatusTransition());
-      if (!await compareAndSwapOrder(tx, order, statusMapping ? { orderStatus: statusMapping } : {})) {
+      if (!candidate.ok && candidate.reason !== "RECEIPT_EVIDENCE_REQUIRED") {
+        return orderResult.failure(orderErrors.invalidStatusTransition());
+      }
+      if (!await compareAndSwapOrder(tx, order, { orderStatus: nextOrderStatus })) {
         return orderResult.failure(orderErrors.versionConflict());
       }
 
@@ -113,7 +138,11 @@ export async function advanceProductionCommand(
         });
         next = decideProductionTransition({ stage, action: data.action, verifiedReceiptKinds });
       }
-      if (!next.ok) throw new ProductionRollbackError(next.reason === "RECEIPT_EVIDENCE_REQUIRED" ? evidenceRequired : orderErrors.invalidStatusTransition());
+      if (!next.ok) {
+        throw new ProductionRollbackError(
+          next.reason === "RECEIPT_EVIDENCE_REQUIRED" ? evidenceRequired : orderErrors.invalidStatusTransition(),
+        );
+      }
 
       const change = {
         stage: next.stage,
@@ -124,44 +153,70 @@ export async function advanceProductionCommand(
       const saved = activeCase
         ? await updateProductionCase(tx, activeCase, change, event)
         : await openProductionCase(tx, { orderId: order.id, ...change }, event);
-      const log = statusMapping ? await recordOrderStatusChange(tx, order, statusMapping, actor.id) : undefined;
-      if (data.action === "CREATE_CUT_ORDER") {
-        const productionRecord = {
-          ...record,
-          activeCase: {
-            id: saved.id, orderId: order.id, cycle: saved.cycle, stage: next.stage, closedAt: null,
-          },
-        };
-        // Same transaction as CAS and audit. The existing worker drains outbox;
-        // no new global order broadcast for this production-only step.
-        await prepareOrderNotifications(tx, [deriveCutOrderCreatedEvent(productionRecord, order.orderCode, actor)]);
-      }
+
+      const log = await recordOrderStatusChange(tx, order, next.orderStatus, actor.id);
+      const updatedRecord = {
+        ...record,
+        orderStatus: next.orderStatus,
+        activeCase: {
+          id: saved.id,
+          orderId: order.id,
+          cycle: saved.cycle,
+          stage: next.stage,
+          closedAt: null,
+        },
+      };
+      const notificationBatch = await prepareOrderNotifications(tx, [
+        deriveProductionStatusEvent({
+          productionRecord: updatedRecord,
+          orderCode: order.orderCode,
+          toStatus: next.orderStatus,
+          toPayment: order.paymentStatus,
+          actor: { id: actor.id, name: actor.name },
+          logId: log.id,
+        }),
+      ]);
+
       return orderResult.success({
-        result: { orderVersion: order.version + 1, caseId: saved.id, cycle: saved.cycle, caseVersion: saved.version, stage: next.stage },
-        order, log,
+        result: {
+          orderVersion: order.version + 1,
+          caseId: saved.id,
+          cycle: saved.cycle,
+          caseVersion: saved.version,
+          stage: next.stage,
+          orderStatus: next.orderStatus,
+        },
+        mutation: {
+          orderId: order.id,
+          orderCode: order.orderCode,
+          createdById: order.createdById,
+          logId: log.id,
+          typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+          recipients: notificationBatch.recipients,
+          pushDeliveryIds: notificationBatch.pushDeliveryIds,
+          version: order.version + 1,
+        },
       });
     });
     if (!committed.success) return committed;
 
-    const { result, order, log } = committed.data;
+    const { result, mutation } = committed.data;
     try {
-      if (log) {
-        // Normal order refresh only. No new inbox events or misleading "soạn" push.
-        publishCommittedOrderMutation(actor, {
-          orderId: order.id, orderCode: order.orderCode, createdById: order.createdById,
-          logId: log.id, typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
-          recipients: [], pushDeliveryIds: [], version: result.orderVersion,
-        });
-        revalidatePath("/orders");
-      }
-      revalidatePath(`/orders/${order.id}`);
-      revalidatePath(`/orders/${order.id}/edit`);
+      publishCommittedOrderMutation(actor, mutation);
+      revalidatePath("/");
+      revalidatePath("/orders");
+      revalidatePath("/tasks");
+      revalidatePath(`/orders/${mutation.orderId}`);
+      revalidatePath(`/orders/${mutation.orderId}/edit`);
       revalidatePath("/orders/production");
       revalidatePath(`/orders/production/${result.caseId}`);
     } catch (error) {
-      logger.error("Production changed but post-commit refresh failed", { orderId: order.id, errorType: error instanceof Error ? error.name : "UnknownError" });
+      logger.error("Production changed but post-commit refresh failed", {
+        orderId: mutation.orderId,
+        errorType: error instanceof Error ? error.name : "UnknownError",
+      });
     }
-    return orderResult.success(result, "Đã cập nhật tiến độ sản xuất.");
+    return orderResult.success(result, "Đã cập nhật trạng thái đơn hàng.");
   });
 }
 

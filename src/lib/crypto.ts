@@ -67,8 +67,10 @@ export function createRealtimeCredentials(
   const now = Math.floor(Date.now() / 1000);
   const expiresAt = now + REALTIME_TOKEN_TTL_SECONDS;
   const channelToken = computeChannelToken(userId);
-  const hasOrderView = permissions.includes('order:view');
-  const globalChannelToken = hasOrderView
+  const canReceiveGlobalOrderRefresh = permissions.some(
+    (code) => code === 'order:view' || code === 'order:view:detail' || code === 'production:view',
+  );
+  const globalChannelToken = canReceiveGlobalOrderRefresh
     ? computeGlobalChannelToken()
     : undefined;
 

@@ -73,12 +73,13 @@ describe("Production queue", () => {
     expect(getProductionQueue).not.toHaveBeenCalled();
   });
 
-  it("uses the cursor and scoped case IDs without fabricating pagination links", async () => {
+  it("uses the cursor and scoped case IDs with infinite scroll footer instead of next-page links", async () => {
     vi.mocked(getProductionQueue).mockResolvedValue({ items: [order], nextBeforeOrderId: 42 });
     const html = await queue({ beforeOrderId: "50" });
     expect(getProductionQueue).toHaveBeenCalledWith({ beforeOrderId: 50 });
     expect(html).toContain(`href="${route}?returnTo=${encodeURIComponent('/orders/production?beforeOrderId=50#order-42')}"`);
-    expect(html).toContain('href="/orders/production?beforeOrderId=42"');
+    expect(html).not.toContain('href="/orders/production?beforeOrderId=42"');
+    expect(html).toContain("Đang tải thêm hàng chờ…");
     expect(html).toContain("Về trang đầu");
   });
 
@@ -86,7 +87,8 @@ describe("Production queue", () => {
     vi.mocked(getProductionQueue).mockResolvedValue({ items: [{ ...order, case: null }], nextBeforeOrderId: 42 });
     const html = await queue({ beforeOrderId: "50", q: "fixture" });
     expect(html).toContain(`/orders/42?returnTo=${encodeURIComponent('/orders/production?beforeOrderId=50&q=fixture#order-42')}`);
-    expect(html).toContain("beforeOrderId=42&amp;q=fixture");
+    expect(html).toContain('href="/orders/production?q=fixture"');
+    expect(html).toContain("Đang tải thêm hàng chờ…");
     expect(await queue({ q: "absent" })).toContain("Không có mã đơn khớp");
   });
 
@@ -171,8 +173,8 @@ describe("Scoped order and supplier catalog UI", () => {
     }] });
     const html = await detail();
     expect(html).toContain("Lịch sử cập nhật (Timeline)");
-    expect(html).toContain("Chưa có hàng ➜ Đã lên lệnh cắt");
-    expect(html).toContain("Lượt 2 · Người cập nhật: <strong>Sales fixture</strong>");
+    expect(html).toContain("Chưa có hàng ➜ Lệnh cắt");
+    expect(html).toContain("Đợt 2 · Người cập nhật: <strong>Sales fixture</strong>");
   });
 
   it("renders no catalog or case data if scoped detail is not found", async () => {

@@ -1,23 +1,12 @@
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, Inbox, Scissors, ShieldAlert } from "lucide-react";
-import { getProductionCapabilities, getProductionQueue, type ProductionQueueItem } from "@/modules/orders/productionQueries";
+import { getProductionCapabilities, getProductionQueue } from "@/modules/orders/productionQueries";
 import type { ProductionSearchParams } from "./productionPageData";
 import { ProductionQueue } from "./ProductionQueue";
+import { nextProductionActionHint } from "./productionPresentation";
 import { queueHref, queuePath } from "./queueLocation";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import styles from "./production.module.css";
-
-
-function nextActionHint(actions: ProductionQueueItem["allowedActions"]): string | null {
-  if (actions.includes("CREATE_CUT_ORDER")) return "Cần lập lệnh cắt";
-  if (actions.includes("CONFIRM_SUPPLIER_ORDER")) return "Cần đặt NCC";
-  if (actions.includes("START_PULLING")) return "Cần kéo hàng";
-  if (actions.includes("CONFIRM_WAREHOUSE_RECEIPT") || actions.includes("UPLOAD_RECEIPT")) {
-    return "Cần chứng từ & nhập kho";
-  }
-  if (actions.includes("START_CUTTING")) return "Cần bắt đầu cắt";
-  if (actions.includes("FINISH_CUTTING")) return "Cần xác nhận đã cắt";
-  return null;
-}
 
 function QueueHeader() {
   return (
@@ -32,10 +21,10 @@ function QueueHeader() {
         </p>
       </div>
       <div className={styles.headerActions}>
-        <Link href="/orders" className={styles.secondaryBtn} prefetch={false}>
+        <ReturnLink href="/orders" className={styles.secondaryBtn} prefetch={false}>
           <ArrowLeft size={16} aria-hidden="true" />
           <span>Danh sách đơn hàng</span>
-        </Link>
+        </ReturnLink>
       </div>
     </header>
   );
@@ -111,7 +100,7 @@ export default async function ProductionQueuePage({ searchParams }: { searchPara
         next={result.nextBeforeOrderId} items={result.items.map(item => ({
           orderId: item.orderId, orderCode: item.orderCode, stage: item.stage,
           case: item.case && { caseId: item.case.caseId, cycle: item.case.cycle },
-          hint: nextActionHint(item.allowedActions),
+          hint: nextProductionActionHint(item.allowedActions),
         }))} />
     </main>
   );

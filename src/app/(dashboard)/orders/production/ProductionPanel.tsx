@@ -28,8 +28,7 @@ export type ProductionOnlyAction =
   | "CONFIRM_SUPPLIER_ORDER"
   | "START_PULLING"
   | "RECEIPT_AND_CONFIRM"
-  | "START_CUTTING"
-  | "FINISH_CUTTING";
+  | "CONFIRM_STOCK_READY";
 
 type Props = {
   detail: Omit<ProductionDetail, "history"> | null;
@@ -46,9 +45,8 @@ type Props = {
 const receiptKinds: readonly ReceiptKind[] = ["GOODS", "DELIVERY_NOTE"];
 const receiptLabels: Record<ReceiptKind, string> = { GOODS: "Ảnh hàng hóa", DELIVERY_NOTE: "Ảnh phiếu giao hàng" };
 const progressActions = [
-  ["START_PULLING", "Xác nhận đang kéo hàng"],
-  ["START_CUTTING", "Bắt đầu cắt"],
-  ["FINISH_CUTTING", "Xác nhận đã cắt"],
+  ["START_PULLING", "Xác nhận đang kéo"],
+  ["CONFIRM_STOCK_READY", "Xác nhận đã có hàng"],
 ] as const;
 
 async function readProofs(current: Parameters<typeof uploadProductionReceipt>[0]): Promise<ReceiptStatus> {
@@ -147,7 +145,7 @@ function ProductionPanelBody({
   };
   const selectedSupplier = supplier?.id ?? "";
   const receiptBusy = busy || receipt.state === "loading" || uploadingKind !== null || discarding !== null;
-  const hasBothProofs = receipt.state === "ready" && receiptKinds.every((kind) => receipt.proofs.some((p) => p.kind === kind && p.status === "VERIFIED"));
+  const hasEnoughProofs = receipt.state === "ready" && receipt.proofs.some((p) => p.status === "VERIFIED");
 
   const run = (action: typeof progressActions[number][0] | "CREATE_CUT_ORDER" | "CONFIRM_SUPPLIER_ORDER") => {
     if (!detail?.allowedActions.includes(action) || busy) return;
@@ -233,7 +231,7 @@ function ProductionPanelBody({
   };
 
   const confirmReceipt = () => {
-    if (!snapshot || !canConfirm || !hasBothProofs || receiptBusy || uploadInFlight.current || hasPendingUpload) return;
+    if (!snapshot || !canConfirm || !hasEnoughProofs || receiptBusy || uploadInFlight.current || hasPendingUpload) return;
     setError("");
     startTransition(async () => {
       try {
@@ -305,14 +303,14 @@ function ProductionPanelBody({
         <h2 id="production-title" className={styles.panelTitle}>Tiến độ hàng thiếu</h2>
         <div className={styles.stageSummaryRow}>
           <span className={`${styles.stagePill} ${stageClass}`}>{productionStageLabel[detail.stage]}</span>
-          {detail.case && <span className={styles.cycleBadge}>Lượt {detail.case.cycle}</span>}
+          {detail.case && <span className={styles.cycleBadge}>Đợt {detail.case.cycle}</span>}
         </div>
       </div>
     )}
     {onlyAction && (
       <div className={styles.stageSummaryRow}>
         <span className={`${styles.stagePill} ${stageClass}`}>{productionStageLabel[detail.stage]}</span>
-        {detail.case && <span className={styles.cycleBadge}>Lượt {detail.case.cycle}</span>}
+        {detail.case && <span className={styles.cycleBadge}>Đợt {detail.case.cycle}</span>}
       </div>
     )}
     {(detail.salesOrder || detail.cutOrderText || detail.requestedSlaText || detail.supplier) && (
@@ -450,10 +448,10 @@ function ProductionPanelBody({
         })}
         {receipt.state === "loading" && <p role="status" className={styles.statusBanner}>Đang tải trạng thái chứng từ…</p>}
         {receipt.state === "error" && <p role="alert" className={styles.alertError}>{receipt.message} <button type="button" className={styles.inlineRetryBtn} onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
-        {receipt.state === "ready" && !hasBothProofs && !hasPendingUpload && <p role="status" className={styles.statusBanner}>Cần tải ảnh hàng hóa và ảnh phiếu giao hàng.</p>}
+        {receipt.state === "ready" && !hasEnoughProofs && !hasPendingUpload && <p role="status" className={styles.statusBanner}>Cần tải tối thiểu 1 ảnh chứng từ nhập kho (ảnh hàng hóa hoặc ảnh phiếu giao).</p>}
         {canConfirm && (
           <div className={styles.actionBar}>
-            <button type="button" className={styles.primaryBtn} disabled={receiptBusy || !hasBothProofs || hasPendingUpload} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>
+            <button type="button" className={styles.primaryBtn} disabled={receiptBusy || !hasEnoughProofs || hasPendingUpload} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>
           </div>
         )}
       </fieldset>

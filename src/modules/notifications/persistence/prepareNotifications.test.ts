@@ -103,7 +103,7 @@ describe("prepareOrderNotifications push outbox", () => {
         ]);
         tx.userNotification.createManyAndReturn.mockResolvedValue([{ id: 100, userId: 32 }]);
         const draft = deriveCutOrderCreatedEvent({
-            orderId: 10, createdById: 2, deliveryPersonId: null, orderStatus: "NO_STOCK",
+            orderId: 10, createdById: 2, deliveryPersonId: null, orderStatus: "CUT_ORDER_CREATED",
             activeCase: { id: `c${"1".repeat(24)}`, orderId: 10, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null },
         }, "BH00010", { id: 2, name: "fixture-actor" });
         const result = await prepareOrderNotifications(tx as unknown as Prisma.TransactionClient, [draft]);
@@ -127,7 +127,7 @@ describe("prepareOrderNotifications push outbox", () => {
         expect(deliveries.data.map((row: { notificationId: number; subscriptionId: number }) => [row.notificationId, row.subscriptionId]))
             .toEqual([[100, 301], [100, 302]]);
         const payload = webPushPayloadV1Schema.parse(deliveries.data[0].payload);
-        expect(payload).toMatchObject({ title: "BH00010", url: "/orders/production", body: expect.stringContaining("Đã lên lệnh cắt") });
+        expect(payload).toMatchObject({ title: "BH00010", url: "/orders/production", body: expect.stringContaining("Lệnh cắt") });
     });
 
     it("honors a disabled hard-audience rule without suppressing the stored event", async () => {

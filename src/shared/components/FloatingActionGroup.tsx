@@ -56,6 +56,16 @@ function clampPosition(left: number, top: number, size: number): BubblePosition 
   };
 }
 
+function snapToHorizontalEdge(left: number, top: number, size: number): BubblePosition {
+  const clamped = clampPosition(left, top, size);
+  const maxLeft = Math.max(VIEWPORT_MARGIN_PX, window.innerWidth - size - VIEWPORT_MARGIN_PX);
+  const centerX = clamped.left + size / 2;
+  return {
+    left: centerX < window.innerWidth / 2 ? VIEWPORT_MARGIN_PX : maxLeft,
+    top: clamped.top,
+  };
+}
+
 /**
  * Sắp xếp đối xứng với bán kính nhỏ nhất có thể quanh bong bóng chính:
  * - Chia không gian thành 4 góc phần tư theo dấu `+` (mở 360° ở giữa, 180° ở cạnh, 90° ở góc).
@@ -288,7 +298,7 @@ export function FloatingActionGroup({
         if (!raw) return;
         const parsed = JSON.parse(raw) as Partial<BubblePosition>;
         if (typeof parsed.left === "number" && typeof parsed.top === "number" && Number.isFinite(parsed.left) && Number.isFinite(parsed.top)) {
-          setPosition(clampPosition(parsed.left, parsed.top, getToggleSize()));
+          setPosition(snapToHorizontalEdge(parsed.left, parsed.top, getToggleSize()));
         }
       } catch {
         // Bỏ qua nếu localStorage bị chặn hoặc dữ liệu lỗi
@@ -301,7 +311,7 @@ export function FloatingActionGroup({
   useEffect(() => {
     const handleResize = () => {
       setViewport({ width: window.innerWidth, height: window.innerHeight });
-      setPosition((current) => (current ? clampPosition(current.left, current.top, getToggleSize()) : null));
+      setPosition((current) => (current ? snapToHorizontalEdge(current.left, current.top, getToggleSize()) : null));
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -370,7 +380,7 @@ export function FloatingActionGroup({
 
     if (drag.moved && !cancelled) {
       lastDragEndAtRef.current = Date.now();
-      const next = clampPosition(
+      const next = snapToHorizontalEdge(
         drag.originLeft + (event.clientX - drag.startX),
         drag.originTop + (event.clientY - drag.startY),
         drag.size,

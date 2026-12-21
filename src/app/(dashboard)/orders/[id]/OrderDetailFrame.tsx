@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { OrderStatus } from "@prisma/client";
 import { CopyButton } from "@/shared/components/CopyButton";
@@ -20,6 +19,7 @@ import { OrderActionsWorkspace } from "./OrderActionsWorkspace";
 import { OrderDetailView } from "./OrderDetailView";
 import { OrderHistoryDrawer } from "./OrderHistoryDrawer";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
@@ -118,18 +118,21 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
 
   const backLabel = isTaskReturnHref(returnTo) ? "Công việc của tôi"
     : ctx.fromDashboard ? "Về Giám sát vận hành"
-      : /^\/orders\/production(?:[?#]|$)/.test(returnTo) ? "Hàng chờ sản xuất" : "Đơn hàng";
+      : /^\/orders\/production(?:[?#]|$)/.test(returnTo) ? "Hàng chờ sản xuất"
+        : /^\/audit(?:[?#]|$)/.test(returnTo) ? "Lịch sử thay đổi"
+          : /^\/payments\/review(?:[?#]|$)/.test(returnTo) ? "Duyệt thanh toán"
+            : "Đơn hàng";
   const subtitle = productionDetail?.case
-    ? `Sản xuất: ${productionStageLabel[productionDetail.stage]}`
+    ? `Đợt ${productionDetail.case.cycle} · ${productionStageLabel[productionDetail.stage]} · Hạn ${formatDateTime(order.slaDeadline)}`
     : `Hạn ${formatDateTime(order.slaDeadline)}`;
 
   return (
     <div className={styles.shell}>
       <div className={styles.wrap}>
         <nav className={styles.crumb} aria-label="Điều hướng đơn hàng">
-          <Link href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
+          <ReturnLink href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
             <ArrowLeft size={16} aria-hidden="true" /> {backLabel}
-          </Link>
+          </ReturnLink>
           <OrderHistoryDrawer
             orderCode={order.orderCode}
             createdAt={order.createdAt}
@@ -150,7 +153,7 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
                 backgroundColor: STATUS_COLORS[order.orderStatus],
                 color: STATUS_TEXT_COLORS[order.orderStatus],
               }}>
-                {productionPresentation.statusLabel ?? STATUS_LABELS[order.orderStatus]}
+                {STATUS_LABELS[order.orderStatus]}
               </span>
             </div>
             <p className={styles.heroSub}>{order.customerName} · {subtitle}</p>

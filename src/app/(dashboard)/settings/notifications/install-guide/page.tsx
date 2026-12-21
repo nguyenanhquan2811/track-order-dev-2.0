@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { requireBusinessActionV1 } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import styles from "./page.module.css";
 
 export const metadata = {
@@ -39,9 +40,9 @@ export default async function InstallGuidePage() {
 
   return (
     <main className={styles.page}>
-      <Link className={styles.backLink} href="/settings/notifications" prefetch={false}>
+      <ReturnLink className={styles.backLink} href="/settings/notifications" prefetch={false}>
         <ArrowLeft size={18} aria-hidden="true" /> Quay lại cài đặt thông báo
-      </Link>
+      </ReturnLink>
 
       <header className={styles.header}>
         <span className={styles.eyebrow}><AppWindow size={17} aria-hidden="true" /> CÀI TỪ TRÌNH DUYỆT</span>

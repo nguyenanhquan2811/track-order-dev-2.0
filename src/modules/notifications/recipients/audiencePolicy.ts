@@ -78,9 +78,20 @@ export function canReceiveNotificationEvent(
             && isOrderInResolvedScope(subject, orderContext, listDecision.scope);
     }
 
-    return authorizeBusinessAction(
+    const orderDetailAllowed = authorizeBusinessAction(
         subject,
         BUSINESS_ACTIONS.ORDER.DETAIL_VIEW,
         orderContext,
     ).allowed;
+    if (orderDetailAllowed) return true;
+
+    if (event.productionRecord) {
+        return authorizeBusinessAction(
+            subject,
+            BUSINESS_ACTIONS.PRODUCTION.VIEW_DETAIL,
+            { kind: "record", record: event.productionRecord },
+        ).allowed;
+    }
+
+    return false;
 }

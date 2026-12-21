@@ -2,108 +2,41 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  Camera,
-  CheckCircle2,
-  CreditCard,
-  FileText,
-  History,
-  Package,
-  Trash2,
-  Truck,
-  XCircle,
-} from "lucide-react";
-import { OrderStatus, PhotoType } from "@prisma/client";
+import { CheckCircle2 } from "lucide-react";
+import { OrderStatus } from "@prisma/client";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
-import {
-  getMissingPreparedRequirements,
-  PREPARED_REQUIREMENT_LABELS,
-} from "@/modules/orders/domain/preparedRequirements";
+import { getMissingPreparedRequirements } from "@/modules/orders/domain/preparedRequirements";
 import {
   getMissingDeliveryPhotos,
   type DefaultOrderTaskSelection,
   type OrderActionTask,
   type OrderActionTaskId,
 } from "@/modules/orders/domain/orderDetailActions";
-import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { handoff, rememberHandoff } from "../production/ProductionFeedback";
-import PhotoUploadSection from "@/shared/components/order/OrderPhotos";
-import { DeleteOrder } from "@/shared/components/order/DeleteOrder";
-import { DeliveryActions } from "./DeliveryActions";
-import { LegacyPaymentActions } from "./LegacyPaymentActions";
-import { PaymentOperations } from "./PaymentOperations";
-import { EpodFinish } from "./EpodFinish";
 import {
   OrderActionPanelProvider,
   useOrderActionPanel,
   type DeliverySnapshot,
 } from "./OrderActionPanelContext";
-import { ProductionPanel, type ProductionOnlyAction } from "../production/ProductionPanel";
-import type { OrderDetailContextResult } from "./orderDetailContext.server";
+import { OrderActionDialogs } from "./order-component/OrderActionDialogs";
+import {
+  ChooseRiskyTaskCard,
+  MutationReadbackAlert,
+  NoTasksCard,
+  UnavailableTaskCard,
+} from "./order-component/OrderActionEmptyStates";
+import { OrderActionFooter } from "./order-component/OrderActionFooter";
+import {
+  taskIcon,
+  type FoundContext,
+  type PendingActionConfirm,
+  type PendingNavDiscard,
+} from "./order-component/orderActionShared";
+import { OrderTaskPanelBody } from "./order-component/OrderTaskPanelBody";
 import styles from "./orderDetailUx.module.css";
-
-type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
-
-const PHOTO_SECTION_TITLES: Record<PhotoType, string> = {
-  BEFORE_DELIVERY: "Ảnh trước khi giao (bắt buộc trước Đang giao)",
-  AFTER_DELIVERY: "Ảnh sau khi giao (bắt buộc trước Đã giao)",
-  RECEIPT: "Ảnh phiếu giao hàng có chữ ký (bắt buộc trước Đã giao)",
-  CONFIRM_RECEIPT_PAYMENT: "Ảnh thanh toán nhân viên",
-};
-
-function mapTaskToProductionAction(taskId: OrderActionTaskId): ProductionOnlyAction | null {
-  switch (taskId) {
-    case "cut":
-      return "CREATE_CUT_ORDER";
-    case "supplier":
-      return "CONFIRM_SUPPLIER_ORDER";
-    case "pulling":
-      return "START_PULLING";
-    case "stock":
-      return "RECEIPT_AND_CONFIRM";
-    case "cutting_start":
-      return "START_CUTTING";
-    case "cutting_finish":
-      return "FINISH_CUTTING";
-    default:
-      return null;
-  }
-}
-
-function taskIcon(taskId: OrderActionTaskId) {
-  switch (taskId) {
-    case "payment_ops":
-    case "legacy_payment":
-      return <CreditCard size={17} />;
-    case "cut":
-      return <FileText size={17} />;
-    case "photos":
-      return <Camera size={17} />;
-    case "check_stock":
-    case "pulling":
-    case "stock":
-    case "cutting_start":
-    case "cutting_finish":
-    case "prepare":
-    case "missing":
-      return <Package size={17} />;
-    case "reopen":
-      return <History size={17} />;
-    case "rollback":
-      return <ArrowLeft size={17} />;
-    case "cancel":
-      return <XCircle size={17} />;
-    case "delete":
-      return <Trash2 size={17} />;
-    default:
-      return <Truck size={17} />;
-  }
-}
 
 type WorkspaceProps = {
   ctx: FoundContext;
@@ -159,18 +92,8 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
   const [uploadingInputs, setUploadingInputs] = useState<Set<string>>(() => new Set());
   const uploadingCount = uploadingInputs.size;
   const [childDirty, setChildDirty] = useState(false);
-  const [pendingActionConfirm, setPendingActionConfirm] = useState<{
-    title: string;
-    description: string;
-    variant: "success" | "warning" | "danger";
-    confirmText: string;
-    toStatus: OrderStatus;
-  } | null>(null);
-  const [pendingNavDiscard, setPendingNavDiscard] = useState<
-    | { kind: "task"; taskId: OrderActionTaskId }
-    | { kind: "exit"; href: string }
-    | null
-  >(null);
+  const [pendingActionConfirm, setPendingActionConfirm] = useState<PendingActionConfirm | null>(null);
+  const [pendingNavDiscard, setPendingNavDiscard] = useState<PendingNavDiscard | null>(null);
 
   const { feedback, setFeedback, clearFeedback } = useFeedback();
   const lastServerStatusRef = useRef(order.orderStatus);
@@ -270,6 +193,15 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     router.replace(detailHref);
   }
 
+  function handleCompleteAction(nextVersion?: number) {
+    if (typeof nextVersion === "number") {
+      acceptVersion(nextVersion);
+    }
+    markClean();
+    finishAction();
+    router.refresh();
+  }
+
   async function executeStatusTransition(toStatus: OrderStatus, skipNote = false) {
     setFeedback(null);
     setIsSubmitting(true);
@@ -324,18 +256,18 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     }
     if (task.id === "prepare") {
       const toStatus =
-        order.orderStatus === OrderStatus.CREATED ? OrderStatus.PREPARING : OrderStatus.PREPARED;
+        order.orderStatus === OrderStatus.CREATED || order.orderStatus === OrderStatus.STOCK_READY
+          ? OrderStatus.PREPARING
+          : OrderStatus.PREPARED;
       void executeStatusTransition(toStatus);
       return;
     }
     if (task.id === "rollback") {
       setPendingActionConfirm({
-        title: `${task.label}?`,
-        description: `${order.orderCode} · Trả đơn về ${
-          productionPresentation.cutStage === "CUT" ? "Đã cắt" : "Đã soạn"
-        } để điều phối lại.`,
+        title: "Huỷ giao hàng?",
+        description: `${order.orderCode} · Trả đơn về Đã soạn để điều phối lại.`,
         variant: "warning",
-        confirmText: "Xác nhận quay về",
+        confirmText: "Xác nhận huỷ giao",
         toStatus: OrderStatus.PREPARED,
       });
       return;
@@ -353,7 +285,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     if (task.id === "reopen") {
       setPendingActionConfirm({
         title: "Mở lại đơn hàng?",
-        description: `${order.orderCode} · Đơn sẽ về Đã tạo đơn. Thanh toán tiền mặt/đã trả giữ nguyên; trạng thái khác về Chưa thanh toán.`,
+        description: `${order.orderCode} · Đơn sẽ về Đã tạo. Thanh toán tiền mặt/đã trả giữ nguyên; trạng thái khác về Chưa thanh toán.`,
         variant: "warning",
         confirmText: "Xác nhận mở lại",
         toStatus: OrderStatus.CREATED,
@@ -366,7 +298,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       } else {
         setPendingActionConfirm({
           title: "Ghi nhận thiếu hàng?",
-          description: `${order.orderCode} · Đổi sang Chưa có hàng. Nếu có lượt sản xuất đang mở, lượt đó sẽ đóng.`,
+          description: `${order.orderCode} · Đổi sang Chưa có hàng. Khi Sales lập lệnh cắt tiếp theo sẽ tính sang đợt mới.`,
           variant: "warning",
           confirmText: "Xác nhận thiếu hàng",
           toStatus: OrderStatus.NO_STOCK,
@@ -408,532 +340,60 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     return activeTask.label;
   })();
 
-  const renderTaskPanelBody = (task: OrderActionTask) => {
-    if (task.id === "check_stock") {
-      const prepare = tasks.some((candidate) => candidate.id === "prepare");
-      const missing = tasks.some((candidate) => candidate.id === "missing");
-      return (
-        <div className={styles.stack}>
-          <p className={styles.flag}>Chọn hướng xử lý sau khi kiểm tra hàng. Chọn hướng không thực hiện lệnh ghi.</p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            {prepare && <button type="button" className={styles.secondaryBtn} onClick={() => requestTaskSwitch("prepare")}>
-              Có hàng · Soạn hàng
-            </button>}
-            {missing && <button type="button" className={styles.secondaryBtn} onClick={() => requestTaskSwitch("missing")}>
-              Thiếu hàng · Báo thiếu
-            </button>}
-          </div>
-        </div>
-      );
-    }
-
-    if (task.id === "dispatch" || task.id === "vehicle") {
-      const photoTypes: PhotoType[] = [
-        ...(ctx.photoUploadCapabilities.canUploadBefore ? [PhotoType.BEFORE_DELIVERY] : []),
-        ...(ctx.photoUploadCapabilities.canUploadAfter ? [PhotoType.AFTER_DELIVERY] : []),
-        ...(ctx.photoUploadCapabilities.canUploadReceipt ? [PhotoType.RECEIPT] : []),
-      ];
-      return (
-        <div className={styles.stack}>
-          <DeliveryActions
-            orderId={order.id}
-            orderDelivery={order.orderDelivery}
-            currentStatus={order.orderStatus}
-            shippers={ctx.shippers}
-            vehicleOptions={ctx.vehicleOptions}
-            capabilities={ctx.deliveryCapabilities}
-            initialAddress={order.deliveryAddress}
-            initialVehicle={order.vehicleInfo}
-            initialShipperId={order.deliveryPersonId}
-            initialDispatchNote={order.dispatchNote}
-            vehicleOnly={task.id === "vehicle"}
-            exactVersion={exactVersion}
-            onSavedSuccess={() => {
-              markClean();
-              finishAction();
-            }}
-            onUncertainSave={() => setNeedsMutationReadback(true)}
-            onDirtyChange={setChildDirty}
-          />
-          <p className={styles.flag}>
-            Lưu thông tin không tự chuyển trạng thái đơn.
-            {order.orderStatus === OrderStatus.DELIVERING
-              ? " Đang giao nên không thể đổi người phụ trách."
-              : ""}
-          </p>
-          {photoTypes.length > 0 && (
-            <>
-              <div className={`${styles.sectionLine} ${styles.rule}`}>
-                <h3>Ảnh giao nhận</h3>
-              </div>
-              {photoTypes.map((photoType) => (
-                <div key={photoType} className={styles.proofBox}>
-                  <PhotoUploadSection
-                    orderId={order.id}
-                    photoType={photoType}
-                    label={PHOTO_SECTION_TITLES[photoType]}
-                    existingPhotos={ctx.photosByType[photoType]}
-                    onUploadingChange={handleUploadStateChange}
-                  />
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-      );
-    }
-
-    if (task.id === "start" || task.id === "pickup" || task.id === "finish") {
-      if (task.id === "finish") return <div className={styles.stack}>
-        <EpodFinish
-          onExit={() => { markClean(); navigateExit(detailHref); }}
-          onDirtyChange={setChildDirty}
-          afterPhoto={<PhotoUploadSection orderId={order.id} photoType={PhotoType.AFTER_DELIVERY} label={PHOTO_SECTION_TITLES.AFTER_DELIVERY} existingPhotos={ctx.photosByType[PhotoType.AFTER_DELIVERY]} onUploadingChange={handleUploadStateChange} />}
-          receiptPhoto={<PhotoUploadSection orderId={order.id} photoType={PhotoType.RECEIPT} label={PHOTO_SECTION_TITLES.RECEIPT} existingPhotos={ctx.photosByType[PhotoType.RECEIPT]} onUploadingChange={handleUploadStateChange} />}
-          key={`${order.id}:${version}`}
-          blocked={uploadingCount > 0 || isSubmitting || statusConflict !== null}
-          orderId={order.id}
-          orderCode={order.orderCode}
-          customerName={order.customerName}
-          address={order.deliveryAddress ?? "Chưa có địa chỉ"}
-          version={version}
-          hasAfterPhoto={ctx.photosByType[PhotoType.AFTER_DELIVERY].length > 0}
-          hasReceiptPhoto={ctx.photosByType[PhotoType.RECEIPT].length > 0}
-          onSuccess={(nextVersion) => { acceptVersion(nextVersion); markClean(); finishAction(); router.refresh(); }}
-        />
-      </div>;
-      const requiredTypes = task.requiredPhotoTypes;
-      const doneCount = requiredTypes.length - liveMissingPhotos.length;
-      const pct = requiredTypes.length > 0 ? Math.round((100 * doneCount) / requiredTypes.length) : 100;
-      return (
-        <div className={styles.stack}>
-          <p className={styles.heroSub} style={{ marginTop: 0 }}>
-            {task.id === "start"
-                ? "Kiểm tra thông tin đã lưu và tải ảnh trước khi rời kho."
-                : "Khách tự lấy tại kho. Chỉ cần ảnh sau bàn giao, không yêu cầu xe hay phiếu."}
-          </p>
-
-          {task.id === "start" && (
-            <div className={styles.flag}>
-              <strong>
-                {order.deliveryPerson?.name || (deliverySnapshot.deliveryPersonId ? "Đã gán người giao" : "Chưa gán người giao")}
-                {" · "}
-                {deliverySnapshot.vehicleInfo || "Chưa chọn xe"}
-              </strong>
-              <p>{deliverySnapshot.deliveryAddress || "Chưa có địa chỉ giao hàng"}</p>
-            </div>
-          )}
-
-          {liveMissingDelivery.length > 0 && (
-            <div className={`${styles.flag} ${styles.flagWarn}`}>
-              <strong>
-                Chưa đủ điều kiện giao hàng:{" "}
-                {liveMissingDelivery.map((r) => PREPARED_REQUIREMENT_LABELS[r]).join(", ")}.
-              </strong>
-              <p>
-                {task.remediationTaskId ? (
-                  <button
-                    type="button"
-                    className={styles.plainBtn}
-                    style={{ paddingInline: 0 }}
-                    onClick={() => requestTaskSwitch(task.remediationTaskId!)}
-                  >
-                    {task.remediationTaskId === "vehicle" ? "Cập nhật xe giao →" : "Bổ sung thông tin giao hàng →"}
-                  </button>
-                ) : (
-                  "Liên hệ điều phối để bổ sung thông tin còn thiếu."
-                )}
-              </p>
-            </div>
-          )}
-
-          <div className={styles.sectionLine}>
-            <h3>Ảnh minh chứng</h3>
-            <small style={{ color: liveMissingPhotos.length === 0 ? "#087459" : "#854807", fontWeight: 700 }}>
-              {doneCount}/{requiredTypes.length} đã đủ
-            </small>
-          </div>
-          <div
-            style={{
-              height: 6,
-              borderRadius: 6,
-              background: "#e2eaf3",
-              overflow: "hidden",
-            }}
-          >
-            <div style={{ width: `${pct}%`, height: "100%", background: "#07816c" }} />
-          </div>
-
-          {requiredTypes.map((photoType) => (
-            <div key={photoType} className={styles.proofBox}>
-              <PhotoUploadSection
-                orderId={order.id}
-                photoType={photoType}
-                label={PHOTO_SECTION_TITLES[photoType]}
-                existingPhotos={ctx.photosByType[photoType]}
-                onUploadingChange={handleUploadStateChange}
-              />
-            </div>
-          ))}
-
-          <label style={{ display: "grid", gap: 6, fontWeight: 600, fontSize: 14 }}>
-            <span>Ghi chú cập nhật (không bắt buộc)</span>
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={1000}
-              rows={2}
-              placeholder="Nhập ghi chú..."
-              disabled={isSubmitting}
-              style={{
-                width: "100%",
-                padding: 11,
-                borderRadius: 10,
-                border: "1px solid #c8d5e1",
-                fontSize: 16,
-              }}
-            />
-          </label>
-
-          <div
-            className={`${styles.flag} ${
-              liveMissingPhotos.length > 0 || liveMissingDelivery.length > 0 || uploadingCount > 0
-                ? styles.flagWarn
-                : styles.flagGood
-            }`}
-          >
-            {uploadingCount > 0
-              ? "Ảnh đang được tải lên và xác nhận trên máy chủ..."
-              : liveMissingDelivery.length > 0
-                ? "Cần hoàn tất thông tin điều phối trước khi xác nhận."
-                : liveMissingPhotos.length > 0
-                  ? "Cần tải đủ ảnh minh chứng bắt buộc mới có thể xác nhận."
-                  : "Đã đủ điều kiện và minh chứng. Kiểm tra lại trước khi xác nhận."}
-          </div>
-        </div>
-      );
-    }
-
-    if (task.id === "photos") {
-      const types: PhotoType[] = [
-        ...(ctx.photoUploadCapabilities.canUploadBefore ? [PhotoType.BEFORE_DELIVERY] : []),
-        ...(ctx.photoUploadCapabilities.canUploadAfter ? [PhotoType.AFTER_DELIVERY] : []),
-        ...(ctx.photoUploadCapabilities.canUploadReceipt ? [PhotoType.RECEIPT] : []),
-      ];
-      return (
-        <div className={styles.stack}>
-          <div className={styles.flag}>
-            {order.orderStatus === OrderStatus.DELIVERED
-              ? "Đơn đã giao. Thêm hoặc xóa ảnh không mở lại trạng thái đơn."
-              : "Tải lên hoặc kiểm tra ảnh giao hàng được phép."}
-          </div>
-          {types.map((photoType) => (
-            <div key={photoType} className={styles.proofBox}>
-              <PhotoUploadSection
-                orderId={order.id}
-                photoType={photoType}
-                label={PHOTO_SECTION_TITLES[photoType]}
-                existingPhotos={ctx.photosByType[photoType]}
-                onUploadingChange={handleUploadStateChange}
-              />
-            </div>
-          ))}
-          <div>
-            <button type="button" className={styles.primaryBtn} onClick={() => requestExit(workspaceBackHref)}>
-              Xong
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (
-      task.id === "cut" ||
-      task.id === "supplier" ||
-      task.id === "pulling" ||
-      task.id === "stock" ||
-      task.id === "cutting_start" ||
-      task.id === "cutting_finish"
-    ) {
-      const onlyAction = mapTaskToProductionAction(task.id);
-      if (!onlyAction) return null;
-      return (
-        <ProductionPanel
-          detail={ctx.productionDetail}
-          canMarkNoStock={ctx.canMarkNoStock}
-          orderId={order.id}
-          orderVersion={order.version}
-          supplierCatalog={ctx.supplierCatalog}
-          onlyAction={onlyAction}
-          requireReadbackOnUnknown
-          onDirtyChange={setChildDirty}
-          onCompleted={(message) => {
-            rememberHandoff(order.id, message);
-            markClean();
-            finishAction();
-            router.refresh();
-          }}
-        />
-      );
-    }
-
-    if (task.id === "payment_ops") {
-      if (ctx.paymentLoadError || !ctx.paymentOperations) {
-        return (
-          <div className={styles.stack}>
-            <div className={`${styles.flag} ${styles.flagDanger}`} role="alert">
-              Không thể tải dữ liệu thanh toán chuyển khoản. Hệ thống không tự chuyển sang thanh toán thủ công.
-            </div>
-            <div>
-              <button type="button" className={styles.secondaryBtn} onClick={() => router.refresh()}>
-                Thử tải lại
-              </button>
-            </div>
-          </div>
-        );
-      }
-      return (
-        <PaymentOperations
-          data={ctx.paymentOperations}
-          legacyPaymentPhotos={ctx.photosByType[PhotoType.CONFIRM_RECEIPT_PAYMENT]}
-          onDirtyChange={setChildDirty}
-          onCompleted={() => {
-            markClean();
-            finishAction();
-            router.refresh();
-          }}
-        />
-      );
-    }
-
-    if (task.id === "legacy_payment") {
-      return (
-        <LegacyPaymentActions
-          orderId={order.id}
-          createById={order.createdById}
-          actorId={ctx.actorId}
-          currentPaymentStatus={order.paymentStatus}
-          canUpdate={ctx.paymentCapabilities.canUpdate}
-          canApprove={ctx.paymentCapabilities.canApprove}
-          photos={ctx.photosWithCapabilities}
-          onDirtyChange={setChildDirty}
-          onUploadingChange={handleUploadStateChange}
-          onSuccess={() => {
-            markClean();
-            finishAction();
-            router.refresh();
-          }}
-        />
-      );
-    }
-
-    if (task.id === "delete") {
-      return (
-        <div className={styles.stack}>
-          <div className={`${styles.flag} ${styles.flagDanger}`}>
-            <strong>Vùng nguy hiểm · Xóa vĩnh viễn đơn {order.orderCode}</strong>
-            <p>
-              Xóa khác với hủy đơn. Hệ thống sẽ chặn xóa nếu đơn đã có phân bổ tài chính, bằng chứng, hồ sơ rà soát hoặc yêu cầu nhà cung cấp đang hoạt động.
-            </p>
-          </div>
-          <div>
-            <DeleteOrder orderId={order.id} version={order.version} />
-          </div>
-        </div>
-      );
-    }
-
-    // prepare, rollback, cancel, reopen, missing
-    const isRisky = task.riskLevel === "risky";
-    const guidance = (() => {
-      if (task.id === "prepare") {
-        return order.orderStatus === OrderStatus.CREATED
-          ? "Đơn sẽ chuyển sang Đang soạn."
-          : "Xác nhận hoàn tất soạn hàng trước khi điều phối giao.";
-      }
-      if (task.id === "rollback") {
-        return `Trả đơn về ${
-          productionPresentation.cutStage === "CUT" ? "Đã cắt" : "Đã soạn"
-        } để điều phối lại. Không đánh dấu đã giao.`;
-      }
-      if (task.id === "cancel") {
-        return "Hủy khác với xóa. Đơn vẫn còn trong hệ thống; yêu cầu thanh toán đang hoạt động sẽ được đóng.";
-      }
-      if (task.id === "reopen") {
-        return "Đơn về Đã tạo đơn. Thanh toán tiền mặt hoặc đã trả được giữ nguyên; các trạng thái khác về Chưa thanh toán và có thể tạo lại yêu cầu chuyển khoản nếu có tổng tiền.";
-      }
-      if (task.id === "missing") {
-        return task.missingSource === "production_mark_no_stock"
-          ? "Mở lượt xử lý thiếu hàng. Người tạo đơn sẽ lập lệnh cắt."
-          : "Đổi sang Chưa có hàng. Nếu có lượt sản xuất đang mở, lượt đó sẽ đóng.";
-      }
-      return "";
-    })();
-
-    const hideNoteForF01 = task.id === "missing" && task.missingSource === "production_mark_no_stock";
-
-    return (
-      <div className={styles.stack}>
-        <p className={`${styles.flag} ${isRisky ? styles.flagWarn : ""}`}>{guidance}</p>
-        {!hideNoteForF01 && (
-          <label style={{ display: "grid", gap: 6, fontWeight: 600, fontSize: 14 }}>
-            <span>Ghi chú cập nhật (không bắt buộc)</span>
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              maxLength={1000}
-              rows={3}
-              placeholder="Nhập ghi chú..."
-              disabled={isSubmitting}
-              style={{
-                width: "100%",
-                padding: 11,
-                borderRadius: 10,
-                border: "1px solid #c8d5e1",
-                fontSize: 16,
-              }}
-            />
-          </label>
-        )}
-      </div>
-    );
-  };
-
-  if (needsMutationReadback) return (
-    <section role="alert">
-      <h2>Chưa xác nhận được kết quả lưu</h2>
-      <p>Tải lại đơn để kiểm tra dữ liệu đã lưu trước khi thao tác tiếp.</p>
-      <button type="button" className={styles.secondaryBtn} onClick={() => window.location.reload()}>Tải lại đơn</button>
-    </section>
-  );
+  if (needsMutationReadback) {
+    return <MutationReadbackAlert />;
+  }
 
   return (
     <>
-      {/* Dialogs */}
-      {statusConflict && (
-        <ConfirmDialog
-          isOpen
-          variant="warning"
-          title="Có cập nhật mới"
-          description="Trạng thái đơn vừa thay đổi trên máy chủ. Bạn muốn nhận trạng thái mới hay giữ ghi chú đang nhập?"
-          confirmText="Chấp nhận thay đổi"
-          cancelText="Tiếp tục chỉnh sửa"
-          onConfirm={() => {
-            setAcknowledgedStatus(statusConflict);
-            setNote("");
-            setStatusConflict(null);
-          }}
-          onCancel={() => {
-            setAcknowledgedStatus(statusConflict);
-            setStatusConflict(null);
-          }}
-        />
-      )}
-
-      {pendingActionConfirm && (
-        <ConfirmDialog
-          isOpen
-          variant={pendingActionConfirm.variant}
-          badge={`Đơn hàng ${order.orderCode}`}
-          title={pendingActionConfirm.title}
-          description={pendingActionConfirm.description}
-          note={note.trim() || undefined}
-          confirmText={isSubmitting ? "Đang xử lý..." : pendingActionConfirm.confirmText}
-          cancelText="Quay lại"
-          isSubmitting={isSubmitting}
-          onCancel={() => setPendingActionConfirm(null)}
-          onConfirm={() => {
-            const target = pendingActionConfirm.toStatus;
-            setPendingActionConfirm(null);
-            void executeStatusTransition(target);
-          }}
-        />
-      )}
-
-      {pendingNavDiscard && (
-        <ConfirmDialog
-          isOpen
-          variant="warning"
-          title="Bỏ thay đổi?"
-          description="Dữ liệu đang chỉnh sửa hoặc ảnh đang tải chưa hoàn tất."
-          confirmText="Bỏ thay đổi"
-          cancelText="Tiếp tục sửa"
-          onCancel={() => setPendingNavDiscard(null)}
-          onConfirm={() => {
-            const next = pendingNavDiscard;
-            setPendingNavDiscard(null);
-            setNote("");
-            setChildDirty(false);
-            markClean();
-            if (next.kind === "exit") {
-              navigateExit(next.href);
-            } else {
-              switchTaskImmediate(next.taskId);
-            }
-          }}
-        />
-      )}
+      <OrderActionDialogs
+        orderCode={order.orderCode}
+        note={note}
+        isSubmitting={isSubmitting}
+        statusConflict={statusConflict}
+        pendingActionConfirm={pendingActionConfirm}
+        pendingNavDiscard={pendingNavDiscard}
+        onAcceptStatusConflict={(status) => {
+          setAcknowledgedStatus(status);
+          setNote("");
+          setStatusConflict(null);
+        }}
+        onKeepEditingStatusConflict={(status) => {
+          setAcknowledgedStatus(status);
+          setStatusConflict(null);
+        }}
+        onCancelActionConfirm={() => setPendingActionConfirm(null)}
+        onConfirmAction={(target) => {
+          setPendingActionConfirm(null);
+          void executeStatusTransition(target);
+        }}
+        onCancelNavDiscard={() => setPendingNavDiscard(null)}
+        onConfirmNavDiscard={(next) => {
+          setPendingNavDiscard(null);
+          setNote("");
+          setChildDirty(false);
+          markClean();
+          if (next.kind === "exit") {
+            navigateExit(next.href);
+          } else {
+            switchTaskImmediate(next.taskId);
+          }
+        }}
+      />
 
       <ActionFeedback value={feedback} onDismiss={clearFeedback} />
 
-      {/* Empty / Unavailable / Risky-only / Active Workspace */}
       {tasks.length === 0 ? (
-        <section className={styles.card}>
-          <div className={`${styles.cardInner} ${styles.stack}`}>
-            <p className={styles.flag}>
-              Tài khoản của bạn hiện không có thao tác khả dụng cho đơn hàng ở trạng thái này.
-            </p>
-            <div>
-              <button type="button" className={styles.primaryBtn} onClick={() => requestExit(workspaceBackHref)}>
-                Về chi tiết đơn
-              </button>
-            </div>
-          </div>
-        </section>
+        <NoTasksCard onBack={() => requestExit(workspaceBackHref)} />
       ) : (
         <div className={styles.gridWork}>
           <div>
             {selectionState.kind === "unavailable" && !activeTask && (
-              <section className={styles.card}>
-                <div className={`${styles.cardInner} ${styles.stack}`}>
-                  <div className={`${styles.flag} ${styles.flagWarn}`} role="alert">
-                    <strong>Thao tác không còn khả dụng.</strong>
-                    <p>Vui lòng quay về chi tiết đơn.</p>
-                  </div>
-                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <button type="button" className={styles.plainBtn} onClick={() => requestExit(workspaceBackHref)}>
-                      Về chi tiết đơn
-                    </button>
-                  </div>
-                </div>
-              </section>
+              <UnavailableTaskCard onBack={() => requestExit(workspaceBackHref)} />
             )}
 
             {selectionState.kind === "choose_risky" && !activeTask && (
-              <section className={styles.card}>
-                <div className={styles.cardTitle}>
-                  <AlertTriangle size={20} />
-                  <h2>Chọn thao tác</h2>
-                </div>
-                <div className={`${styles.cardInner} ${styles.stack}`}>
-                  <p className={styles.flag}>
-                    Chỉ còn các thao tác có tác động lớn. Chọn một thao tác bên dưới nếu bạn muốn tiếp tục.
-                  </p>
-                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    {tasks.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={t.id === "cancel" || t.id === "delete" ? styles.dangerBtn : styles.secondaryBtn}
-                        onClick={() => requestTaskSwitch(t.id)}
-                      >
-                        {taskIcon(t.id)}
-                        <span>{t.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </section>
+              <ChooseRiskyTaskCard tasks={tasks} onSelectTask={requestTaskSwitch} />
             )}
 
             {activeTask && (
@@ -967,27 +427,51 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
                       </span>
                     )}
                 </div>
-                <div className={styles.cardInner}>{renderTaskPanelBody(activeTask)}</div>
+                <div className={styles.cardInner}>
+                  <OrderTaskPanelBody
+                    ctx={ctx}
+                    task={activeTask}
+                    version={version}
+                    exactVersion={exactVersion}
+                    workspaceBackHref={workspaceBackHref}
+                    deliverySnapshot={deliverySnapshot}
+                    liveMissingDelivery={liveMissingDelivery}
+                    liveMissingPhotos={liveMissingPhotos}
+                    uploadingCount={uploadingCount}
+                    note={note}
+                    isSubmitting={isSubmitting}
+                    statusConflictExists={statusConflict !== null}
+                    onNoteChange={setNote}
+                    onUploadStateChange={handleUploadStateChange}
+                    onChildDirtyChange={setChildDirty}
+                    onSwitchTask={requestTaskSwitch}
+                    onRequestExit={requestExit}
+                    onExitToDetail={() => {
+                      markClean();
+                      navigateExit(detailHref);
+                    }}
+                    onCompleteAction={handleCompleteAction}
+                    onSavedDeliverySuccess={() => {
+                      markClean();
+                      finishAction();
+                    }}
+                    onUncertainSave={() => setNeedsMutationReadback(true)}
+                    onRefresh={() => router.refresh()}
+                  />
+                </div>
               </section>
             )}
           </div>
         </div>
       )}
 
-      {/* Footer sticky cho các thao tác chuyển trạng thái chính */}
       {showFooterSubmit && activeTask && (
-        <footer className={styles.foot}>
-          <div className={`${styles.footRow} ${styles.workspaceSubmitRow}`}>
-            <button
-              type="button"
-              className={activeTask.id === "cancel" ? styles.dangerBtn : styles.primaryBtn}
-              disabled={primarySubmitBlocked}
-              onClick={() => handlePrimaryStatusSubmit(activeTask)}
-            >
-              {primaryButtonLabel}
-            </button>
-          </div>
-        </footer>
+        <OrderActionFooter
+          activeTask={activeTask}
+          label={primaryButtonLabel}
+          disabled={primarySubmitBlocked}
+          onSubmit={handlePrimaryStatusSubmit}
+        />
       )}
     </>
   );

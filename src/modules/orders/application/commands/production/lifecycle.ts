@@ -26,21 +26,29 @@ export function productionRecord(order: Order, activeCase: OrderProductionCase |
   };
 }
 
-/** The order row is already locked. Only CUT may continue through the old delivery path. */
+/** The order row is already locked. STOCK_READY -> PREPARING closes the case cleanly and hands back to main preparation. */
 export function planLegacyProductionTransition(order: Order, activeCase: OrderProductionCase | null, to: OrderStatus) {
   if (order.orderStatus === OrderStatus.CREATED && to === OrderStatus.NO_STOCK) {
     return activeCase ? "block" : "open";
   }
+  if (order.orderStatus === OrderStatus.STOCK_READY && to === OrderStatus.PREPARING) {
+    if (!activeCase) return "none";
+    return activeCase.stage === "STOCK_READY" ? "close" : "block";
+  }
   if (to === OrderStatus.CANCELLED || to === OrderStatus.CREATED || to === OrderStatus.NO_STOCK) {
     return activeCase ? "close" : "none";
   }
-  if (order.orderStatus === OrderStatus.NO_STOCK) return "block";
-  if (!activeCase) return "none";
-  if (activeCase.stage === "CUT" && (
-    to === OrderStatus.DELIVERING || to === OrderStatus.DELIVERED ||
-    (order.orderStatus === OrderStatus.DELIVERING && to === OrderStatus.PREPARED)
-  )) return "none";
-  return "block";
+  if (
+    activeCase ||
+    order.orderStatus === OrderStatus.NO_STOCK ||
+    order.orderStatus === OrderStatus.CUT_ORDER_CREATED ||
+    order.orderStatus === OrderStatus.SUPPLIER_ORDERED ||
+    order.orderStatus === OrderStatus.PULLING ||
+    order.orderStatus === OrderStatus.WAREHOUSE_RECEIVED
+  ) {
+    return "block";
+  }
+  return "none";
 }
 
 /** Call only after a successful Order CAS. Both paths hold that same row lock. */

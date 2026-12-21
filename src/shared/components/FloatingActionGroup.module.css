@@ -6,6 +6,12 @@
   width: 46px;
   height: 46px;
   pointer-events: none;
+  transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dragging {
+  transition: none;
 }
 
 .toggle {
@@ -183,6 +189,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .container,
   .toggle,
   .toggle svg,
   .orbitItem,

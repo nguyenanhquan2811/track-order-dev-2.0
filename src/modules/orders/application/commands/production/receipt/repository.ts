@@ -69,8 +69,8 @@ export async function discardUnconsumedReceipt(tx: Tx, b: ReceiptBinding, eviden
     ${options?.pendingOnly ? Prisma.sql`AND e.verified_at IS NULL` : Prisma.empty}`) === 1;
 }
 
-// In the same transaction as the Order lock/CAS, case advance and audit. Never
-// consume a partial set. A later failure rolls this write back with the rest.
+// In the same transaction as the Order lock/CAS, case advance and audit. Requires
+// at least 1 verified receipt photo; consumes all verified photos in this snapshot.
 export async function consumeReceiptEvidence(tx: Tx, b: ReceiptBinding): Promise<ReceiptKind[]> {
   const rows = await tx.$queryRaw<Array<{ kind: ReceiptKind }>>`
     WITH eligible AS MATERIALIZED (
@@ -80,10 +80,7 @@ export async function consumeReceiptEvidence(tx: Tx, b: ReceiptBinding): Promise
     )
     UPDATE public.production_receipt_evidence e SET consumed_at = statement_timestamp()
     FROM eligible WHERE e.id = eligible.id
-      AND EXISTS (
-        SELECT 1 FROM eligible goods JOIN eligible note ON goods.digest <> note.digest
-        WHERE goods.kind = 'GOODS' AND note.kind = 'DELIVERY_NOTE'
-      )
+      AND EXISTS (SELECT 1 FROM eligible)
     RETURNING e.kind`;
   return rows.map((row) => row.kind);
 }

@@ -78,7 +78,7 @@ describe("resolveNotificationRecipients", () => {
             { ...enabledProcurement, id: 15, permissions: [P.VIEW, PERMISSIONS.ORDER.VIEW_ENTIRE] },
         ], [12]);
         const activeCase = { id: `c${"2".repeat(24)}`, orderId: 10, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null } as const;
-        const record = { orderId: 10, orderStatus: "NO_STOCK", createdById: 2, deliveryPersonId: null, activeCase } as const;
+        const record = { orderId: 10, orderStatus: "CUT_ORDER_CREATED", createdById: 2, deliveryPersonId: null, activeCase } as const;
         const create = (rec: Parameters<typeof deriveCutOrderCreatedEvent>[0]) => deriveCutOrderCreatedEvent(rec, "BH0010", event.actor);
         await expect(resolveNotificationRecipients(tx, create(record), rule)).resolves.toEqual([{ userId: 10, viewerPermissions: enabledProcurement.permissions }]);
         expect(tx.userNotificationPreference.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {

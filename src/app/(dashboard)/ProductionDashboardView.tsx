@@ -47,8 +47,8 @@ async function Summary({ dates, retryHref }: { dates: Record<string, string>; re
         </section>
         <section className={styles.metricCard} aria-labelledby="production-delivery-title">
           <h2 id="production-delivery-title">Hình thức nhận hàng</h2>
-          <div className={styles.metricRow}><span>Giao tận nơi</span><strong>{data.deliveryCounts.DELIVERY}</strong></div>
-          <div className={styles.metricRow}><span>Khách tự lấy</span><strong>{data.deliveryCounts.SELF_PICKUP}</strong></div>
+          <div className={styles.metricRow}><span>Vận chuyển</span><strong>{data.deliveryCounts.DELIVERY}</strong></div>
+          <div className={styles.metricRow}><span>Khách lấy</span><strong>{data.deliveryCounts.SELF_PICKUP}</strong></div>
           <p>Việc đang mở thuộc các đơn tạo trong kỳ, trong phạm vi hiện tại.</p>
         </section>
       </div>

@@ -89,8 +89,27 @@ export async function updateBasicInfoCommand(input: unknown) {
     });
     if (!versionResult.success) return versionResult;
     const effectiveVersion = versionResult.data;
-    const slaDeadline = data.orderType !== undefined && data.orderType !== order.orderType
-      ? await calculateSlaDeadline(order.createdAt, data.orderType, tx)
+    const deliveryChanged = data.orderDelivery !== undefined && data.orderDelivery !== order.orderDelivery;
+    const orderTypeChanged = data.orderType !== undefined && data.orderType !== order.orderType;
+
+    if (
+      deliveryChanged &&
+      (order.orderStatus === OrderStatus.DELIVERING ||
+        order.orderStatus === OrderStatus.DELIVERED ||
+        order.orderStatus === OrderStatus.CANCELLED)
+    ) {
+      return orderResult.failure(orderErrors.deliveryMethodLocked());
+    }
+
+    if (
+      orderTypeChanged &&
+      (order.orderStatus === OrderStatus.DELIVERED || order.orderStatus === OrderStatus.CANCELLED)
+    ) {
+      return orderResult.failure(orderErrors.orderTypeLocked());
+    }
+
+    const slaDeadline = orderTypeChanged
+      ? await calculateSlaDeadline(order.createdAt, data.orderType!, tx)
       : order.slaDeadline;
 
     if (amountChanged) {

@@ -134,7 +134,7 @@ export function PaymentReviewQueueClient({ data }: { data: ReviewQueueData }) {
             )}
             {review.order ? (
               <div className={styles.actions}>
-                <Link className={styles.link} href={`/orders/${review.order.id}`}>Mở đơn {review.order.orderCode}</Link>
+                <Link className={styles.link} href={`/orders/${review.order.id}?returnTo=${encodeURIComponent("/payments/review")}`}>Mở đơn {review.order.orderCode}</Link>
               </div>
             ) : data.permissions.canLink ? (
               <form className={styles.linkForm} onSubmit={(event) => {

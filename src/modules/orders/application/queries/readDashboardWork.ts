@@ -25,7 +25,7 @@ export type DashboardSla = typeof SLA_GROUPS[number];
 export type DashboardWorkStage = WorkStage;
 const PRODUCTION_EVENTS = [
   "MARK_NO_STOCK", "CREATE_CUT_ORDER", "CONFIRM_SUPPLIER_ORDER", "START_PULLING",
-  "CONFIRM_WAREHOUSE_RECEIPT", "START_CUTTING", "FINISH_CUTTING",
+  "CONFIRM_WAREHOUSE_RECEIPT", "CONFIRM_STOCK_READY",
 ] as const;
 export type DashboardEffect = typeof PRODUCTION_EVENTS[number] | "ASSIGNMENT" | "START" | "FINISH" | "PICKUP" | "PREPARE" | "PREPARED";
 export type DashboardWorkItem = {
@@ -54,7 +54,7 @@ export type IdentityLine =
   | { kind: "dispatchNote"; value: string };
 
 export type MyWorkTask = "check_stock" | "prepare" | "cut" | "supplier" | "pulling" | "stock"
-  | "cutting_start" | "cutting_finish" | "dispatch" | "start" | "finish" | "pickup";
+  | "stock_ready" | "dispatch" | "start" | "finish" | "pickup";
 type MyWorkIdentity = { primary: IdentityLine | null; secondary: IdentityLine | null };
 type MyWorkItemBase = { key: string; orderId: number; orderCode: string; identity: MyWorkIdentity };
 export type MyWorkItem =
@@ -107,6 +107,7 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
     const ordinary = { is: { productionCases: { none: { closedAt: null } } } };
     deliveryTransitions.push(
       { fromStatus: "CREATED", toStatus: "PREPARING", order: ordinary },
+      { fromStatus: "STOCK_READY", toStatus: "PREPARING", order: ordinary },
       { fromStatus: "PREPARING", toStatus: "PREPARED", order: ordinary },
     );
   }
@@ -270,7 +271,7 @@ type ProductionIdentityProjection = {
 const ORDER_TYPE_TEXT: Record<OrderType, string> = {
   URGENT: "Gấp · 2 giờ", NORMAL4: "Khổ chuẩn · 4 giờ", NORMAL6: "Khổ chuẩn · 8 giờ", NORMAL8: "Khổ cắt · 3 ngày",
 };
-const ORDER_DELIVERY_TEXT: Record<OrderDelivery, string> = { SELF_PICKUP: "Khách tự lấy", DELIVERY: "Vận chuyển" };
+const ORDER_DELIVERY_TEXT: Record<OrderDelivery, string> = { SELF_PICKUP: "Khách lấy", DELIVERY: "Vận chuyển" };
 const line = <K extends IdentityLine["kind"]>(kind: K, value: string | null | undefined): Extract<IdentityLine, { kind: K }> | null => {
   const text = value?.trim();
   return text ? { kind, value: text } as Extract<IdentityLine, { kind: K }> : null;
@@ -278,16 +279,16 @@ const line = <K extends IdentityLine["kind"]>(kind: K, value: string | null | un
 
 function taskForStage(stage: WorkStage): MyWorkTask | null {
   const tasks: Partial<Record<WorkStage, MyWorkTask>> = {
-    CREATED: "check_stock", PREPARING: "prepare", AWAITING_CUT_ORDER: "cut",
+    CREATED: "check_stock", STOCK_READY: "prepare", PREPARING: "prepare", AWAITING_CUT_ORDER: "cut",
     CUT_ORDER_CREATED: "supplier", SUPPLIER_ORDERED: "pulling", PULLING: "stock",
-    WAREHOUSE_RECEIVED: "cutting_start", CUTTING: "cutting_finish", DISPATCH: "dispatch",
+    WAREHOUSE_RECEIVED: "stock_ready", DISPATCH: "dispatch",
     START: "start", FINISH: "finish", PICKUP: "pickup",
   };
   return tasks[stage] ?? null;
 }
 const isDepartmentWork = (stage: WorkStage) =>
   stage === "CUT_ORDER_CREATED" || stage === "SUPPLIER_ORDERED" || stage === "PULLING" ||
-  stage === "WAREHOUSE_RECEIVED" || stage === "CUTTING";
+  stage === "WAREHOUSE_RECEIVED" || stage === "STOCK_READY";
 
 function identityFor(stage: WorkStage | null, order: OrderIdentityProjection | undefined,
   production: ProductionIdentityProjection | undefined): MyWorkIdentity {
@@ -310,7 +311,7 @@ function identityFor(stage: WorkStage | null, order: OrderIdentityProjection | u
     case "CUT_ORDER_CREATED": return { primary: cutOrder, secondary: requestedSla };
     case "SUPPLIER_ORDERED": return { primary: supplier, secondary: cutOrder };
     case "PULLING": return { primary: cutOrder, secondary: cycle };
-    case "WAREHOUSE_RECEIVED": case "CUTTING": case "CUT": return { primary: cutOrder, secondary: customer };
+    case "WAREHOUSE_RECEIVED": case "STOCK_READY": return { primary: cutOrder ?? customer, secondary: customer };
     case "DISPATCH": case "START": return { primary: address, secondary: customer };
     case "FINISH": return { primary: customer, secondary: address };
     case "PICKUP": return { primary: customer, secondary: dispatchNote };
@@ -325,8 +326,7 @@ function effectStage(effect: DashboardEffect): WorkStage | null {
     case "CONFIRM_SUPPLIER_ORDER": return "CUT_ORDER_CREATED";
     case "START_PULLING": return "SUPPLIER_ORDERED";
     case "CONFIRM_WAREHOUSE_RECEIPT": return "PULLING";
-    case "START_CUTTING": return "WAREHOUSE_RECEIVED";
-    case "FINISH_CUTTING": return "CUTTING";
+    case "CONFIRM_STOCK_READY": return "WAREHOUSE_RECEIVED";
     case "ASSIGNMENT": return "DISPATCH";
     case "PREPARE": case "PREPARED": return "PREPARING";
     case "START": return "START";
@@ -462,7 +462,7 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
     // SQL uses the same predicates and the validated active-case identity/unique
     // indexes. Fail closed if persisted data nevertheless violates the model.
     if (!current || !policy.isValid(row) || (stage && current !== stage)) return [];
-    const candidate = group === "needs" && ["AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED", "CUTTING"].includes(current)
+    const candidate = group === "needs" && ["AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED"].includes(current)
       ? row.productionCases[0]?.id : undefined;
     return [{ key: `order-${row.id}`, orderId: row.id, orderCode: row.orderCode, stage: current,
       ...(candidate && !policy.personal ? { caseId: candidate } : {}), sla: policy.hideSla ? "unavailable" : dashboardSlaGroup(row.slaDeadline, now) }];

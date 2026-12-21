@@ -22,9 +22,10 @@ import {
 function buildFilterUrl(currentParams: Record<string, string | undefined>, key: string, value?: string) {
   const search = new URLSearchParams();
   Object.entries(currentParams).forEach(([k, v]) => {
-    if (v && k !== key && !["skip", "limit", "cursor", "take"].includes(k)) {
-      search.set(k, String(v));
-    }
+    if (!v || k === key || ["skip", "limit", "cursor", "take"].includes(k)) return;
+    // Chuyển tab Nhóm đơn (taskStatus) sẽ xóa bộ lọc trạng thái đơn cụ thể để tab phản ánh đúng kết quả.
+    if (key === "taskStatus" && k === "status") return;
+    search.set(k, String(v));
   });
   if (value) {
     search.set(key, value);
@@ -148,30 +149,36 @@ export default async function OrdersPage({
             <div className={styles.tabsGroup}>
               <Link
                 href={buildFilterUrl(params, "taskStatus", undefined)}
-                className={`${styles.tabBtn} ${!params.taskStatus ? styles.activeTab : ""}`}
+                className={`${styles.tabBtn} ${!params.taskStatus || (Boolean(params.status) && (params.taskStatus === "action_needed" || params.taskStatus === "completed")) ? styles.activeTab : ""}`}
                 prefetch={false}
               >
                 Tất cả đơn
               </Link>
-              {Object.entries(TASK_STATUS_LABELS).map(([key, label]) => (
-                <Link
-                  key={key}
-                  href={buildFilterUrl(params, "taskStatus", key)}
-                  className={`${styles.tabBtn} ${params.taskStatus === key ? styles.activeTab : ""}`}
-                  prefetch={false}
-                >
-                  {label}
-                </Link>
-              ))}
+              {Object.entries(TASK_STATUS_LABELS).map(([key, label]) => {
+                const isStatusOverridden = Boolean(params.status) && (key === "action_needed" || key === "completed");
+                const isActive = params.taskStatus === key && !isStatusOverridden;
+                return (
+                  <Link
+                    key={key}
+                    href={buildFilterUrl(params, "taskStatus", key)}
+                    className={`${styles.tabBtn} ${isActive ? styles.activeTab : ""}`}
+                    prefetch={false}
+                  >
+                    {label}
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </div>
 
         {/* Detailed Filters Form */}
         <form method="GET" action="/orders" className={styles.filterForm}>
-          {/* Giữ lại ownByMe & taskStatus đã chọn từ Quick Tabs nếu có */}
+          {/* Giữ lại ownByMe & taskStatus thanh toán (unpaid/paid); không ép giữ action_needed/completed khi người dùng lọc theo trạng thái đơn cụ thể */}
           {params.ownByMe && <input type="hidden" name="ownByMe" value={params.ownByMe} />}
-          {params.taskStatus && <input type="hidden" name="taskStatus" value={params.taskStatus} />}
+          {params.taskStatus && (params.taskStatus === "unpaid" || params.taskStatus === "paid") && (
+            <input type="hidden" name="taskStatus" value={params.taskStatus} />
+          )}
 
           <div className={styles.filterGrid}>
             {/* Search Input */}
@@ -191,13 +198,6 @@ export default async function OrdersPage({
                 </div>
               </div>
             )}
-            <div className={styles.inputGroup}>
-              <label htmlFor="orders-sort" className={styles.inputLabel}>Sắp xếp theo ngày tạo</label>
-              <select id="orders-sort" name="sort" defaultValue={params.sort === "oldest" ? "oldest" : "newest"} className={styles.select}>
-                <option value="newest">Mới nhất</option>
-                <option value="oldest">Cũ nhất</option>
-              </select>
-            </div>
           </div>
 
           <div className={styles.advancedFiltersContainer}>
@@ -205,7 +205,16 @@ export default async function OrdersPage({
               type="checkbox"
               id="toggle-advanced-filters"
               className={styles.toggleCheckbox}
-              defaultChecked={Boolean(params.status || params.paymentStatus || params.sla || params.orderDelivery || params.orderType || params.startDate || params.endDate)}
+              defaultChecked={Boolean(
+                params.status ||
+                params.paymentStatus ||
+                params.sla ||
+                params.orderDelivery ||
+                params.orderType ||
+                params.startDate ||
+                params.endDate ||
+                params.sort === "oldest",
+              )}
             />
             <label htmlFor="toggle-advanced-filters" className={styles.toggleLabel}>
               <Filter size={16} />
@@ -215,6 +224,7 @@ export default async function OrdersPage({
 
             <div className={styles.advancedFiltersContent}>
               <div className={styles.filterGrid}>
+
                 {/* Trạng thái đơn */}
                 {viewOrderStatus && (
                   <div className={styles.inputGroup}>
@@ -311,6 +321,15 @@ export default async function OrdersPage({
                   </div>
                 )}
 
+                {/* sắp xếp theo ngày tạo */}
+                <div className={styles.inputGroup}>
+                  <label htmlFor="orders-sort" className={styles.inputLabel}>Sắp xếp theo ngày tạo</label>
+                  <select id="orders-sort" name="sort" defaultValue={params.sort === "oldest" ? "oldest" : "newest"} className={styles.select}>
+                    <option value="newest">Mới nhất</option>
+                    <option value="oldest">Cũ nhất</option>
+                  </select>
+                </div>
+
                 {/* Từ ngày */}
                 <div className={styles.inputGroup}>
                   <label className={styles.inputLabel}>Từ ngày</label>
@@ -355,24 +374,24 @@ export default async function OrdersPage({
 
       {/* Table Card */}
       <div className={styles.tableCard}>
-          <OrdersTable
-            key={JSON.stringify(params)}
-            initialOrders={orders}
-            initialHasMore={hasMore}
-            initialNextCursor={nextCursor}
-            filters={params as Record<string, string | undefined>}
-            returnToUrl={returnToUrl}
-            viewSearch={viewSearch}
-            viewOrderDelivery={viewOrderDelivery}
-            viewOrderStatus={viewOrderStatus}
-            viewPaymentStatus={viewPaymentStatus}
-            viewOrderType={viewOrderType}
-            viewOrderSLA={viewOrderSLA}
-            viewDispatchNote={viewDispatchNote}
-            viewCreateBy={viewCreateBy}
-            viewDeliveryPerson={viewDeliveryPerson}
-            viewCreateAt={viewCreateAt}
-          />
+        <OrdersTable
+          key={JSON.stringify(params)}
+          initialOrders={orders}
+          initialHasMore={hasMore}
+          initialNextCursor={nextCursor}
+          filters={params as Record<string, string | undefined>}
+          returnToUrl={returnToUrl}
+          viewSearch={viewSearch}
+          viewOrderDelivery={viewOrderDelivery}
+          viewOrderStatus={viewOrderStatus}
+          viewPaymentStatus={viewPaymentStatus}
+          viewOrderType={viewOrderType}
+          viewOrderSLA={viewOrderSLA}
+          viewDispatchNote={viewDispatchNote}
+          viewCreateBy={viewCreateBy}
+          viewDeliveryPerson={viewDeliveryPerson}
+          viewCreateAt={viewCreateAt}
+        />
       </div>
 
     </section>

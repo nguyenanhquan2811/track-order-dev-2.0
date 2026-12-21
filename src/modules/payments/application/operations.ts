@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Prisma, TypeNotification } from "@prisma/client";
+import { OrderStatus, Prisma, TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
 import { supabaseAdmin } from "@/lib/supabaseServer";
@@ -266,7 +266,7 @@ export async function getPaymentOperations(orderId: number) {
 function paymentNotificationDraft(order: {
   id: number;
   orderCode: string;
-  orderStatus: "CREATED" | "NO_STOCK" | "PREPARING" | "PREPARED" | "DELIVERING" | "DELIVERED" | "CANCELLED";
+  orderStatus: OrderStatus;
   createdById: number;
   deliveryPersonId: number | null;
 }, actor: { id: number; name: string }, logId: number, toPayment: "PAID" | "NOT_CONFIRMED" | "AWAIT_APPROVAL") {

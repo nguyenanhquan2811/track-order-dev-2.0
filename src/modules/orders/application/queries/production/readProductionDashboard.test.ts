@@ -31,8 +31,8 @@ describe("production dashboard overview, public adapter", () => {
   });
 
   it.each([
-    ["warehouse", ["PULLING", "WAREHOUSE_RECEIVED", "CUTTING", "CUT"]],
-    ["procurement", ["CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED", "CUTTING", "CUT"]],
+    ["warehouse", ["PULLING", "WAREHOUSE_RECEIVED", "STOCK_READY"]],
+    ["procurement", ["CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED", "STOCK_READY"]],
   ])("uses current %s stage scope and the same Vietnam calendar interval for every aggregate", async (roleSlug, stages) => {
     mocks.actor.mockResolvedValue({ ...warehouse, roleSlug });
     const result = await getProductionDashboard({ period: "month" });

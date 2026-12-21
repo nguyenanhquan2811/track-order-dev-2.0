@@ -6,18 +6,17 @@ export const scalar = (value: string | string[] | undefined) =>
   typeof value === "string" && !/[\u0000-\u001f\u007f]/u.test(value) ? value : undefined;
 export const STAGE_LABELS: Record<DashboardWorkStage, string> = {
   CREATED: "Kiểm tra hàng (Điều phối)",
-  PREPARING: "Hoàn tất soạn hàng",
+  PREPARING: "Hoàn tất soạn (Điều phối)",
   AWAITING_CUT_ORDER: "Lập lệnh cắt (Sales)",
   CUT_ORDER_CREATED: "Đặt nhà cung cấp (Thu mua)",
-  SUPPLIER_ORDERED: "Bắt đầu kéo hàng (Thu mua)",
-  PULLING: "Chứng từ và nhập kho (Kho)",
-  WAREHOUSE_RECEIVED: "Bắt đầu cắt (Điều phối)",
-  CUTTING: "Xác nhận cắt xong (Điều phối)",
-  CUT: "Đã cắt, chờ điều phối",
+  SUPPLIER_ORDERED: "Xác nhận đang kéo (Thu mua)",
+  PULLING: "Chứng từ & nhập kho (Kho)",
+  WAREHOUSE_RECEIVED: "Xác nhận đã có hàng (Điều phối)",
+  STOCK_READY: "Đã có hàng · Bắt đầu soạn (Điều phối)",
   DISPATCH: "Phân công giao/nhận",
   START: "Bắt đầu giao hàng",
   FINISH: "Hoàn tất giao hàng",
-  PICKUP: "Bàn giao cho khách tự lấy",
+  PICKUP: "Bàn giao khách lấy",
   COORDINATION: "Chờ phối hợp",
 };
 export const SLA_LABELS: Record<DashboardSla, string> = {

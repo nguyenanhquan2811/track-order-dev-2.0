@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertCircle, Scissors, ShieldAlert } from "lucide-react";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import type { ProductionStage } from "@/modules/orders/domain/productionStateMachine";
 import { getProductionCapabilities, getProductionCaseDetail } from "@/modules/orders/productionQueries";
 import OrderTimeline from "@/shared/components/order/OrderTimeline";
+import OrderDetailRealtimeRefresh from "../../[id]/OrderDetailRealtimeRefresh";
 import { ProductionPanel } from "../ProductionPanel";
 import { queueReturn } from "../queueLocation";
 import { dashboardReturn } from "../../../dashboardLocation";
@@ -17,8 +18,7 @@ const STAGE_ORDER: readonly ProductionStage[] = [
   "SUPPLIER_ORDERED",
   "PULLING",
   "WAREHOUSE_RECEIVED",
-  "CUTTING",
-  "CUT",
+  "STOCK_READY",
 ];
 
 function CaseErrorView({ message, denied = false }: { message: string; denied?: boolean }) {
@@ -37,7 +37,7 @@ function CaseErrorView({ message, denied = false }: { message: string; denied?: 
           {denied ? <ShieldAlert size={24} /> : <AlertCircle size={24} />}
         </div>
         <p role="alert" className={styles.stateMessage}>{message}</p>
-        <Link href="/orders/production" className={styles.primaryBtn}>Quay lại hàng chờ</Link>
+        <ReturnLink href="/orders/production" className={styles.primaryBtn}>Quay lại hàng chờ</ReturnLink>
       </div>
     </main>
   );
@@ -69,10 +69,11 @@ export default async function ProductionCasePage({ params, searchParams }: {
 
   return (
     <main className={styles.caseContainer}>
+      <OrderDetailRealtimeRefresh orderId={detail.orderId} version={detail.orderVersion} />
       <nav className={styles.crumb} aria-label="Điều hướng hồ sơ sản xuất">
-        <Link href={dashboardTarget ?? queueReturn(query.returnTo, detail.orderId)} className={styles.backLink} prefetch={false}>
+        <ReturnLink href={dashboardTarget ?? queueReturn(query.returnTo, detail.orderId)} className={styles.backLink} prefetch={false}>
           ← {dashboardTarget ? "Giám sát vận hành" : "Hàng chờ sản xuất"}
-        </Link>
+        </ReturnLink>
       </nav>
 
       <header className={styles.headerCard}>
@@ -85,10 +86,10 @@ export default async function ProductionCasePage({ params, searchParams }: {
             <span className={`${styles.stagePill} ${stageClass}`}>
               {productionStageLabel[detail.stage]}
             </span>
-            {detail.case && <span className={styles.cycleBadge}>Lượt {detail.case.cycle}</span>}
+            {detail.case && <span className={styles.cycleBadge}>Đợt {detail.case.cycle}</span>}
           </div>
           <p className={styles.description}>
-            Cập nhật lệnh cắt, nhà cung cấp, chứng từ nhập kho và tiến độ cắt cho đơn thiếu hàng.
+            Cập nhật lệnh cắt, nhà cung cấp, chứng từ nhập kho và xác nhận đã có hàng cho đơn thiếu hàng.
           </p>
         </div>
       </header>

@@ -1,6 +1,6 @@
 import { OrderStatus, PaymentStatus } from "@prisma/client";
 import type { ProductionHistoryEntry } from "@/modules/orders/productionQueries";
-import { productionStageLabel } from "@/modules/orders/productionStageLabels";
+import { historicalProductionStageLabel } from "@/modules/orders/productionStageLabels";
 import { STATUS_LABELS, STATUS_COLORS, PAYMENT_LABELS } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import styles from "@/shared/components/order/detail.module.css";
@@ -50,20 +50,25 @@ type StatusLog = Props["statusLogs"][number];
 function compatibleTransition(action: string): [OrderStatus, OrderStatus] | undefined {
     switch (action) {
         case "MARK_NO_STOCK": return [OrderStatus.CREATED, OrderStatus.NO_STOCK];
+        case "CREATE_CUT_ORDER": return [OrderStatus.NO_STOCK, OrderStatus.CUT_ORDER_CREATED];
+        case "CONFIRM_SUPPLIER_ORDER": return [OrderStatus.CUT_ORDER_CREATED, OrderStatus.SUPPLIER_ORDERED];
+        case "START_PULLING": return [OrderStatus.SUPPLIER_ORDERED, OrderStatus.PULLING];
+        case "CONFIRM_WAREHOUSE_RECEIPT": return [OrderStatus.PULLING, OrderStatus.WAREHOUSE_RECEIVED];
+        case "CONFIRM_STOCK_READY": return [OrderStatus.WAREHOUSE_RECEIVED, OrderStatus.STOCK_READY];
         case "START_CUTTING": return [OrderStatus.NO_STOCK, OrderStatus.PREPARING];
         case "FINISH_CUTTING": return [OrderStatus.PREPARING, OrderStatus.PREPARED];
     }
 }
 
 function stageLabel(stage: string | null) {
-    return stage && Object.hasOwn(productionStageLabel, stage)
-        ? productionStageLabel[stage as keyof typeof productionStageLabel] : null;
+    return stage && Object.hasOwn(historicalProductionStageLabel, stage)
+        ? historicalProductionStageLabel[stage as keyof typeof historicalProductionStageLabel] : null;
 }
 
 function productionTitle(event: ProductionHistoryEntry, log?: StatusLog) {
     const from = stageLabel(event.fromStage) ?? (log?.fromStatus ? STATUS_LABELS[log.fromStatus] : null);
-    const to = event.action === "CLOSE_CASE" ? "Kết thúc lượt sản xuất" : stageLabel(event.toStage);
-    return from && to ? `${from} ➜ ${to}` : to ?? "Cập nhật tiến độ sản xuất";
+    const to = event.action === "CLOSE_CASE" ? "Đóng hồ sơ đợt cắt" : stageLabel(event.toStage);
+    return from && to ? `${from} ➜ ${to}` : to ?? "Cập nhật tiến độ lệnh cắt";
 }
 
 function statusTitle(log: StatusLog, labels: Props["statusLabels"]) {
@@ -106,8 +111,19 @@ export default function OrderTimeline({ embedded = false, statusLogs, statusLabe
                 <div key={key} className={styles.timelineItem}>
                     <div
                         className={styles.timelineDot}
-                        style={{ backgroundColor: STATUS_COLORS[log?.toStatus ?? (production?.toStage === "CUT" ? OrderStatus.PREPARED
-                            : production?.toStage === "CUTTING" ? OrderStatus.PREPARING : OrderStatus.NO_STOCK)] }}
+                        style={{
+                            backgroundColor: STATUS_COLORS[
+                                log?.toStatus ??
+                                (production?.toStage === "STOCK_READY" ? OrderStatus.STOCK_READY
+                                    : production?.toStage === "WAREHOUSE_RECEIVED" ? OrderStatus.WAREHOUSE_RECEIVED
+                                    : production?.toStage === "PULLING" ? OrderStatus.PULLING
+                                    : production?.toStage === "SUPPLIER_ORDERED" ? OrderStatus.SUPPLIER_ORDERED
+                                    : production?.toStage === "CUT_ORDER_CREATED" ? OrderStatus.CUT_ORDER_CREATED
+                                    : production?.toStage === "CUT" ? OrderStatus.PREPARED
+                                    : production?.toStage === "CUTTING" ? OrderStatus.PREPARING
+                                    : OrderStatus.NO_STOCK)
+                            ],
+                        }}
                     />
 
                     <div className={styles.timelineContent}>
@@ -121,7 +137,7 @@ export default function OrderTimeline({ embedded = false, statusLogs, statusLabe
                         </div>
 
                         {production ? <span className={styles.timelineUser}>
-                            Lượt {production.cycle} · Người cập nhật: <strong>{production.actorName || "Không còn thông tin"}</strong>
+                            Đợt {production.cycle} · Người cập nhật: <strong>{production.actorName || "Không còn thông tin"}</strong>
                         </span> : log && <span className={styles.timelineUser}>
                             Người cập nhật: <strong>{log.changedBy?.name || "Hệ thống"}</strong>{" "}
                             ({log.changedBy?.role?.name || "Tự động"})

@@ -12,6 +12,7 @@ import { OrderActionOverlay } from "./OrderActionOverlay";
 import { loadProductionOnlyActionContext } from "./orderDetailActions";
 import { taskHref } from "./orderDetailV9";
 import type { OrderActionTaskId } from "@/modules/orders/domain/orderDetailActions";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import styles from "./orderDetailUx.module.css";
 
 type ProductionOnlyContext = Extract<OrderDetailContextResult, { found: true; access: "production-only" }>;
@@ -19,6 +20,8 @@ type ProductionOnlyContext = Extract<OrderDetailContextResult, { found: true; ac
 function returnLabel(returnTo: string) {
   if (isTaskReturnHref(returnTo)) return "Công việc của tôi";
   if (/^\/orders\/production(?:[?#]|$)/.test(returnTo)) return "Hàng chờ sản xuất";
+  if (/^\/audit(?:[?#]|$)/.test(returnTo)) return "Lịch sử thay đổi";
+  if (/^\/payments\/review(?:[?#]|$)/.test(returnTo)) return "Duyệt thanh toán";
   return "Đơn hàng";
 }
 
@@ -60,10 +63,9 @@ export function ProductionOnlyOrderDetailFrame({
   const options: { allowed: string[]; task: OrderActionTaskId; label: string }[] = [
     { allowed: ["CREATE_CUT_ORDER"], task: "cut", label: "Lập lệnh cắt" },
     { allowed: ["CONFIRM_SUPPLIER_ORDER"], task: "supplier", label: "Xác nhận đặt NCC" },
-    { allowed: ["START_PULLING"], task: "pulling", label: "Xác nhận đang kéo hàng" },
+    { allowed: ["START_PULLING"], task: "pulling", label: "Xác nhận đang kéo" },
     { allowed: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"], task: "stock", label: "Xác nhận nhập kho" },
-    { allowed: ["START_CUTTING"], task: "cutting_start", label: "Bắt đầu cắt" },
-    { allowed: ["FINISH_CUTTING"], task: "cutting_finish", label: "Xác nhận đã cắt" },
+    { allowed: ["CONFIRM_STOCK_READY"], task: "stock_ready", label: "Xác nhận đã có hàng" },
   ];
   const task = options.find((option) => option.allowed.some((allowed) => productionDetail.allowedActions.includes(allowed as never)));
   async function openTask(taskId: OrderActionTaskId) {
@@ -88,9 +90,9 @@ export function ProductionOnlyOrderDetailFrame({
       <div className={styles.wrap}>
         {(
           <nav className={styles.crumb} aria-label="Điều hướng đơn hàng">
-            <Link href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
+            <ReturnLink href={returnTo} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
               <ArrowLeft size={16} aria-hidden="true" /> {returnLabel(returnTo)}
-            </Link>
+            </ReturnLink>
           </nav>
         )}
         <ProductionFeedback key={order.id} orderId={order.id} />
@@ -100,7 +102,7 @@ export function ProductionOnlyOrderDetailFrame({
               <span className={styles.bh}><h1>{order.orderCode}</h1></span>
             </div>
             <p className={styles.heroSub}>
-              {stageLabel}{productionDetail.case ? ` · Lượt ${productionDetail.case.cycle}` : ""} · Chi tiết sản xuất giới hạn
+              {stageLabel}{productionDetail.case ? ` · Đợt ${productionDetail.case.cycle}` : ""} · Chi tiết sản xuất giới hạn
             </p>
           </div>
           {productionDetail.allowedActions.length > 0 && (

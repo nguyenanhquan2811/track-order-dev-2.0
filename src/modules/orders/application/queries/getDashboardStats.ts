@@ -78,9 +78,9 @@ const readCachedDashboardStats = unstable_cache(async (
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive}) AS "totalOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" = 'DELIVERING') AS "deliveringOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" = 'DELIVERED') AS "deliveredOrders",
-        COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" IN ('CREATED', 'PREPARING', 'PREPARED')) AS "pendingOrders",
+        COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" IN ('CREATED', 'STOCK_READY', 'PREPARING', 'PREPARED')) AS "pendingOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "slaDeadline" < ${now} AND "orderStatus" NOT IN ('DELIVERED', 'CANCELLED')) AS "slaViolatedOrders",
-        COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" = 'NO_STOCK') AS "notHaveStockOrders",
+        COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" IN ('NO_STOCK', 'CUT_ORDER_CREATED', 'SUPPLIER_ORDERED', 'PULLING', 'WAREHOUSE_RECEIVED')) AS "notHaveStockOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "paymentStatus" IN ('PAID', 'CASH')) AS "paidOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "paymentStatus" = 'AWAIT_APPROVAL') AS "awaitApprovalPaymentOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "paymentStatus" IN ('NOT_CONFIRMED', 'PAY_LATER', 'DEBT', 'AWAIT_APPROVAL')) AS "unpaidOrders",
@@ -141,4 +141,4 @@ const readCachedDashboardStats = unstable_cache(async (
     statusDistribution,
     dailyOrderStats: [...dailyStats.values()],
   };
-}, ["order-dashboard-v2"], { revalidate: 15, tags: [ORDER_DASHBOARD_CACHE_TAG] });
+}, ["order-dashboard-v3"], { revalidate: 15, tags: [ORDER_DASHBOARD_CACHE_TAG] });

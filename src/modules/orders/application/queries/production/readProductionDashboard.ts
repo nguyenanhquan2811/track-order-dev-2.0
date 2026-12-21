@@ -10,7 +10,7 @@ import { AuthorizationError, requireActor } from "@/modules/authz";
 import { isValidVietnamDate, vietnamDashboardDateRange } from "@/shared/utils/timezone";
 
 const STAGES: readonly ProductionStage[] = [
-  "AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED", "CUTTING", "CUT",
+  "AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED", "STOCK_READY",
 ];
 const DELIVERIES = ["DELIVERY", "SELF_PICKUP"] as const;
 const date = z.string().refine(isValidVietnamDate);

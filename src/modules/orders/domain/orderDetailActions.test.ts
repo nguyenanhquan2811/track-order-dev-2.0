@@ -176,23 +176,14 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
     expect(getMissingDeliveryPhotos("finish", OrderDelivery.DELIVERY, [PhotoType.AFTER_DELIVERY])).toEqual([]);
   });
 
-  it("S06: labels rollback as Đã cắt only when cutStage is CUT", () => {
-    const cutRollback = resolveOrderActionTasks(
-      baseInput({
-        orderStatus: OrderStatus.DELIVERING,
-        allowedTransitions: [OrderStatus.PREPARED],
-        cutStage: "CUT",
-      }),
-    );
-    expect(cutRollback.find((t) => t.id === "rollback")?.label).toBe("Quay về Đã cắt");
-
+  it("S06: labels delivery rollback consistently as Huỷ giao hàng", () => {
     const normalRollback = resolveOrderActionTasks(
       baseInput({
         orderStatus: OrderStatus.DELIVERING,
         allowedTransitions: [OrderStatus.PREPARED],
       }),
     );
-    expect(normalRollback.find((t) => t.id === "rollback")?.label).toBe("Quay về Đã soạn");
+    expect(normalRollback.find((t) => t.id === "rollback")?.label).toBe("Huỷ giao hàng");
   });
 
   it("P01: uses payment_ops when intent exists or load failed, never falling back to legacy", () => {
@@ -251,8 +242,8 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
     expect(deliveredDetail.text).toBe("✅ Đã hoàn thành");
     expect(deliveredDetail.variant).toBe("done");
 
-    // Existing list SLA helper stays unchanged for out-of-scope table
-    expect(getSlaIndicator(deadline, OrderStatus.CANCELLED).text).toBe("✅ Đã hoàn thành");
+    // List SLA helper is now consistent with the detail view for cancelled orders
+    expect(getSlaIndicator(deadline, OrderStatus.CANCELLED).text).toBe("Đã hủy · dừng theo dõi hạn");
   });
 
   it("X1 & X2: production transition filter blocks CREATED->NO_STOCK and NO_STOCK->PREPARING even when uncased/hidden", () => {
@@ -274,25 +265,17 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
 
     expect(
       isTransitionAllowedByProduction({
-        orderStatus: OrderStatus.PREPARING,
-        toStatus: OrderStatus.PREPARED,
-        activeProductionStage: "CUTTING",
+        orderStatus: OrderStatus.WAREHOUSE_RECEIVED,
+        toStatus: OrderStatus.PREPARING,
+        activeProductionStage: "WAREHOUSE_RECEIVED",
       }),
     ).toBe(false);
 
     expect(
       isTransitionAllowedByProduction({
-        orderStatus: OrderStatus.DELIVERING,
-        toStatus: OrderStatus.PREPARED,
-        activeProductionStage: "CUT",
-      }),
-    ).toBe(true);
-
-    expect(
-      isTransitionAllowedByProduction({
-        orderStatus: OrderStatus.PREPARED,
-        toStatus: OrderStatus.DELIVERING,
-        activeProductionStage: "CUT",
+        orderStatus: OrderStatus.STOCK_READY,
+        toStatus: OrderStatus.PREPARING,
+        activeProductionStage: "STOCK_READY",
       }),
     ).toBe(true);
   });

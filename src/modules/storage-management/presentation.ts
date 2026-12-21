@@ -1,14 +1,7 @@
 import type { OrderStatus, StorageCleanupItemStatus, StorageCleanupRunStatus, StorageCleanupTrigger } from "@prisma/client";
+import { STATUS_LABELS } from "@/modules/orders/transitions";
 
-export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  CREATED: "Mới tạo",
-  NO_STOCK: "Hết hàng",
-  PREPARING: "Đang chuẩn bị",
-  PREPARED: "Đã chuẩn bị",
-  DELIVERING: "Đang giao",
-  DELIVERED: "Đã giao",
-  CANCELLED: "Đã hủy",
-};
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = STATUS_LABELS;
 
 export const RUN_STATUS_LABELS: Record<StorageCleanupRunStatus, string> = {
   PENDING: "Đang chờ",

@@ -41,7 +41,7 @@ describe("ProductionOnlyOrderDetailFrame", () => {
 
     expect(html).toContain("Công việc của tôi");
     expect(html).toContain("BH00042");
-    expect(html).toContain("Lượt 2");
+    expect(html).toContain("Đợt 2");
     expect(html).toContain("NCC được phép");
     expect(html).toContain("/orders/42?view=actions&amp;task=supplier&amp;returnTo=");
     expect(html).toContain("Xác nhận đặt NCC");

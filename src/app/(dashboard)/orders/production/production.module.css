@@ -385,6 +385,8 @@
 .queueItem {
   border-bottom: 1px solid var(--color-border);
   transition: background-color 0.15s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 0 72px;
 }
 
 .queueItem:last-child {

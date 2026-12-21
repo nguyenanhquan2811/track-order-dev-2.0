@@ -23,7 +23,7 @@ const baseOrder = [O.VIEW, O.VIEW_DETAIL];
 const actor = (id: number, roleSlug: string, permissions: string[]) => ({ id, roleSlug, isActive: true, permissions });
 const salesA = actor(3, "sales", [...baseOrder, O.CREATE, P.VIEW, P.CREATE_CUT_ORDER]);
 const salesB = { ...salesA, id: 4 };
-const coordinator = actor(7, "coordinator", [...baseOrder, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.UPDATE_STATUS, P.VIEW, P.MARK_NO_STOCK, P.START_CUTTING, P.FINISH_CUTTING]);
+const coordinator = actor(7, "coordinator", [...baseOrder, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.UPDATE_STATUS, P.VIEW, P.MARK_NO_STOCK, P.CONFIRM_STOCK_READY]);
 const procurement = actor(8, "procurement", [P.VIEW, P.DASHBOARD_VIEW, P.CONFIRM_SUPPLIER_ORDER, P.START_PULLING]);
 const warehouse = actor(9, "warehouse", [P.VIEW, P.DASHBOARD_VIEW, P.CONFIRM_WAREHOUSE_RECEIPT]);
 const driver = actor(21, "delivery", [...baseOrder, O.UPDATE_DELIVERY, O.UPDATE_STATUS]);
@@ -35,8 +35,14 @@ const pc = (orderId: number, stage: string, cycle = 1, closedAt: Date | null = n
 });
 type Data = Record<string, unknown>;
 function row(id: number, fields: Data = {}) {
+  const activeStage = Array.isArray(fields.productionCases)
+    ? (fields.productionCases as Data[]).find((entry) => entry.closedAt === null)?.stage
+    : undefined;
+  const defaultStatus = typeof activeStage === "string" && activeStage !== "AWAITING_CUT_ORDER"
+    ? activeStage
+    : "NO_STOCK";
   return {
-    id, orderCode: `BH-${id}`, orderStatus: "NO_STOCK", orderDelivery: "DELIVERY", createdById: 3,
+    id, orderCode: `BH-${id}`, orderStatus: defaultStatus, orderDelivery: "DELIVERY", createdById: 3,
     deliveryPersonId: null, slaDeadline: NOW, createdAt: new Date("2026-10-05T03:00:00Z"),
     productionCases: [], customerName: "fixture PII", totalAmount: 50000, ...fields,
   };
@@ -223,12 +229,12 @@ describe("personal work adapter", () => {
     expect(m.cursor).not.toHaveBeenCalled();
     expect(m.count.mock.calls.every(([query]) => !JSON.stringify(query.where).includes("slaDeadline"))).toBe(true);
   });
-  it("separates ordinary preparation from cutting and protects the assigned driver", async () => {
+  it("separates ordinary preparation from warehouse-received confirmation and protects the assigned driver", async () => {
     fixture([row(1, { orderStatus: "PREPARING" }),
-      row(2, { orderStatus: "PREPARING", productionCases: [pc(2, "CUTTING")] }),
+      row(2, { orderStatus: "WAREHOUSE_RECEIVED", productionCases: [pc(2, "WAREHOUSE_RECEIVED")] }),
       row(3, { orderStatus: "PREPARED", deliveryPersonId: driver.id })]);
     m.actor.mockResolvedValueOnce(coordinator).mockResolvedValueOnce(driver).mockResolvedValueOnce({ ...driver, id: 22 });
-    expect((await getMyWork()).items.map(item => item.group === "needs" ? item.stage : null)).toEqual(["PREPARING", "CUTTING"]);
+    expect((await getMyWork()).items.map(item => item.group === "needs" ? item.stage : null)).toEqual(["PREPARING", "WAREHOUSE_RECEIVED"]);
     expect((await getMyWork()).items).toMatchObject([{ orderId: 3, stage: "START" }]);
     expect((await getMyWork()).items).toEqual([]);
   });
@@ -287,7 +293,7 @@ describe("dashboard work public adapter", () => {
     [procurement, "SUPPLIER_ORDERED", row(10, { productionCases: [pc(10, "SUPPLIER_ORDERED")] })],
     [warehouse, "PULLING", row(10, { productionCases: [pc(10, "PULLING")] })],
     [coordinator, "WAREHOUSE_RECEIVED", row(10, { productionCases: [pc(10, "WAREHOUSE_RECEIVED")] })],
-    [coordinator, "CUTTING", row(10, { orderStatus: "PREPARING", productionCases: [pc(10, "CUTTING")] })],
+    [coordinator, "STOCK_READY", row(10, { orderStatus: "STOCK_READY", productionCases: [pc(10, "STOCK_READY")] })],
   ])("selects its responsibility for $roleSlug with independent write grants", async (who, stage, order) => {
     m.actor.mockResolvedValue(who);
     fixture([order]);
@@ -297,15 +303,15 @@ describe("dashboard work public adapter", () => {
     expect(JSON.stringify(result)).not.toMatch(/slaDeadline|customerName|deliveryPersonId|Address|totalAmount|supplier|fixture PII/);
   });
 
-  it("restricts delivery, finish and pickup to their assignee and uses the CUT readiness gate", async () => {
+  it("restricts delivery, finish and pickup to their assignee and blocks orders with unclosed production cases", async () => {
     const delivery = (id: number, person: number | null, fields?: Data) => row(id, {
       orderStatus: "PREPARED", deliveryPersonId: person, ...fields,
     });
     const selfPickup = delivery(5, driver.id, { orderDelivery: "SELF_PICKUP" });
     fixture([
       delivery(1, driver.id), delivery(2, 22), delivery(3, null),
-      delivery(4, driver.id, { orderStatus: "DELIVERING", productionCases: [pc(4, "CUT")] }), selfPickup,
-      delivery(6, driver.id, { productionCases: [pc(6, "CUTTING")] }),
+      delivery(4, driver.id, { orderStatus: "DELIVERING", productionCases: [pc(4, "STOCK_READY", 1, NOW)] }), selfPickup,
+      delivery(6, driver.id, { productionCases: [pc(6, "WAREHOUSE_RECEIVED")] }),
     ]);
     m.actor.mockResolvedValueOnce(driver).mockResolvedValueOnce({ ...driver, id: 22 }).mockResolvedValueOnce(coordinator);
     expect((await getDashboardWork()).items.map(({ orderId, stage }) => [orderId, stage])).toEqual([[1, "START"], [4, "FINISH"], [5, "PICKUP"]]);
@@ -384,19 +390,19 @@ describe("dashboard work public adapter", () => {
 
   it("reads the actor's real effects since midnight VN, skips duplicate status/old cycles/note-only logs", async () => {
     m.actor.mockResolvedValue(coordinator);
-    const current = row(1, { orderStatus: "PREPARED", productionCases: [pc(1, "CUT")] });
-    const old = row(2, { productionCases: [pc(2, "CUT", 1, NOW), { ...pc(2, "CUT", 2), createdAt: byTime("17:30:00") }], orderStatus: "PREPARED" });
+    const current = row(1, { orderStatus: "STOCK_READY", productionCases: [pc(1, "STOCK_READY")] });
+    const old = row(2, { productionCases: [pc(2, "STOCK_READY", 1, NOW), { ...pc(2, "STOCK_READY", 2), createdAt: byTime("17:30:00") }], orderStatus: "STOCK_READY" });
     const event = (id: string, action: string, when: string, order = current, round = 0, actorId = coordinator.id) => ({
-      id, action, createdAt: byTime(when), actorId, toStage: "CUT", productionCase: { ...(order.productionCases as Data[])[round], order },
+      id, action, createdAt: byTime(when), actorId, toStage: "STOCK_READY", productionCase: { ...(order.productionCases as Data[])[round], order },
     });
     const log = (id: number, fields: Data = {}) => ({
-      id, order: current, changedById: coordinator.id, createdAt: byTime("17:20:00"), fromStatus: "PREPARING", toStatus: "PREPARED",
+      id, order: current, changedById: coordinator.id, createdAt: byTime("17:20:00"), fromStatus: "WAREHOUSE_RECEIVED", toStatus: "STOCK_READY",
       typeNotification: "UPDATE_ORDER_STATUS", oldDeliveryPersonId: null, newDeliveryPersonId: null, ...fields,
     });
     fixture([current, old], [
-      event("one", "START_CUTTING", "17:00:00"), event("two", "FINISH_CUTTING", "17:20:00"),
-      event("before", "START_CUTTING", "16:59:59.999"), event("old", "START_CUTTING", "17:25:00", old),
-      event("other", "FINISH_CUTTING", "17:30:00", current, 0, warehouse.id),
+      event("one", "MARK_NO_STOCK", "17:00:00"), event("two", "CONFIRM_STOCK_READY", "17:20:00"),
+      event("before", "MARK_NO_STOCK", "16:59:59.999"), event("old", "MARK_NO_STOCK", "17:25:00", old),
+      event("other", "CONFIRM_STOCK_READY", "17:30:00", current, 0, warehouse.id),
     ], [
       log(1), log(2, { typeNotification: "UPDATE_DELIVERY_INFO" }),
       log(3, { createdAt: byTime("17:30:00"), typeNotification: "UPDATE_DELIVERY_INFO", newDeliveryPersonId: 21 }),
@@ -404,7 +410,7 @@ describe("dashboard work public adapter", () => {
       log(5, { order: old, typeNotification: "UPDATE_DELIVERY_PERSON", newDeliveryPersonId: 23 }),
     ]);
     const result = await getDashboardWork({ group: "done", q: "BH" });
-    expect(result.items.map(({ effect }) => effect)).toEqual(["ASSIGNMENT", "FINISH_CUTTING", "START_CUTTING"]);
+    expect(result.items.map(({ effect }) => effect)).toEqual(["ASSIGNMENT", "CONFIRM_STOCK_READY", "MARK_NO_STOCK"]);
     expect(result.counts).toEqual({ needs: 2, waiting: 0, done: 3 });
     expect(JSON.stringify(m.events.mock.calls[0][0].where)).toContain('"lt":"2027-01-01T17:00:00.000Z"');
 

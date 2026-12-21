@@ -40,7 +40,7 @@ describe("notification presentation theo viewerPermissions", () => {
         expect(presentation).toEqual({
             title: "ORD-10: Khách hàng A",
             label: "Trạng thái: Đang giao",
-            description: "Người cập nhật chuyển từ Đã tạo đơn.",
+            description: "Người cập nhật chuyển từ Đã tạo.",
         });
     });
 
@@ -144,7 +144,7 @@ describe("notification presentation theo viewerPermissions", () => {
             [PERMISSIONS.PAYMENT.APPROVE],
         );
 
-        expect(status.description).toContain("chuyển từ Đã tạo đơn");
+        expect(status.description).toContain("chuyển từ Đã tạo");
         expect(status.description).toContain("Ưu tiên giao trước 15 giờ");
         expect(payment.description).toBe("Người cập nhật chuyển từ Chưa thanh toán.");
     });

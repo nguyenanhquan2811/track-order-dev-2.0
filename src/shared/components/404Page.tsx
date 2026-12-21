@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PackageSearch, FileQuestion, SearchX, ArrowLeft, Home, HelpCircle } from "lucide-react";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import styles from "./404Page.module.css";
 
 export interface NotFoundProps {
@@ -71,10 +72,10 @@ export default function NotFound({
                 )}
 
                 <div className={styles.actions}>
-                    <Link href={href} className={styles.primaryButton} prefetch={false}>
+                    <ReturnLink href={href} className={styles.primaryButton} prefetch={false}>
                         <ArrowLeft size={16} aria-hidden="true" />
                         <span>{backText}</span>
-                    </Link>
+                    </ReturnLink>
 
                     {showHomeButton && (
                         <Link href={homeHref} className={styles.secondaryButton} prefetch={false}>

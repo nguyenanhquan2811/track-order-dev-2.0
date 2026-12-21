@@ -48,7 +48,7 @@ type ProductionRow = Prisma.OrderGetPayload<{ select: typeof queueSelect }>;
 type RecordAction = ProductionAction | "UPLOAD_RECEIPT";
 const recordActions: readonly RecordAction[] = [
   "CREATE_CUT_ORDER", "CONFIRM_SUPPLIER_ORDER", "START_PULLING", "UPLOAD_RECEIPT",
-  "CONFIRM_WAREHOUSE_RECEIPT", "START_CUTTING", "FINISH_CUTTING",
+  "CONFIRM_WAREHOUSE_RECEIPT", "CONFIRM_STOCK_READY",
 ];
 
 export interface ProductionQueueItem {

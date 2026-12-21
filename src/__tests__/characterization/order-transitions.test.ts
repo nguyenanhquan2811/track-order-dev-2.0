@@ -15,14 +15,21 @@ describe("Order Transitions", () => {
         expect(transitions).not.toContain(OrderStatus.CANCELLED);
     });
 
-    it("documents allowed transitions for NO_STOCK status", () => {
-        const transitions = getAllowedTransitions(
+    it("blocks direct legacy transition out of NO_STOCK while allowing STOCK_READY -> PREPARING", () => {
+        const noStockTransitions = getAllowedTransitions(
             OrderStatus.NO_STOCK,
             OrderDelivery.DELIVERY,
             [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR]
         );
-        expect(transitions).toContain(OrderStatus.PREPARING);
-        expect(transitions).not.toContain(OrderStatus.CANCELLED);
+        expect(noStockTransitions).toEqual([]);
+
+        const stockReadyTransitions = getAllowedTransitions(
+            OrderStatus.STOCK_READY,
+            OrderDelivery.DELIVERY,
+            [PERMISSIONS.ORDER.UPDATE_STATUS, PERMISSIONS.ORDER.UPDATE_INFOR]
+        );
+        expect(stockReadyTransitions).toContain(OrderStatus.PREPARING);
+        expect(stockReadyTransitions).not.toContain(OrderStatus.CANCELLED);
     });
 
     it("does not bypass permissions for SELF_PICKUP orders", () => {

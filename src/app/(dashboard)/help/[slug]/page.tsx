@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowUpRight, Info, BookOpen, TriangleAlert } from "lucide-r
 import { getCurrentActor } from "@/modules/authz";
 import { getHelpArticle, getHelpArticles } from "@/modules/help/queries";
 import { HELP_CATEGORIES, type HelpSection } from "@/modules/help/types";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import { HelpText } from "../HelpText";
 import styles from "../page.module.css";
 
@@ -38,9 +39,9 @@ export default async function HelpArticlePage(
 
   const category = HELP_CATEGORIES.find((item) => item.id === article.category)!;
   return <main className={styles.page}>
-    <Link className={styles.back} href={`/help?category=${article.category}`}>
+    <ReturnLink className={styles.back} href={`/help?category=${article.category}`}>
       <ArrowLeft size={17} aria-hidden="true" />{category.title}
-    </Link>
+    </ReturnLink>
 
     <header className={styles.articleHeader}>
       <span className={styles.eyebrow}><BookOpen size={17} aria-hidden="true" /> HƯỚNG DẪN SỬ DỤNG</span>
@@ -96,7 +97,7 @@ export default async function HelpArticlePage(
         <footer className={styles.articleFooter}>
           <span>Vẫn chưa xử lý được?</span>
           <Link href="/help/bao-loi">Xem cách báo lỗi</Link>
-          <Link href="/help">Về trang hướng dẫn</Link>
+          <ReturnLink href="/help">Về trang hướng dẫn</ReturnLink>
         </footer>
       </article>
     </div>

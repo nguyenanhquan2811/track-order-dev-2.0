@@ -4,13 +4,12 @@ import { useEffect, useState } from "react";
 import styles from "./production.module.css";
 
 export const handoff = {
-  MARK_NO_STOCK: "Đã báo thiếu hàng. Người tạo đơn lập lệnh cắt tiếp theo.",
-  CREATE_CUT_ORDER: "Đã lập lệnh cắt. Thu mua tiếp nhận để đặt nhà cung cấp.",
-  CONFIRM_SUPPLIER_ORDER: "Đã xác nhận đặt hàng. Thu mua tiếp tục theo dõi và kéo hàng.",
-  START_PULLING: "Đã bắt đầu kéo hàng. Kho nhận hàng và xác minh hai chứng từ.",
-  RECEIPT_AND_CONFIRM: "Đã nhập kho. Điều phối có thể bắt đầu cắt.",
-  START_CUTTING: "Đã bắt đầu cắt. Điều phối xác nhận khi cắt xong.",
-  FINISH_CUTTING: "Đã cắt xong. Tiếp tục giao hàng hoặc để khách tự lấy.",
+  MARK_NO_STOCK: "Đã chuyển sang Chưa có hàng. Sales tạo đơn sẽ lập lệnh cắt.",
+  CREATE_CUT_ORDER: "Đã lập lệnh cắt. Thu mua đã nhận thông báo để đặt nhà cung cấp.",
+  CONFIRM_SUPPLIER_ORDER: "Đã xác nhận đặt NCC. Thu mua tiếp tục theo dõi kéo hàng.",
+  START_PULLING: "Đã chuyển sang Đang kéo. Kho đã nhận thông báo để chụp chứng từ nhập kho.",
+  RECEIPT_AND_CONFIRM: "Đã xác nhận nhập kho. Điều phối đã nhận thông báo để xác nhận đã có hàng.",
+  CONFIRM_STOCK_READY: "Đơn đã chuyển sang Đã có hàng. Điều phối có thể bấm Bắt đầu soạn.",
 };
 
 // Only carry a successful command result through the next client navigation.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { updateBasicInfoCommand } from "@/modules/orders/actions";
 import { OrderDelivery, OrderStatus, OrderType, PaymentStatus } from "@prisma/client";
-import { ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
+import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
 import { Pencil, Save, Loader2, AlertCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import { Modal } from "@/shared/components/Modal";
+import { markPendingRestore } from "@/shared/components/navigation/scrollMemory";
 import styles from "./OrderBasicInforEdit.module.css";
 
 type orderProps = {
@@ -94,11 +95,18 @@ export default function OrderBasicInforEdit({
             ? `/orders/${orderId}?returnTo=${encodeURIComponent(returnTo)}`
             : `/orders/${orderId}`;
 
-    // X4: Khóa trường tiền khi đơn đã hủy, đang chờ duyệt hoặc đã thanh toán.
+    // X4: Khóa trường tiền, loại đơn và hình thức nhận hàng ở các trạng thái cuối của đơn.
     const isAmountLocked =
         orderStatus === OrderStatus.CANCELLED ||
         paymentStatus === PaymentStatus.PAID ||
         paymentStatus === PaymentStatus.AWAIT_APPROVAL;
+    const isOrderTypeLocked =
+        orderStatus === OrderStatus.DELIVERED ||
+        orderStatus === OrderStatus.CANCELLED;
+    const isOrderDeliveryLocked =
+        orderStatus === OrderStatus.DELIVERING ||
+        orderStatus === OrderStatus.DELIVERED ||
+        orderStatus === OrderStatus.CANCELLED;
 
     // 
     const [localOrderCode] = useState(orderCode);
@@ -218,7 +226,8 @@ export default function OrderBasicInforEdit({
                 return;
             }
             markClean();
-            router.push(detailHref);
+            markPendingRestore(detailHref);
+            router.push(detailHref, { scroll: false });
             return;
         }
         resetDraftToAcknowledged();
@@ -229,7 +238,8 @@ export default function OrderBasicInforEdit({
         setShowDiscardConfirm(false);
         resetDraftToAcknowledged();
         markClean();
-        router.push(detailHref);
+        markPendingRestore(detailHref);
+        router.push(detailHref, { scroll: false });
     }
 
     async function handleUpdate() {
@@ -243,17 +253,19 @@ export default function OrderBasicInforEdit({
         setIsLoading(true);
 
         const allowAmountChange = !isAmountLocked && dirtyFields.totalAmount;
+        const allowTypeChange = !isOrderTypeLocked && dirtyFields.orderType;
+        const allowDeliveryChange = !isOrderDeliveryLocked && dirtyFields.orderDelivery;
         const changes = {
             ...(dirtyFields.customerName ? { customerName: trimmedName } : {}),
-            ...(dirtyFields.orderType ? { orderType: localOrderType } : {}),
-            ...(dirtyFields.orderDelivery ? { orderDelivery: localOrderDelivery } : {}),
+            ...(allowTypeChange ? { orderType: localOrderType } : {}),
+            ...(allowDeliveryChange ? { orderDelivery: localOrderDelivery } : {}),
             ...(dirtyFields.salesNote ? { salesNote: normalizeNote(localSalesNote) } : {}),
             ...(allowAmountChange ? { totalAmount: localTotalAmount || null } : {}),
         };
         const expected = {
             ...(dirtyFields.customerName ? { customerName: acknowledged.customerName } : {}),
-            ...(dirtyFields.orderType ? { orderType: acknowledged.orderType } : {}),
-            ...(dirtyFields.orderDelivery ? { orderDelivery: acknowledged.orderDelivery } : {}),
+            ...(allowTypeChange ? { orderType: acknowledged.orderType } : {}),
+            ...(allowDeliveryChange ? { orderDelivery: acknowledged.orderDelivery } : {}),
             ...(dirtyFields.salesNote ? { salesNote: acknowledged.salesNote } : {}),
             ...(allowAmountChange ? { totalAmount: acknowledged.totalAmount } : {}),
         };
@@ -274,7 +286,8 @@ export default function OrderBasicInforEdit({
                 clearFeedback();
                 markClean();
                 if (isPageMode) {
-                    router.replace(detailHref);
+                    markPendingRestore(detailHref);
+                    router.replace(detailHref, { scroll: false });
                     router.refresh();
                 } else {
                     setIsEditing(false);
@@ -344,16 +357,18 @@ export default function OrderBasicInforEdit({
                 <div className={styles.fieldGroup}>
                     <label className={styles.label} htmlFor="edit-order-type">
                         <span>Loại đơn hàng</span>
+                        {isOrderTypeLocked && <span className={styles.readOnlyTag}>Đã khóa</span>}
                     </label>
                     <select
                         id="edit-order-type"
                         value={localOrderType}
+                        disabled={isOrderTypeLocked}
                         onChange={(e) => {
                             const value = e.target.value as OrderType;
                             setLocalOrderType(value);
                             setDirtyFields((current) => ({ ...current, orderType: value !== acknowledged.orderType }));
                         }}
-                        className={styles.select}
+                        className={`${styles.select} ${isOrderTypeLocked ? styles.disabledInput : ""}`}
                     >
                         <option value="NORMAL4">{ORDER_TYPE_DETAIL_LABELS.NORMAL4}</option>
                         <option value="NORMAL6">{ORDER_TYPE_DETAIL_LABELS.NORMAL6}</option>
@@ -366,19 +381,21 @@ export default function OrderBasicInforEdit({
                 <div className={styles.fieldGroup}>
                     <label className={styles.label} htmlFor="edit-order-delivery">
                         <span>Phương thức nhận hàng</span>
+                        {isOrderDeliveryLocked && <span className={styles.readOnlyTag}>Đã khóa</span>}
                     </label>
                     <select
                         id="edit-order-delivery"
                         value={localOrderDelivery}
+                        disabled={isOrderDeliveryLocked}
                         onChange={(e) => {
                             const value = e.target.value as OrderDelivery;
                             setLocalOrderDelivery(value);
                             setDirtyFields((current) => ({ ...current, orderDelivery: value !== acknowledged.orderDelivery }));
                         }}
-                        className={styles.select}
+                        className={`${styles.select} ${isOrderDeliveryLocked ? styles.disabledInput : ""}`}
                     >
-                        <option value="DELIVERY">🚚 Nhà máy vận chuyển</option>
-                        <option value="SELF_PICKUP">🏠 Khách tự đến lấy</option>
+                        <option value="DELIVERY">{ORDER_DELIVERY_LABELS.DELIVERY}</option>
+                        <option value="SELF_PICKUP">{ORDER_DELIVERY_LABELS.SELF_PICKUP}</option>
                     </select>
                 </div>
             </div>

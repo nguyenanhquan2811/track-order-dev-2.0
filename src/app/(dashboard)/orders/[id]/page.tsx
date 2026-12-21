@@ -23,7 +23,15 @@ export default async function OrderDetailPage({
   }
 
   if (ctx.access === "production-only") {
-    return <ProductionOnlyOrderDetailFrame ctx={ctx} showActions={showActions} />;
+    return (
+      <>
+        <OrderDetailRealtimeRefresh
+          orderId={ctx.productionDetail.orderId}
+          version={ctx.productionDetail.orderVersion}
+        />
+        <ProductionOnlyOrderDetailFrame ctx={ctx} showActions={showActions} />
+      </>
+    );
   }
 
   return (

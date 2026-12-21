@@ -138,9 +138,7 @@ export function authorizeOrderStatusTransition(
   if (order.orderStatus === "CANCELLED" && toStatus === "CREATED") {
     return (
       (hasPermission(actor, PERMISSIONS.ORDER.CREATE) && actor.id === order.createdById) ||
-      (hasPermission(actor, PERMISSIONS.ORDER.REOPEN) &&
-        (actor.id === order.createdById || hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR) ||
-          hasPermission(actor, PERMISSIONS.ORDER.VIEW_ENTIRE)))
+      hasPermission(actor, PERMISSIONS.ORDER.REOPEN)
     )
       ? { allowed: true }
       : { allowed: false, reason: "Bạn không có quyền mở lại đơn hàng này." };

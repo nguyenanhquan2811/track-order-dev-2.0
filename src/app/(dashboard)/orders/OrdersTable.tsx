@@ -2,7 +2,7 @@
 
 // OrdersTable — cursor pagination with memoized rows and smooth non-blocking infinite scroll.
 
-import React, { useEffect, useMemo, useRef, useState, useTransition, useCallback } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, useCallback } from "react";
 import Link from "next/link";
 import { StickyNote } from "lucide-react";
 import styles from "./page.module.css";
@@ -20,7 +20,16 @@ import { PaymentStatus } from "@/modules/orders/types";
 import type { OrderListItem as Order, SerializedOrderListItem } from "@/modules/orders/types";
 import { deserializeOrderListItem, mergeOrderListUpdates } from "@/modules/orders/client/orderListUpdates";
 import { useRealtimeRefresh } from "@/shared/hooks/useRealtimeRefresh";
+import { useInfiniteScrollTrigger } from "@/shared/hooks/useInfiniteScrollTrigger";
+import { InfiniteScrollFooter } from "@/shared/components/InfiniteScrollFooter";
 import { ORDER_LIST_PAGE_SIZE } from "@/modules/orders/constants";
+import {
+  consumeRouteState,
+  normalizeScrollKey,
+  peekPendingRestore,
+  saveRouteScroll,
+  saveRouteState,
+} from "@/shared/components/navigation/scrollMemory";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -45,6 +54,7 @@ interface OrdersTableProps {
 interface OrderRowProps {
   order: Order;
   returnToUrl: string;
+  onOpenOrder: (orderId: number) => void;
   viewSearch: boolean;
   viewOrderDelivery: boolean;
   viewOrderStatus: boolean;
@@ -57,15 +67,25 @@ interface OrderRowProps {
   viewCreateAt: boolean;
 }
 
+type OrdersTableSnapshot = {
+  orders: SerializedOrderListItem[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  focusedOrderId: number;
+};
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const PAGE_LIMIT = ORDER_LIST_PAGE_SIZE;
+const ORDERS_TABLE_STATE_NS = "orders-table";
+const MAX_CACHED_ORDERS = 500;
 
 // ─── Memoized Row Component ───────────────────────────────────────────────────
 
 const OrderRow = React.memo(function OrderRow({
   order,
   returnToUrl,
+  onOpenOrder,
   viewSearch,
   viewOrderDelivery,
   viewOrderStatus,
@@ -97,6 +117,7 @@ const OrderRow = React.memo(function OrderRow({
               href={`/orders/${order.id}?returnTo=${returnToUrl}`}
               className={styles.orderLink}
               prefetch={false}
+              onClick={() => onOpenOrder(order.id)}
             >
               {order.orderCode}
             </Link>
@@ -343,6 +364,7 @@ export default function OrdersTable({
 
   // Stable state ref để IntersectionObserver không bị hủy và tạo mới liên tục
   const stateRef = useRef({
+    orders,
     hasMore,
     nextCursor,
     isLoadingMore,
@@ -353,6 +375,7 @@ export default function OrdersTable({
 
   useEffect(() => {
     stateRef.current = {
+      orders,
       hasMore,
       nextCursor,
       isLoadingMore,
@@ -360,9 +383,80 @@ export default function OrdersTable({
       filters,
       initialOrders,
     };
-  }, [filters, hasMore, isLoadingMore, loadError, nextCursor, initialOrders]);
+  }, [orders, filters, hasMore, isLoadingMore, loadError, nextCursor, initialOrders]);
 
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const pendingRefreshOrderIdRef = useRef<number | null>(null);
+  const restoredSnapshotRef = useRef<{
+    orders: Order[];
+    hasMore: boolean;
+    nextCursor: string | null;
+    focusedOrderId: number | null;
+  } | null>(null);
+
+  const handleOpenOrder = useCallback((orderId: number) => {
+    const key = normalizeScrollKey(window.location.href);
+    if (!key) return;
+    saveRouteScroll(key, window.scrollY);
+    const current = stateRef.current;
+    if (current.orders.length === 0 || current.orders.length > MAX_CACHED_ORDERS) return;
+    const serialized: SerializedOrderListItem[] = current.orders.map((item) => ({
+      ...item,
+      createdAt: item.createdAt instanceof Date ? item.createdAt.toISOString() : String(item.createdAt),
+      slaDeadline: item.slaDeadline instanceof Date ? item.slaDeadline.toISOString() : String(item.slaDeadline),
+    }));
+    saveRouteState<OrdersTableSnapshot>(ORDERS_TABLE_STATE_NS, key, {
+      orders: serialized,
+      hasMore: current.hasMore,
+      nextCursor: current.nextCursor,
+      focusedOrderId: orderId,
+    });
+  }, []);
+
+  // Khôi phục danh sách đã tải vô hạn khi quay lại bằng Back hoặc ReturnLink
+  useLayoutEffect(() => {
+    if (!restoredSnapshotRef.current) {
+      const key = normalizeScrollKey(window.location.href);
+      if (!key || !peekPendingRestore(key)) return;
+      const saved = consumeRouteState<OrdersTableSnapshot>(ORDERS_TABLE_STATE_NS, key);
+      if (!saved || !Array.isArray(saved.orders) || saved.orders.length === 0) return;
+      try {
+        restoredSnapshotRef.current = {
+          orders: saved.orders.map(deserializeOrderListItem),
+          hasMore: Boolean(saved.hasMore),
+          nextCursor: typeof saved.nextCursor === "string" ? saved.nextCursor : null,
+          focusedOrderId:
+            Number.isSafeInteger(saved.focusedOrderId) && saved.focusedOrderId > 0
+              ? saved.focusedOrderId
+              : null,
+        };
+      } catch {
+        // Nếu dữ liệu snapshot lỗi thì giữ nguyên initialOrders từ server.
+        return;
+      }
+    }
+
+    const snapshot = restoredSnapshotRef.current;
+    if (!snapshot) return;
+    stateRef.current = {
+      ...stateRef.current,
+      orders: snapshot.orders,
+      hasMore: snapshot.hasMore,
+      nextCursor: snapshot.nextCursor,
+    };
+    if (snapshot.focusedOrderId) {
+      pendingRefreshOrderIdRef.current = snapshot.focusedOrderId;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setOrders(snapshot.orders);
+      setHasMore(snapshot.hasMore);
+      setNextCursor(snapshot.nextCursor);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const refreshOrders = useCallback((ids: number[] | null) => enqueue(async () => {
     const source = initialOrders;
@@ -391,9 +485,17 @@ export default function OrdersTable({
     }
   }), [enqueue, filters, initialOrders]);
 
-  const { isPending } = useRealtimeRefresh({
+  useRealtimeRefresh({
     debounceMs: 1_000, minIntervalMs: 5_000, onRefresh: refreshOrders,
   });
+
+  // Sau khi khôi phục snapshot, âm thầm làm mới đúng đơn vừa mở để cập nhật thay đổi mới nhất
+  useEffect(() => {
+    const focusedOrderId = pendingRefreshOrderIdRef.current;
+    if (!focusedOrderId) return;
+    pendingRefreshOrderIdRef.current = null;
+    void refreshOrders([focusedOrderId]).catch(() => undefined);
+  }, [refreshOrders]);
 
   const loadMore = useCallback(async (retry = false) => {
     const state = stateRef.current;
@@ -456,27 +558,16 @@ export default function OrdersTable({
   }, [enqueue]);
 
   // IntersectionObserver — theo dõi sentinel ở cuối bảng với buffer 800px mượt mà
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          void loadMore();
-        }
-      },
-      {
-        rootMargin: "0px 0px 800px 0px",
-        threshold: 0,
-      }
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [loadMore, hasMore, nextCursor, orders.length]);
-
-  const showLoading = isPending || isLoadingMore || isPendingTransition;
+  const showLoading = isLoadingMore || isPendingTransition;
+  const sentinelRef = useInfiniteScrollTrigger({
+    hasMore: hasMore && nextCursor !== null,
+    isLoading: showLoading,
+    hasError: loadError,
+    onLoadMore: () => {
+      void loadMore();
+    },
+    rootMargin: "0px 0px 800px 0px",
+  });
 
   return (
     <>
@@ -504,6 +595,7 @@ export default function OrdersTable({
                 key={order.id}
                 order={order}
                 returnToUrl={returnToUrl}
+                onOpenOrder={handleOpenOrder}
                 viewSearch={viewSearch}
                 viewOrderDelivery={viewOrderDelivery}
                 viewOrderStatus={viewOrderStatus}
@@ -520,58 +612,17 @@ export default function OrdersTable({
         </table>
       </div>
 
-      {/* Sentinel — theo dõi điểm cuối danh sách */}
-      <div ref={sentinelRef} style={{ height: "1px" }} aria-hidden="true" />
-
-      {/* Loading indicator với kích thước ổn định, tránh giật Layout Shift */}
-      <div
-        style={{
-          textAlign: "center",
-          padding: "0.5rem",
-          fontSize: "0.85rem",
-          color: "var(--color-muted)",
-          minHeight: "32px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: showLoading ? 1 : 0,
-          transition: "opacity 0.2s ease",
-          pointerEvents: "none",
-        }}
-      >
-        <span>Đang tải thêm đơn hàng…</span>
-      </div>
-
-      {loadError && (
-        <div
-          role="alert"
-          style={{ textAlign: "center", padding: "1rem", color: "var(--color-danger)" }}
-        >
-          <p>Không thể tải thêm đơn hàng.</p>
-          <button
-            type="button"
-            className={styles.loadRetryBtn}
-            onClick={() => void loadMore(true)}
-          >
-            Thử lại
-          </button>
-        </div>
-      )}
-
-      {/* Thông báo hết dữ liệu */}
-      {!hasMore && orders.length > 0 && (
-        <div
-          style={{
-            textAlign: "center",
-            padding: "1rem",
-            color: "var(--color-muted)",
-            fontSize: "0.85rem",
-            opacity: 0.6,
-          }}
-        >
-          Đã hiển thị tất cả {orders.length} đơn hàng
-        </div>
-      )}
+      <InfiniteScrollFooter
+        sentinelRef={sentinelRef}
+        isLoading={showLoading}
+        hasMore={hasMore && nextCursor !== null}
+        hasError={loadError}
+        loadedCount={orders.length}
+        loadingText="Đang tải thêm đơn hàng…"
+        errorText="Không thể tải thêm đơn hàng."
+        endText={`Đã hiển thị tất cả ${orders.length} đơn hàng`}
+        onRetry={() => void loadMore(true)}
+      />
     </>
   );
 }

@@ -81,8 +81,9 @@ describe("Công việc của tôi", () => {
     }
     const cards = groupNav(html);
     expect(Array.from(html.matchAll(/<nav\b[^>]*aria-label="([^"]+)"/g), ([, label]) => label)).toEqual([
-      "Nhóm công việc", "Phân trang công việc",
+      "Nhóm công việc",
     ]);
+    expect(html).toContain("Đang tải thêm công việc…");
     expect(links(cards).map(url => url.search)).toEqual(["?work=1", "?work=1&sla=overdue", "?work=1&group=waiting", "?work=1&group=done"]);
     expect(links(cards.match(/<a\b[^>]*aria-current="true"[^>]*>/)?.[0] ?? "").map(url => url.search)).toEqual(["?work=1"]);
     expect(html).toContain('id="order-42"');
@@ -92,7 +93,7 @@ describe("Công việc của tôi", () => {
     expect(html).toContain("Không hiện SLA");
     expect(html).toContain("75 đơn phù hợp");
     expect(html).toContain("<span>Mã đơn</span><span>Mức hạn</span><span>Thông tin đơn hàng</span><span>Công việc</span>");
-    expect(html).toMatch(/>BH00042<\/a><span[^>]*>.*?Sắp đến hạn · 2 giờ<\/span><div[^>]*><strong>Lệnh cắt: LCT &lt;42&gt;<\/strong><small>Lượt: 2<\/small><\/div><div[^>]*><strong>Chứng từ và nhập kho \(Kho\)<\/strong><small>Việc bộ phận<\/small><\/div>/);
+    expect(html).toMatch(/>BH00042<\/a><span[^>]*>.*?Sắp đến hạn · 2 giờ<\/span><div[^>]*><strong>Lệnh cắt: LCT &lt;42&gt;<\/strong><small>Đợt: 2<\/small><\/div><div[^>]*><strong>Chứng từ &amp; nhập kho \(Kho\)<\/strong><small>Việc bộ phận<\/small><\/div>/);
     expect(html.match(/data-task-trigger="action"/g)).toHaveLength(1);
     expect(html).not.toMatch(/\/orders\/production|slaDeadline|Đổi tài khoản/);
     expect(links(html).filter(url => url.pathname.startsWith("/orders")).map(url => [url.pathname, [...url.searchParams]])).toEqual([
@@ -121,8 +122,8 @@ describe("Công việc của tôi", () => {
   });
 
   it.each<[MyWorkTask, string]>([
-    ["check_stock", "Kiểm tra hàng"], ["prepare", "Soạn xong"], ["cut", "Lập lệnh"], ["supplier", "Đặt NCC"],
-    ["pulling", "Kéo hàng"], ["stock", "Nhập kho"], ["cutting_start", "Bắt đầu cắt"], ["cutting_finish", "Cắt xong"],
+    ["check_stock", "Kiểm tra hàng"], ["prepare", "Xử lý soạn"], ["cut", "Lập lệnh cắt"], ["supplier", "Đặt NCC"],
+    ["pulling", "Đang kéo"], ["stock", "Nhập kho"], ["stock_ready", "Đã có hàng"],
     ["dispatch", "Phân công"], ["start", "Bắt đầu giao"], ["finish", "Hoàn tất giao"], ["pickup", "Bàn giao"],
   ])("names the %s action from targetTask rather than stage", async (targetTask, label) => {
     getMyWork.mockResolvedValue({ ...empty, matchedCount: 1, items: [{ ...warehouse, targetTask }] });
@@ -145,7 +146,7 @@ describe("Công việc của tôi", () => {
     expect(html).toContain('maxLength="64"');
     expect(html).toContain('name="period" value="week"');
     expect(html).toMatch(/<details class="[^"]+"><summary[^>]+>Lọc[^<]*\(2\)/);
-    expect(html).toContain('role="status">Đang lọc: Mã: bH · Chứng từ và nhập kho (Kho) · Sắp đến hạn · 2 giờ');
+    expect(html).toContain('role="status">Đang lọc: Mã: bH · Chứng từ &amp; nhập kho (Kho) · Sắp đến hạn · 2 giờ');
     expect(html).not.toMatch(/name="(cursor|actorId)"|view=actions/);
     const urls = links(html);
     expect(urls.find(url => url.pathname === "/orders/42")?.searchParams.get("returnTo"))
@@ -156,8 +157,9 @@ describe("Công việc của tôi", () => {
     ]);
     expect(urls.map(url => url.search)).toEqual(expect.arrayContaining([
       "?work=1&group=waiting&stage=PULLING&sla=due-soon&q=bH&period=week",
-      "?work=1&group=waiting&stage=PULLING&sla=due-soon&q=bH&cursor=81&period=week",
     ]));
+    expect(html).toContain("Đang tải thêm công việc…");
+    expect(html).toContain("Trang đầu");
   });
 
   it("ignores SLA and stage on done and displays the latest action per matching order", async () => {
@@ -176,13 +178,13 @@ describe("Công việc của tôi", () => {
     ]);
   });
 
-  it("announces a stale cursor and preserves filters on first-page return and next-page links", async () => {
+  it("announces a stale cursor and preserves filters on first-page return with infinite scroll footer", async () => {
     getMyWork.mockResolvedValue({ ...empty, cursorReset: true, matchedCount: 40, items: [warehouse], nextCursor: 73 });
     const html = await render({ q: "BH", cursor: "999" });
     expect(html).toContain("Đang hiển thị trang đầu với bộ lọc hiện tại.");
-    expect(html).not.toMatch(/cursor=999|Trang đầu/);
+    expect(html).not.toMatch(/cursor=999|Trang đầu|Trang sau/);
     expect(links(html).find(url => url.pathname === "/orders/42")?.searchParams.get("returnTo")).toBe("/?work=1&q=BH#order-42");
-    expect(links(html).some(url => url.search === "?work=1&q=BH&cursor=73")).toBe(true);
+    expect(html).toContain("Đang tải thêm công việc…");
   });
 
   it("reports a malformed cursor without passing it to the query", async () => {

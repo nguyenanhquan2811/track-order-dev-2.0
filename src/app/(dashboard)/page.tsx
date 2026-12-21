@@ -21,7 +21,7 @@ import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-
 import DashboardDateFilter from "./DashboardDateFilter";
 import { DashboardLoading, ProductionDashboardView } from "./ProductionDashboardView";
 import { dashboardLocation, dashboardOverviewHref, scalar } from "./dashboardLocation";
-import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
+import { ALL_ORDER_STATUSES, ORDER_DELIVERY_TEXT_LABELS, STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
 import DashboardRealtimeRefresh from "./DashboardRealtimeRefresh";
 import DashboardViewSelector from "./DashboardViewSelector";
 import { vietnamDashboardDateRange } from "@/shared/utils/timezone";
@@ -36,15 +36,7 @@ type ChartSegment = {
   href: string;
 };
 
-const STATUS_ORDER = [
-  OrderStatus.CREATED,
-  OrderStatus.NO_STOCK,
-  OrderStatus.PREPARING,
-  OrderStatus.PREPARED,
-  OrderStatus.DELIVERING,
-  OrderStatus.DELIVERED,
-  OrderStatus.CANCELLED,
-] as const;
+const STATUS_ORDER = ALL_ORDER_STATUSES;
 
 function chartTotal(segments: ChartSegment[]) {
   return segments.reduce((total, segment) => total + segment.value, 0);
@@ -263,13 +255,13 @@ async function OrderOverview({ actor, params }: {
 
   const deliverySegments: ChartSegment[] = [
     {
-      label: "Giao tận nơi",
+      label: ORDER_DELIVERY_TEXT_LABELS.DELIVERY,
       value: deliveryOrdersCount,
       color: "var(--color-status-delivering-bg)",
       href: `/orders?${dateQuery}&orderDelivery=DELIVERY`,
     },
     {
-      label: "Khách tự lấy",
+      label: ORDER_DELIVERY_TEXT_LABELS.SELF_PICKUP,
       value: selfPickupOrdersCount,
       color: "var(--color-status-preparing-bg)",
       href: `/orders?${dateQuery}&orderDelivery=SELF_PICKUP`,
@@ -335,7 +327,7 @@ async function OrderOverview({ actor, params }: {
           <Link href={`/orders?${dateQuery}&status=NO_STOCK`} className={`${styles.actionCard} ${styles.actionWarning}`} prefetch={false}>
             <span className={styles.actionIcon}><Package size={20} aria-hidden="true" /></span>
             <span className={styles.actionCopy}>
-              <strong>Chưa có hàng</strong>
+              <strong>Thiếu hàng &amp; Lệnh cắt</strong>
               <span>Trong kỳ đang xem: {dateRangeLabel}</span>
             </span>
             <span className={styles.actionValue}>{notHaveStockOrders}</span>

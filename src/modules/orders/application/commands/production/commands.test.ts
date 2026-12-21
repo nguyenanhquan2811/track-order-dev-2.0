@@ -24,7 +24,7 @@ vi.mock("@/modules/payments/publicRealtime", () => ({ publishCommittedPublicPaym
 const P = PERMISSIONS.PRODUCTION;
 const O = PERMISSIONS.ORDER;
 const actor = (id: number, roleSlug: string, permissions: string[]): Actor => ({ id, name: roleSlug, roleSlug, permissions, isActive: true, roleId: 1, phone: "" });
-const coordinator = actor(1, "coordinator", [P.VIEW, P.MARK_NO_STOCK, P.START_CUTTING, P.FINISH_CUTTING, O.VIEW_DETAIL, O.VIEW_ENTIRE, O.UPDATE_STATUS, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.CANCEL, O.REOPEN]);
+const coordinator = actor(1, "coordinator", [P.VIEW, P.MARK_NO_STOCK, P.CONFIRM_STOCK_READY, O.VIEW_DETAIL, O.VIEW_ENTIRE, O.UPDATE_STATUS, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.CANCEL, O.REOPEN]);
 const sales = actor(2, "sales", [P.VIEW, P.CREATE_CUT_ORDER]);
 const procurement = actor(3, "procurement", [P.VIEW, P.CREATE_SUPPLIER, P.CONFIRM_SUPPLIER_ORDER, P.START_PULLING]);
 const warehouse = actor(4, "warehouse", [P.VIEW, P.CONFIRM_WAREHOUSE_RECEIPT]);
@@ -129,7 +129,10 @@ function cutInput(): ProductionAdvanceInput {
   const current = currentCase();
   return { action: "CREATE_CUT_ORDER", orderId: db.order.id, orderVersion: db.order.version, case: current ? snapshot().case : null, cutOrderText: text, requestedSlaText };
 }
-function setStage(stage: string, orderStatus: OrderStatus = OrderStatus.NO_STOCK) {
+function setStage(
+  stage: string,
+  orderStatus: OrderStatus = stage === "AWAITING_CUT_ORDER" ? OrderStatus.NO_STOCK : (stage as OrderStatus),
+) {
   db.order.orderStatus = orderStatus;
   db.cases.push({ id: id(1), orderId: db.order.id, cycle: 1, stage, version: 3, cutOrderText: text, requestedSlaText, supplierId: id(50), closedAt: null, createdAt: new Date(), updatedAt: new Date() });
 }
@@ -163,45 +166,64 @@ beforeEach(() => {
 });
 
 describe("transactional production and legacy status", () => {
-  it("runs six confirmations after marking no stock; persists exact text, supplier, compatible logs and audit", async () => {
+  it("runs official production statuses, notifies & broadcasts at every step, and closes case when entering PREPARING", async () => {
     const originalSla = db.order.slaDeadline;
     as(coordinator);
     await expect(legacy(OrderStatus.NO_STOCK)).resolves.toMatchObject(ok);
     expect(attempts).toEqual(["orderCAS", "caseCreate", "audit"]);
     as(sales);
-    await expect(advanceProductionAction(cutInput())).resolves.toMatchObject({ ...ok, data: { stage: "CUT_ORDER_CREATED", caseVersion: 1 } });
+    await expect(advanceProductionAction(cutInput())).resolves.toMatchObject({
+      ...ok,
+      data: { stage: "CUT_ORDER_CREATED", orderStatus: "CUT_ORDER_CREATED", caseVersion: 1 },
+    });
     as(procurement);
     await expect(createProductionSupplierAction({ name: "NCC mới" })).resolves.toMatchObject({ ...ok, data: { supplierId: id(51) } });
     await expect(advanceProductionAction({ ...snapshot(), action: "CONFIRM_SUPPLIER_ORDER", supplierId: id(51) })).resolves.toMatchObject(ok);
     await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING" })).resolves.toMatchObject(ok);
     as(warehouse);
     const ref = snapshot();
-    const verify = vi.fn().mockResolvedValue(["GOODS", "DELIVERY_NOTE"]);
+    const verify = vi.fn().mockResolvedValue(["GOODS"]);
     await expect(advanceProductionCommand({ ...ref, action: "CONFIRM_WAREHOUSE_RECEIPT" }, verify)).resolves.toMatchObject(ok);
     expect(verify).toHaveBeenCalledWith(expect.anything(), { actorId: warehouse.id, orderId: ref.orderId, orderVersion: ref.orderVersion, ...ref.case });
     as(coordinator);
-    await expect(advanceProductionAction({ ...snapshot(), action: "START_CUTTING" })).resolves.toMatchObject(ok);
-    expect(db.order.orderStatus).toBe(OrderStatus.PREPARING);
-    await expect(advanceProductionAction({ ...snapshot(), action: "FINISH_CUTTING" })).resolves.toMatchObject({ ...ok, data: { stage: "CUT", cycle: 1, caseVersion: 6, orderVersion: 17 } });
-    expect(db.order).toMatchObject({ orderStatus: OrderStatus.PREPARED, slaDeadline: originalSla, paymentStatus: PaymentStatus.CASH });
-    expect(currentCase()).toMatchObject({ cutOrderText: text, requestedSlaText, supplierId: id(51) });
+    await expect(advanceProductionAction({ ...snapshot(), action: "CONFIRM_STOCK_READY" })).resolves.toMatchObject({
+      ...ok,
+      data: { stage: "STOCK_READY", orderStatus: "STOCK_READY", cycle: 1, caseVersion: 5, orderVersion: 16 },
+    });
+    expect(currentCase()).toMatchObject({ cutOrderText: text, requestedSlaText, supplierId: id(51), stage: "STOCK_READY" });
+    await expect(legacy(OrderStatus.PREPARING)).resolves.toMatchObject(ok);
+    expect(currentCase()).toBeUndefined();
+    expect(db.cases[0]?.closedAt).toBeInstanceOf(Date);
+    expect(db.order).toMatchObject({ orderStatus: OrderStatus.PREPARING, slaDeadline: originalSla, paymentStatus: PaymentStatus.CASH });
     expect(db.events.map(({ action, fromStage, toStage, actorId, version }) => [action, fromStage, toStage, actorId, version])).toEqual([
       ["MARK_NO_STOCK", null, "AWAITING_CUT_ORDER", coordinator.id, 0],
       ["CREATE_CUT_ORDER", "AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", sales.id, 1],
       ["CONFIRM_SUPPLIER_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", procurement.id, 2],
       ["START_PULLING", "SUPPLIER_ORDERED", "PULLING", procurement.id, 3],
       ["CONFIRM_WAREHOUSE_RECEIPT", "PULLING", "WAREHOUSE_RECEIVED", warehouse.id, 4],
-      ["START_CUTTING", "WAREHOUSE_RECEIVED", "CUTTING", coordinator.id, 5],
-      ["FINISH_CUTTING", "CUTTING", "CUT", coordinator.id, 6],
+      ["CONFIRM_STOCK_READY", "WAREHOUSE_RECEIVED", "STOCK_READY", coordinator.id, 5],
+      ["CLOSE_CASE", "STOCK_READY", null, coordinator.id, 6],
     ]);
     expect(db.events.every((item) => item.createdAt instanceof Date)).toBe(true);
-    expect(db.statusLogs.map((item) => item.toStatus)).toEqual(["NO_STOCK", "PREPARING", "PREPARED"]);
-    expect(mock.prepare.mock.calls.map(([, drafts]) => drafts.map(({ eventCode }: { eventCode: string }) => eventCode)))
-      .toEqual([[E.ORDER_STATUS_NO_STOCK], [E.ORDER_PRODUCTION_CUT_ORDER_CREATED]]);
-    expect(mock.publish).toHaveBeenCalledTimes(3); // NO_STOCK and both legacy compatibility refreshes, no global cut-order event.
-    for (const [, mutation] of mock.publish.mock.calls.slice(1)) {
-      expect(mutation).toMatchObject({ recipients: [], pushDeliveryIds: [] });
-    }
+    expect(db.statusLogs.map((item) => item.toStatus)).toEqual([
+      "NO_STOCK",
+      "CUT_ORDER_CREATED",
+      "SUPPLIER_ORDERED",
+      "PULLING",
+      "WAREHOUSE_RECEIVED",
+      "STOCK_READY",
+      "PREPARING",
+    ]);
+    expect(mock.prepare.mock.calls.map(([, drafts]) => drafts.map(({ eventCode }: { eventCode: string }) => eventCode))).toEqual([
+      [E.ORDER_STATUS_NO_STOCK],
+      [E.ORDER_PRODUCTION_CUT_ORDER_CREATED],
+      [E.ORDER_STATUS_SUPPLIER_ORDERED],
+      [E.ORDER_STATUS_PULLING],
+      [E.ORDER_STATUS_WAREHOUSE_RECEIVED],
+      [E.ORDER_STATUS_STOCK_READY],
+      [E.ORDER_STATUS_PREPARING],
+    ]);
+    expect(mock.publish).toHaveBeenCalledTimes(7);
   });
 
   it("denies broad legacy grants at CREATED → NO_STOCK without exact production permission", async () => {
@@ -222,10 +244,14 @@ describe("transactional production and legacy status", () => {
     as(sales);
     await expect(advanceProductionAction(cutInput())).resolves.toMatchObject({ ...ok, data: { caseVersion: 0, cycle: 1 } });
     expect(db.events).toEqual([expect.objectContaining({ action: "CREATE_CUT_ORDER", fromStage: null, toStage: "CUT_ORDER_CREATED", version: 0 })]);
-    expect(db.statusLogs).toHaveLength(0);
+    expect(db.statusLogs).toHaveLength(1);
+    expect(db.statusLogs[0]).toMatchObject({ fromStatus: "NO_STOCK", toStatus: "CUT_ORDER_CREATED" });
     expect(mock.prepare).toHaveBeenCalledExactlyOnceWith(expect.anything(), [expect.objectContaining({
-      eventCode: E.ORDER_PRODUCTION_CUT_ORDER_CREATED, logId: null,
-      productionRecord: expect.objectContaining({ activeCase: { id: id(1), orderId: db.order.id, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null } }),
+      eventCode: E.ORDER_PRODUCTION_CUT_ORDER_CREATED,
+      productionRecord: expect.objectContaining({
+        orderStatus: "CUT_ORDER_CREATED",
+        activeCase: { id: id(1), orderId: db.order.id, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null },
+      }),
     })]);
   });
 
@@ -313,27 +339,30 @@ describe("transactional production and legacy status", () => {
     expect(attempts).toEqual([]);
   });
 
-  it("blocks legacy finish at CUTTING and direct cut before receipt", async () => {
+  it("blocks direct stock-ready before receipt and blocks preparing while in WAREHOUSE_RECEIVED", async () => {
     as(coordinator);
     setStage("PULLING");
-    await expect(advanceProductionAction({ ...snapshot(), action: "START_CUTTING" })).resolves.toMatchObject(denied);
-    currentCase()!.stage = "CUTTING";
-    db.order.orderStatus = OrderStatus.PREPARING;
-    await expect(legacy(OrderStatus.PREPARED)).resolves.toMatchObject(blocked);
+    await expect(advanceProductionAction({ ...snapshot(), action: "CONFIRM_STOCK_READY" })).resolves.toMatchObject(denied);
+    currentCase()!.stage = "WAREHOUSE_RECEIVED";
+    db.order.orderStatus = OrderStatus.WAREHOUSE_RECEIVED;
+    await expect(legacy(OrderStatus.PREPARING)).resolves.toMatchObject(blocked);
     expect(attempts).toEqual([]);
   });
 
-  it("fails receipt closed at the actual Server Action; verifier with one kind rolls back", async () => {
+  it("fails receipt closed at the actual Server Action; verifier with zero kinds rolls back while 1 kind advances", async () => {
     setStage("PULLING");
     as(warehouse);
-    const input = { ...snapshot(), action: "CONFIRM_WAREHOUSE_RECEIPT" };
+    const input = { ...snapshot(), action: "CONFIRM_WAREHOUSE_RECEIPT" } as const;
     const noEvidence = { success: false, error: { code: "RECEIPT_EVIDENCE_REQUIRED" } };
     await expect(advanceProductionAction(input)).resolves.toMatchObject(noEvidence);
     expect(attempts).toEqual([]);
-    await expect(advanceProductionCommand(input, async () => ["GOODS"])).resolves.toMatchObject(noEvidence);
+    await expect(advanceProductionCommand(input, async () => [])).resolves.toMatchObject(noEvidence);
     expect(db.order.version).toBe(10);
     expect(currentCase()?.stage).toBe("PULLING");
     expect(db.events).toHaveLength(0);
+    await expect(advanceProductionCommand(input, async () => ["GOODS"])).resolves.toMatchObject(ok);
+    expect(db.order.orderStatus).toBe(OrderStatus.WAREHOUSE_RECEIVED);
+    expect(currentCase()?.stage).toBe("WAREHOUSE_RECEIVED");
   });
 
   it("rejects missing supplier or missing catalog permission; can select a persisted one", async () => {
@@ -363,14 +392,16 @@ describe("transactional production and legacy status", () => {
     expect(db.events).toHaveLength(2);
   });
 
-  it("closes on legacy reset to NO_STOCK, and only explicit Sales intent opens the next cycle", async () => {
-    setStage("CUTTING", OrderStatus.PREPARING);
+  it("closes on legacy reset to NO_STOCK, and explicit Sales CREATE_CUT_ORDER opens cycle 2", async () => {
+    setStage("STOCK_READY", OrderStatus.STOCK_READY);
     as(coordinator);
-    await expect(legacy(OrderStatus.NO_STOCK)).resolves.toMatchObject(ok);
+    await expect(legacy(OrderStatus.PREPARING)).resolves.toMatchObject(ok);
     expect(currentCase()).toBeUndefined();
+    await expect(legacy(OrderStatus.PREPARED)).resolves.toMatchObject(ok);
+    await expect(legacy(OrderStatus.NO_STOCK)).resolves.toMatchObject(ok);
     await expect(legacy(OrderStatus.PREPARING)).resolves.toMatchObject(blocked);
     as(sales);
-    await expect(advanceProductionAction(cutInput())).resolves.toMatchObject({ ...ok, data: { cycle: 2 } });
+    await expect(advanceProductionAction(cutInput())).resolves.toMatchObject({ ...ok, data: { cycle: 2, orderStatus: "CUT_ORDER_CREATED" } });
     expect(db.events.map(({ action }) => action)).toEqual(["CLOSE_CASE", "CREATE_CUT_ORDER"]);
   });
 
@@ -383,19 +414,19 @@ describe("transactional production and legacy status", () => {
     expect(mock.prepare).toHaveBeenCalledTimes(2);
   });
 
-  it("does not commit a compatibility status or publish if its production audit fails", async () => {
+  it("does not commit a status change or publish if its production audit fails", async () => {
     setStage("WAREHOUSE_RECEIVED");
     failAudit = true;
     as(coordinator);
-    await expect(advanceProductionAction({ ...snapshot(), action: "START_CUTTING" })).resolves.toMatchObject({ success: false, error: { code: "ORDER_OPERATION_FAILED" } });
-    expect(db.order).toMatchObject({ version: 10, orderStatus: OrderStatus.NO_STOCK });
+    await expect(advanceProductionAction({ ...snapshot(), action: "CONFIRM_STOCK_READY" })).resolves.toMatchObject({ success: false, error: { code: "ORDER_OPERATION_FAILED" } });
+    expect(db.order).toMatchObject({ version: 10, orderStatus: OrderStatus.WAREHOUSE_RECEIVED });
     expect(currentCase()).toMatchObject({ stage: "WAREHOUSE_RECEIVED", version: 3 });
     expect(db.statusLogs).toEqual([]);
     expect(mock.publish).not.toHaveBeenCalled();
   });
 
-  it("blocks the delivery path until CUT even when the Order has a prepared status", async () => {
-    setStage("CUTTING", OrderStatus.PREPARED);
+  it("blocks the delivery path while any active production case remains open", async () => {
+    setStage("STOCK_READY", OrderStatus.PREPARED);
     db.photos = [PhotoType.BEFORE_DELIVERY];
     as(driver);
     await expect(legacy(OrderStatus.DELIVERING)).resolves.toMatchObject(blocked);
@@ -407,13 +438,13 @@ describe("transactional production and legacy status", () => {
     as(actor(sales.id, "admin", [...sales.permissions, ...coordinator.permissions]));
     const both = await Promise.all([advanceProductionAction(cutInput()), legacy(OrderStatus.CANCELLED)]);
     expect(both).toMatchObject([ok, stale]);
-    expect(db.order.orderStatus).toBe(OrderStatus.NO_STOCK);
+    expect(db.order.orderStatus).toBe(OrderStatus.CUT_ORDER_CREATED);
     expect(currentCase()?.stage).toBe("CUT_ORDER_CREATED");
     expect(db.events).toHaveLength(1);
   });
 
-  it("rejects stale dashboard handover snapshots while retaining the existing legacy flow", async () => {
-    setStage("CUT", OrderStatus.PREPARED);
+  it("rejects stale dashboard handover snapshots after closing production case into main flow", async () => {
+    db.order.orderStatus = OrderStatus.PREPARED;
     db.order.orderDelivery = OrderDelivery.SELF_PICKUP;
     db.order.deliveryAddress = "";
     db.order.vehicleInfo = "";
@@ -431,7 +462,7 @@ describe("transactional production and legacy status", () => {
     ["deliveryAddress", "Thiếu địa chỉ giao hàng"],
     ["vehicleInfo", "Thiếu thông tin xe giao"],
   ] as const)("does not start DELIVERY if %s is missing, even with saved before evidence", async (field, reason) => {
-    setStage("CUT", OrderStatus.PREPARED);
+    db.order.orderStatus = OrderStatus.PREPARED;
     db.order[field] = "";
     db.photos = [PhotoType.BEFORE_DELIVERY];
     as(driver);
@@ -441,11 +472,14 @@ describe("transactional production and legacy status", () => {
     expect(db.statusLogs).toEqual([]);
   });
 
-  it.each([OrderDelivery.DELIVERY, OrderDelivery.SELF_PICKUP])("after CUT preserves %s assignee/photos and tracking expiry", async (method) => {
-    setStage("CUT", OrderStatus.PREPARED);
+  it.each([OrderDelivery.DELIVERY, OrderDelivery.SELF_PICKUP])("after STOCK_READY -> PREPARING -> PREPARED preserves %s assignee/photos and tracking expiry", async (method) => {
+    setStage("STOCK_READY", OrderStatus.STOCK_READY);
     db.order.orderDelivery = method;
-    const next = method === OrderDelivery.DELIVERY ? OrderStatus.DELIVERING : OrderStatus.DELIVERED;
     as(coordinator);
+    await expect(legacy(OrderStatus.PREPARING)).resolves.toMatchObject(ok);
+    await expect(legacy(OrderStatus.PREPARED)).resolves.toMatchObject(ok);
+    expect(currentCase()).toBeUndefined();
+    const next = method === OrderDelivery.DELIVERY ? OrderStatus.DELIVERING : OrderStatus.DELIVERED;
     await expect(legacy(next)).resolves.toMatchObject(denied);
     as(driver);
     await expect(legacy(next)).resolves.toMatchObject(blocked);
@@ -453,12 +487,13 @@ describe("transactional production and legacy status", () => {
       db.photos = [PhotoType.BEFORE_DELIVERY];
       await expect(legacy(next)).resolves.toMatchObject(ok);
       db.photos.push(PhotoType.AFTER_DELIVERY);
-      await expect(legacy(OrderStatus.DELIVERED)).resolves.toMatchObject(blocked); // receipt still required
+      await expect(legacy(OrderStatus.DELIVERED)).resolves.toMatchObject(blocked);
       db.photos.push(PhotoType.RECEIPT);
     } else db.photos = [PhotoType.AFTER_DELIVERY];
     await expect(legacy(OrderStatus.DELIVERED)).resolves.toMatchObject(ok);
     expect(db.order.deliveredAt).toBeInstanceOf(Date);
     expect(db.expiredTracking).toBe(true);
-    expect(db.events).toEqual([]);
+    expect(db.events).toHaveLength(1);
+    expect(db.events[0]).toMatchObject({ action: "CLOSE_CASE", fromStage: "STOCK_READY", toStage: null });
   });
 });

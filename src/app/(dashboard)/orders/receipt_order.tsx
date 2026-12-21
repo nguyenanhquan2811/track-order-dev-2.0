@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import styles from "./[id]/orderDetailUx.module.css";
 
 export interface ReceiptOrderProps {
   orderId: number;
@@ -72,28 +73,11 @@ function BaseDriverActionButton({
         type="button"
         onClick={() => startTransition(handleAction)}
         disabled={isPending}
+        className={variant === "primary" ? styles.primaryBtn : styles.dangerBtn}
         style={{
-          color: "#ffffff",
-          backgroundColor:
-            variant === "primary" ? "var(--color-primary)" : "var(--color-danger)",
-          padding: "12px 4px",
-          minHeight: "50px",
-          borderRadius: "var(--radius-sm)",
-          border: "none",
-          cursor: isPending ? "not-allowed" : "pointer",
-          fontSize: "0.9rem",
-          fontWeight: 700,
-          letterSpacing: "-0.2px",
           width: "100%",
-          boxSizing: "border-box",
-          whiteSpace: "nowrap",
+          whiteSpace: "normal",
           textAlign: "center",
-          opacity: isPending ? 0.65 : 1,
-          transition: "all 0.15s ease",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          userSelect: "none",
         }}
       >
         {isPending ? "Đang xử lý…" : label}

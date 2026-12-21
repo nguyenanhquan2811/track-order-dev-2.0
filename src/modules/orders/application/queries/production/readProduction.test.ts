@@ -34,9 +34,10 @@ const recordedEvent = {
 };
 
 function order(id: number, createdById: number, stage: string | null, opts: { closed?: boolean; status?: string } = {}) {
+  const defaultStatus = stage && stage !== "AWAITING_CUT_ORDER" ? stage : "NO_STOCK";
   return {
     id, createdById, orderCode: `BH${id}`, version: 7, deliveryPersonId: null,
-    orderStatus: opts.status ?? "NO_STOCK", customerName: "Khách fixture", slaDeadline: new Date(iso),
+    orderStatus: opts.status ?? defaultStatus, customerName: "Khách fixture", slaDeadline: new Date(iso),
     deliveryAddress: "private-address", paymentStatus: "private-payment", photos: [{ url: "private-photo" }],
     productionCases: stage ? [{ id: key(id), orderId: id, cycle: 2, stage, version: 3,
       closedAt: opts.closed ? new Date(iso) : null, cutOrderText: cutText, requestedSlaText: requested, supplier,
@@ -65,6 +66,7 @@ function matches(row: Fields, where: Fields): boolean {
     if ("gt" in filter) return actual > (filter.gt as number);
     if ("lt" in filter) return actual < (filter.lt as number);
     if ("in" in filter) return (filter.in as unknown[]).includes(actual);
+    if ("notIn" in filter) return !(filter.notIn as unknown[]).includes(actual);
     throw new Error(`Unsupported fixture predicate: ${field}`);
   });
 }

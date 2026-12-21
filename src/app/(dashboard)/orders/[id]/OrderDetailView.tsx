@@ -77,11 +77,22 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
 
   const totalAmountStr = order.totalAmount?.toString() ?? null;
   const responsible = nextResponsible({ status: order.orderStatus, productionStage: productionDetail?.stage, creator: order.createdBy.name, driver: order.deliveryPerson?.name });
-  const responsiblePerson = productionDetail?.stage === "AWAITING_CUT_ORDER"
+  const isAwaitingCreatorCutOrder =
+    order.orderStatus === OrderStatus.NO_STOCK || productionDetail?.stage === "AWAITING_CUT_ORDER";
+  const responsiblePerson = isAwaitingCreatorCutOrder
     ? order.createdBy.name
-    : !productionDetail && (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERING) ? order.deliveryPerson?.name : null;
+    : order.orderStatus === OrderStatus.CREATED ||
+        order.orderStatus === OrderStatus.PREPARING ||
+        order.orderStatus === OrderStatus.PREPARED ||
+        order.orderStatus === OrderStatus.DELIVERING
+      ? order.deliveryPerson?.name
+      : null;
   const initials = responsiblePerson?.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase();
-  const responsibleRelation = responsiblePerson ? (productionDetail?.stage === "AWAITING_CUT_ORDER" ? "Người tạo đơn" : "Người giao hàng") : null;
+  const responsibleRelation = responsiblePerson
+    ? isAwaitingCreatorCutOrder
+      ? "Người tạo đơn"
+      : "Người giao hàng"
+    : null;
   const work = order.orderStatus === OrderStatus.PREPARING && !productionDetail && !tasks.some((task) => task.id === "prepare")
     ? null : nextWork(order.orderStatus, productionDetail?.stage);
 
@@ -152,7 +163,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
           {productionDetail && (
             <div className={styles.flag}>
               <strong>
-                Sản xuất{productionDetail.case ? ` · Lượt ${productionDetail.case.cycle}` : ""} ·{" "}
+                Lệnh cắt{productionDetail.case ? ` · Đợt ${productionDetail.case.cycle}` : ""} ·{" "}
                 {productionStageLabel[productionDetail.stage]}
               </strong>
               {productionDetail.cutOrderText && (

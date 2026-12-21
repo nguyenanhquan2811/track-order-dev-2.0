@@ -82,6 +82,7 @@ const PERMISSIONS = [
   { code: "production:start_pulling", description: "Xác nhận bắt đầu kéo hàng", group: "production" },
   { code: "production:upload_receipt", description: "Tải ảnh chứng từ nhập kho", group: "production" },
   { code: "production:confirm_warehouse_receipt", description: "Xác nhận nhập kho", group: "production" },
+  { code: "production:confirm_stock_ready", description: "Xác nhận đã có hàng sau nhập kho", group: "production" },
   { code: "production:start_cutting", description: "Xác nhận bắt đầu cắt", group: "production" },
   { code: "production:finish_cutting", description: "Xác nhận đã cắt xong", group: "production" },
 ] as const;
@@ -151,6 +152,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order_status_history:view",
     "production:view",
     "production:mark_no_stock",
+    "production:confirm_stock_ready",
     "production:start_cutting",
     "production:finish_cutting",
   ],

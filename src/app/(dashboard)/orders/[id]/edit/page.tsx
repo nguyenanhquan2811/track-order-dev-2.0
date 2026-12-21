@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { ArrowLeft, Pencil } from "lucide-react";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import NotFound from "@/shared/components/404Page";
 import OrderBasicInforEdit from "@/shared/components/order/OrderBasicInforEdit";
 import { STATUS_COLORS, STATUS_LABELS, STATUS_TEXT_COLORS } from "@/modules/orders/transitions";
@@ -38,10 +38,10 @@ export default async function OrderEditPage({
       <OrderDetailRealtimeRefresh orderId={order.id} version={order.version} />
       <main className={styles.editorWrap}>
         <nav className={styles.crumb} aria-label="Điều hướng chỉnh sửa đơn">
-          <Link href={detailHref} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
+          <ReturnLink href={detailHref} className={`${styles.plainBtn} ${styles.crumbBack}`} prefetch={false}>
             <ArrowLeft size={16} />
             <span>Chi tiết đơn</span>
-          </Link>
+          </ReturnLink>
           <span
             className={styles.pill}
             style={{

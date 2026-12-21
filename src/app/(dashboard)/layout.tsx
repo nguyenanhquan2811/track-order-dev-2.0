@@ -15,7 +15,9 @@ import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-
 import { BUSINESS_ACTIONS as A } from "@/lib/authorization/business-actions";
 import { getHelpContextLinks } from "@/modules/help/queries";
 import { FloatingActionGroup, type QuickNavAction } from "@/shared/components/FloatingActionGroup";
+import { Suspense } from "react";
 import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
+import { ReturnScrollManager } from "@/shared/components/navigation/ReturnScrollManager";
 
 export const maxDuration = 60;
 
@@ -83,6 +85,9 @@ export default async function DashboardLayout({
       initialNextCursor={initialNotifications.nextCursor}
     >
       <DirtyFormsProvider>
+        <Suspense fallback={null}>
+          <ReturnScrollManager />
+        </Suspense>
         {/*  */}
         {session && <PushNotificationBridge />}
         <div className={styles.shell}>

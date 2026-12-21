@@ -32,12 +32,11 @@ export function isTransitionAllowedByProduction(params: {
       toStatus === OrderStatus.CANCELLED ||
       toStatus === OrderStatus.CREATED ||
       toStatus === OrderStatus.NO_STOCK;
-    const isAllowedCutTransition =
-      activeProductionStage === "CUT" &&
-      (toStatus === OrderStatus.DELIVERING ||
-        toStatus === OrderStatus.DELIVERED ||
-        (orderStatus === OrderStatus.DELIVERING && toStatus === OrderStatus.PREPARED));
-    if (!isCancelReopenOrNoStock && !isAllowedCutTransition) {
+    const isAllowedStockReadyToPreparing =
+      activeProductionStage === "STOCK_READY" &&
+      orderStatus === OrderStatus.STOCK_READY &&
+      toStatus === OrderStatus.PREPARING;
+    if (!isCancelReopenOrNoStock && !isAllowedStockReadyToPreparing) {
       return false;
     }
   }
@@ -56,8 +55,7 @@ export type OrderActionTaskId =
   | "supplier"
   | "pulling"
   | "stock"
-  | "cutting_start"
-  | "cutting_finish"
+  | "stock_ready"
   | "missing"
   | "photos"
   | "payment_ops"
@@ -96,7 +94,6 @@ export interface ResolveOrderActionTasksInput {
   vehicleInfo: string | null;
   paymentStatus: PaymentStatus;
   allowedTransitions: readonly OrderStatus[];
-  cutStage?: "CUTTING" | "CUT";
   canMarkNoStock: boolean;
   productionAllowedActions: readonly ProductionRecordAction[];
   deliveryCapabilities: OrderDeliveryCapabilities;
@@ -286,8 +283,11 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
     });
   }
 
-  // Normal forward preparation transitions (S01 / S03)
-  if (input.orderStatus === OrderStatus.CREATED && allowedSet.has(OrderStatus.PREPARING)) {
+  // Normal forward preparation transitions (CREATED / STOCK_READY -> PREPARING -> PREPARED)
+  if (
+    (input.orderStatus === OrderStatus.CREATED || input.orderStatus === OrderStatus.STOCK_READY) &&
+    allowedSet.has(OrderStatus.PREPARING)
+  ) {
     tasks.push({
       id: "prepare",
       label: "Bắt đầu soạn",
@@ -354,21 +354,10 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
       requiredPhotoTypes: [],
     });
   }
-  if (prodSet.has("START_CUTTING")) {
+  if (prodSet.has("CONFIRM_STOCK_READY")) {
     tasks.push({
-      id: "cutting_start",
-      label: "Bắt đầu cắt",
-      group: "production",
-      riskLevel: "normal",
-      blocked: false,
-      blockedReasons: [],
-      requiredPhotoTypes: [],
-    });
-  }
-  if (prodSet.has("FINISH_CUTTING")) {
-    tasks.push({
-      id: "cutting_finish",
-      label: "Xác nhận đã cắt",
+      id: "stock_ready",
+      label: "Xác nhận đã có hàng",
       group: "production",
       riskLevel: "normal",
       blocked: false,
@@ -475,7 +464,7 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
   if (input.orderStatus === OrderStatus.DELIVERING && allowedSet.has(OrderStatus.PREPARED)) {
     tasks.push({
       id: "rollback",
-      label: input.cutStage === "CUT" ? "Quay về Đã cắt" : "Quay về Đã soạn",
+      label: "Huỷ giao hàng",
       group: "risky",
       riskLevel: "risky",
       blocked: false,
@@ -556,8 +545,8 @@ export function resolveDefaultOrderTask(
   const handover = pick(["finish", "pickup", "start"]);
   if (handover) return { kind: "selected", taskId: handover.id };
 
-  // 2. Active production step F02–F07
-  const activeProduction = pick(["cut", "supplier", "pulling", "stock", "cutting_start", "cutting_finish"]);
+  // 2. Active production step
+  const activeProduction = pick(["cut", "supplier", "pulling", "stock", "stock_ready"]);
   if (activeProduction) return { kind: "selected", taskId: activeProduction.id };
 
   // 3. Pending payment decision / retry / reconcile

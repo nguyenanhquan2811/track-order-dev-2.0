@@ -156,7 +156,7 @@ describe("order detail modes", () => {
     }));
 
     expect(html).toContain("Limited actions · BH42");
-    expect(html).not.toContain("Realtime");
+    expect(html).toContain("Realtime");
     expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
   });
 

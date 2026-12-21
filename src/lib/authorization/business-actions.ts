@@ -153,8 +153,7 @@ export const BUSINESS_ACTIONS = {
     START_PULLING: "production.pulling.start",
     UPLOAD_RECEIPT: "production.receipt.upload",
     CONFIRM_WAREHOUSE_RECEIPT: "production.receipt.confirm",
-    START_CUTTING: "production.cutting.start",
-    FINISH_CUTTING: "production.cutting.finish",
+    CONFIRM_STOCK_READY: "production.stock_ready.confirm",
   },
 } as const;
 
@@ -279,8 +278,26 @@ export interface NotificationEventContext {
   requiredPermissions: readonly string[];
 }
 
-export type ProductionStage = "AWAITING_CUT_ORDER" | "CUT_ORDER_CREATED" | "SUPPLIER_ORDERED" | "PULLING" | "WAREHOUSE_RECEIVED" | "CUTTING" | "CUT";
-export type ProductionOrderStatus = "CREATED" | "NO_STOCK" | "PREPARING" | "PREPARED" | "CANCELLED" | "DELIVERING" | "DELIVERED";
+export type ProductionStage =
+  | "AWAITING_CUT_ORDER"
+  | "CUT_ORDER_CREATED"
+  | "SUPPLIER_ORDERED"
+  | "PULLING"
+  | "WAREHOUSE_RECEIVED"
+  | "STOCK_READY";
+export type ProductionOrderStatus =
+  | "CREATED"
+  | "NO_STOCK"
+  | "CUT_ORDER_CREATED"
+  | "SUPPLIER_ORDERED"
+  | "PULLING"
+  | "WAREHOUSE_RECEIVED"
+  | "STOCK_READY"
+  | "PREPARING"
+  | "PREPARED"
+  | "CANCELLED"
+  | "DELIVERING"
+  | "DELIVERED";
 export interface ProductionCaseContext { id: string; orderId: number; cycle: number; stage: ProductionStage; closedAt: null; }
 export interface ProductionRecordContext { orderId: number; createdById: number; deliveryPersonId: number | null; orderStatus: ProductionOrderStatus; activeCase: ProductionCaseContext | null; }
 export type ProductionActionContext = { kind: "queue" | "supplier_catalog" } | { kind: "record"; record: ProductionRecordContext };

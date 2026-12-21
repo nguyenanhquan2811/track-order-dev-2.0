@@ -1,12 +1,14 @@
 "use client";
 
 import styles from "./page.module.css";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { NotificationItem, TypeNotification } from "@/modules/orders/types";
 import { TYPENOTIFICATION_LABELS } from "@/modules/orders/transitions";
 import { Bell, CheckCheck, Search, Inbox } from "lucide-react";
 import { getInformationNotification } from "@/modules/realtime/context/notificationHelpers";
 import { useNotifications } from "@/shared/context/NotificationContext";
+import { useInfiniteScrollTrigger } from "@/shared/hooks/useInfiniteScrollTrigger";
+import { InfiniteScrollFooter } from "@/shared/components/InfiniteScrollFooter";
 
 export default function NotificationPage() {
     const {
@@ -21,6 +23,7 @@ export default function NotificationPage() {
     const [searchQuery, setSearchQuery] = useState("");
     const [isMarkingAll, setIsMarkingAll] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+    const [loadMoreError, setLoadMoreError] = useState(false);
 
     // ==== Mark all as read ====
     const handleMarkAllRead = async () => {
@@ -48,15 +51,27 @@ export default function NotificationPage() {
     };
 
     // ==== Load more notifications ====
-    const handleLoadMore = async () => {
-        if (!nextCursor || isLoadingMore) return;
+    const handleLoadMore = useCallback(async (retry = false) => {
+        if (!nextCursor || isLoadingMore || (loadMoreError && !retry)) return;
+        setLoadMoreError(false);
         setErrorMessage("");
         try {
             await loadMore();
         } catch {
+            setLoadMoreError(true);
             setErrorMessage("Không thể tải thêm thông báo. Vui lòng thử lại.");
         }
-    };
+    }, [nextCursor, isLoadingMore, loadMoreError, loadMore]);
+
+    const sentinelRef = useInfiniteScrollTrigger({
+        hasMore: Boolean(nextCursor),
+        isLoading: isLoadingMore,
+        hasError: loadMoreError,
+        onLoadMore: () => {
+            void handleLoadMore();
+        },
+        rootMargin: "0px 0px 600px 0px",
+    });
 
     // ==== Filtered Notifications List ====
     const filteredNotifications = useMemo(() => {
@@ -229,15 +244,21 @@ export default function NotificationPage() {
                     )}
                 </div>
 
-                {nextCursor && (
-                    <button
-                        onClick={handleLoadMore}
-                        disabled={isLoadingMore}
-                        className={styles.loadMoreBtn}
-                    >
-                        {isLoadingMore ? "Đang tải thêm..." : "Tải thêm thông báo"}
-                    </button>
-                )}
+                <InfiniteScrollFooter
+                    sentinelRef={sentinelRef}
+                    isLoading={isLoadingMore}
+                    hasMore={Boolean(nextCursor)}
+                    hasError={loadMoreError}
+                    loadedCount={notifications.length}
+                    loadingText="Đang tải thêm thông báo…"
+                    errorText="Không thể tải thêm thông báo."
+                    endText={
+                        notifications.length > 0
+                            ? `Đã hiển thị tất cả ${notifications.length} thông báo`
+                            : undefined
+                    }
+                    onRetry={() => void handleLoadMore(true)}
+                />
             </div>
         </div>
     );

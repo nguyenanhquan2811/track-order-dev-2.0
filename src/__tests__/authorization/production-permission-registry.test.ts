@@ -12,6 +12,7 @@ const productionExpected = {
   START_PULLING: "production:start_pulling",
   UPLOAD_RECEIPT: "production:upload_receipt",
   CONFIRM_WAREHOUSE_RECEIPT: "production:confirm_warehouse_receipt",
+  CONFIRM_STOCK_READY: "production:confirm_stock_ready",
   START_CUTTING: "production:start_cutting",
   FINISH_CUTTING: "production:finish_cutting",
 } as const satisfies Record<string, PermissionCode>;
@@ -35,6 +36,7 @@ describe("production permission registry", () => {
     expect(PERMISSIONS.PRODUCTION.START_PULLING).toBe("production:start_pulling");
     expect(PERMISSIONS.PRODUCTION.UPLOAD_RECEIPT).toBe("production:upload_receipt");
     expect(PERMISSIONS.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT).toBe("production:confirm_warehouse_receipt");
+    expect(PERMISSIONS.PRODUCTION.CONFIRM_STOCK_READY).toBe("production:confirm_stock_ready");
     expect(PERMISSIONS.PRODUCTION.START_CUTTING).toBe("production:start_cutting");
     expect(PERMISSIONS.PRODUCTION.FINISH_CUTTING).toBe("production:finish_cutting");
   });

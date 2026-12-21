@@ -1,6 +1,6 @@
 import { AlertCircle, Image as ImageIcon } from "lucide-react";
 import styles from "./page.module.css";
-import { STATUS_COLORS, STATUS_LABELS } from "@/modules/orders/transitions";
+import { PUBLIC_TRACKING_STATUS_LABELS, STATUS_COLORS } from "@/modules/orders/transitions";
 import { PUBLIC_TRACKING_RATE_LIMIT, TRACKING_EXPIRY_DAYS } from "@/modules/tracking/constants";
 import { getPublicOrderByToken } from "@/modules/tracking/queries";
 import { formatDateTime } from "@/shared/utils/dateTime";
@@ -48,7 +48,8 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
     paymentLoadFailed = true;
   }
 
-  const statusLabel = STATUS_LABELS[order.orderStatus] ?? order.orderStatus;
+  const isCancelled = order.orderStatus === "CANCELLED";
+  const statusLabel = PUBLIC_TRACKING_STATUS_LABELS[order.orderStatus] ?? order.orderStatus;
   const statusColor = STATUS_COLORS[order.orderStatus] ?? "#6b7280";
   const bannerClass = order.orderStatus === "DELIVERED"
     ? styles.statusBannerDelivered
@@ -67,7 +68,9 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
         <div className={styles.brand}>TRACKING • PUBLIC</div>
         <h1 className={styles.title}>Theo dõi đơn hàng</h1>
         <p style={{ color: "var(--color-muted)", maxWidth: "420px", margin: "0.5rem auto 0" }}>
-          Link tự động hết hạn sau {TRACKING_EXPIRY_DAYS} ngày kể từ khi giao hàng thành công.
+          {isCancelled
+            ? "Đơn hàng này đã dừng xử lý."
+            : `Link tự động hết hạn sau ${TRACKING_EXPIRY_DAYS} ngày kể từ khi giao hàng thành công.`}
         </p>
       </div>
 
@@ -91,10 +94,12 @@ export default async function PublicTrackingPage({ params }: { params: Promise<{
               <div className={styles.detailValue}>{order.deliveryPerson.name}</div>
             </div>
           )}
-          <div className={styles.detailItem}>
-            <div className={styles.detailLabel}>Hạn giao</div>
-            <div className={styles.detailValue} style={{ color: statusColor }}>{formatDateTime(order.deadline)}</div>
-          </div>
+          {!isCancelled && (
+            <div className={styles.detailItem}>
+              <div className={styles.detailLabel}>Hạn giao</div>
+              <div className={styles.detailValue} style={{ color: statusColor }}>{formatDateTime(order.deadline)}</div>
+            </div>
+          )}
           {order.deliveryAddress && (
             <div className={`${styles.detailItem} ${styles.detailItemFull}`}>
               <div className={styles.detailLabel}>Địa chỉ giao hàng</div>

@@ -80,8 +80,16 @@ async function validateEvidence(
     }
   }
 
-  // Kiểm tra ảnh sau khi giao hàng thành công
+  // Kiểm tra ảnh và điều kiện điều phối sau khi giao hàng / khách lấy
   if (toStatus === OrderStatus.DELIVERED) {
+    if (order.orderDelivery === OrderDelivery.SELF_PICKUP) {
+      const [firstMissing] = getMissingPreparedRequirements(order.orderDelivery, order);
+      if (firstMissing) {
+        return orderErrors.invalidStatusTransition(
+          `Thiếu ${PREPARED_REQUIREMENT_LABELS[firstMissing]}`,
+        );
+      }
+    }
     const requiredTypes = order.orderDelivery === OrderDelivery.DELIVERY && !epodMode
       ? [PhotoType.AFTER_DELIVERY, PhotoType.RECEIPT]
       : [PhotoType.AFTER_DELIVERY];
@@ -339,7 +347,11 @@ export async function transitionOrderStatusCommand(
       // tạo log theo dõi đơn hàng
       const log = await recordOrderStatusChange(tx, order, data.toStatus, actor.id, nextPaymentStatus, data.note);
 
-      // tạo event draft để gửi thông báo
+      // tạo event draft để gửi thông báo (nếu hủy đơn khi đang mở hồ sơ sản xuất thì đính kèm productionRecord để báo cho Thu mua / Kho)
+      const preCloseProductionRecord =
+        data.toStatus === OrderStatus.CANCELLED && activeCase
+          ? productionRecord(order, activeCase)
+          : undefined;
       const eventDrafts = deriveOrderNotificationEvents({
         order,
         input: { orderId: order.id, toStatus: data.toStatus, toPayment: nextPaymentStatus, note: data.note },
@@ -351,7 +363,7 @@ export async function transitionOrderStatusCommand(
         },
         actor: { id: actor.id, name: actor.name },
         logId: log.id,
-      });
+      }).map((draft) => (preCloseProductionRecord ? { ...draft, productionRecord: preCloseProductionRecord } : draft));
 
       // chuẩn bị thông báo
       const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
@@ -381,7 +393,9 @@ export async function transitionOrderStatusCommand(
     try {
       publishCommittedOrderMutation(actor, committed.mutation);
       committed.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
+      revalidatePath("/");
       revalidatePath("/orders");
+      revalidatePath("/tasks");
       revalidatePath(`/orders/${data.orderId}`);
       revalidatePath(`/orders/${data.orderId}/edit`);
       if (committed.productionAffected) revalidatePath("/orders/production");

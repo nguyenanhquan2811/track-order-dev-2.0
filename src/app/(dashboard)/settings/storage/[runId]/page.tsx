@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, History } from "lucide-react";
+import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import { getStorageCleanupRun } from "@/modules/storage-management/queries";
 import {
   ITEM_STATUS_LABELS,
@@ -23,7 +23,7 @@ export default async function StorageCleanupRunPage({ params }: { params: Promis
     <section className={styles.container}>
       <header className={styles.headerCard}>
         <div>
-          <Link className={styles.backLink} href="/settings/storage"><ArrowLeft size={17} /> Quay lại dung lượng</Link>
+          <ReturnLink className={styles.backLink} href="/settings/storage"><ArrowLeft size={17} /> Quay lại dung lượng</ReturnLink>
           <h1><History size={25} /> Cleanup ngày {run.runDate}</h1>
           <p>{TRIGGER_LABELS[run.trigger]} · {RUN_STATUS_LABELS[run.status]}</p>
         </div>
