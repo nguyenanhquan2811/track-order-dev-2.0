@@ -1,11 +1,26 @@
 import { requireBusinessActionV1 } from "@/modules/authz";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import CreateOrderForm from "./CreateOrderForm";
 import styles from "./create.module.css";
 import { getPaymentCreationReadiness } from "@/modules/payments/queries";
 
 export default async function CreateOrderPage() {
-    await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined);
+    const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined);
+    const canCreateCutOrder = authorizeBusinessAction(
+        actor,
+        BUSINESS_ACTIONS.PRODUCTION.CREATE_CUT_ORDER,
+        {
+            kind: "record",
+            record: {
+                orderId: 1,
+                createdById: actor.id,
+                deliveryPersonId: null,
+                orderStatus: "NO_STOCK",
+                activeCase: null,
+            },
+        },
+    ).allowed;
     const readiness = await getPaymentCreationReadiness();
 
     return (
@@ -17,6 +32,7 @@ export default async function CreateOrderPage() {
             <CreateOrderForm
                 hasDefaultBankAccount={readiness.hasDefaultBankAccount}
                 allowOrderCreationWithoutPaymentAccount={readiness.allowOrderCreationWithoutPaymentAccount}
+                canCreateCutOrder={canCreateCutOrder}
             />
         </section>
     );

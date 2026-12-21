@@ -3,9 +3,11 @@ import "server-only";
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS as A, type BusinessAction, type ProductionOrderStatus, type ProductionStage } from "@/lib/authorization/business-actions";
+import type { ResolvedScope } from "@/lib/authorization/decision";
 import { compileOrderScopeWhere } from "@/lib/authorization/scopes/order-scope.server";
 import { compileProductionScopeWhere, isValidProductionRecord } from "@/lib/authorization/scopes/production-scope.server";
 import type { Actor } from "@/modules/authz/domain/actor";
+import { getMissingPreparedRequirements } from "@/modules/orders/domain/preparedRequirements";
 
 // Queue stages describe the next real workspace task. STOCK_READY transitions
 // into PREPARING via the order status workflow and closes the production case.
@@ -56,15 +58,38 @@ const openOrder: Prisma.OrderWhereInput = { orderStatus: { notIn: ["CANCELLED", 
 const validOrder: Prisma.OrderWhereInput = { id: { gt: 0 }, createdById: { gt: 0 }, OR: [{ deliveryPersonId: null }, { deliveryPersonId: { gt: 0 } }] };
 const orderSelect = {
   id: true, orderCode: true, createdById: true, deliveryPersonId: true, orderStatus: true,
-  orderDelivery: true, slaDeadline: true,
+  orderDelivery: true, slaDeadline: true, deliveryAddress: true, vehicleInfo: true,
   productionCases: {
     where: { closedAt: null }, take: 1,
     select: { id: true, orderId: true, cycle: true, stage: true, closedAt: true },
   },
 } satisfies Prisma.OrderSelect;
 export const dashboardWorkSelect = orderSelect;
-type WorkRow = Prisma.OrderGetPayload<{ select: typeof orderSelect }>;
+type WorkRow = Omit<Prisma.OrderGetPayload<{ select: typeof orderSelect }>, "deliveryAddress" | "vehicleInfo"> & {
+  deliveryAddress?: string | null;
+  vehicleInfo?: string | null;
+};
+const missingDispatchInfo: Prisma.OrderWhereInput = or(
+  { deliveryPersonId: null },
+  and(
+    { orderDelivery: "DELIVERY" },
+    or(
+      { deliveryAddress: null },
+      { deliveryAddress: "" },
+      { vehicleInfo: null },
+      { vehicleInfo: "" },
+    ),
+  ),
+);
+const hasMissingDispatch = (row: WorkRow) =>
+  getMissingPreparedRequirements(row.orderDelivery, {
+    deliveryAddress: row.deliveryAddress,
+    vehicleInfo: row.vehicleInfo,
+    deliveryPersonId: row.deliveryPersonId,
+  }).length > 0;
 type Rule = { stage: WorkStage; where: Prisma.OrderWhereInput; accepts: (row: WorkRow) => boolean };
+
+type ProductionScope = Extract<ResolvedScope, { kind: "production" }>;
 
 function productionScope(actor: Actor, action: BusinessAction = A.PRODUCTION.DASHBOARD_VIEW) {
   const decision = authorizeBusinessAction(actor, action, queue);
@@ -72,6 +97,7 @@ function productionScope(actor: Actor, action: BusinessAction = A.PRODUCTION.DAS
   return {
     allowed: !!scope,
     grantsOrderRelations: !!scope && !scope.activeStages,
+    scope,
     where: scope ? compileProductionScopeWhere(actor, scope) as Prisma.OrderWhereInput : or(),
   };
 }
@@ -98,8 +124,14 @@ export function dashboardWorkPolicy(actor: Actor, mode: "overview" | "personal" 
     : authorizeBusinessAction(actor, A.DASHBOARD.ORDER_METRICS_READ, undefined);
   const detail = authorizeBusinessAction(actor, A.ORDER.DETAIL_VIEW, self);
   const orderDoor = orderDashboard.allowed;
+  const orderScopeWhere = orderDoor && detail.allowed
+    ? compileOrderScopeWhere(actor, detail.scope) as Prisma.OrderWhereInput
+    : or();
   const order = orderDoor && detail.allowed
-    ? and(validOrder, openOrder, compileOrderScopeWhere(actor, detail.scope) as Prisma.OrderWhereInput)
+    ? and(validOrder, openOrder, orderScopeWhere)
+    : or();
+  const historyOrder = orderDoor && detail.allowed
+    ? and(validOrder, orderScopeWhere)
     : or();
   const orderCanSee = (row: WorkRow) => orderDoor && detail.allowed && authorizeBusinessAction(actor, A.ORDER.DETAIL_VIEW, row).allowed;
   const productionDashboard = productionScope(actor, personal ? A.PRODUCTION.VIEW_QUEUE : A.PRODUCTION.DASHBOARD_VIEW);
@@ -127,9 +159,20 @@ export function dashboardWorkPolicy(actor: Actor, mode: "overview" | "personal" 
   }
   const assignment = (row: Pick<WorkRow, "createdById" | "deliveryPersonId">) =>
     authorizeBusinessAction(actor, A.ORDER.DELIVERY_ASSIGN, { ...row, targetDeliveryPersonId: actor.id + 1 }).allowed;
+  const expandCoordinatorDispatch = personal && actor.roleSlug === "coordinator";
   if (orderDoor && detail.allowed && assignment(self)) {
-    add("DISPATCH", and(order, deliveryReady, { orderStatus: "PREPARED", deliveryPersonId: null }),
-      (row) => row.deliveryPersonId === null && orderCanSee(row) && isDeliveryStage(row) && row.orderStatus === "PREPARED" && assignment(row));
+    add(
+      "DISPATCH",
+      expandCoordinatorDispatch
+        ? and(order, missingDispatchInfo)
+        : and(order, deliveryReady, { orderStatus: "PREPARED", deliveryPersonId: null }),
+      (row) =>
+        orderCanSee(row) &&
+        assignment(row) &&
+        (expandCoordinatorDispatch
+          ? hasMissingDispatch(row)
+          : row.deliveryPersonId === null && isDeliveryStage(row) && row.orderStatus === "PREPARED"),
+    );
   }
   const mayMarkMissing = authorizeBusinessAction(actor, A.PRODUCTION.MARK_NO_STOCK, {
     kind: "record", record: { ...self, orderId: 1, orderStatus: "CREATED", activeCase: null },
@@ -203,15 +246,28 @@ export function dashboardWorkPolicy(actor: Actor, mode: "overview" | "personal" 
   ] satisfies [WorkStage, Prisma.OrderWhereInput, Rule["accepts"]][];
   const excluded = and(openOrder, { NOT: needs });
   const awaiting = and(excluded, or(waitingProduction, waitingOrder));
+  const historyProductionFor = (scope: ProductionScope | null): Prisma.OrderWhereInput => {
+    if (!scope) return or();
+    // Preserve actor/role stage constraints while allowing closed cases and terminal orders in history.
+    if (!scope.activeStages) return compileProductionScopeWhere(actor, scope, true) as Prisma.OrderWhereInput;
+    return and(validOrder, {
+      productionCases: { some: { cycle: { gt: 0 }, stage: { in: [...scope.activeStages] } } },
+    });
+  };
+  const historyProduction = or(
+    productionDoor ? historyProductionFor(productionDashboard.scope) : or(),
+    viaOrderProduction && canReadOrder ? and(historyOrder, historyProductionFor(standardProduction.scope)) : or(),
+  );
   return {
     personal, allowed: orderDoor || productionDoor,
+    selectDeliveryFields: expandCoordinatorDispatch,
     hideSla: personal && (actor.roleSlug === "warehouse" || (productionDoor &&
       !authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, queue).allowed && (!canReadOrder || !viaOrderProduction))),
-    canReadOrder, canReadProduction, order, needs, awaiting,
+    canReadOrder, canReadProduction, order, historyOrder, needs, awaiting,
     workStages: rules.map((rule) => rule.stage),
     waitingStages: WORK_STAGES.filter((stage) => (orderDoor && (stage === "COORDINATION" || orderWaitingRules.some(([key]) => key === stage))) ||
       (canReadProduction && (stage === "STOCK_READY" || isProductionWork(stage)))),
-    historyProduction: or(production, orderProduction),
+    historyProduction,
     workWhere(stage?: WorkStage) {
       if (!stage) return needs;
       const index = rules.findIndex((rule) => rule.stage === stage);
@@ -228,6 +284,13 @@ export function dashboardWorkPolicy(actor: Actor, mode: "overview" | "personal" 
         ? or(stageWhere(stage), and(noCase, { orderStatus: "NO_STOCK" })) : stageWhere(stage));
     },
     workStage(row: WorkRow) { return rules.find((rule) => rule.accepts(row))?.stage; },
+    hasMultipleWorkActions(row: WorkRow) {
+      let matched = 0;
+      for (const rule of rules) {
+        if (rule.accepts(row) && ++matched > 1) return true;
+      }
+      return false;
+    },
     waitingStage(row: WorkRow): WorkStage | undefined {
       if ((productionDoor || (viaOrderProduction && orderCanSee(row))) && canSeeProduction(row)) return (row.productionCases[0]?.stage ?? "AWAITING_CUT_ORDER") as WorkStage;
       return orderCanSee(row) && isRelated(row) && isDeliveryStage(row)

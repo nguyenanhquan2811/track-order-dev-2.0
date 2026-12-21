@@ -111,3 +111,144 @@
     opacity: 0.7;
     cursor: not-allowed;
 }
+
+.cutOrderTrigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.625rem 0.875rem;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md, 8px);
+    background-color: transparent;
+    color: var(--color-text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.cutOrderTrigger:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    background-color: color-mix(in srgb, var(--color-status-created-bg) 12%, var(--color-surface));
+    color: var(--color-primary);
+}
+
+.cutOrderTrigger:focus-visible {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.cutOrderTrigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cutOrderTriggerLeft,
+.cutOrderTriggerRight {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.cutOrderTriggerLeft {
+    color: inherit;
+}
+
+.cutOrderTriggerRight {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-muted);
+    transition: color 0.16s ease;
+}
+
+.cutOrderTrigger:hover:not(:disabled) .cutOrderTriggerRight {
+    color: var(--color-primary);
+}
+
+.cutOrderCard {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 38%, var(--color-border));
+    border-radius: var(--radius-md, 8px);
+    background-color: var(--color-surface);
+    overflow: hidden;
+}
+
+.cutOrderCardDisabled {
+    opacity: 0.68;
+}
+
+.cutOrderHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.55rem 0.875rem;
+    background-color: color-mix(in srgb, var(--color-status-created-bg) 16%, var(--color-surface));
+    border-bottom: 1px solid color-mix(in srgb, var(--color-primary) 16%, var(--color-border));
+}
+
+.cutOrderHeaderLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-status-created-text);
+}
+
+.cutOrderRemoveBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.45rem;
+    border: none;
+    border-radius: var(--radius-sm, 4px);
+    background-color: transparent;
+    color: var(--color-muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cutOrderRemoveBtn:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--color-danger) 10%, transparent);
+    color: var(--color-danger);
+}
+
+.cutOrderRemoveBtn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 24%, transparent);
+}
+
+.cutOrderRemoveBtn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cutOrderBody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    padding: 0.875rem;
+}
+
+.cutOrderInput:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.requiredMark {
+    color: var(--color-danger);
+}
+
+.cutOrderNotice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    line-height: 1.4;
+}

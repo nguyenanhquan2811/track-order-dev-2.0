@@ -16,6 +16,7 @@ import { compressImages } from "@/shared/utils/upload-photos-helper";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
 import { isMobileCaptureDevice } from "@/shared/utils/device";
+import { CreateOrderCutOrderSection } from "./CreateOrderCutOrderSection";
 
 function LocalImagePreview({ file, index }: { file: File; index: number }) {
     const [previewUrl, setPreviewUrl] = useState("");
@@ -50,9 +51,11 @@ function LocalImagePreview({ file, index }: { file: File; index: number }) {
 export default function CreateOrderForm({
     hasDefaultBankAccount,
     allowOrderCreationWithoutPaymentAccount,
+    canCreateCutOrder = false,
 }: {
     hasDefaultBankAccount: boolean;
     allowOrderCreationWithoutPaymentAccount: boolean;
+    canCreateCutOrder?: boolean;
 }) {
     const router = useRouter();
     const [orderCode, setOrderCode] = useState("");
@@ -62,6 +65,9 @@ export default function CreateOrderForm({
     const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("NOT_CONFIRMED");
     const [totalAmount, setTotalAmount] = useState("");
     const [salesNote, setSalesNote] = useState("");
+    const [includeCutOrder, setIncludeCutOrder] = useState(false);
+    const [cutOrderText, setCutOrderText] = useState("");
+    const [requestedSlaText, setRequestedSlaText] = useState("");
     const [files, setFiles] = useState<File[]>([]);
     const mutationIdRef = useRef<string | null>(null);
 
@@ -209,6 +215,10 @@ export default function CreateOrderForm({
             orderCode.trim().toUpperCase() : 'BH' + orderCode.trim();
         const name = customerName.trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
 
+        const cutOrderPayload = canCreateCutOrder && includeCutOrder
+            ? { cutOrderText, requestedSlaText }
+            : undefined;
+
         const formDataForZod = {
             orderCode: code,
             customerName: name,
@@ -217,6 +227,7 @@ export default function CreateOrderForm({
             paymentStatus,
             totalAmount: totalAmount || null,
             salesNote: salesNote.trim() || undefined,
+            ...(cutOrderPayload ? { cutOrder: cutOrderPayload } : {}),
         };
 
         const validated = createOrderSchema.safeParse(formDataForZod);
@@ -584,6 +595,19 @@ export default function CreateOrderForm({
                 </div>
             )}
 
+            {/* Tạo kèm lệnh cắt */}
+            {canCreateCutOrder && (
+                <CreateOrderCutOrderSection
+                    enabled={includeCutOrder}
+                    cutOrderText={cutOrderText}
+                    requestedSlaText={requestedSlaText}
+                    disabled={isSubmitting}
+                    onToggle={setIncludeCutOrder}
+                    onCutOrderTextChange={setCutOrderText}
+                    onRequestedSlaTextChange={setRequestedSlaText}
+                />
+            )}
+
             {/* Ghi chú của Sales */}
             <div className={styles.field}>
                 <label className={styles.label} htmlFor="salesNote">
@@ -605,7 +629,11 @@ export default function CreateOrderForm({
                     Hủy bỏ
                 </ReturnLink>
                 <button type="submit" className={styles.submitBtn} disabled={isSubmitting}>
-                    {isSubmitting ? "Đang tạo đơn..." : "Tạo đơn hàng"}
+                    {isSubmitting
+                        ? "Đang tạo đơn..."
+                        : canCreateCutOrder && includeCutOrder
+                            ? "Tạo đơn kèm lệnh cắt"
+                            : "Tạo đơn hàng"}
                 </button>
             </div>
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { DashboardPeriod } from "@/shared/utils/timezone";
+import { dashboardOverviewHref } from "./dashboardLocation";
 import styles from "./dashboard-monitoring.module.css";
 
 export default function DashboardDateFilter({ defaultStartDate, defaultEndDate, defaultPeriod }: {
@@ -9,10 +10,10 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate, 
 }) {
   const router = useRouter();
   function setPeriod(period: string, start?: string, end?: string) {
-    const params = new URLSearchParams({ period });
-    if (start) params.set("startDate", start);
-    if (end) params.set("endDate", end);
-    router.push(`/?${params}`, { scroll: false });
+    const dates: Record<string, string> = { period };
+    if (start) dates.startDate = start;
+    if (end) dates.endDate = end;
+    router.push(dashboardOverviewHref(dates), { scroll: false });
   }
 
   return <div className={styles.dateFilter} role="group" aria-label="Kỳ báo cáo">

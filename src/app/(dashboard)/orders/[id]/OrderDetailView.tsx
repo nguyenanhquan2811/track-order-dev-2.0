@@ -76,16 +76,34 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
   );
 
   const totalAmountStr = order.totalAmount?.toString() ?? null;
-  const responsible = nextResponsible({ status: order.orderStatus, productionStage: productionDetail?.stage, creator: order.createdBy.name, driver: order.deliveryPerson?.name });
+  const driverName = order.deliveryPerson?.name?.trim() || null;
+  const responsible = nextResponsible({
+    status: order.orderStatus,
+    productionStage: productionDetail?.stage,
+    creator: order.createdBy.name,
+    driver: driverName,
+  });
   const isAwaitingCreatorCutOrder =
     order.orderStatus === OrderStatus.NO_STOCK || productionDetail?.stage === "AWAITING_CUT_ORDER";
+  const isNonCoordinatorProductionStage =
+    order.orderStatus === OrderStatus.CUT_ORDER_CREATED ||
+    order.orderStatus === OrderStatus.SUPPLIER_ORDERED ||
+    order.orderStatus === OrderStatus.PULLING ||
+    productionDetail?.stage === "CUT_ORDER_CREATED" ||
+    productionDetail?.stage === "SUPPLIER_ORDERED" ||
+    productionDetail?.stage === "PULLING";
   const responsiblePerson = isAwaitingCreatorCutOrder
     ? order.createdBy.name
-    : order.orderStatus === OrderStatus.CREATED ||
-        order.orderStatus === OrderStatus.PREPARING ||
-        order.orderStatus === OrderStatus.PREPARED ||
-        order.orderStatus === OrderStatus.DELIVERING
-      ? order.deliveryPerson?.name
+    : !isNonCoordinatorProductionStage &&
+        (order.orderStatus === OrderStatus.WAREHOUSE_RECEIVED ||
+          order.orderStatus === OrderStatus.STOCK_READY ||
+          order.orderStatus === OrderStatus.CREATED ||
+          order.orderStatus === OrderStatus.PREPARING ||
+          order.orderStatus === OrderStatus.PREPARED ||
+          order.orderStatus === OrderStatus.DELIVERING ||
+          productionDetail?.stage === "WAREHOUSE_RECEIVED" ||
+          productionDetail?.stage === "STOCK_READY")
+      ? driverName
       : null;
   const initials = responsiblePerson?.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase();
   const responsibleRelation = responsiblePerson

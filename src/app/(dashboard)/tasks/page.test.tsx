@@ -133,6 +133,21 @@ describe("Công việc của tôi", () => {
     expect(links(html).find(url => url.searchParams.get("view") === "actions")?.searchParams.get("task")).toBe(targetTask);
   });
 
+  it("renders a Xem chi tiết link to the main order detail page when openDetail is set", async () => {
+    getMyWork.mockResolvedValue({
+      ...empty,
+      matchedCount: 1,
+      items: [{ ...delivery, targetTask: null, openDetail: true }],
+    });
+    const html = await render();
+    const action = html.match(/<a data-task-trigger="action"[^>]*>[^<]+/)?.[0];
+    expect(action).toContain('aria-label="Xem chi tiết – đơn BH00051">Xem chi tiết ');
+    expect(links(html).filter(url => url.pathname === "/orders/51").map(url => [...url.searchParams])).toEqual([
+      [["returnTo", "/?work=1#order-51"]],
+      [["returnTo", "/?work=1#order-51"]],
+    ]);
+  });
+
   it("keeps normalized search and report period on every card, but drops stage, SLA and cursor", async () => {
     getMyWork.mockResolvedValue({ ...empty, matchedCount: 62, items: [{
       group: "waiting", key: warehouse.key, orderId: warehouse.orderId, orderCode: warehouse.orderCode,

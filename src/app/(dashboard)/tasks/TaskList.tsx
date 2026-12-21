@@ -135,7 +135,14 @@ const TaskRow = React.memo(function TaskRow({
   const department = stage && departments[stage];
   const sla = group === "done" ? null : item.sla;
   const { primary, secondary } = item.identity;
-  const actionLabel = group === "needs" && item.targetTask ? actionLabels[item.targetTask] : null;
+  const actionLabel =
+    group === "needs"
+      ? item.targetTask
+        ? actionLabels[item.targetTask]
+        : item.openDetail
+          ? "Xem chi tiết"
+          : null
+      : null;
   const responsibility =
     group === "done"
       ? "Đã ghi nhận"
@@ -464,8 +471,12 @@ export function TaskList({
                 item={item}
                 href={taskOrderHref(item, currentPage, dates)}
                 actionHref={
-                  item.group === "needs" && item.targetTask
-                    ? taskOrderHref(item, currentPage, dates, item.targetTask)
+                  item.group === "needs"
+                    ? item.targetTask
+                      ? taskOrderHref(item, currentPage, dates, item.targetTask)
+                      : item.openDetail
+                        ? taskOrderHref(item, currentPage, dates)
+                        : undefined
                     : undefined
                 }
                 onOpenTask={handleOpenTask}

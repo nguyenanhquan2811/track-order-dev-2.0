@@ -1,3 +1,4 @@
+import { OrderStatus } from "@prisma/client";
 import { isHardProductionAudience, NOTIFICATION_EVENT_CATALOG, NOTIFICATION_EVENT_CODES } from "./catalog";
 import type { NotificationEventSnapshot, NotificationPresentation } from "./types";
 import { PERMISSIONS } from "@/permissions/registry";
@@ -134,11 +135,15 @@ function buildRichDescription(
 
     switch (eventCode) {
         // tạo đơn
-        case NOTIFICATION_EVENT_CODES.ORDER_CREATED:
+        case NOTIFICATION_EVENT_CODES.ORDER_CREATED: {
+            const actionLabel = snapshot.toStatus === OrderStatus.CUT_ORDER_CREATED
+                ? "tạo đơn (Lệnh cắt)"
+                : "tạo đơn";
             description = paymentTo
-                ? `${actorName} tạo đơn · ${withoutLeadingIcon(paymentTo)}.`
-                : `${actorName} tạo đơn.`;
+                ? `${actorName} ${actionLabel} · ${withoutLeadingIcon(paymentTo)}.`
+                : `${actorName} ${actionLabel}.`;
             break;
+        }
 
         // cập nhật thông tin cơ bản của đơn hàng
         case NOTIFICATION_EVENT_CODES.ORDER_BASIC_INFO_UPDATED:

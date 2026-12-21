@@ -126,4 +126,42 @@ describe("Order timeline production steps", () => {
       if (event.actorName) expect(html).toContain(event.actorName);
     }
   });
+
+  it("renders direct order creation with cut order as a single Tạo đơn (Lệnh cắt) entry", () => {
+    const events: ProductionHistoryEntry[] = [
+      {
+        id: "create-cut-1",
+        cycle: 1,
+        version: 0,
+        action: "CREATE_CUT_ORDER",
+        fromStage: null,
+        toStage: "CUT_ORDER_CREATED",
+        actorId: 7,
+        actorName: "Sales tạo đơn",
+        createdAt: timestamp,
+      },
+      {
+        id: "create-cut-2",
+        cycle: 2,
+        version: 0,
+        action: "CREATE_CUT_ORDER",
+        fromStage: null,
+        toStage: "CUT_ORDER_CREATED",
+        actorId: 7,
+        actorName: "Sales tạo đơn",
+        createdAt: new Date(timestamp.getTime() + 60_000),
+      },
+    ];
+    const logs = [
+      log(1, null, OrderStatus.CUT_ORDER_CREATED),
+      { ...log(2, OrderStatus.NO_STOCK, OrderStatus.CUT_ORDER_CREATED), createdAt: new Date(timestamp.getTime() + 60_000) },
+    ];
+
+    const html = renderToStaticMarkup(<OrderTimeline statusLogs={logs} productionEvents={events} />);
+    expect(html.match(/Người cập nhật:/g)).toHaveLength(2);
+    expect(html).toContain("Tạo đơn (Lệnh cắt)");
+    expect(html).toContain("Đợt 1 · Người cập nhật:");
+    expect(html).toContain("Chưa có hàng ➜ Lệnh cắt");
+    expect(html).toContain("Đợt 2 · Người cập nhật:");
+  });
 });

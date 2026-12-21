@@ -56,14 +56,17 @@ export async function openProductionCase(
   tx: Prisma.TransactionClient,
   data: Omit<Prisma.OrderProductionCaseUncheckedCreateInput, "id" | "cycle" | "version">,
   event: Pick<Prisma.OrderProductionEventUncheckedCreateInput, "actorId" | "action" | "fromStage" | "toStage">,
+  createdAt?: Date,
 ) {
   const lastCycle = await tx.orderProductionCase.findFirst({
     where: { orderId: data.orderId }, orderBy: { cycle: "desc" }, select: { cycle: true },
   });
   const created = await tx.orderProductionCase.create({
-    data: { ...data, cycle: (lastCycle?.cycle ?? 0) + 1, version: 0 },
+    data: { ...data, cycle: (lastCycle?.cycle ?? 0) + 1, version: 0, ...(createdAt ? { createdAt } : {}) },
   });
-  await tx.orderProductionEvent.create({ data: { ...event, caseId: created.id, version: created.version } });
+  await tx.orderProductionEvent.create({
+    data: { ...event, caseId: created.id, version: created.version, ...(createdAt ? { createdAt } : {}) },
+  });
   return created;
 }
 

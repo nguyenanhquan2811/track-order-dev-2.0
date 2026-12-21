@@ -4,13 +4,16 @@ import { OrderStatus, PaymentStatus, Prisma, TypeNotification } from "@prisma/cl
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { requireBusinessActionV1 } from "@/modules/authz";
 import { buildOrderCreatedEvent } from "@/modules/notifications/events/orderLifecycleEvents";
+import { deriveCutOrderCreatedEvent, type OrderNotificationDraft } from "@/modules/notifications/events/productionEvents";
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { calculateSlaDeadline } from "@/shared/utils/sla";
 import { createOrderSchema } from "@/modules/orders/schema";
 import { publishCommittedOrderMutation } from "./mutationSupport";
+import { openProductionCase, productionRecord } from "./production/lifecycle";
 import { orderErrors, orderResult } from "../../domain/types";
 import { parseVndAmount } from "@/modules/payments/domain/amount";
 import { createPaymentIntent, PaymentConfigurationError } from "@/modules/payments/application/intentLifecycle";
@@ -26,6 +29,8 @@ interface CreateOrderData {
   orderCode: string;
   version: number;
   needsPaymentProof: boolean;
+  cutOrderCreated?: boolean;
+  productionCaseId?: string;
 }
 
 const StoredCreateOrderDataSchema = z.object({
@@ -33,6 +38,8 @@ const StoredCreateOrderDataSchema = z.object({
   orderCode: z.string(),
   version: z.number().int().nonnegative(),
   needsPaymentProof: z.boolean(),
+  cutOrderCreated: z.boolean().optional(),
+  productionCaseId: z.string().optional(),
 });
 
 function parseStoredCreateOrderData(resultHash: string): CreateOrderData | null {
@@ -57,6 +64,25 @@ export async function createOrderCommand(input: unknown) {
     if (!parsedResult.success) return orderResult.failure(orderErrors.invalidInput());
     const parsed = parsedResult.data;
     const actor = await requireBusinessActionV1(BUSINESS_ACTIONS.ORDER.CREATE, undefined);
+    if (parsed.cutOrder) {
+      const cutOrderDecision = authorizeBusinessAction(
+        actor,
+        BUSINESS_ACTIONS.PRODUCTION.CREATE_CUT_ORDER,
+        {
+          kind: "record",
+          record: {
+            orderId: 1,
+            createdById: actor.id,
+            deliveryPersonId: null,
+            orderStatus: "NO_STOCK",
+            activeCase: null,
+          },
+        },
+      );
+      if (!cutOrderDecision.allowed) {
+        return orderResult.failure(orderErrors.forbidden("Bạn không có quyền lập lệnh cắt."));
+      }
+    }
     const orderCode = normalizeOrderCode(parsed.orderCode);
 
     // Validate order code
@@ -89,6 +115,8 @@ export async function createOrderCommand(input: unknown) {
     const needsPaymentProof = parsed.paymentStatus === PaymentStatus.AWAIT_APPROVAL;
     const initialPaymentStatus = needsPaymentProof ? PaymentStatus.NOT_CONFIRMED : parsed.paymentStatus;
     const totalAmount = parsed.totalAmount ? parseVndAmount(parsed.totalAmount) : null;
+    const hasCutOrder = Boolean(parsed.cutOrder);
+    const initialOrderStatus = hasCutOrder ? OrderStatus.CUT_ORDER_CREATED : OrderStatus.CREATED;
 
     try {
       const committed = await prisma.$transaction(async (tx) => {
@@ -99,7 +127,7 @@ export async function createOrderCommand(input: unknown) {
             orderType: parsed.orderType,
             orderDelivery: parsed.orderDelivery,
             salesNote: parsed.salesNote,
-            orderStatus: OrderStatus.CREATED,
+            orderStatus: initialOrderStatus,
             paymentStatus: initialPaymentStatus,
             totalAmount,
             slaDeadline,
@@ -116,38 +144,71 @@ export async function createOrderCommand(input: unknown) {
             now: createdAt,
           }, { allowUnavailableForOrderCreation: true });
         }
+        const savedCase = parsed.cutOrder
+          ? await openProductionCase(
+              tx,
+              {
+                orderId: order.id,
+                stage: "CUT_ORDER_CREATED",
+                cutOrderText: parsed.cutOrder.cutOrderText,
+                requestedSlaText: parsed.cutOrder.requestedSlaText,
+              },
+              {
+                actorId: actor.id,
+                action: "CREATE_CUT_ORDER",
+                fromStage: null,
+                toStage: "CUT_ORDER_CREATED",
+              },
+              createdAt,
+            )
+          : null;
         const log = await tx.orderStatusLog.create({
           data: {
             orderId: order.id,
             fromStatus: null,
-            toStatus: OrderStatus.CREATED,
+            toStatus: initialOrderStatus,
             fromPayment: null,
             toPayment: initialPaymentStatus,
-            note: needsPaymentProof
-              ? "Khởi tạo đơn; chờ tải chứng từ thanh toán"
-              : "Khởi tạo đơn hàng từ hệ thống",
+            note: hasCutOrder
+              ? (needsPaymentProof ? "Chờ tải chứng từ thanh toán" : null)
+              : (needsPaymentProof
+                ? "Khởi tạo đơn; chờ tải chứng từ thanh toán"
+                : "Khởi tạo đơn hàng từ hệ thống"),
             changedById: actor.id,
             createdAt,
             typeNotification: TypeNotification.CREATE_ORDER,
           },
           select: { id: true },
         });
-        const event = buildOrderCreatedEvent({
-          orderId: order.id,
-          orderCode: order.orderCode,
-          orderCreatorId: actor.id,
-          currentDeliveryPersonId: null,
-          actor: { id: actor.id, name: actor.name },
-          logId: log.id,
-          toStatus: order.orderStatus,
-          toPayment: initialPaymentStatus,
-        });
-        const notificationBatch = await prepareOrderNotifications(tx, [event]);
+        const notificationEvents: OrderNotificationDraft[] = [
+          buildOrderCreatedEvent({
+            orderId: order.id,
+            orderCode: order.orderCode,
+            orderCreatorId: actor.id,
+            currentDeliveryPersonId: null,
+            actor: { id: actor.id, name: actor.name },
+            logId: log.id,
+            toStatus: order.orderStatus,
+            toPayment: initialPaymentStatus,
+          }),
+        ];
+        if (savedCase) {
+          notificationEvents.push(
+            deriveCutOrderCreatedEvent(
+              productionRecord(order, savedCase),
+              order.orderCode,
+              { id: actor.id, name: actor.name },
+              log.id,
+            ),
+          );
+        }
+        const notificationBatch = await prepareOrderNotifications(tx, notificationEvents);
         const result: CreateOrderData = {
           orderId: order.id,
           orderCode: order.orderCode,
           version: order.version,
           needsPaymentProof,
+          ...(savedCase ? { cutOrderCreated: true, productionCaseId: savedCase.id } : {}),
         };
         await tx.mutationIdempotency.create({
           data: {
@@ -174,7 +235,17 @@ export async function createOrderCommand(input: unknown) {
       publishCommittedOrderMutation(actor, committed.mutation);
       revalidatePath("/");
       revalidatePath("/orders");
-      return orderResult.success(committed.result, "Tạo đơn hàng thành công.");
+      if (committed.result.cutOrderCreated) {
+        revalidatePath("/tasks");
+        revalidatePath("/orders/production");
+        if (committed.result.productionCaseId) {
+          revalidatePath(`/orders/production/${committed.result.productionCaseId}`);
+        }
+      }
+      return orderResult.success(
+        committed.result,
+        committed.result.cutOrderCreated ? "Tạo đơn kèm lệnh cắt thành công." : "Tạo đơn hàng thành công.",
+      );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const concurrentResult = await prisma.mutationIdempotency.findUnique({

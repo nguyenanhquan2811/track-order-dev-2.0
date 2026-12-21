@@ -47,16 +47,20 @@ type Props = {
 
 type StatusLog = Props["statusLogs"][number];
 
-function compatibleTransition(action: string): [OrderStatus, OrderStatus] | undefined {
+function compatibleTransitions(action: string): readonly [OrderStatus | null, OrderStatus][] {
     switch (action) {
-        case "MARK_NO_STOCK": return [OrderStatus.CREATED, OrderStatus.NO_STOCK];
-        case "CREATE_CUT_ORDER": return [OrderStatus.NO_STOCK, OrderStatus.CUT_ORDER_CREATED];
-        case "CONFIRM_SUPPLIER_ORDER": return [OrderStatus.CUT_ORDER_CREATED, OrderStatus.SUPPLIER_ORDERED];
-        case "START_PULLING": return [OrderStatus.SUPPLIER_ORDERED, OrderStatus.PULLING];
-        case "CONFIRM_WAREHOUSE_RECEIPT": return [OrderStatus.PULLING, OrderStatus.WAREHOUSE_RECEIVED];
-        case "CONFIRM_STOCK_READY": return [OrderStatus.WAREHOUSE_RECEIVED, OrderStatus.STOCK_READY];
-        case "START_CUTTING": return [OrderStatus.NO_STOCK, OrderStatus.PREPARING];
-        case "FINISH_CUTTING": return [OrderStatus.PREPARING, OrderStatus.PREPARED];
+        case "MARK_NO_STOCK": return [[OrderStatus.CREATED, OrderStatus.NO_STOCK]];
+        case "CREATE_CUT_ORDER": return [
+            [OrderStatus.NO_STOCK, OrderStatus.CUT_ORDER_CREATED],
+            [null, OrderStatus.CUT_ORDER_CREATED],
+        ];
+        case "CONFIRM_SUPPLIER_ORDER": return [[OrderStatus.CUT_ORDER_CREATED, OrderStatus.SUPPLIER_ORDERED]];
+        case "START_PULLING": return [[OrderStatus.SUPPLIER_ORDERED, OrderStatus.PULLING]];
+        case "CONFIRM_WAREHOUSE_RECEIPT": return [[OrderStatus.PULLING, OrderStatus.WAREHOUSE_RECEIVED]];
+        case "CONFIRM_STOCK_READY": return [[OrderStatus.WAREHOUSE_RECEIVED, OrderStatus.STOCK_READY]];
+        case "START_CUTTING": return [[OrderStatus.NO_STOCK, OrderStatus.PREPARING]];
+        case "FINISH_CUTTING": return [[OrderStatus.PREPARING, OrderStatus.PREPARED]];
+        default: return [];
     }
 }
 
@@ -66,6 +70,9 @@ function stageLabel(stage: string | null) {
 }
 
 function productionTitle(event: ProductionHistoryEntry, log?: StatusLog) {
+    if (event.action === "CREATE_CUT_ORDER" && log?.fromStatus === null && log.toStatus === OrderStatus.CUT_ORDER_CREATED) {
+        return "Tạo đơn (Lệnh cắt)";
+    }
     const from = stageLabel(event.fromStage) ?? (log?.fromStatus ? STATUS_LABELS[log.fromStatus] : null);
     const to = event.action === "CLOSE_CASE" ? "Đóng hồ sơ đợt cắt" : stageLabel(event.toStage);
     return from && to ? `${from} ➜ ${to}` : to ?? "Cập nhật tiến độ lệnh cắt";
@@ -74,6 +81,9 @@ function productionTitle(event: ProductionHistoryEntry, log?: StatusLog) {
 function statusTitle(log: StatusLog, labels: Props["statusLabels"]) {
     const to = labels?.[log.id]?.to ?? STATUS_LABELS[log.toStatus];
     if (log.fromStatus === log.toStatus) return "Thay đổi thông tin đơn hàng";
+    if (!log.fromStatus && log.toStatus === OrderStatus.CUT_ORDER_CREATED) {
+        return labels?.[log.id]?.to ?? "Tạo đơn (Lệnh cắt)";
+    }
     if (!log.fromStatus) return to;
     return `${labels?.[log.id]?.from ?? STATUS_LABELS[log.fromStatus]} ➜ ${to}`;
 }
@@ -82,12 +92,13 @@ function timelineEntries(statusLogs: Props["statusLogs"], productionEvents: read
     type Entry = { key: string; time: Date; log?: StatusLog; production?: ProductionHistoryEntry };
     const matched = new Set<number>();
     const entries: Entry[] = productionEvents.map((production) => {
-        const pair = compatibleTransition(production.action);
+        const pairs = compatibleTransitions(production.action);
         // PostgreSQL assigns both createdAt defaults in the same transaction. Use
         // exact transition/time/actor only; keep both rows if the evidence is ambiguous.
-        const candidates = pair && statusLogs.filter((log) =>
-            log.fromStatus === pair[0] && log.toStatus === pair[1] && log.changedById === production.actorId &&
-            log.createdAt.getTime() === production.createdAt.getTime());
+        const candidates = pairs.length > 0 ? statusLogs.filter((log) =>
+            pairs.some(([from, to]) => log.fromStatus === from && log.toStatus === to) &&
+            log.changedById === production.actorId &&
+            log.createdAt.getTime() === production.createdAt.getTime()) : undefined;
         const log = candidates && candidates.length === 1 && !matched.has(candidates[0].id) ? candidates[0] : undefined;
         if (log) matched.add(log.id);
         return { key: `production:${production.id}`, time: production.createdAt, production, log };

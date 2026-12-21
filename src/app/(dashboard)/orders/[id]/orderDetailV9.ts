@@ -21,7 +21,7 @@ export function classifyOrderDetailTasks(
     "prepare",
   ];
   const primary = dispatch ?? forward.map((id) => tasks.find((task) => task.id === id && task.riskLevel === "normal")).find(Boolean);
-  const secondary = tasks.filter((task) => task.id !== primary?.id && !["dispatch", "vehicle"].includes(task.id) && (task.id !== "check_stock" || (!tasks.some((item) => item.id === "missing") && !primary)));
+  const secondary = tasks.filter((task) => task.id !== primary?.id && (task.id !== "check_stock" || (!tasks.some((item) => item.id === "missing") && !primary)));
   return { primary, secondary };
 }
 
@@ -31,6 +31,7 @@ export function nextResponsible(input: {
   creator: string;
   driver?: string | null;
 }): string | null {
+  const driver = input.driver?.trim() || null;
   if (input.status === OrderStatus.DELIVERED || input.status === OrderStatus.CANCELLED) return null;
   if (input.status === OrderStatus.NO_STOCK || input.productionStage === "AWAITING_CUT_ORDER") return input.creator;
   if (
@@ -42,14 +43,19 @@ export function nextResponsible(input: {
     return "Thu mua";
   }
   if (input.status === OrderStatus.PULLING || input.productionStage === "PULLING") return "Kho";
-  if (input.status === OrderStatus.WAREHOUSE_RECEIVED || input.status === OrderStatus.STOCK_READY) {
-    return "Điều phối";
+  if (
+    input.status === OrderStatus.WAREHOUSE_RECEIVED ||
+    input.status === OrderStatus.STOCK_READY ||
+    input.productionStage === "WAREHOUSE_RECEIVED" ||
+    input.productionStage === "STOCK_READY"
+  ) {
+    return driver || "Điều phối";
   }
   if (input.status === OrderStatus.CREATED || input.status === OrderStatus.PREPARING) {
-    return input.driver || "Điều phối";
+    return driver || "Điều phối";
   }
   if (input.status === OrderStatus.PREPARED || input.status === OrderStatus.DELIVERING) {
-    return input.driver || "Chưa gán";
+    return driver || "Chưa gán";
   }
   return null;
 }

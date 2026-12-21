@@ -3,6 +3,21 @@ import { OrderType, OrderDelivery, OrderStatus, PaymentStatus } from "@prisma/cl
 import { vndAmountStringSchema } from "@/modules/payments/domain/amount";
 
 /**
+ * Zod Schema dùng chung cho thông tin lệnh cắt (tạo đơn kèm lệnh cắt).
+ * trim() chỉ dùng để chặn chuỗi toàn khoảng trắng; dữ liệu gốc được giữ nguyên.
+ */
+export const cutOrderFieldsSchema = z.object({
+    cutOrderText: z
+        .string()
+        .max(10_000, "Nội dung lệnh cắt tối đa 10.000 ký tự")
+        .refine((value) => value.trim().length > 0, "Vui lòng nhập nội dung lệnh cắt"),
+    requestedSlaText: z
+        .string()
+        .max(2_000, "Yêu cầu hạn SLA tối đa 2.000 ký tự")
+        .refine((value) => value.trim().length > 0, "Vui lòng nhập yêu cầu hạn SLA"),
+}).strict();
+
+/**
  * Zod Schema để validate dữ liệu khi tạo đơn hàng mới
  */
 export const createOrderSchema = z.object({
@@ -27,6 +42,7 @@ export const createOrderSchema = z.object({
         message: "Trạng thái thanh toán không hợp lệ",
     }),
     totalAmount: vndAmountStringSchema.nullable().optional(),
+    cutOrder: cutOrderFieldsSchema.optional(),
 });
 
 /**

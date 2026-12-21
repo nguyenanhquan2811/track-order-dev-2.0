@@ -69,4 +69,71 @@ describe("OrderDetailView task return context", () => {
     const done = { ...ctx, order: { ...ctx.order, orderStatus: OrderStatus.DELIVERED } };
     expect(renderToStaticMarkup(<OrderDetailView ctx={done} />)).not.toContain('aria-label="Phụ trách bước tiếp theo"');
   });
+
+  it.each([
+    OrderStatus.CREATED,
+    OrderStatus.PREPARING,
+    OrderStatus.WAREHOUSE_RECEIVED,
+    OrderStatus.STOCK_READY,
+  ])("shows the assigned driver instead of Điều phối for %s", (status) => {
+    const withDriver = {
+      ...ctx,
+      order: {
+        ...ctx.order,
+        orderStatus: status,
+        deliveryPersonId: 9,
+        deliveryPerson: { id: 9, name: "Nguyễn Văn Giao", phone_number: "0900000009" },
+      },
+    } as unknown as typeof ctx;
+    const html = renderToStaticMarkup(<OrderDetailView ctx={withDriver} />);
+    const responsibleBlock = html.slice(html.indexOf('aria-label="Phụ trách bước tiếp theo"'), html.indexOf("Loại đơn"));
+    expect(responsibleBlock).toContain("Nguyễn Văn Giao");
+    expect(responsibleBlock).toContain("Người giao hàng");
+    expect(responsibleBlock).toContain(">VG<");
+    expect(responsibleBlock).not.toContain("Điều phối");
+  });
+
+  it.each([
+    { status: OrderStatus.WAREHOUSE_RECEIVED, deliveryPerson: null },
+    { status: OrderStatus.STOCK_READY, deliveryPerson: null },
+    { status: OrderStatus.STOCK_READY, deliveryPerson: { id: 9, name: "   ", phone_number: "0900000009" } },
+  ])("falls back to Điều phối when unassigned or blank driver for $status", ({ status, deliveryPerson }) => {
+    const unassigned = {
+      ...ctx,
+      order: {
+        ...ctx.order,
+        orderStatus: status,
+        deliveryPersonId: deliveryPerson ? deliveryPerson.id : null,
+        deliveryPerson,
+      },
+    } as unknown as typeof ctx;
+    const html = renderToStaticMarkup(<OrderDetailView ctx={unassigned} />);
+    const responsibleBlock = html.slice(html.indexOf('aria-label="Phụ trách bước tiếp theo"'), html.indexOf("Loại đơn"));
+    expect(responsibleBlock).toContain("Điều phối");
+    expect(responsibleBlock).not.toContain("Người giao hàng");
+  });
+
+  it("keeps non-coordinator production roles when a driver is already assigned", () => {
+    const withDriverAndStage = (status: OrderStatus, stage: string, expected: string) => {
+      const target = {
+        ...ctx,
+        order: {
+          ...ctx.order,
+          orderStatus: status,
+          deliveryPersonId: 9,
+          deliveryPerson: { id: 9, name: "Nguyễn Văn Giao", phone_number: "0900000009" },
+        },
+        productionDetail: { stage, case: null },
+      } as unknown as typeof ctx;
+      const html = renderToStaticMarkup(<OrderDetailView ctx={target} />);
+      const responsibleBlock = html.slice(html.indexOf('aria-label="Phụ trách bước tiếp theo"'), html.indexOf("Loại đơn"));
+      expect(responsibleBlock).toContain(expected);
+      expect(responsibleBlock).not.toContain("Nguyễn Văn Giao");
+      expect(responsibleBlock).not.toContain("Người giao hàng");
+    };
+
+    withDriverAndStage(OrderStatus.CUT_ORDER_CREATED, "CUT_ORDER_CREATED", "Thu mua");
+    withDriverAndStage(OrderStatus.PULLING, "PULLING", "Kho");
+    withDriverAndStage(OrderStatus.NO_STOCK, "AWAITING_CUT_ORDER", "Sales fixture");
+  });
 });

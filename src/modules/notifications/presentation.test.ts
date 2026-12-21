@@ -104,6 +104,17 @@ describe("notification presentation theo viewerPermissions", () => {
         expect(presentation.description).toBe("Người cập nhật tạo đơn · Đã thanh toán.");
     });
 
+    it("order.created với trạng thái CUT_ORDER_CREATED hiển thị tạo đơn (Lệnh cắt)", () => {
+        const presentation = buildNotificationPresentation(
+            NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+            { ...snapshot, toStatus: OrderStatus.CUT_ORDER_CREATED },
+            [PERMISSIONS.ORDER.UPDATE_INFOR],
+        );
+
+        expect(presentation.label).toBe("Đơn hàng mới");
+        expect(presentation.description).toBe("Người cập nhật tạo đơn (Lệnh cắt) · Đã thanh toán.");
+    });
+
     it("phân biệt thiếu dữ liệu thật với snapshot cũ", () => {
         const missingAddress = buildNotificationPresentation(
             NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,

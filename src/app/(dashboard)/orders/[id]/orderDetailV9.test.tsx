@@ -13,10 +13,10 @@ function task(id: OrderActionTaskId, riskLevel: "normal" | "risky" = "normal"): 
 }
 
 describe("OD-V9 presentation", () => {
-  it("prioritizes preparation and keeps missing as an exception, never dispatch or chooser", () => {
-    const result = classifyOrderDetailTasks([task("dispatch"), task("missing"), task("check_stock"), task("prepare"), task("cancel", "risky")]);
+  it("prioritizes preparation and keeps dispatch, vehicle, and missing in secondary", () => {
+    const result = classifyOrderDetailTasks([task("dispatch"), task("vehicle"), task("missing"), task("check_stock"), task("prepare"), task("cancel", "risky")]);
     expect(result.primary?.id).toBe("prepare");
-    expect(result.secondary.map((item) => item.id)).toEqual(["missing", "cancel"]);
+    expect(result.secondary.map((item) => item.id)).toEqual(["dispatch", "vehicle", "missing", "cancel"]);
   });
   it("does not automatically select risky actions", () => {
     const result = classifyOrderDetailTasks([task("cancel", "risky"), task("delete", "risky")]);
@@ -26,11 +26,12 @@ describe("OD-V9 presentation", () => {
   it("keeps check_stock when it is the only available route", () => {
     expect(classifyOrderDetailTasks([task("check_stock")]).secondary.map((item) => item.id)).toEqual(["check_stock"]);
   });
-  it("renders real task links preserving returnTo and excludes dispatch", () => {
-    const html = renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/tasks?q=x#order-42" tasks={[task("prepare"), task("dispatch"), task("missing")]} />);
+  it("renders real task links preserving returnTo and keeps dispatch and vehicle", () => {
+    const html = renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/tasks?q=x#order-42" tasks={[task("prepare"), task("dispatch"), task("vehicle"), task("missing")]} />);
     expect(html).toContain("task=prepare");
+    expect(html).toContain("task=dispatch");
+    expect(html).toContain("task=vehicle");
     expect(html).toContain("task=missing");
-    expect(html).not.toContain("task=dispatch");
     expect(html).toContain("returnTo=%2Ftasks%3Fq%3Dx%23order-42");
     expect(taskHref(42, "/orders", "prepare")).toBe("/orders/42?view=actions&task=prepare");
   });
@@ -116,10 +117,17 @@ describe("OD-V9 presentation", () => {
     expect(nextResponsible({ ...base, status: OrderStatus.PREPARING })).toBe("Driver");
     expect(nextResponsible({ ...base, status: OrderStatus.CREATED, driver: null })).toBe("Điều phối");
     expect(nextResponsible({ ...base, status: OrderStatus.PREPARING, driver: null })).toBe("Điều phối");
+    expect(nextResponsible({ ...base, status: OrderStatus.CREATED, driver: "   " })).toBe("Điều phối");
+    expect(nextResponsible({ ...base, status: OrderStatus.PREPARED, driver: "   " })).toBe("Chưa gán");
     for (const stage of ["CUT_ORDER_CREATED", "SUPPLIER_ORDERED"]) expect(nextResponsible({ ...base, status: OrderStatus.CUT_ORDER_CREATED, productionStage: stage })).toBe("Thu mua");
     expect(nextResponsible({ ...base, status: OrderStatus.PULLING, productionStage: "PULLING" })).toBe("Kho");
-    expect(nextResponsible({ ...base, status: OrderStatus.WAREHOUSE_RECEIVED, productionStage: "WAREHOUSE_RECEIVED" })).toBe("Điều phối");
-    expect(nextResponsible({ ...base, status: OrderStatus.STOCK_READY, productionStage: "STOCK_READY" })).toBe("Điều phối");
+    expect(nextResponsible({ ...base, status: OrderStatus.WAREHOUSE_RECEIVED, productionStage: "WAREHOUSE_RECEIVED" })).toBe("Driver");
+    expect(nextResponsible({ ...base, status: OrderStatus.STOCK_READY, productionStage: "STOCK_READY" })).toBe("Driver");
+    expect(nextResponsible({ ...base, status: OrderStatus.WAREHOUSE_RECEIVED, productionStage: "WAREHOUSE_RECEIVED", driver: null })).toBe("Điều phối");
+    expect(nextResponsible({ ...base, status: OrderStatus.STOCK_READY, productionStage: "STOCK_READY", driver: null })).toBe("Điều phối");
+    expect(nextResponsible({ ...base, status: OrderStatus.WAREHOUSE_RECEIVED, productionStage: "WAREHOUSE_RECEIVED", driver: "  Driver  " })).toBe("Driver");
+    expect(nextResponsible({ ...base, status: OrderStatus.CREATED, productionStage: "WAREHOUSE_RECEIVED" })).toBe("Driver");
+    expect(nextResponsible({ ...base, status: OrderStatus.CREATED, productionStage: "STOCK_READY", driver: null })).toBe("Điều phối");
     expect(nextResponsible({ ...base, status: OrderStatus.NO_STOCK })).toBe("Sales");
     expect(nextWork(OrderStatus.NO_STOCK)).toBe("Lập lệnh cắt");
     expect(nextWork(OrderStatus.PULLING, "PULLING")).toBe("Xác nhận nhập kho");
