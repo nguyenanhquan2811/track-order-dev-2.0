@@ -44,7 +44,7 @@ describe("help authorization and content projection", () => {
     const prepare = HELP_ARTICLES.find((article) => article.slug === "soan-hang");
     const prepareText = prepare?.sections.flatMap((section) => [...(section.paragraphs ?? []), ...(section.steps ?? []), section.note ?? ""]).join(" ");
 
-    expect(statusText).toContain("Chưa có hàng → Lệnh cắt → Đã đặt NCC → Đang kéo → Đã nhập kho → Đã có hàng");
+    expect(statusText).toContain("Chưa có hàng → Lệnh cắt → Đang cắt / Đang kéo → Đã có hàng");
     expect(prepare?.summary).toContain("quy trình sản xuất");
     expect(prepareText).toContain("không cấp quyền");
     expect(getHelpArticle(seededRole("coordinator"), "soan-hang")).toBeDefined();

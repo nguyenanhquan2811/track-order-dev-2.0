@@ -74,12 +74,12 @@ const baseInput = {
 const cutOrderInput = {
   cutOrderText: "  C150-65x86 - 2R\n",
   requestedSlaText: "  Truoc 8h sang mai ",
+  nextTrack: "PULLING" as const,
 };
 
 function makeTxMock() {
   const createdOrders: unknown[] = [];
   const createdCases: unknown[] = [];
-  const createdEvents: unknown[] = [];
   const createdLogs: unknown[] = [];
   const createdIdempotency: unknown[] = [];
 
@@ -100,18 +100,11 @@ function makeTxMock() {
         const row = {
           id: "c000000000000000000000099",
           closedAt: null,
-          supplierId: null,
           updatedAt: data.createdAt,
           ...data,
         };
         createdCases.push(row);
         return row;
-      }),
-    },
-    orderProductionEvent: {
-      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
-        createdEvents.push(data);
-        return { id: "ev-1", ...data };
       }),
     },
     orderStatusLog: {
@@ -128,7 +121,7 @@ function makeTxMock() {
     },
   };
 
-  return { tx, createdOrders, createdCases, createdEvents, createdLogs, createdIdempotency };
+  return { tx, createdOrders, createdCases, createdLogs, createdIdempotency };
 }
 
 describe("createOrderCommand with optional cut order", () => {
@@ -142,15 +135,20 @@ describe("createOrderCommand with optional cut order", () => {
     });
   });
 
-  it("validates cutOrder fields and rejects whitespace-only text", () => {
+  it("validates cutOrder fields and requires nextTrack and non-whitespace text", () => {
     expect(createOrderSchema.safeParse({ ...baseInput, cutOrder: cutOrderInput }).success).toBe(true);
+    expect(createOrderSchema.safeParse({ ...baseInput, cutOrder: { ...cutOrderInput, nextTrack: "CUTTING" } }).success).toBe(true);
     expect(createOrderSchema.safeParse({
       ...baseInput,
-      cutOrder: { cutOrderText: "   ", requestedSlaText: "Mai" },
+      cutOrder: { cutOrderText: "C150", requestedSlaText: "Mai" },
     }).success).toBe(false);
     expect(createOrderSchema.safeParse({
       ...baseInput,
-      cutOrder: { cutOrderText: "C150", requestedSlaText: "\n\t" },
+      cutOrder: { ...cutOrderInput, cutOrderText: "   " },
+    }).success).toBe(false);
+    expect(createOrderSchema.safeParse({
+      ...baseInput,
+      cutOrder: { ...cutOrderInput, requestedSlaText: "\n\t" },
     }).success).toBe(false);
   });
 
@@ -172,7 +170,6 @@ describe("createOrderCommand with optional cut order", () => {
     expect(state.createdOrders).toHaveLength(1);
     expect((state.createdOrders[0] as { orderStatus: OrderStatus }).orderStatus).toBe(OrderStatus.CREATED);
     expect(state.createdCases).toHaveLength(0);
-    expect(state.createdEvents).toHaveLength(0);
     expect(state.createdLogs).toHaveLength(1);
     expect((state.createdLogs[0] as { fromStatus: OrderStatus | null; toStatus: OrderStatus; note: string | null })).toMatchObject({
       fromStatus: null,
@@ -226,13 +223,6 @@ describe("createOrderCommand with optional cut order", () => {
       requestedSlaText: string;
       createdAt: Date;
     };
-    const eventData = state.createdEvents[0] as {
-      action: string;
-      fromStage: string | null;
-      toStage: string;
-      actorId: number;
-      createdAt: Date;
-    };
     const logData = state.createdLogs[0] as {
       fromStatus: OrderStatus | null;
       toStatus: OrderStatus;
@@ -245,30 +235,24 @@ describe("createOrderCommand with optional cut order", () => {
     expect(caseData).toMatchObject({
       cycle: 1,
       stage: "CUT_ORDER_CREATED",
+      nextTrack: "PULLING",
       cutOrderText: cutOrderInput.cutOrderText,
       requestedSlaText: cutOrderInput.requestedSlaText,
-    });
-    expect(eventData).toMatchObject({
-      action: "CREATE_CUT_ORDER",
-      fromStage: null,
-      toStage: "CUT_ORDER_CREATED",
-      actorId: salesWithCut.id,
     });
     expect(logData).toMatchObject({
       fromStatus: null,
       toStatus: OrderStatus.CUT_ORDER_CREATED,
       typeNotification: TypeNotification.CREATE_ORDER,
-      note: null,
+      note: "Hướng tiếp theo: Đang kéo",
     });
-    // Shared timestamp guarantees exact timeline deduplication in OrderTimeline.
+    // Shared timestamp keeps the initial case and status log aligned for timeline/work history.
     expect(caseData.createdAt.getTime()).toBe(orderData.createdAt.getTime());
-    expect(eventData.createdAt.getTime()).toBe(orderData.createdAt.getTime());
     expect(logData.createdAt.getTime()).toBe(orderData.createdAt.getTime());
 
     const events = mock.prepareNotifications.mock.calls[0]?.[1] as Array<{
       eventCode: string;
       toStatus: OrderStatus | null;
-      productionRecord?: { activeCase?: { stage: string } | null };
+      productionRecord?: { activeCase?: { stage: string; nextTrack?: string | null } | null };
     }>;
     expect(events.map((event) => event.eventCode)).toEqual([
       NOTIFICATION_EVENT_CODES.ORDER_CREATED,
@@ -276,13 +260,35 @@ describe("createOrderCommand with optional cut order", () => {
     ]);
     expect(events[0]?.toStatus).toBe(OrderStatus.CUT_ORDER_CREATED);
     expect(events[1]?.productionRecord?.activeCase?.stage).toBe("CUT_ORDER_CREATED");
+    expect(events[1]?.productionRecord?.activeCase?.nextTrack).toBe("PULLING");
 
     expect(mock.publishMutation).toHaveBeenCalledTimes(1);
     expect(mock.revalidatePath).toHaveBeenCalledWith("/");
     expect(mock.revalidatePath).toHaveBeenCalledWith("/orders");
     expect(mock.revalidatePath).toHaveBeenCalledWith("/tasks");
-    expect(mock.revalidatePath).toHaveBeenCalledWith("/orders/production");
-    expect(mock.revalidatePath).toHaveBeenCalledWith("/orders/production/c000000000000000000000099");
+    expect(mock.revalidatePath).not.toHaveBeenCalledWith("/orders/production");
+  });
+
+  it("emits order.production.cut_order_cutting when nextTrack is CUTTING", async () => {
+    mock.requireBusinessActionV1.mockResolvedValue(salesWithCut);
+    const state = makeTxMock();
+    mock.transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(state.tx));
+
+    const result = await createOrderCommand({
+      ...baseInput,
+      cutOrder: { ...cutOrderInput, nextTrack: "CUTTING" },
+    });
+
+    expect(result.success).toBe(true);
+    const events = mock.prepareNotifications.mock.calls[0]?.[1] as Array<{
+      eventCode: string;
+      productionRecord?: { activeCase?: { nextTrack?: string | null } | null };
+    }>;
+    expect(events.map((event) => event.eventCode)).toEqual([
+      NOTIFICATION_EVENT_CODES.ORDER_CREATED,
+      NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING,
+    ]);
+    expect(events[1]?.productionRecord?.activeCase?.nextTrack).toBe("CUTTING");
   });
 
   it("supports cutOrder combined with AWAIT_APPROVAL payment proof flow", async () => {
@@ -300,6 +306,6 @@ describe("createOrderCommand with optional cut order", () => {
     if (!result.success) return;
     expect(result.data.needsPaymentProof).toBe(true);
     expect(result.data.cutOrderCreated).toBe(true);
-    expect((state.createdLogs[0] as { note: string | null }).note).toBe("Chờ tải chứng từ thanh toán");
+    expect((state.createdLogs[0] as { note: string | null }).note).toContain("Chờ tải chứng từ thanh toán");
   });
 });

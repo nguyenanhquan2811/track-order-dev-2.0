@@ -40,8 +40,12 @@ export async function discardUploadsCommand(input: unknown) {
       const paths = data.uploads.map(({ path }) => path);
       await lockPhotoUploadPaths(tx, paths);
 
+      const needsActiveCase = data.uploads.some((upload) => upload.photoType === PhotoType.WAREHOUSE_RECEIPT);
+      const activeCase = needsActiveCase
+        ? await tx.orderProductionCase.findFirst({ where: { orderId: order.id, closedAt: null } })
+        : null;
       for (const upload of data.uploads) {
-        const authorization = checkPhotoMutationAllowed(actor, order, upload.photoType);
+        const authorization = checkPhotoMutationAllowed(actor, order, upload.photoType, activeCase);
         if (!authorization.success) return authorization;
       }
 

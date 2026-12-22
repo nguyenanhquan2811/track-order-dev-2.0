@@ -15,6 +15,7 @@ import {
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
+import { useLoading, useLoadingScope } from "@/shared/context/LoadingContext";
 import { handoff, rememberHandoff } from "../production/ProductionFeedback";
 import {
   OrderActionPanelProvider,
@@ -71,7 +72,7 @@ export function OrderActionsWorkspace({ ctx, detailHref, requestExitRef, onExitT
 
 function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDetail }: WorkspaceProps) {
   const router = useRouter();
-  const { order, returnTo, tasks, defaultTaskSelection, productionPresentation } = ctx;
+  const { order, returnTo, tasks, defaultTaskSelection } = ctx;
   const {
     version,
     acceptVersion,
@@ -89,6 +90,8 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
   const [acknowledgedStatus, setAcknowledgedStatus] = useState<OrderStatus>(order.orderStatus);
   const [statusConflict, setStatusConflict] = useState<OrderStatus | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLoadingScope(isSubmitting, "Đang xử lý…");
+  const { startNavigation } = useLoading();
   const [uploadingInputs, setUploadingInputs] = useState<Set<string>>(() => new Set());
   const uploadingCount = uploadingInputs.size;
   const [childDirty, setChildDirty] = useState(false);
@@ -170,8 +173,9 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       onExitToDetail();
       return;
     }
+    startNavigation();
     router.push(href);
-  }, [detailHref, onExitToDetail, router]);
+  }, [detailHref, onExitToDetail, router, startNavigation]);
 
   const requestExit = useCallback((href: string) => {
     if (isSubmitting) return;
@@ -298,7 +302,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       } else {
         setPendingActionConfirm({
           title: "Ghi nhận thiếu hàng?",
-          description: `${order.orderCode} · Chuyển sang Chưa có hàng (mở đợt cắt mới khi lập lệnh).`,
+          description: `${order.orderCode} · Chuyển sang Chưa có hàng.`,
           variant: "warning",
           confirmText: "Xác nhận thiếu hàng",
           toStatus: OrderStatus.NO_STOCK,

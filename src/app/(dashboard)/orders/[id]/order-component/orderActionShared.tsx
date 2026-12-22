@@ -2,11 +2,13 @@
 
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Camera,
   CreditCard,
   FileText,
   History,
   Package,
+  Scissors,
   Trash2,
   Truck,
   XCircle,
@@ -35,20 +37,23 @@ export const PHOTO_SECTION_TITLES: Record<PhotoType, string> = {
   AFTER_DELIVERY: "Ảnh sau khi giao *",
   RECEIPT: "Phiếu giao có chữ ký",
   CONFIRM_RECEIPT_PAYMENT: "Ảnh thanh toán nhân viên",
+  WAREHOUSE_RECEIPT: "Ảnh chụp xác nhận nhập kho *",
 };
 
 export function mapTaskToProductionAction(taskId: OrderActionTaskId): ProductionOnlyAction | null {
   switch (taskId) {
     case "cut":
       return "CREATE_CUT_ORDER";
-    case "supplier":
-      return "CONFIRM_SUPPLIER_ORDER";
+    case "start_cutting":
+      return "START_CUTTING";
+    case "finish_cutting":
+      return "FINISH_CUTTING";
     case "pulling":
       return "START_PULLING";
     case "stock":
-      return "RECEIPT_AND_CONFIRM";
-    case "stock_ready":
-      return "CONFIRM_STOCK_READY";
+      return "CONFIRM_WAREHOUSE_RECEIPT";
+    case "switch_track":
+      return "SWITCH_TRACK";
     default:
       return null;
   }
@@ -71,12 +76,15 @@ export function taskIcon(taskId: OrderActionTaskId) {
       return <CreditCard size={17} />;
     case "cut":
       return <FileText size={17} />;
+    case "start_cutting":
+    case "finish_cutting":
+      return <Scissors size={17} />;
+    case "switch_track":
+      return <ArrowLeftRight size={17} />;
     case "photos":
       return <Camera size={17} />;
     case "check_stock":
-    case "pulling":
     case "stock":
-    case "stock_ready":
     case "prepare":
     case "missing":
       return <Package size={17} />;

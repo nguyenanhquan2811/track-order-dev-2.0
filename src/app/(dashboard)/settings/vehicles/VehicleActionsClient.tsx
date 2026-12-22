@@ -9,6 +9,7 @@ import {
 } from "@/modules/vehicles/actions";
 import type { VehicleListItem } from "@/modules/vehicles/types";
 import { Modal } from "@/shared/components/Modal";
+import Loading from "@/shared/components/Loading";
 import styles from "./page.module.css";
 
 interface VehicleFormValue {
@@ -249,7 +250,7 @@ export function EditVehicleButton({ vehicle }: { vehicle: VehicleListItem }) {
             <div className={styles.modalActions}>
               <button type="button" className={styles.secondaryButton} onClick={close} disabled={pending}>Hủy</button>
               <button type="submit" className={styles.primaryButton} disabled={pending}>
-                {pending ? "Đang lưu..." : "Lưu thay đổi"}
+                {pending ? <Loading variant="inline" size="sm" label="Đang lưu..." /> : "Lưu thay đổi"}
               </button>
             </div>
           </div>

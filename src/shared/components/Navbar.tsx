@@ -7,7 +7,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./Navbar.module.css";
 import { MenuIcon, Bell, ChevronDown } from "lucide-react";
-import Loading from "@/shared/components/Loading";
 import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
 import type { NotificationItem } from '@/modules/orders/types';
@@ -15,6 +14,7 @@ import { getInformationNotification } from '@/modules/realtime/context/notificat
 import { useNotifications } from "@/shared/context/NotificationContext";
 import { preparePushForLogout } from "@/modules/notifications/push/client";
 import { useDirtyFormsContext } from "@/shared/context/DirtyFormsContext";
+import { useLoading, useLoadingScope } from "@/shared/context/LoadingContext";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 
 interface NavItem {
@@ -29,7 +29,6 @@ const primaryNavItems: NavItem[] = [
     // { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật" },
     // { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành" },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng" },
-    { href: "/orders/production", label: "Hàng chờ sản xuất" },
     { href: "/payments/review", label: "Đối soát thanh toán" },
     { href: "/audit", label: "Lịch sử" },
     { href: "/help", label: "Hướng dẫn sử dụng" },
@@ -63,7 +62,6 @@ export function Navbar(
         allowedHrefs: readonly string[]
     }
 ) {
-    const [loadingHref, setLoadingHref] = useState<string | null>(null);
     const pathname = usePathname();
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -71,11 +69,13 @@ export function Navbar(
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
     const dirtyForms = useDirtyFormsContext();
+    const { startNavigation } = useLoading();
 
     const { state: { items: notifications, unreadCount }, markRead } = useNotifications();
     const [isOpen, setIsOpen] = useState(false);
     const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
+    useLoadingScope(isLoggingOut, "Đang đăng xuất…");
     const [logoutError, setLogoutError] = useState(false);
     const mobileDropdownRef = useRef<HTMLDivElement>(null);
     const desktopDropdownRef = useRef<HTMLDivElement>(null);
@@ -192,20 +192,6 @@ export function Navbar(
         };
     }, [isMenuOpen, isOpen]);
 
-    // Reset loading state when navigation occurs
-    useEffect(() => {
-        if (loadingHref) {
-            const timer = setTimeout(() => {
-                if (menuCheckboxRef.current) {
-                    menuCheckboxRef.current.checked = false;
-                }
-                setIsMenuOpen(false);
-                setLoadingHref(null);
-            }, 1000);
-            return () => clearTimeout(timer);
-        }
-    }, [loadingHref]);
-
     const closeMobileMenu = () => {
         if (menuCheckboxRef.current) {
             menuCheckboxRef.current.checked = false;
@@ -221,7 +207,7 @@ export function Navbar(
         return (
             <Link
                 key={item.href}
-                className={`${styles.dashboardLink} ${isSubLink ? styles.subLink : ''} ${isActive ? styles.activeLink : ''} ${loadingHref === item.href ? styles.loadingLink : ''}`}
+                className={`${styles.dashboardLink} ${isSubLink ? styles.subLink : ''} ${isActive ? styles.activeLink : ''}`}
                 href={item.href}
                 onClick={(event) => {
                     if (dirtyForms?.isAnyDirty) {
@@ -231,18 +217,10 @@ export function Navbar(
                         return;
                     }
                     closeMobileMenu();
-                    setLoadingHref(item.href);
                 }}
                 prefetch={false}
             >
-                {loadingHref === item.href ? (
-                    <div className={styles.loaddingContainer}>
-                        <Loading />
-                        {item.label}
-                    </div>
-                ) : (
-                    item.label
-                )}
+                {item.label}
             </Link>
         );
     };
@@ -489,7 +467,7 @@ export function Navbar(
                     onConfirm={() => {
                         const target = pendingNavHref;
                         setPendingNavHref(null);
-                        setLoadingHref(target);
+                        startNavigation();
                         router.push(target);
                     }}
                 />

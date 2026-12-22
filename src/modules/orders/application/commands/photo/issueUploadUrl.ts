@@ -43,7 +43,10 @@ export async function issueUploadUrlCommand(input: unknown) {
     },
   });
     if (!order) return orderResult.failure(orderErrors.notFound());
-    const authorization = checkPhotoMutationAllowed(actor, order, meta.photoType as PhotoType);
+    const activeCase = meta.photoType === PhotoType.WAREHOUSE_RECEIPT
+      ? await prisma.orderProductionCase.findFirst({ where: { orderId: order.id, closedAt: null } })
+      : null;
+    const authorization = checkPhotoMutationAllowed(actor, order, meta.photoType as PhotoType, activeCase);
     if (!authorization.success) return authorization;
 
   // 4. Build safe storage path

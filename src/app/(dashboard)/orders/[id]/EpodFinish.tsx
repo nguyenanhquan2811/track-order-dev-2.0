@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { OrderStatus } from "@prisma/client";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 import ui from "./EpodFinish.module.css";
 
 export function EpodFinish(props: {
@@ -20,6 +21,7 @@ export function EpodFinish(props: {
   const [signed, setSigned] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  useLoadingScope(busy, "Đang lưu chữ ký…");
   const [error, setError] = useState("");
   const [proofKind, setProofKind] = useState<"signature" | "paper">("signature");
   const paper = proofKind === "paper";

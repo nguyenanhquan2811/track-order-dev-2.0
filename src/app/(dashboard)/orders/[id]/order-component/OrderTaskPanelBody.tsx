@@ -131,10 +131,11 @@ export function OrderTaskPanelBody({
 
   if (
     task.id === "cut" ||
-    task.id === "supplier" ||
+    task.id === "start_cutting" ||
+    task.id === "finish_cutting" ||
     task.id === "pulling" ||
     task.id === "stock" ||
-    task.id === "stock_ready"
+    task.id === "switch_track"
   ) {
     const onlyAction = mapTaskToProductionAction(task.id);
     if (!onlyAction) return null;
@@ -144,10 +145,11 @@ export function OrderTaskPanelBody({
         canMarkNoStock={ctx.canMarkNoStock}
         orderId={order.id}
         orderVersion={version}
-        supplierCatalog={ctx.supplierCatalog}
+        warehouseReceiptPhotos={ctx.photosByType[PhotoType.WAREHOUSE_RECEIPT]}
         onlyAction={onlyAction}
         requireReadbackOnUnknown
         onDirtyChange={onChildDirtyChange}
+        onUploadStateChange={onUploadStateChange}
         onCompleted={(message) => {
           rememberHandoff(order.id, message);
           onCompleteAction();

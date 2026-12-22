@@ -1,26 +1,31 @@
 "use client";
 
-import { Clock, Plus, Scissors, X } from "lucide-react";
+import { Clock, Plus, Scissors, Truck, X } from "lucide-react";
+import type { ProductionTrack } from "@/modules/orders/domain/productionStateMachine";
 import styles from "./create.module.css";
 
 type Props = {
     enabled: boolean;
     cutOrderText: string;
     requestedSlaText: string;
+    nextTrack: ProductionTrack | "";
     disabled: boolean;
     onToggle: (enabled: boolean) => void;
     onCutOrderTextChange: (value: string) => void;
     onRequestedSlaTextChange: (value: string) => void;
+    onNextTrackChange: (value: ProductionTrack) => void;
 };
 
 export function CreateOrderCutOrderSection({
     enabled,
     cutOrderText,
     requestedSlaText,
+    nextTrack,
     disabled,
     onToggle,
     onCutOrderTextChange,
     onRequestedSlaTextChange,
+    onNextTrackChange,
 }: Props) {
     if (!enabled) {
         return (
@@ -43,6 +48,12 @@ export function CreateOrderCutOrderSection({
             </button>
         );
     }
+
+    const noticeText = nextTrack === "CUTTING"
+        ? "Hạn yêu cầu không thay thế hạn giao gốc. Đơn ở trạng thái Lệnh cắt và báo ngay cho Điều phối xác nhận Đang cắt."
+        : nextTrack === "PULLING"
+            ? "Hạn yêu cầu không thay thế hạn giao gốc. Đơn ở trạng thái Lệnh cắt và báo ngay cho Thu mua xác nhận Đang kéo."
+            : "Hạn yêu cầu không thay thế hạn giao gốc. Chọn hướng xử lý để hệ thống gửi thông báo đúng bộ phận.";
 
     return (
         <div id="cutOrderPanel" className={`${styles.cutOrderCard} ${disabled ? styles.cutOrderCardDisabled : ""}`}>
@@ -97,9 +108,45 @@ export function CreateOrderCutOrderSection({
                         required
                         disabled={disabled}
                     />
+                </div>
+
+                <div className={styles.field}>
+                    <span className={styles.label} id="nextTrackLabel">
+                        Trạng thái tiếp theo <span className={styles.requiredMark}>*</span>
+                    </span>
+                    <div className={styles.trackToggleGroup} role="radiogroup" aria-labelledby="nextTrackLabel">
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={nextTrack === "CUTTING"}
+                            disabled={disabled}
+                            onClick={() => onNextTrackChange("CUTTING")}
+                            className={`${styles.trackOptionBtn} ${nextTrack === "CUTTING" ? styles.trackOptionActive : ""}`}
+                        >
+                            <Scissors size={15} aria-hidden="true" />
+                            <span>
+                                <strong>Đang cắt</strong>
+                                <small>Báo Điều phối</small>
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            role="radio"
+                            aria-checked={nextTrack === "PULLING"}
+                            disabled={disabled}
+                            onClick={() => onNextTrackChange("PULLING")}
+                            className={`${styles.trackOptionBtn} ${nextTrack === "PULLING" ? styles.trackOptionActive : ""}`}
+                        >
+                            <Truck size={15} aria-hidden="true" />
+                            <span>
+                                <strong>Đang kéo</strong>
+                                <small>Báo Thu mua</small>
+                            </span>
+                        </button>
+                    </div>
                     <span className={styles.cutOrderNotice}>
                         <Clock size={13} strokeWidth={2} aria-hidden="true" />
-                        <span>Hạn yêu cầu không thay thế hạn giao gốc. Đơn sẽ báo ngay cho Thu mua.</span>
+                        <span>{noticeText}</span>
                     </span>
                 </div>
             </div>

@@ -1,5 +1,4 @@
 import { Suspense, type CSSProperties, type ReactNode } from "react";
-import { OrderStatus } from "@prisma/client";
 import Link from "next/link";
 import {
   AlertCircle,

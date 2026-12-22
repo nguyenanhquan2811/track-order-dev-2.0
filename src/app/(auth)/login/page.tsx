@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Loading from "@/shared/components/Loading";
 import LoginPage from "./LoginForm";
 import { auth } from "@/infrastructure/auth";
 import { redirect } from "next/navigation";
@@ -26,7 +27,7 @@ export default async function LoginRoutePage({
   }
 
   return (
-    <Suspense fallback={<main>Đang tải...</main>}>
+    <Suspense fallback={<main><Loading variant="section" label="Đang tải..." /></main>}>
       <LoginPage
         callbackUrl={callbackUrl}
         initialError={errorMessage}

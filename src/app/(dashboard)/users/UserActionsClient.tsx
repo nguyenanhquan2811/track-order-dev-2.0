@@ -16,6 +16,7 @@ import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
 import { Portal } from "@/shared/components/Portal";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { Modal } from "@/shared/components/Modal";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 // Edit detail info user
 export function EditUserDetails({
@@ -34,6 +35,7 @@ export function EditUserDetails({
     const [open, setOpen] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [pending, startTransition] = useTransition();
+    useLoadingScope(pending, "Đang cập nhật người dùng…");
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);
@@ -279,6 +281,7 @@ export function EditUserDetails({
 export function CreateUserButton({ roles }: { roles: RoleOption[] }) {
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
+    useLoadingScope(pending, "Đang tạo người dùng…");
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     const formRef = useRef<HTMLFormElement>(null);

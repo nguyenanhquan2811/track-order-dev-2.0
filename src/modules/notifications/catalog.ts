@@ -11,9 +11,9 @@ export const NOTIFICATION_EVENT_CODES = {
     ORDER_STATUS_CREATED: "order.status.created",
     ORDER_STATUS_NO_STOCK: "order.status.no_stock",
     ORDER_PRODUCTION_CUT_ORDER_CREATED: "order.production.cut_order_created",
-    ORDER_STATUS_SUPPLIER_ORDERED: "order.status.supplier_ordered",
+    ORDER_PRODUCTION_CUT_ORDER_CUTTING: "order.production.cut_order_cutting",
+    ORDER_STATUS_CUTTING: "order.status.cutting",
     ORDER_STATUS_PULLING: "order.status.pulling",
-    ORDER_STATUS_WAREHOUSE_RECEIVED: "order.status.warehouse_received",
     ORDER_STATUS_STOCK_READY: "order.status.stock_ready",
     ORDER_STATUS_PREPARING: "order.status.preparing",
     ORDER_STATUS_PREPARED: "order.status.prepared",
@@ -38,7 +38,8 @@ export type NotificationEventCode = typeof NOTIFICATION_EVENT_CODES[keyof typeof
 
 export function isHardProductionAudience(eventCode: string | null | undefined) {
     return eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK
-        || eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED;
+        || eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED
+        || eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING;
 }
 
 export interface NotificationCatalogItem {
@@ -93,40 +94,40 @@ export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
     {
         code: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED,
         group: "order",
-        label: "Trạng thái: Lệnh cắt",
-        description: "Gửi khi lập lệnh cắt, chỉ cho Thu Mua có quyền xem và xác nhận đặt nhà cung cấp cho hồ sơ.",
-        fallbackDescription: "Có lệnh cắt mới cần Thu Mua xử lý.",
+        label: "Lệnh cắt (Chờ kéo hàng)",
+        description: "Gửi khi lập hoặc đổi hướng lệnh cắt sang Đang kéo, chỉ cho Thu Mua có quyền xác nhận kéo hàng.",
+        fallbackDescription: "Có lệnh cắt cần Thu Mua xác nhận đã đặt NCC và chuyển đang kéo.",
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS
     },
     {
-        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_SUPPLIER_ORDERED,
+        code: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING,
         group: "order",
-        label: "Trạng thái: Đã đặt NCC",
-        description: "Gửi khi Thu Mua xác nhận đã đặt hàng nhà cung cấp.",
-        fallbackDescription: "Đơn hàng đã được đặt nhà cung cấp.",
+        label: "Lệnh cắt (Chờ cắt)",
+        description: "Gửi khi lập hoặc đổi hướng lệnh cắt sang Đang cắt, chỉ cho Điều phối có quyền xác nhận đang cắt.",
+        fallbackDescription: "Có lệnh cắt cần Điều phối xác nhận đang cắt.",
+        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CUTTING,
+        group: "order",
+        label: "Trạng thái: Đang cắt",
+        description: "Gửi khi Điều phối bắt đầu cắt hoặc Sales chuyển đơn từ Đang kéo sang Đang cắt.",
+        fallbackDescription: "Đơn hàng đang được cắt.",
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS
     },
     {
         code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PULLING,
         group: "order",
         label: "Trạng thái: Đang kéo",
-        description: "Gửi khi đơn bắt đầu kéo hàng về kho cho Kho và bộ phận liên quan.",
-        fallbackDescription: "Đơn hàng đang được kéo về kho, chờ nhập kho.",
-        typeNotification: TypeNotification.UPDATE_ORDER_STATUS
-    },
-    {
-        code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_WAREHOUSE_RECEIVED,
-        group: "order",
-        label: "Trạng thái: Đã nhập kho",
-        description: "Gửi khi Kho xác nhận đã nhập kho kèm ảnh chứng từ cho Điều phối và Sales tạo đơn.",
-        fallbackDescription: "Đơn hàng đã nhập kho, chờ Điều phối xác nhận đã có hàng.",
+        description: "Gửi khi Thu Mua xác nhận đã đặt NCC (hoặc Sales chuyển sang Đang kéo) cho Kho tiếp nhận chụp ảnh nhập kho.",
+        fallbackDescription: "Đơn hàng đang được kéo về kho, chờ Kho chụp ảnh xác nhận đã có hàng.",
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS
     },
     {
         code: NOTIFICATION_EVENT_CODES.ORDER_STATUS_STOCK_READY,
         group: "order",
         label: "Trạng thái: Đã có hàng",
-        description: "Gửi khi Điều phối xác nhận đơn đã có hàng và sẵn sàng bắt đầu soạn.",
+        description: "Gửi khi Điều phối cắt xong hoặc Kho chụp ảnh xác nhận nhập kho, sẵn sàng bắt đầu soạn.",
         fallbackDescription: "Đơn hàng đã có đủ hàng, sẵn sàng bắt đầu soạn.",
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS
     },
@@ -282,9 +283,8 @@ export const ORDER_STATUS_EVENT_CODES: Record<OrderStatus, NotificationEventCode
     [OrderStatus.CREATED]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
     [OrderStatus.NO_STOCK]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK,
     [OrderStatus.CUT_ORDER_CREATED]: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED,
-    [OrderStatus.SUPPLIER_ORDERED]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_SUPPLIER_ORDERED,
+    [OrderStatus.CUTTING]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CUTTING,
     [OrderStatus.PULLING]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PULLING,
-    [OrderStatus.WAREHOUSE_RECEIVED]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_WAREHOUSE_RECEIVED,
     [OrderStatus.STOCK_READY]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_STOCK_READY,
     [OrderStatus.PREPARING]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING,
     [OrderStatus.PREPARED]: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED,
@@ -332,22 +332,22 @@ export const DEFAULT_NOTIFICATION_RULES: DefaultNotificationRule[] = [
     },
     {
         eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED,
-        permissionCodes: [PERMISSIONS.PRODUCTION.CONFIRM_SUPPLIER_ORDER],
+        permissionCodes: [PERMISSIONS.PRODUCTION.START_PULLING],
         enabled: true
     },
     {
-        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_SUPPLIER_ORDERED,
-        permissionCodes: [PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.PRODUCTION.UPLOAD_RECEIPT],
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING,
+        permissionCodes: [PERMISSIONS.PRODUCTION.START_CUTTING],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CUTTING,
+        permissionCodes: [PERMISSIONS.PRODUCTION.FINISH_CUTTING, PERMISSIONS.ORDER.VIEW_DETAIL],
         enabled: true
     },
     {
         eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_PULLING,
         permissionCodes: [PERMISSIONS.PRODUCTION.UPLOAD_RECEIPT, PERMISSIONS.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT, PERMISSIONS.ORDER.VIEW_DETAIL],
-        enabled: true
-    },
-    {
-        eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_WAREHOUSE_RECEIVED,
-        permissionCodes: [PERMISSIONS.PRODUCTION.CONFIRM_STOCK_READY, PERMISSIONS.ORDER.VIEW_DETAIL],
         enabled: true
     },
     {

@@ -13,7 +13,7 @@ const prisma = new PrismaClient();
 const shouldSeedDemoData = process.env.SEED_DEMO_DATA === "true";
 
 function getDemoPassword(): string {
-  const password = process.env.SEED_DEMO_PASSWORD ?? "";
+  const password = process.env.SEED_DEMO_PASSWORD ?? "123456789012";
   if (
     password.length < PASSWORD_MIN_LENGTH ||
     passwordByteLength(password) > BCRYPT_MAX_PASSWORD_BYTES
@@ -75,16 +75,12 @@ const PERMISSIONS = [
   { code: "production:view", description: "Xem hồ sơ sản xuất", group: "production" },
   { code: "production:dashboard:view", description: "Xem tổng quan sản xuất theo phạm vi được phép", group: "production" },
   { code: "production:mark_no_stock", description: "Đánh dấu đơn thiếu hàng", group: "production" },
-  { code: "production:create_cut_order", description: "Lập lệnh cắt", group: "production" },
-  { code: "production:view_suppliers", description: "Xem nhà cung cấp sản xuất", group: "production" },
-  { code: "production:create_supplier", description: "Tạo nhà cung cấp sản xuất", group: "production" },
-  { code: "production:confirm_supplier_order", description: "Xác nhận đã đặt nhà cung cấp", group: "production" },
-  { code: "production:start_pulling", description: "Xác nhận bắt đầu kéo hàng", group: "production" },
-  { code: "production:upload_receipt", description: "Tải ảnh chứng từ nhập kho", group: "production" },
-  { code: "production:confirm_warehouse_receipt", description: "Xác nhận nhập kho", group: "production" },
-  { code: "production:confirm_stock_ready", description: "Xác nhận đã có hàng sau nhập kho", group: "production" },
+  { code: "production:create_cut_order", description: "Lập lệnh cắt và đổi hướng Đang cắt / Đang kéo", group: "production" },
   { code: "production:start_cutting", description: "Xác nhận bắt đầu cắt", group: "production" },
-  { code: "production:finish_cutting", description: "Xác nhận đã cắt xong", group: "production" },
+  { code: "production:finish_cutting", description: "Xác nhận đã cắt xong (Đã có hàng)", group: "production" },
+  { code: "production:start_pulling", description: "Xác nhận đã đặt NCC và chuyển đang kéo", group: "production" },
+  { code: "production:upload_receipt", description: "Tải ảnh chụp xác nhận nhập kho", group: "production" },
+  { code: "production:confirm_warehouse_receipt", description: "Xác nhận nhập kho (Đã có hàng)", group: "production" },
 ] as const;
 
 const ROLES = [
@@ -101,7 +97,7 @@ const ROLES = [
   {
     name: "Điều phối",
     slug: "coordinator",
-    description: "Điều phối kho và giao hàng"
+    description: "Điều phối và giao hàng"
   },
   {
     name: "Giao hàng",
@@ -116,12 +112,12 @@ const ROLES = [
   {
     name: "Thu Mua",
     slug: "procurement",
-    description: "Đặt nhà cung cấp và xác nhận kéo hàng",
+    description: "Xác nhận đã đặt nhà cung cấp",
   },
   {
     name: "Kho",
     slug: "warehouse",
-    description: "Tải chứng từ và xác nhận nhập kho",
+    description: "xác nhận nhập kho",
   },
 ] as const;
 
@@ -152,7 +148,6 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order_status_history:view",
     "production:view",
     "production:mark_no_stock",
-    "production:confirm_stock_ready",
     "production:start_cutting",
     "production:finish_cutting",
   ],
@@ -176,14 +171,17 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order_status_history:view",
   ],
   procurement: [
+    "order:view",
+    "order:view:entire",
+    "order:view:detail",
     "production:view",
     "production:dashboard:view",
-    "production:view_suppliers",
-    "production:create_supplier",
-    "production:confirm_supplier_order",
     "production:start_pulling",
   ],
   warehouse: [
+    "order:view",
+    "order:view:entire",
+    "order:view:detail",
     "production:view",
     "production:dashboard:view",
     "production:upload_receipt",
@@ -222,6 +220,16 @@ const DEMO_USERS = [
     name: "Accountant Demo",
     phone: "0987654320",
     roleSlug: "accountant",
+  },
+  {
+    name: "Procurement Demo",
+    phone: "0987654326",
+    roleSlug: "procurement",
+  },
+  {
+    name: "Warehouse Demo",
+    phone: "0987654327",
+    roleSlug: "warehouse",
   },
 ] as const;
 
@@ -296,7 +304,6 @@ async function main() {
     const roleId = roleMap.get(slug);
     if (roleId === undefined) throw new Error(`Missing seeded role: ${slug}`);
 
-    // Keep existing grants and invalidate authorization only for actual additions.
     await prisma.$transaction(async (tx) => {
       const permissions = await tx.permission.findMany({
         where: { code: { in: codes } },
@@ -319,7 +326,6 @@ async function main() {
 
   console.log("Seeding notification rules...");
   for (const rule of DEFAULT_NOTIFICATION_RULES) {
-    // 1. Resolve toàn bộ permission ID của event từ các code ổn định trong catalog.
     const permissions = await prisma.permission.findMany({
       where: { code: { in: rule.permissionCodes } },
       select: { id: true, code: true },
@@ -330,7 +336,6 @@ async function main() {
       continue;
     }
 
-    // 2. Upsert một rule duy nhất cho mỗi event để chạy seed nhiều lần không tạo dòng trùng.
     await prisma.notificationRule.upsert({
       where: { eventCode: rule.eventCode },
       update: {},

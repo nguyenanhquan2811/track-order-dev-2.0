@@ -80,7 +80,7 @@ const readCachedDashboardStats = unstable_cache(async (
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" = 'DELIVERED') AS "deliveredOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" IN ('CREATED', 'STOCK_READY', 'PREPARING', 'PREPARED')) AS "pendingOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "slaDeadline" < ${now} AND "orderStatus" NOT IN ('DELIVERED', 'CANCELLED')) AS "slaViolatedOrders",
-        COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" IN ('NO_STOCK', 'CUT_ORDER_CREATED', 'SUPPLIER_ORDERED', 'PULLING', 'WAREHOUSE_RECEIVED')) AS "notHaveStockOrders",
+        COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "orderStatus" IN ('NO_STOCK', 'CUT_ORDER_CREATED', 'CUTTING', 'PULLING')) AS "notHaveStockOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "paymentStatus" IN ('PAID', 'CASH')) AS "paidOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "paymentStatus" = 'AWAIT_APPROVAL') AS "awaitApprovalPaymentOrders",
         COUNT(*) FILTER (WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive} AND "paymentStatus" IN ('NOT_CONFIRMED', 'PAY_LATER', 'DEBT', 'AWAIT_APPROVAL')) AS "unpaidOrders",

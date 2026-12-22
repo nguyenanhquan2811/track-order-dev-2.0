@@ -22,7 +22,6 @@ vi.mock("./application/commands/photo/issueUploadUrl", () => ({ issueUploadUrlCo
 vi.mock("./application/commands/deleteOrder", () => ({ deleteOrderCommand: vi.fn() }));
 vi.mock("./application/commands/transitionOrderStatus", () => ({ transitionOrderStatusCommand: mocks.transition }));
 vi.mock("./application/commands/updateBasicInfo", () => ({ updateBasicInfoCommand: vi.fn() }));
-vi.mock("./application/commands/updateDeliveryInfo", () => ({ updateDeliveryInfoCommand: vi.fn() }));
 vi.mock("./application/commands/updateDeliveryFromPanel", () => ({ updateDeliveryFromPanelCommand: vi.fn() }));
 vi.mock("./application/commands/updatePayment", () => ({ updatePaymentCommand: vi.fn() }));
 

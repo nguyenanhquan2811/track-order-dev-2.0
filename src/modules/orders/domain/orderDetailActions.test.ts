@@ -265,9 +265,17 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
 
     expect(
       isTransitionAllowedByProduction({
-        orderStatus: OrderStatus.WAREHOUSE_RECEIVED,
+        orderStatus: OrderStatus.CUTTING,
         toStatus: OrderStatus.PREPARING,
-        activeProductionStage: "WAREHOUSE_RECEIVED",
+        activeProductionStage: "CUTTING",
+      }),
+    ).toBe(false);
+
+    expect(
+      isTransitionAllowedByProduction({
+        orderStatus: OrderStatus.PULLING,
+        toStatus: OrderStatus.PREPARING,
+        activeProductionStage: "PULLING",
       }),
     ).toBe(false);
 

@@ -1,5 +1,6 @@
 import { getProductionDashboard } from "@/modules/orders/productionQueries";
 import type { DashboardSla, DashboardWorkStage } from "@/modules/orders/queries";
+import Loading from "@/shared/components/Loading";
 
 import { vietnamDashboardDateRange } from "@/shared/utils/timezone";
 import DashboardDateFilter from "./DashboardDateFilter";
@@ -12,7 +13,12 @@ const SLA_TONE: Record<DashboardSla, string> = {
 };
 
 export function DashboardLoading({ title }: { title: string }) {
-  return <section className={styles.hero} aria-busy="true"><h2>{title}</h2><p role="status">Đang tải dữ liệu…</p></section>;
+  return (
+    <section className={styles.hero} aria-busy="true">
+      <h2>{title}</h2>
+      <Loading variant="section" label="Đang tải dữ liệu…" />
+    </section>
+  );
 }
 
 function LoadError({ href }: { href: string }) {

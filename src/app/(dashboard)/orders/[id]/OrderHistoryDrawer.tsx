@@ -12,16 +12,12 @@ interface OrderHistoryDrawerProps {
   orderCode: string;
   createdAt: Date;
   statusLogs: OrderTimelineProps["statusLogs"];
-  statusLabels?: OrderTimelineProps["statusLabels"];
-  productionEvents?: OrderTimelineProps["productionEvents"];
 }
 
 export function OrderHistoryDrawer({
   orderCode,
   createdAt,
   statusLogs,
-  statusLabels,
-  productionEvents,
 }: OrderHistoryDrawerProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -116,8 +112,6 @@ export function OrderHistoryDrawer({
             <OrderTimeline
               embedded
               statusLogs={statusLogs}
-              statusLabels={statusLabels}
-              productionEvents={productionEvents}
             />
           </div>
         </dialog>

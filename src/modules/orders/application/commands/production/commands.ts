@@ -1,6 +1,6 @@
 import "server-only";
 
-import { OrderStatus, TypeNotification, type Prisma } from "@prisma/client";
+import { OrderStatus, PhotoType, TypeNotification } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/infrastructure/db";
 import { logger } from "@/infrastructure/logger";
@@ -11,15 +11,15 @@ import { deriveProductionStatusEvent } from "@/modules/notifications/events/prod
 import { prepareOrderNotifications } from "@/modules/notifications/persistence/prepareNotifications";
 import {
   decideProductionTransition,
-  PRODUCTION_STAGE_ORDER_STATUS,
-  type ProductionReceiptKind,
   type ProductionStage,
+  type ProductionTrack,
 } from "../../../domain/productionStateMachine";
 import { isValidStatusTransition } from "../../../domain/orderStateMachine";
 import { orderErrors, orderResult, type OrderOperationResult } from "../../../domain/types";
+import { productionTrackLabel } from "../../../productionStageLabels";
 import { compareAndSwapOrder, lockOrderForMutation } from "../orderMutationConcurrency";
 import { publishCommittedOrderMutation } from "../mutationSupport";
-import { createProductionSupplierSchema, productionAdvanceSchema } from "./input";
+import { productionAdvanceSchema } from "./input";
 import {
   openProductionCase,
   productionRecord,
@@ -37,31 +37,14 @@ type ProductionAdvanceResult = {
   cycle: number;
   caseVersion: number;
   stage: ProductionStage;
+  nextTrack: ProductionTrack;
   orderStatus: OrderStatus;
 };
 
-/** Internal C1 seam, never passed to a Server Action. Bind verified artifacts to
- * this exact actor/order/case/cycle. Any evidence writes MUST use this tx and
- * throw on failure, never perform irreversible storage/network side effects here.
- * The Order CAS already succeeded; missing evidence throws and rolls it back.
- */
-export type VerifyProductionReceipt = (
-  tx: Prisma.TransactionClient,
-  snapshot: Readonly<{ actorId: number; orderId: number; caseId: string; cycle: number; caseVersion: number; orderVersion: number }>,
-) => Promise<readonly ProductionReceiptKind[]>;
-
-const evidenceRequired = {
+const receiptRequired = {
   code: "RECEIPT_EVIDENCE_REQUIRED",
-  message: "Cần tải lên và xác minh tối thiểu 1 ảnh chứng từ trước khi xác nhận nhập kho.",
+  message: "Cần chụp hoặc tải lên tối thiểu 1 ảnh xác nhận nhập kho trước khi chuyển sang Đã có hàng.",
 };
-
-const NEXT_STAGE_FOR_ACTION = {
-  CREATE_CUT_ORDER: "CUT_ORDER_CREATED",
-  CONFIRM_SUPPLIER_ORDER: "SUPPLIER_ORDERED",
-  START_PULLING: "PULLING",
-  CONFIRM_WAREHOUSE_RECEIPT: "WAREHOUSE_RECEIVED",
-  CONFIRM_STOCK_READY: "STOCK_READY",
-} as const satisfies Record<string, ProductionStage>;
 
 async function runProductionOperation<T>(label: string, execute: () => Promise<OrderOperationResult<T>>): Promise<OrderOperationResult<T>> {
   try {
@@ -78,7 +61,6 @@ async function runProductionOperation<T>(label: string, execute: () => Promise<O
 
 export async function advanceProductionCommand(
   input: unknown,
-  verifyReceipt?: VerifyProductionReceipt,
 ): Promise<OrderOperationResult<ProductionAdvanceResult>> {
   const parsed = productionAdvanceSchema.safeParse(input);
   if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
@@ -103,58 +85,64 @@ export async function advanceProductionCommand(
         return orderResult.failure(orderErrors.forbidden());
       }
       if (!matches) return orderResult.failure(orderErrors.versionConflict());
-      // Scope may be authorized without an activeCase when creating cycle 2+ after a rollback to NO_STOCK (or legacy NO_STOCK).
       if (!activeCase && (data.action !== "CREATE_CUT_ORDER" || order.orderStatus !== OrderStatus.NO_STOCK)) {
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
+
       const stage = record.activeCase?.stage ?? "AWAITING_CUT_ORDER";
-      let supplierId: string | undefined;
-      if (data.action === "CONFIRM_SUPPLIER_ORDER") {
-        const supplier = await tx.productionSupplier.findUnique({ where: { id: data.supplierId }, select: { id: true } });
-        if (!supplier) return orderResult.failure(orderErrors.invalidInput("Không tìm thấy nhà cung cấp đã chọn."));
-        supplierId = supplier.id;
-      }
-      if (data.action === "CONFIRM_WAREHOUSE_RECEIPT" && !verifyReceipt) return orderResult.failure(evidenceRequired);
+      const currentTrack = record.activeCase?.nextTrack ?? null;
+      const hasWarehouseReceiptPhoto = data.action === "CONFIRM_WAREHOUSE_RECEIPT"
+        ? Boolean(await tx.deliveryPhoto.findFirst({
+            where: { orderId: order.id, photoType: PhotoType.WAREHOUSE_RECEIPT },
+            select: { id: true },
+          }))
+        : false;
 
-      const expectedNextStage = NEXT_STAGE_FOR_ACTION[data.action];
-      const nextOrderStatus = PRODUCTION_STAGE_ORDER_STATUS[expectedNextStage];
-      if (!isValidStatusTransition(order.orderStatus, nextOrderStatus, order.orderDelivery)) {
-        return orderResult.failure(orderErrors.invalidStatusTransition());
-      }
-
-      const candidate = decideProductionTransition({ stage, action: data.action, supplierId });
-      if (!candidate.ok && candidate.reason !== "RECEIPT_EVIDENCE_REQUIRED") {
-        return orderResult.failure(orderErrors.invalidStatusTransition());
-      }
-      if (!await compareAndSwapOrder(tx, order, { orderStatus: nextOrderStatus })) {
-        return orderResult.failure(orderErrors.versionConflict());
-      }
-
-      let next = candidate;
-      if (data.action === "CONFIRM_WAREHOUSE_RECEIPT" && activeCase && verifyReceipt) {
-        const verifiedReceiptKinds = await verifyReceipt(tx, {
-          actorId: actor.id, orderId: order.id, caseId: activeCase.id, cycle: activeCase.cycle,
-          caseVersion: activeCase.version, orderVersion: order.version,
-        });
-        next = decideProductionTransition({ stage, action: data.action, verifiedReceiptKinds });
-      }
+      const next = decideProductionTransition({
+        stage,
+        currentTrack,
+        action: data.action,
+        nextTrack: data.action === "CREATE_CUT_ORDER" ? data.nextTrack : undefined,
+        targetTrack: data.action === "SWITCH_TRACK" ? data.targetTrack : undefined,
+        hasWarehouseReceiptPhoto,
+      });
       if (!next.ok) {
-        throw new ProductionRollbackError(
-          next.reason === "RECEIPT_EVIDENCE_REQUIRED" ? evidenceRequired : orderErrors.invalidStatusTransition(),
+        return orderResult.failure(
+          next.reason === "RECEIPT_EVIDENCE_REQUIRED"
+            ? receiptRequired
+            : orderErrors.invalidStatusTransition(),
         );
+      }
+
+      const keepsOrderStatus = data.action === "SWITCH_TRACK" && order.orderStatus === next.orderStatus;
+      if (!keepsOrderStatus && !isValidStatusTransition(order.orderStatus, next.orderStatus, order.orderDelivery)) {
+        return orderResult.failure(orderErrors.invalidStatusTransition());
+      }
+      if (!await compareAndSwapOrder(tx, order, { orderStatus: next.orderStatus })) {
+        return orderResult.failure(orderErrors.versionConflict());
       }
 
       const change = {
         stage: next.stage,
-        ...(data.action === "CREATE_CUT_ORDER" ? { cutOrderText: data.cutOrderText, requestedSlaText: data.requestedSlaText } : {}),
-        ...(supplierId ? { supplierId } : {}),
+        nextTrack: next.nextTrack,
+        ...(data.action === "CREATE_CUT_ORDER"
+          ? { cutOrderText: data.cutOrderText, requestedSlaText: data.requestedSlaText }
+          : {}),
       };
-      const event = { actorId: actor.id, action: data.action, fromStage: activeCase ? stage : null, toStage: next.stage };
+      const transitionAt = new Date();
       const saved = activeCase
-        ? await updateProductionCase(tx, activeCase, change, event)
-        : await openProductionCase(tx, { orderId: order.id, ...change }, event);
+        ? await updateProductionCase(tx, activeCase, change)
+        : await openProductionCase(tx, { orderId: order.id, ...change }, transitionAt);
 
-      const log = await recordOrderStatusChange(tx, order, next.orderStatus, actor.id);
+      const note = data.action === "CREATE_CUT_ORDER"
+        ? `Hướng tiếp theo: ${productionTrackLabel[next.nextTrack]}`
+        : data.action === "SWITCH_TRACK"
+          ? keepsOrderStatus
+            ? `Đổi hướng lệnh cắt sang ${productionTrackLabel[next.nextTrack]}`
+            : `Chuyển hướng từ ${productionTrackLabel[currentTrack === "CUTTING" ? "CUTTING" : "PULLING"]} sang ${productionTrackLabel[next.nextTrack]}`
+          : undefined;
+
+      const log = await recordOrderStatusChange(tx, order, next.orderStatus, actor.id, order.paymentStatus, note, transitionAt);
       const updatedRecord = {
         ...record,
         orderStatus: next.orderStatus,
@@ -163,6 +151,7 @@ export async function advanceProductionCommand(
           orderId: order.id,
           cycle: saved.cycle,
           stage: next.stage,
+          nextTrack: next.nextTrack,
           closedAt: null,
         },
       };
@@ -184,6 +173,7 @@ export async function advanceProductionCommand(
           cycle: saved.cycle,
           caseVersion: saved.version,
           stage: next.stage,
+          nextTrack: next.nextTrack,
           orderStatus: next.orderStatus,
         },
         mutation: {
@@ -208,8 +198,6 @@ export async function advanceProductionCommand(
       revalidatePath("/tasks");
       revalidatePath(`/orders/${mutation.orderId}`);
       revalidatePath(`/orders/${mutation.orderId}/edit`);
-      revalidatePath("/orders/production");
-      revalidatePath(`/orders/production/${result.caseId}`);
     } catch (error) {
       logger.error("Production changed but post-commit refresh failed", {
         orderId: mutation.orderId,
@@ -217,18 +205,5 @@ export async function advanceProductionCommand(
       });
     }
     return orderResult.success(result, "Đã cập nhật trạng thái đơn hàng.");
-  });
-}
-
-export async function createProductionSupplierCommand(input: unknown): Promise<OrderOperationResult<{ supplierId: string }>> {
-  const parsed = createProductionSupplierSchema.safeParse(input);
-  if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
-  return runProductionOperation("CREATE_SUPPLIER", async () => {
-    const actor = await requireActor();
-    if (!authorizeBusinessAction(actor, P.CREATE_SUPPLIER, { kind: "supplier_catalog" }).allowed) {
-      return orderResult.failure(orderErrors.forbidden());
-    }
-    const supplier = await prisma.productionSupplier.create({ data: { name: parsed.data.name }, select: { id: true } });
-    return orderResult.success({ supplierId: supplier.id }, "Đã thêm nhà cung cấp.");
   });
 }

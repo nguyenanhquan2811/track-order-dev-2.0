@@ -51,15 +51,11 @@ export const PERMISSIONS = {
         DASHBOARD_VIEW: "production:dashboard:view",
         MARK_NO_STOCK: "production:mark_no_stock",
         CREATE_CUT_ORDER: "production:create_cut_order",
-        VIEW_SUPPLIERS: "production:view_suppliers",
-        CREATE_SUPPLIER: "production:create_supplier",
-        CONFIRM_SUPPLIER_ORDER: "production:confirm_supplier_order",
+        START_CUTTING: "production:start_cutting",
+        FINISH_CUTTING: "production:finish_cutting",
         START_PULLING: "production:start_pulling",
         UPLOAD_RECEIPT: "production:upload_receipt",
         CONFIRM_WAREHOUSE_RECEIPT: "production:confirm_warehouse_receipt",
-        CONFIRM_STOCK_READY: "production:confirm_stock_ready",
-        START_CUTTING: "production:start_cutting",
-        FINISH_CUTTING: "production:finish_cutting",
     },
     /** Đọc/quản trị role và quan hệ role-permission. */
     ROLE: {

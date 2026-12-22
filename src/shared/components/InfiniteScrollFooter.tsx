@@ -1,6 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
+import Loading from "@/shared/components/Loading";
 import styles from "./InfiniteScrollFooter.module.css";
 
 interface InfiniteScrollFooterProps {
@@ -51,11 +52,10 @@ export function InfiniteScrollFooter({
       ) : hasMore ? (
         <div
           className={`${styles.statusRow} ${isLoading ? styles.statusVisible : ""}`}
-          role={isLoading ? "status" : undefined}
           aria-live="polite"
         >
           {isLoading ? (
-            <span>{loadingText}</span>
+            <Loading variant="inline" size="sm" label={loadingText} />
           ) : showManualButton && onManualLoadMore ? (
             <button
               type="button"

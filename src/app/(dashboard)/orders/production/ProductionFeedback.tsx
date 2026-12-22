@@ -5,11 +5,14 @@ import styles from "./production.module.css";
 
 export const handoff = {
   MARK_NO_STOCK: "Đã chuyển sang Chưa có hàng. Sales tạo đơn sẽ lập lệnh cắt.",
-  CREATE_CUT_ORDER: "Đã lập lệnh cắt. Thu mua đã nhận thông báo để đặt nhà cung cấp.",
-  CONFIRM_SUPPLIER_ORDER: "Đã xác nhận đặt NCC. Thu mua tiếp tục theo dõi kéo hàng.",
-  START_PULLING: "Đã chuyển sang Đang kéo. Kho đã nhận thông báo để chụp chứng từ nhập kho.",
-  RECEIPT_AND_CONFIRM: "Đã xác nhận nhập kho. Điều phối đã nhận thông báo để xác nhận đã có hàng.",
-  CONFIRM_STOCK_READY: "Đơn đã chuyển sang Đã có hàng. Điều phối có thể bấm Bắt đầu soạn.",
+  CREATE_CUT_ORDER_CUTTING: "Đã lập lệnh cắt. Điều phối đã nhận thông báo để xác nhận Đang cắt.",
+  CREATE_CUT_ORDER_PULLING: "Đã lập lệnh cắt. Thu mua đã nhận thông báo để xác nhận Đang kéo.",
+  START_CUTTING: "Đã chuyển sang Đang cắt. Khi cắt xong hãy xác nhận Đã có hàng.",
+  FINISH_CUTTING: "Đơn đã chuyển sang Đã có hàng. Điều phối có thể bấm Bắt đầu soạn.",
+  START_PULLING: "Đã xác nhận đã đặt NCC và chuyển sang Đang kéo. Kho đã nhận thông báo để chụp ảnh nhập kho.",
+  CONFIRM_WAREHOUSE_RECEIPT: "Đã xác nhận nhập kho và chuyển sang Đã có hàng. Điều phối đã nhận thông báo để bắt đầu soạn.",
+  SWITCH_TRACK_CUTTING: "Đã chuyển hướng sang Đang cắt và gửi thông báo cho Điều phối.",
+  SWITCH_TRACK_PULLING: "Đã chuyển hướng sang Đang kéo và gửi thông báo cho bộ phận phụ trách.",
 };
 
 // Only carry a successful command result through the next client navigation.

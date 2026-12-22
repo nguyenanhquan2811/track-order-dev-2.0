@@ -42,19 +42,13 @@ const TRANSITION_PERMISSION: Record<OrderStatus, TransitionRule[]> = {
             allowedStatuses: [OrderStatus.CANCELLED],
         },
     ],
-    [OrderStatus.SUPPLIER_ORDERED]: [
+    [OrderStatus.CUTTING]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
         },
     ],
     [OrderStatus.PULLING]: [
-        {
-            requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
-            allowedStatuses: [OrderStatus.CANCELLED],
-        },
-    ],
-    [OrderStatus.WAREHOUSE_RECEIVED]: [
         {
             requiredPermissions: [PERMISSIONS.ORDER.CANCEL],
             allowedStatuses: [OrderStatus.CANCELLED],
@@ -178,15 +172,14 @@ export function isValidTransition(
 }
 
 /**
- * Thứ tự chuẩn hiển thị 12 trạng thái đơn hàng trên toàn hệ thống.
+ * Thứ tự chuẩn hiển thị 11 trạng thái đơn hàng trên toàn hệ thống.
  */
 export const ALL_ORDER_STATUSES: readonly OrderStatus[] = [
     OrderStatus.CREATED,
     OrderStatus.NO_STOCK,
     OrderStatus.CUT_ORDER_CREATED,
-    OrderStatus.SUPPLIER_ORDERED,
+    OrderStatus.CUTTING,
     OrderStatus.PULLING,
-    OrderStatus.WAREHOUSE_RECEIVED,
     OrderStatus.STOCK_READY,
     OrderStatus.PREPARING,
     OrderStatus.PREPARED,
@@ -196,15 +189,14 @@ export const ALL_ORDER_STATUSES: readonly OrderStatus[] = [
 ] as const;
 
 /**
- * Nguồn chuẩn duy nhất cho nhãn hiển thị tiếng Việt của 12 trạng thái đơn hàng nội bộ.
+ * Nguồn chuẩn duy nhất cho nhãn hiển thị tiếng Việt của 11 trạng thái đơn hàng nội bộ.
  */
 export const STATUS_LABELS: Record<OrderStatus, string> = {
     [OrderStatus.CREATED]: "Đã tạo",
     [OrderStatus.NO_STOCK]: "Chưa có hàng",
     [OrderStatus.CUT_ORDER_CREATED]: "Lệnh cắt",
-    [OrderStatus.SUPPLIER_ORDERED]: "Đã đặt NCC",
+    [OrderStatus.CUTTING]: "Đang cắt",
     [OrderStatus.PULLING]: "Đang kéo",
-    [OrderStatus.WAREHOUSE_RECEIVED]: "Đã nhập kho",
     [OrderStatus.STOCK_READY]: "Đã có hàng",
     [OrderStatus.PREPARING]: "Đang soạn",
     [OrderStatus.PREPARED]: "Đã soạn",
@@ -221,9 +213,8 @@ export const PUBLIC_TRACKING_STATUS_LABELS: Record<OrderStatus, string> = {
     [OrderStatus.CREATED]: "Đã tiếp nhận đơn",
     [OrderStatus.NO_STOCK]: "Đang chuẩn bị hàng",
     [OrderStatus.CUT_ORDER_CREATED]: "Đang chuẩn bị hàng",
-    [OrderStatus.SUPPLIER_ORDERED]: "Đang chuẩn bị hàng",
+    [OrderStatus.CUTTING]: "Đang chuẩn bị hàng",
     [OrderStatus.PULLING]: "Đang chuẩn bị hàng",
-    [OrderStatus.WAREHOUSE_RECEIVED]: "Đang chuẩn bị hàng",
     [OrderStatus.STOCK_READY]: "Đang chuẩn bị hàng",
     [OrderStatus.PREPARING]: "Đang chuẩn bị hàng",
     [OrderStatus.PREPARED]: "Đã soạn xong",
@@ -233,15 +224,14 @@ export const PUBLIC_TRACKING_STATUS_LABELS: Record<OrderStatus, string> = {
 };
 
 /**
- * Mã màu nền Badge UI cho cả 12 trạng thái đơn hàng.
+ * Mã màu nền Badge UI cho cả 11 trạng thái đơn hàng.
  */
 export const STATUS_COLORS: Record<OrderStatus, string> = {
     [OrderStatus.CREATED]: "var(--color-status-created-bg, #29B6F6)",
     [OrderStatus.NO_STOCK]: "var(--color-status-no-stock-bg, #E57373)",
     [OrderStatus.CUT_ORDER_CREATED]: "var(--color-status-cut-order-bg, #FFD54F)",
-    [OrderStatus.SUPPLIER_ORDERED]: "var(--color-status-supplier-bg, #FFB74D)",
+    [OrderStatus.CUTTING]: "var(--color-status-cutting-bg, #FFB74D)",
     [OrderStatus.PULLING]: "var(--color-status-pulling-bg, #4DD0E1)",
-    [OrderStatus.WAREHOUSE_RECEIVED]: "var(--color-status-warehouse-bg, #7986CB)",
     [OrderStatus.STOCK_READY]: "var(--color-status-stock-ready-bg, #AED581)",
     [OrderStatus.PREPARING]: "var(--color-status-preparing-bg, #FFA726)",
     [OrderStatus.PREPARED]: "var(--color-status-prepared-bg, #BA68C8)",
@@ -254,9 +244,8 @@ export const STATUS_TEXT_COLORS: Record<OrderStatus, string> = {
     [OrderStatus.CREATED]: "var(--color-text-created-text, #005F87)",
     [OrderStatus.NO_STOCK]: "var(--color-text-no-stock-text, #B71C1C)",
     [OrderStatus.CUT_ORDER_CREATED]: "var(--color-text-cut-order-text, #6D4C00)",
-    [OrderStatus.SUPPLIER_ORDERED]: "var(--color-text-supplier-text, #8D3B00)",
+    [OrderStatus.CUTTING]: "var(--color-text-cutting-text, #8D3B00)",
     [OrderStatus.PULLING]: "var(--color-text-pulling-text, #005662)",
-    [OrderStatus.WAREHOUSE_RECEIVED]: "var(--color-text-warehouse-text, #1A237E)",
     [OrderStatus.STOCK_READY]: "var(--color-text-stock-ready-text, #33691E)",
     [OrderStatus.PREPARING]: "var(--color-text-preparing-text, #E65100)",
     [OrderStatus.PREPARED]: "var(--color-text-prepared-text, #4A148C)",
@@ -312,6 +301,7 @@ export const PHOTO_TYPE_LABELS: Record<PhotoType, string> = {
     [PhotoType.AFTER_DELIVERY]: "Ảnh sau khi giao hàng",
     [PhotoType.RECEIPT]: "Ảnh chụp biên nhận",
     [PhotoType.CONFIRM_RECEIPT_PAYMENT]: "Ảnh xác nhận thanh toán",
+    [PhotoType.WAREHOUSE_RECEIPT]: "Ảnh chụp xác nhận nhập kho",
 };
 
 export const TYPENOTIFICATION_LABELS: Record<TypeNotification, string> = {

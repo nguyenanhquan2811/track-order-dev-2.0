@@ -21,7 +21,6 @@ export function productionRecord(order: Order, activeCase: OrderProductionCase |
     orderStatus: order.orderStatus,
     createdById: order.createdById,
     deliveryPersonId: order.deliveryPersonId,
-    // B2a validates the persisted shape (including stage code, ID and closedAt).
     activeCase: activeCase as ProductionRecordContext["activeCase"],
   };
 }
@@ -42,9 +41,8 @@ export function planLegacyProductionTransition(order: Order, activeCase: OrderPr
     activeCase ||
     order.orderStatus === OrderStatus.NO_STOCK ||
     order.orderStatus === OrderStatus.CUT_ORDER_CREATED ||
-    order.orderStatus === OrderStatus.SUPPLIER_ORDERED ||
-    order.orderStatus === OrderStatus.PULLING ||
-    order.orderStatus === OrderStatus.WAREHOUSE_RECEIVED
+    order.orderStatus === OrderStatus.CUTTING ||
+    order.orderStatus === OrderStatus.PULLING
   ) {
     return "block";
   }
@@ -55,28 +53,21 @@ export function planLegacyProductionTransition(order: Order, activeCase: OrderPr
 export async function openProductionCase(
   tx: Prisma.TransactionClient,
   data: Omit<Prisma.OrderProductionCaseUncheckedCreateInput, "id" | "cycle" | "version">,
-  event: Pick<Prisma.OrderProductionEventUncheckedCreateInput, "actorId" | "action" | "fromStage" | "toStage">,
   createdAt?: Date,
 ) {
   const lastCycle = await tx.orderProductionCase.findFirst({
     where: { orderId: data.orderId }, orderBy: { cycle: "desc" }, select: { cycle: true },
   });
-  const created = await tx.orderProductionCase.create({
+  return tx.orderProductionCase.create({
     data: { ...data, cycle: (lastCycle?.cycle ?? 0) + 1, version: 0, ...(createdAt ? { createdAt } : {}) },
   });
-  await tx.orderProductionEvent.create({
-    data: { ...event, caseId: created.id, version: created.version, ...(createdAt ? { createdAt } : {}) },
-  });
-  return created;
 }
 
 /** A failed case CAS must throw: Order CAS has already written in this transaction. */
 export async function updateProductionCase(
   tx: Prisma.TransactionClient,
   activeCase: OrderProductionCase,
-  data: Pick<Prisma.OrderProductionCaseUpdateManyMutationInput, "stage" | "closedAt" | "cutOrderText" | "requestedSlaText">
-    & { supplierId?: string },
-  event: Pick<Prisma.OrderProductionEventUncheckedCreateInput, "actorId" | "action" | "fromStage" | "toStage">,
+  data: Pick<Prisma.OrderProductionCaseUpdateManyMutationInput, "stage" | "nextTrack" | "closedAt" | "cutOrderText" | "requestedSlaText">,
 ) {
   const { id, orderId, cycle, version, stage } = activeCase;
   const updated = await tx.orderProductionCase.updateMany({
@@ -84,11 +75,10 @@ export async function updateProductionCase(
     data: { ...data, version: { increment: 1 } },
   });
   if (updated.count !== 1) throw new ProductionRollbackError(orderErrors.versionConflict());
-  await tx.orderProductionEvent.create({ data: { ...event, caseId: id, version: version + 1 } });
   return { id, cycle, version: version + 1 };
 }
 
-/** Same Order audit semantics for legacy transitions and production compatibility mappings. */
+/** Same Order audit semantics for legacy transitions and production lifecycle updates. */
 export function recordOrderStatusChange(
   tx: Prisma.TransactionClient,
   order: Order,
@@ -96,6 +86,7 @@ export function recordOrderStatusChange(
   actorId: number,
   toPayment = order.paymentStatus,
   note?: string | null,
+  createdAt?: Date,
 ) {
   return tx.orderStatusLog.create({
     data: {
@@ -109,6 +100,7 @@ export function recordOrderStatusChange(
       oldDeliveryPersonId: order.deliveryPersonId,
       newDeliveryPersonId: order.deliveryPersonId,
       typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
+      ...(createdAt ? { createdAt } : {}),
     },
     select: { id: true },
   });

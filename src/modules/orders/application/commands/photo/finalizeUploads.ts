@@ -60,8 +60,12 @@ export async function finalizeUploadsCommand(input: unknown) {
     if (!current) return orderResult.failure(orderErrors.notFound());
     await lockPhotoUploadPaths(tx, data.uploads.map(({ path }) => path));
 
+    const needsActiveCase = data.uploads.some((upload) => upload.photoType === PhotoType.WAREHOUSE_RECEIPT);
+    const activeCase = needsActiveCase
+      ? await tx.orderProductionCase.findFirst({ where: { orderId: current.id, closedAt: null } })
+      : null;
     for (const upload of data.uploads) {
-      const authorization = checkPhotoMutationAllowed(actor, current, upload.photoType as PhotoType);
+      const authorization = checkPhotoMutationAllowed(actor, current, upload.photoType as PhotoType, activeCase);
       if (!authorization.success) return authorization;
     }
 

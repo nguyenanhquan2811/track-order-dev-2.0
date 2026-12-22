@@ -1,11 +1,11 @@
 import "server-only";
 
-import type { OrderDelivery, OrderType, Prisma } from "@prisma/client";
+import type { OrderDelivery, OrderStatus, OrderType, Prisma, TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
 import { AuthorizationError, requireActor, type Actor } from "@/modules/authz";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
-import { BUSINESS_ACTIONS as A, type ProductionRecordContext, type ProductionStage } from "@/lib/authorization/business-actions";
+import { BUSINESS_ACTIONS as A, type ProductionRecordContext, type ProductionStage, type ProductionTrack } from "@/lib/authorization/business-actions";
 import { vietnamDateRange } from "@/shared/utils/timezone";
 import { and, or, dashboardWorkPolicy, dashboardWorkSelect, WORK_STAGES, type WorkStage } from "./dashboardWorkPolicy";
 
@@ -23,11 +23,10 @@ export type DashboardWorkInput = z.input<typeof input>;
 export type DashboardWorkGroup = typeof GROUPS[number];
 export type DashboardSla = typeof SLA_GROUPS[number];
 export type DashboardWorkStage = WorkStage;
-const PRODUCTION_EVENTS = [
-  "MARK_NO_STOCK", "CREATE_CUT_ORDER", "CONFIRM_SUPPLIER_ORDER", "START_PULLING",
-  "CONFIRM_WAREHOUSE_RECEIPT", "CONFIRM_STOCK_READY",
-] as const;
-export type DashboardEffect = typeof PRODUCTION_EVENTS[number] | "ASSIGNMENT" | "START" | "FINISH" | "PICKUP" | "PREPARE" | "PREPARED";
+type ProductionDashboardEffect =
+  | "MARK_NO_STOCK" | "CREATE_CUT_ORDER" | "START_CUTTING" | "FINISH_CUTTING"
+  | "START_PULLING" | "CONFIRM_WAREHOUSE_RECEIPT" | "SWITCH_TRACK";
+export type DashboardEffect = ProductionDashboardEffect | "ASSIGNMENT" | "START" | "FINISH" | "PICKUP" | "PREPARE" | "PREPARED";
 export type DashboardWorkItem = {
   key: string; orderId: number; orderCode: string; stage: WorkStage | null;
   caseId?: string; sla: DashboardSla; effect?: DashboardEffect; performedAt?: string;
@@ -47,15 +46,14 @@ export type IdentityLine =
   | { kind: "customer"; value: string }
   | { kind: "address"; value: string }
   | { kind: "cutOrder"; value: string }
-  | { kind: "supplier"; value: string }
   | { kind: "cycle"; value: string }
   | { kind: "originalDeadline"; value: string }
   | { kind: "requestedSla"; value: string }
   | { kind: "orderInfo"; value: string }
   | { kind: "dispatchNote"; value: string };
 
-export type MyWorkTask = "check_stock" | "prepare" | "cut" | "supplier" | "pulling" | "stock"
-  | "stock_ready" | "dispatch" | "start" | "finish" | "pickup";
+export type MyWorkTask = "check_stock" | "prepare" | "cut" | "start_cutting" | "finish_cutting" | "pulling" | "stock"
+  | "dispatch" | "start" | "finish" | "pickup";
 type MyWorkIdentity = { primary: IdentityLine | null; secondary: IdentityLine | null };
 type MyWorkItemBase = { key: string; orderId: number; orderCode: string; identity: MyWorkIdentity };
 export type MyWorkItem =
@@ -91,34 +89,57 @@ export function dashboardSlaGroup(deadline: Date | null, now: Date): DashboardSl
 
 type ProductionCaseIdentity = {
   cycle: number; cutOrderText: string | null; requestedSlaText?: string | null;
-  supplier?: { name: string } | null;
 };
-type HistoryCaseOptions = { includeRequestedSla: boolean; includeSuppliers: boolean };
-type ProductionEventRow = {
-  id: string; createdAt: Date; action: string;
-  productionCase: {
-    cycle: number; cutOrderText?: string | null; requestedSlaText?: string | null;
-    supplier?: { name: string } | null;
-    order: { id: number; orderCode: string; productionCases: Array<{ cycle: number }> };
-  };
-};
+const PRODUCTION_LOG_TRANSITIONS = [
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "CREATED", toStatus: "NO_STOCK" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "NO_STOCK", toStatus: "CUT_ORDER_CREATED" },
+  { typeNotification: "CREATE_ORDER", fromStatus: null, toStatus: "CUT_ORDER_CREATED" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "CUT_ORDER_CREATED", toStatus: "CUTTING" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "CUTTING", toStatus: "STOCK_READY" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "CUT_ORDER_CREATED", toStatus: "PULLING" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "PULLING", toStatus: "STOCK_READY" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "CUT_ORDER_CREATED", toStatus: "CUT_ORDER_CREATED" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "CUTTING", toStatus: "PULLING" },
+  { typeNotification: "UPDATE_ORDER_STATUS", fromStatus: "PULLING", toStatus: "CUTTING" },
+] as const satisfies readonly Prisma.OrderStatusLogWhereInput[];
+
+function productionEffectForLog(log: {
+  typeNotification: TypeNotification | null;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus;
+}): DashboardEffect | null {
+  if (log.typeNotification === "CREATE_ORDER") {
+    return log.fromStatus === null && log.toStatus === "CUT_ORDER_CREATED" ? "CREATE_CUT_ORDER" : null;
+  }
+  if (log.typeNotification !== "UPDATE_ORDER_STATUS") return null;
+  if (log.fromStatus === "CREATED" && log.toStatus === "NO_STOCK") return "MARK_NO_STOCK";
+  if (log.fromStatus === "NO_STOCK" && log.toStatus === "CUT_ORDER_CREATED") return "CREATE_CUT_ORDER";
+  if (log.fromStatus === "CUT_ORDER_CREATED" && log.toStatus === "CUTTING") return "START_CUTTING";
+  if (log.fromStatus === "CUTTING" && log.toStatus === "STOCK_READY") return "FINISH_CUTTING";
+  if (log.fromStatus === "CUT_ORDER_CREATED" && log.toStatus === "PULLING") return "START_PULLING";
+  if (log.fromStatus === "PULLING" && log.toStatus === "STOCK_READY") return "CONFIRM_WAREHOUSE_RECEIPT";
+  if (
+    (log.fromStatus === "CUT_ORDER_CREATED" && log.toStatus === "CUT_ORDER_CREATED") ||
+    (log.fromStatus === "CUTTING" && log.toStatus === "PULLING") ||
+    (log.fromStatus === "PULLING" && log.toStatus === "CUTTING")
+  ) {
+    return "SWITCH_TRACK";
+  }
+  return null;
+}
 
 async function readHistory(db: Prisma.TransactionClient, actorId: number, policy: ReturnType<typeof dashboardWorkPolicy>,
-  search: Prisma.OrderWhereInput, now: Date, includeItems: boolean, caseOptions?: HistoryCaseOptions) {
+  search: Prisma.OrderWhereInput, now: Date, includeItems: boolean) {
   const { startInclusive, endExclusive } = vietnamDateRange(undefined, undefined, now);
   const createdAt = { gte: startInclusive, lt: endExclusive };
   const identity = { id: true, orderCode: true } as const;
   const status = db.orderStatusLog.fields;
-  const includeCaseIdentity = includeItems && policy.personal && !!caseOptions;
-  // One status log accompanies MARK_NO_STOCK, START_CUTTING and FINISH_CUTTING.
-  // Those transitions are represented solely by their canonical production
-  // event. Rows below include disjoint delivery/assignment effects instead.
+  const includeCaseIdentity = includeItems && policy.personal;
   const deliveryTransitions: Prisma.OrderStatusLogWhereInput[] = [
     { fromStatus: "PREPARED", toStatus: "DELIVERING", order: { is: { orderDelivery: "DELIVERY" } } },
     { fromStatus: "DELIVERING", toStatus: "DELIVERED", order: { is: { orderDelivery: "DELIVERY" } } },
     { fromStatus: "PREPARED", toStatus: "DELIVERED", order: { is: { orderDelivery: "SELF_PICKUP" } } },
   ];
-  // An active cutting case emits its own event for PREPARING → PREPARED.
   if (policy.personal) {
     const ordinary = { is: { productionCases: { none: { closedAt: null } } } };
     deliveryTransitions.push(
@@ -127,33 +148,35 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
       { fromStatus: "PREPARING", toStatus: "PREPARED", order: ordinary },
     );
   }
-  const productionWhere: Prisma.OrderProductionEventWhereInput = {
-    actorId, createdAt, action: { in: [...PRODUCTION_EVENTS] }, toStage: { not: null },
-    productionCase: { cycle: { gt: 0 }, order: and(policy.historyProduction, search) },
-  };
   const [production, delivery] = await Promise.all([
-    policy.canReadProduction ? db.orderProductionEvent.findMany({
-      where: productionWhere,
+    policy.canReadProduction ? db.orderStatusLog.findMany({
+      where: {
+        changedById: actorId,
+        createdAt,
+        order: { is: and(policy.historyProduction, search) },
+        OR: [...PRODUCTION_LOG_TRANSITIONS],
+      },
       select: {
-        id: true, createdAt: true, action: true,
-        productionCase: {
+        id: true, createdAt: true, fromStatus: true, toStatus: true, typeNotification: true,
+        order: {
           select: {
-            cycle: true,
-            ...(includeCaseIdentity ? {
-              cutOrderText: true,
-              requestedSlaText: caseOptions.includeRequestedSla,
-              supplier: caseOptions.includeSuppliers ? { select: { name: true } } : false,
-            } : {}),
-            order: {
+            ...identity,
+            productionCases: {
+              orderBy: { cycle: "desc" },
+              take: 1,
               select: {
-                ...identity,
-                productionCases: { orderBy: { cycle: "desc" }, take: 1, select: { cycle: true } },
+                cycle: true,
+                createdAt: true,
+                ...(includeCaseIdentity ? {
+                  cutOrderText: true,
+                  requestedSlaText: true,
+                } : {}),
               },
             },
           },
         },
       },
-    }) as unknown as Promise<ProductionEventRow[]> : Promise.resolve([] as ProductionEventRow[]),
+    }) : Promise.resolve([]),
     policy.canReadOrder ? db.orderStatusLog.findMany({
       where: { changedById: actorId, createdAt, AND: [
         { order: { is: and(policy.historyOrder, search) } },
@@ -171,13 +194,16 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
         order: { select: { ...identity, productionCases: { orderBy: { cycle: "desc" }, take: 1,
           select: { createdAt: true, closedAt: true } } } },
       },
-    }) : [],
+    }) : Promise.resolve([]),
   ]);
-  // Keep events from the latest cycle (including when that cycle is closed after
+  // Keep logs from the latest cycle (including when that cycle is closed after
   // moving to PREPARING/DELIVERED), while still skipping superseded older cycles.
-  const currentProduction = production.filter((event) => {
-    const latest = event.productionCase.order.productionCases[0];
-    return !latest || event.productionCase.cycle === latest.cycle;
+  const currentProduction = production.flatMap((log) => {
+    const effect = productionEffectForLog(log);
+    if (!effect || !log.order) return [];
+    const latest = log.order.productionCases[0];
+    if (latest && log.createdAt < latest.createdAt) return [];
+    return [{ log, effect, order: log.order, latest }];
   });
   const currentDelivery = delivery.filter((log) => {
     if (!log.order) return false;
@@ -188,19 +214,19 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
   if (!includeItems) {
     const count = policy.personal
       ? new Set([
-          ...currentProduction.map((event) => event.productionCase.order.id),
+          ...currentProduction.map(({ order }) => order.id),
           ...currentDelivery.flatMap((log) => log.order ? [log.order.id] : []),
         ]).size
       : currentProduction.length + currentDelivery.length;
     return { count, items: [], caseIdentities };
   }
   if (includeCaseIdentity) {
-    for (const event of currentProduction) {
-      caseIdentities.set(`p-${event.id}`, {
-        cycle: event.productionCase.cycle,
-        cutOrderText: event.productionCase.cutOrderText ?? null,
-        ...(caseOptions.includeRequestedSla ? { requestedSlaText: event.productionCase.requestedSlaText ?? null } : {}),
-        ...(caseOptions.includeSuppliers ? { supplier: event.productionCase.supplier ?? null } : {}),
+    for (const { log, latest } of currentProduction) {
+      if (!latest) continue;
+      caseIdentities.set(`p-${log.id}`, {
+        cycle: latest.cycle,
+        cutOrderText: latest.cutOrderText ?? null,
+        requestedSlaText: latest.requestedSlaText ?? null,
       });
     }
   }
@@ -208,7 +234,7 @@ async function readHistory(db: Prisma.TransactionClient, actorId: number, policy
     key, orderId: row.id, orderCode: row.orderCode, stage: null, sla: "unavailable", performedAt: at.toISOString(), effect,
   });
   const items = [
-    ...currentProduction.map((event) => entry(`p-${event.id}`, event.productionCase.order, event.createdAt, event.action as DashboardEffect)),
+    ...currentProduction.map(({ log, effect, order }) => entry(`p-${log.id}`, order, log.createdAt, effect)),
     ...currentDelivery.flatMap((log) => log.order ? [entry(`o-${log.id}`, log.order, log.createdAt,
       log.typeNotification !== "UPDATE_ORDER_STATUS" ? "ASSIGNMENT" :
         log.toStatus === "PREPARING" ? "PREPARE" : log.toStatus === "PREPARED" ? "PREPARED" :
@@ -243,14 +269,9 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
   const filters = input.parse({ ...value, sort: value.sort ?? "newest" });
   return prisma.$transaction(async (db): Promise<MyWorkResult> => {
     const now = new Date();
-    const canReadSuppliers = authorizeBusinessAction(actor, A.PRODUCTION.VIEW_SUPPLIERS, { kind: "supplier_catalog" }).allowed;
-    const caseOptions: HistoryCaseOptions = {
-      includeRequestedSla: actor.roleSlug !== "warehouse",
-      includeSuppliers: canReadSuppliers,
-    };
-    let result = await readWork(db, actor.id, policy, filters, now, caseOptions);
+    let result = await readWork(db, actor.id, policy, filters, now);
     if (filters.cursor && (result.cursorReset || !result.items.length)) {
-      result = { ...await readWork(db, actor.id, policy, { ...filters, cursor: undefined }, now, caseOptions), cursorReset: true };
+      result = { ...await readWork(db, actor.id, policy, { ...filters, cursor: undefined }, now), cursorReset: true };
     }
     const countsPromise = filters.q
       ? Promise.all([
@@ -261,7 +282,7 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
       : Promise.resolve([result.counts.needs, result.counts.waiting, result.counts.done] as const);
     const [[needs, waiting, done], identity] = await Promise.all([
       countsPromise,
-      projectMyWorkIdentity(db, actor, policy, result.items, result.caseIdentities, canReadSuppliers),
+      projectMyWorkIdentity(db, actor, policy, result.items, result.caseIdentities),
     ]);
     const needsSla = policy.hideSla ? null
       : filters.group === "needs" && !filters.stage && !filters.q
@@ -314,7 +335,7 @@ const identityAuthorizationSelect = {
   orderStatus: true,
   productionCases: {
     where: { closedAt: null }, take: 1,
-    select: { id: true, orderId: true, cycle: true, stage: true, closedAt: true },
+    select: { id: true, orderId: true, cycle: true, stage: true, nextTrack: true, closedAt: true },
   },
 } satisfies Prisma.OrderSelect;
 type IdentityAuthorizationRow = Prisma.OrderGetPayload<{ select: typeof identityAuthorizationSelect }>;
@@ -326,7 +347,6 @@ type ProductionIdentityProjection = {
   id: number;
   productionCases: Array<{
     cycle: number; cutOrderText: string | null; requestedSlaText?: string | null;
-    supplier?: { name: string } | null;
   }>;
 };
 const ORDER_TYPE_TEXT: Record<OrderType, string> = {
@@ -340,16 +360,24 @@ const line = <K extends IdentityLine["kind"]>(kind: K, value: string | null | un
 
 function taskForStage(stage: WorkStage): MyWorkTask | null {
   const tasks: Partial<Record<WorkStage, MyWorkTask>> = {
-    CREATED: "check_stock", STOCK_READY: "prepare", PREPARING: "prepare", AWAITING_CUT_ORDER: "cut",
-    CUT_ORDER_CREATED: "supplier", SUPPLIER_ORDERED: "pulling", PULLING: "stock",
-    WAREHOUSE_RECEIVED: "stock_ready", DISPATCH: "dispatch",
-    START: "start", FINISH: "finish", PICKUP: "pickup",
+    CREATED: "check_stock",
+    STOCK_READY: "prepare",
+    PREPARING: "prepare",
+    AWAITING_CUT_ORDER: "cut",
+    CUT_ORDER_CUTTING: "start_cutting",
+    CUT_ORDER_PULLING: "pulling",
+    CUTTING: "finish_cutting",
+    PULLING: "stock",
+    DISPATCH: "dispatch",
+    START: "start",
+    FINISH: "finish",
+    PICKUP: "pickup",
   };
   return tasks[stage] ?? null;
 }
 const isDepartmentWork = (stage: WorkStage) =>
-  stage === "CUT_ORDER_CREATED" || stage === "SUPPLIER_ORDERED" || stage === "PULLING" ||
-  stage === "WAREHOUSE_RECEIVED" || stage === "STOCK_READY";
+  stage === "CUT_ORDER_CUTTING" || stage === "CUT_ORDER_PULLING" ||
+  stage === "CUTTING" || stage === "PULLING" || stage === "STOCK_READY";
 
 function identityFor(stage: WorkStage | null, order: OrderIdentityProjection | undefined,
   production: ProductionIdentityProjection | undefined): MyWorkIdentity {
@@ -358,7 +386,6 @@ function identityFor(stage: WorkStage | null, order: OrderIdentityProjection | u
   const address = line("address", order?.deliveryAddress);
   const cutOrder = line("cutOrder", active?.cutOrderText);
   const requestedSla = line("requestedSla", active?.requestedSlaText);
-  const supplier = line("supplier", active?.supplier?.name);
   const cycle = active ? line("cycle", String(active.cycle)) : null;
   const deadline = order?.slaDeadline ? line("originalDeadline", order.slaDeadline.toISOString()) : null;
   const orderInfo = order?.orderType
@@ -369,10 +396,11 @@ function identityFor(stage: WorkStage | null, order: OrderIdentityProjection | u
     case "CREATED": return { primary: customer, secondary: orderInfo ?? dispatchNote };
     case "PREPARING": return { primary: customer, secondary: dispatchNote };
     case "AWAITING_CUT_ORDER": return { primary: customer, secondary: deadline };
-    case "CUT_ORDER_CREATED": return { primary: cutOrder, secondary: requestedSla };
-    case "SUPPLIER_ORDERED": return { primary: supplier, secondary: cutOrder };
-    case "PULLING": return { primary: cutOrder, secondary: cycle };
-    case "WAREHOUSE_RECEIVED": case "STOCK_READY": return { primary: cutOrder ?? customer, secondary: customer };
+    case "CUT_ORDER_CUTTING":
+    case "CUT_ORDER_PULLING": return { primary: cutOrder, secondary: requestedSla };
+    case "CUTTING":
+    case "PULLING": return { primary: cutOrder, secondary: requestedSla ?? cycle };
+    case "STOCK_READY": return { primary: cutOrder ?? customer, secondary: customer };
     case "DISPATCH": case "START": return { primary: address, secondary: customer };
     case "FINISH": return { primary: customer, secondary: address };
     case "PICKUP": return { primary: customer, secondary: dispatchNote };
@@ -384,10 +412,11 @@ function effectStage(effect: DashboardEffect): WorkStage | null {
   switch (effect) {
     case "MARK_NO_STOCK": return "CREATED";
     case "CREATE_CUT_ORDER": return "AWAITING_CUT_ORDER";
-    case "CONFIRM_SUPPLIER_ORDER": return "CUT_ORDER_CREATED";
-    case "START_PULLING": return "SUPPLIER_ORDERED";
+    case "START_CUTTING": return "CUT_ORDER_CUTTING";
+    case "FINISH_CUTTING": return "CUTTING";
+    case "START_PULLING": return "CUT_ORDER_PULLING";
     case "CONFIRM_WAREHOUSE_RECEIPT": return "PULLING";
-    case "CONFIRM_STOCK_READY": return "WAREHOUSE_RECEIVED";
+    case "SWITCH_TRACK": return "CUT_ORDER_CUTTING";
     case "ASSIGNMENT": return "DISPATCH";
     case "PREPARE": case "PREPARED": return "PREPARING";
     case "START": return "START";
@@ -398,12 +427,10 @@ function effectStage(effect: DashboardEffect): WorkStage | null {
 
 async function projectMyWorkIdentity(db: Prisma.TransactionClient, actor: Actor,
   policy: ReturnType<typeof dashboardWorkPolicy>, items: DashboardWorkItem[],
-  caseIdentities?: Map<string, ProductionCaseIdentity>, canReadSuppliersOverride?: boolean) {
+  caseIdentities?: Map<string, ProductionCaseIdentity>) {
   const ids = [...new Set(items.map(({ orderId }) => orderId))];
   if (!ids.length) return new Map<string, MyWorkIdentity>();
 
-  // First read only authorization context. Sensitive identity fields are queried
-  // in separate scoped projections after each row has passed its field door.
   const authorizationRows = await db.order.findMany({
     where: and(or(policy.historyOrder, policy.historyProduction), { id: { in: ids } }),
     select: identityAuthorizationSelect,
@@ -418,14 +445,20 @@ async function projectMyWorkIdentity(db: Prisma.TransactionClient, actor: Actor,
       createdById: row.createdById,
       deliveryPersonId: row.deliveryPersonId,
       orderStatus: row.orderStatus,
-      activeCase: active ? { ...active, closedAt: null, stage: active.stage as ProductionStage } : null,
+      activeCase: active
+        ? {
+            ...active,
+            closedAt: null,
+            stage: active.stage as ProductionStage,
+            nextTrack: (active.nextTrack as ProductionTrack | null) ?? null,
+          }
+        : null,
     };
     if (policy.canReadProduction && authorizeBusinessAction(actor, A.PRODUCTION.VIEW_DETAIL, { kind: "record", record }).allowed) productionIds.push(row.id);
   }
 
   const canReadDeliveryInfo = authorizeBusinessAction(actor, A.ORDER.FIELD_DELIVERY_INFO_VIEW, undefined).allowed;
   const canReadDispatchNote = authorizeBusinessAction(actor, A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed;
-  const canReadSuppliers = canReadSuppliersOverride ?? authorizeBusinessAction(actor, A.PRODUCTION.VIEW_SUPPLIERS, { kind: "supplier_catalog" }).allowed;
   const [orderRows, productionRows] = await Promise.all([
     orderIds.length ? db.order.findMany({
       where: and(policy.historyOrder, { id: { in: orderIds } }),
@@ -442,9 +475,7 @@ async function projectMyWorkIdentity(db: Prisma.TransactionClient, actor: Actor,
         productionCases: {
           where: { closedAt: null }, take: 1,
           select: {
-            cycle: true, cutOrderText: true,
-            requestedSlaText: actor.roleSlug !== "warehouse",
-            supplier: canReadSuppliers ? { select: { name: true } } : false,
+            cycle: true, cutOrderText: true, requestedSlaText: true,
           },
         },
       },
@@ -462,17 +493,14 @@ async function projectMyWorkIdentity(db: Prisma.TransactionClient, actor: Actor,
 }
 
 async function readWork(db: Prisma.TransactionClient, actorId: number, policy: ReturnType<typeof dashboardWorkPolicy>,
-  { group, stage, sla, cursor, q, sort }: z.output<typeof input>, now = new Date(),
-  caseOptions?: HistoryCaseOptions): Promise<DashboardWorkResult & { caseIdentities: Map<string, ProductionCaseIdentity> }> {
-  // Prisma ILIKE uses %, _ and backslash as pattern syntax: escape them for
-  // literal substring search, including when this adapter is invoked directly.
+  { group, stage, sla, cursor, q, sort }: z.output<typeof input>, now = new Date()): Promise<DashboardWorkResult & { caseIdentities: Map<string, ProductionCaseIdentity> }> {
   const search: Prisma.OrderWhereInput = q ? { orderCode: { contains: q.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } } : {};
   const needs = and(policy.needs, search);
   const waiting = and(policy.awaiting, search);
   const staged = and(group === "waiting" ? policy.awaitingWhere(stage) : policy.workWhere(stage), search);
   const bySla = (key: DashboardSla) => policy.hideSla ? (key === "unavailable" ? {} : or()) : slaFilter(key, now);
   const matching = sla ? and(staged, bySla(sla)) : staged;
-  const historyPromise = readHistory(db, actorId, policy, search, now, group === "done", caseOptions);
+  const historyPromise = readHistory(db, actorId, policy, search, now, group === "done");
   const countsPromise = Promise.all([db.order.count({ where: needs }), db.order.count({ where: waiting })]);
   const slaPromise = group === "done" ? Promise.resolve([0, 0, 0, 0]) : Promise.all(SLA_GROUPS.map((key) =>
     (policy.hideSla ? key !== "unavailable" : key === "unavailable") ? Promise.resolve(0) : db.order.count({ where: and(staged, bySla(key)) })));
@@ -532,7 +560,7 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
     // SQL uses the same predicates and the validated active-case identity/unique
     // indexes. Fail closed if persisted data nevertheless violates the model.
     if (!current || !policy.isValid(row) || (stage && current !== stage)) return [];
-    const candidate = group === "needs" && ["AWAITING_CUT_ORDER", "CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED"].includes(current)
+    const candidate = group === "needs" && ["AWAITING_CUT_ORDER", "CUT_ORDER_CUTTING", "CUT_ORDER_PULLING", "CUTTING", "PULLING"].includes(current)
       ? row.productionCases[0]?.id : undefined;
     const multipleActions = group === "needs" && policy.personal && policy.hasMultipleWorkActions(row);
     return [{ key: `order-${row.id}`, orderId: row.id, orderCode: row.orderCode, stage: current,

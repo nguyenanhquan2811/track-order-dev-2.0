@@ -21,7 +21,7 @@ export const UploadMetaSchema = z.object({
     message: `Ảnh không được vượt quá ${MAX_FILE_SIZE_BYTES / 1024 / 1024} MB.`,
   }),
   orderId: z.number().int().positive(),
-  photoType: z.enum(['BEFORE_DELIVERY', 'AFTER_DELIVERY', 'RECEIPT', 'CONFIRM_RECEIPT_PAYMENT']),
+  photoType: z.enum(['BEFORE_DELIVERY', 'AFTER_DELIVERY', 'RECEIPT', 'CONFIRM_RECEIPT_PAYMENT', 'WAREHOUSE_RECEIPT']),
   thumbnail: z.object({
     mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
     sizeBytes: z.number().int().positive().max(PHOTO_THUMBNAIL_MAX_BYTES),

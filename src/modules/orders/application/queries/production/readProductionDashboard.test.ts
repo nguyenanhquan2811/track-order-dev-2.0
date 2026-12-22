@@ -31,14 +31,14 @@ describe("production dashboard overview, public adapter", () => {
   });
 
   it.each([
-    ["warehouse", ["PULLING", "WAREHOUSE_RECEIVED", "STOCK_READY"]],
-    ["procurement", ["CUT_ORDER_CREATED", "SUPPLIER_ORDERED", "PULLING", "WAREHOUSE_RECEIVED", "STOCK_READY"]],
-  ])("uses current %s stage scope and the same Vietnam calendar interval for every aggregate", async (roleSlug, stages) => {
+    ["warehouse", '"stage":{"in":["PULLING","STOCK_READY"]}'],
+    ["procurement", '"OR":[{"stage":"CUT_ORDER_CREATED","nextTrack":"PULLING"},{"stage":{"in":["PULLING","STOCK_READY"]}}]'],
+  ])("uses current %s stage scope and the same Vietnam calendar interval for every aggregate", async (roleSlug, expectedStageClause) => {
     mocks.actor.mockResolvedValue({ ...warehouse, roleSlug });
     const result = await getProductionDashboard({ period: "month" });
     for (const [{ where }] of mocks.count.mock.calls) {
       const filter = JSON.stringify(where);
-      expect(filter).toContain(JSON.stringify(stages));
+      expect(filter).toContain(expectedStageClause);
       expect(filter).toContain('"closedAt":null');
       expect(filter).toContain('"notIn":["DELIVERED","CANCELLED"]');
       expect(filter).toContain('"createdAt":{"gte":"2026-12-31T17:00:00.000Z","lt":"2027-01-31T17:00:00.000Z"}');

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { updateBasicInfoCommand } from "@/modules/orders/actions";
 import { OrderDelivery, OrderStatus, OrderType, PaymentStatus } from "@prisma/client";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS } from "@/modules/orders/transitions";
-import { Pencil, Save, Loader2, AlertCircle } from "lucide-react";
+import { Pencil, Save, AlertCircle } from "lucide-react";
+import Loading from "@/shared/components/Loading";
 import { useRouter } from "next/navigation";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
@@ -482,10 +483,7 @@ export default function OrderBasicInforEdit({
                     disabled={isLoading || !isDirty || pendingRemote !== null}
                 >
                     {isLoading ? (
-                        <>
-                            <Loader2 size={16} className={styles.spinner} />
-                            <span>Đang lưu...</span>
-                        </>
+                        <Loading variant="inline" size="sm" label="Đang lưu..." />
                     ) : (
                         <>
                             <Save size={16} />

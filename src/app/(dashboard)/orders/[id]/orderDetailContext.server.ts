@@ -4,14 +4,11 @@ import { OrderStatus, PhotoType } from "@prisma/client";
 import { requireActor } from "@/modules/authz";
 import { getAssignableDrivers, getOrderByIdScoped } from "@/modules/orders/queries";
 import {
-  getOrderProductionHistory,
-  getOrderWarehouseReceipts,
+  canMarkProductionNoStock,
   getProductionCapabilities,
   getProductionDetailForOrder,
   type ProductionDetail,
-  type WarehouseReceiptPhotoView,
 } from "@/modules/orders/productionQueries";
-import { logger } from "@/infrastructure/logger";
 import { getPotentialTransitions } from "@/modules/orders/transitions";
 import { getPaymentOperations } from "@/modules/payments/queries";
 import { getActiveVehicleOptions } from "@/modules/vehicles/queries";
@@ -29,59 +26,36 @@ import {
   type DefaultOrderTaskSelection,
   type OrderActionTask,
 } from "@/modules/orders/domain/orderDetailActions";
-import { loadOrderProduction, loadProductionSupplierCatalog, type ProductionSearchParams, type SupplierCatalog } from "../production/productionPageData";
-import { getProductionOrderPresentation } from "../production/productionPresentation";
 import { dashboardReturn } from "../../dashboardLocation";
 import { taskReturn } from "../../taskLocation";
 import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import type { ShipperOption } from "./DeliveryActions";
 import type { VehicleOption } from "@/modules/vehicles/types";
 
-type ProductionTaskAction = "CREATE_CUT_ORDER" | "CONFIRM_SUPPLIER_ORDER" | "START_PULLING"
-  | "RECEIPT_AND_CONFIRM" | "CONFIRM_STOCK_READY";
-type ProductionTaskSelection =
-  | { kind: "selected"; action: ProductionTaskAction }
-  | { kind: "unavailable"; requestedTask: string };
+export type OrderDetailSearchParams = Record<string, string | string[] | undefined>;
 
 export function sanitizeInternalReturnTo(raw: unknown, fallback = "/orders"): string {
   if (typeof raw !== "string") return fallback;
   if (raw !== raw.trim() || !/^\/(?![/\\])[^\r\n\t\\]*$/.test(raw)) return fallback;
   const path = raw.split(/[?#]/, 1)[0];
   // Dedicated task links must pass taskReturn, never this legacy fallback.
-  if (path.startsWith("/tasks") || path.includes("%") || path.split("/").some(part => part === "." || part === "..")) return fallback;
+  if (path.startsWith("/tasks") || path.includes("%") || path.split("/").some((part) => part === "." || part === "..")) {
+    return fallback;
+  }
   return raw;
 }
 
-function resolveProductionTaskSelection(raw: unknown, detail: Omit<ProductionDetail, "history">): ProductionTaskSelection | undefined {
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") return { kind: "unavailable", requestedTask: "" };
-  const tasks: Record<string, { action: ProductionTaskAction; allowed: readonly string[] }> = {
-    cut: { action: "CREATE_CUT_ORDER", allowed: ["CREATE_CUT_ORDER"] },
-    supplier: { action: "CONFIRM_SUPPLIER_ORDER", allowed: ["CONFIRM_SUPPLIER_ORDER"] },
-    pulling: { action: "START_PULLING", allowed: ["START_PULLING"] },
-    stock: { action: "RECEIPT_AND_CONFIRM", allowed: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"] },
-    stock_ready: { action: "CONFIRM_STOCK_READY", allowed: ["CONFIRM_STOCK_READY"] },
-  };
-  const requested = Object.hasOwn(tasks, raw) ? tasks[raw] : undefined;
-  if (!requested || !requested.allowed.some((action) => detail.allowedActions.includes(action as never))) {
-    return { kind: "unavailable", requestedTask: raw };
-  }
-  return { kind: "selected", action: requested.action };
+async function loadOrderProduction(orderId: number, isCreated: boolean) {
+  const [capabilities, canMarkNoStock] = await Promise.all([
+    getProductionCapabilities(),
+    isCreated ? canMarkProductionNoStock(orderId) : Promise.resolve(false),
+  ]);
+  const detail = capabilities.canViewQueue ? await getProductionDetailForOrder(orderId) : null;
+  return { canMarkNoStock, detail };
 }
 
 export type OrderDetailContextResult =
   | { found: false; returnTo: string }
-  | {
-      found: true;
-      access: "production-only";
-      returnTo: string;
-      fromDashboard: boolean;
-      actionTaskSelection?: ProductionTaskSelection;
-      order: { id: number; version: number; orderCode: string };
-      productionDetail: Omit<ProductionDetail, "history">;
-      supplierCatalog: SupplierCatalog | undefined;
-      warehouseReceipts?: WarehouseReceiptPhotoView[];
-    }
   | {
       found: true;
       access: "full";
@@ -99,15 +73,10 @@ export type OrderDetailContextResult =
       canClaimDelivery: boolean;
       canUnclaimDelivery: boolean;
       allowedTransitions: OrderStatus[];
-      statusLabels: Partial<Record<OrderStatus, string>> | undefined;
       deliveryCapabilities: OrderDeliveryCapabilities;
       photoUploadCapabilities: ReturnType<typeof resolveDeliveryPhotoUploadCapabilities>;
-      productionDetail: Awaited<ReturnType<typeof loadOrderProduction>>["detail"];
+      productionDetail: ProductionDetail | null;
       canMarkNoStock: boolean;
-      productionEvents: Awaited<ReturnType<typeof loadOrderProduction>>["productionEvents"];
-      productionHistory: Awaited<ReturnType<typeof getOrderProductionHistory>>;
-      warehouseReceipts?: WarehouseReceiptPhotoView[];
-      productionPresentation: ReturnType<typeof getProductionOrderPresentation>;
       paymentCapabilities: {
         canView: boolean;
         canUpdate: boolean;
@@ -118,27 +87,14 @@ export type OrderDetailContextResult =
       paymentLoadError: boolean;
       shippers: ShipperOption[];
       vehicleOptions: VehicleOption[];
-      supplierCatalog: SupplierCatalog | undefined;
       tasks: OrderActionTask[];
       defaultTaskSelection: DefaultOrderTaskSelection;
     };
 
-async function loadWarehouseReceiptsSafe(orderId: number): Promise<WarehouseReceiptPhotoView[]> {
-  try {
-    return await getOrderWarehouseReceipts(orderId);
-  } catch (error) {
-    logger.warn("Failed to load warehouse receipt photos", {
-      orderId,
-      errorType: error instanceof Error ? error.name : "UnknownError",
-    });
-    return [];
-  }
-}
-
 export async function loadOrderDetailContext(
   orderIdRaw: string,
-  resolvedSearchParams: ProductionSearchParams,
-  options: { includeActionData?: boolean; actionPathname?: string; includeWarehouseReceipts?: boolean } = {},
+  resolvedSearchParams: OrderDetailSearchParams,
+  options: { includeActionData?: boolean; actionPathname?: string } = {},
 ): Promise<OrderDetailContextResult> {
   const actor = await requireActor();
   const orderId = Number(orderIdRaw);
@@ -149,65 +105,13 @@ export async function loadOrderDetailContext(
   const fromDashboard = taskTarget !== null || dashboardTarget !== null;
   const returnTo = taskTarget ?? dashboardTarget ?? sanitizeInternalReturnTo(resolvedSearchParams.returnTo);
 
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+    return { found: false, returnTo };
+  }
+
   const orderResult = await getOrderByIdScoped(actor, orderId);
   if (!orderResult.success) {
-    if (!Number.isSafeInteger(orderId) || orderId <= 0) return { found: false, returnTo };
-
-    const productionResult = await getProductionDetailForOrder(orderId).catch(() => null);
-    if (!productionResult) return { found: false, returnTo };
-
-    const { history, salesOrder, ...safeProductionData } = productionResult;
-    void history;
-    void salesOrder;
-    const productionDetail: Omit<ProductionDetail, "history"> = {
-      ...safeProductionData,
-      salesOrder: null,
-    };
-    const actionTaskSelection = options.includeActionData
-      ? resolveProductionTaskSelection(resolvedSearchParams.task, productionDetail)
-      : undefined;
-    let supplierCatalog: SupplierCatalog | undefined;
-    if (options.includeActionData && actionTaskSelection?.kind !== "unavailable" &&
-      (!actionTaskSelection || actionTaskSelection.action === "CONFIRM_SUPPLIER_ORDER") &&
-      productionDetail.allowedActions.includes("CONFIRM_SUPPLIER_ORDER")) {
-      const capabilities = await getProductionCapabilities();
-      const supplierParams: ProductionSearchParams = {
-        view: resolvedSearchParams.view,
-        ncc: resolvedSearchParams.ncc,
-        nccAfter: resolvedSearchParams.nccAfter,
-        returnTo,
-      };
-      supplierCatalog = await loadProductionSupplierCatalog(
-        productionDetail,
-        capabilities,
-        options.actionPathname ?? `/orders/${orderId}`,
-        supplierParams,
-      );
-    }
-
-    const shouldLoadWarehouseReceipts =
-      Boolean(options.includeWarehouseReceipts) &&
-      productionDetail.case !== null &&
-      (productionDetail.stage === "WAREHOUSE_RECEIVED" || productionDetail.stage === "STOCK_READY");
-    const warehouseReceipts = shouldLoadWarehouseReceipts
-      ? await loadWarehouseReceiptsSafe(productionDetail.orderId)
-      : [];
-
-    return {
-      found: true,
-      access: "production-only",
-      returnTo,
-      fromDashboard,
-      actionTaskSelection,
-      order: {
-        id: productionDetail.orderId,
-        version: productionDetail.orderVersion,
-        orderCode: productionDetail.orderCode,
-      },
-      productionDetail,
-      supplierCatalog,
-      warehouseReceipts,
-    };
+    return { found: false, returnTo };
   }
 
   const order = orderResult.data;
@@ -225,22 +129,11 @@ export async function loadOrderDetailContext(
   const canManageTracking = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
   const isAssignedDriver = order.deliveryPersonId === actor.id;
 
-  const [{ detail: productionDetail, capabilities: productionCapabilities, canMarkNoStock, productionEvents }, productionHistory] =
-    await Promise.all([
-      loadOrderProduction(order.id, order.orderStatus === OrderStatus.CREATED),
-      getOrderProductionHistory(order.id),
-    ]);
-  const shouldLoadWarehouseReceipts =
-    Boolean(options.includeWarehouseReceipts) &&
-    !deliveryReadOnly &&
-    Boolean(productionHistory?.some((event) => event.action === "CONFIRM_WAREHOUSE_RECEIPT"));
-  const warehouseReceipts = shouldLoadWarehouseReceipts
-    ? await loadWarehouseReceiptsSafe(order.id)
-    : [];
+  const { detail: productionDetail, canMarkNoStock } = await loadOrderProduction(
+    order.id,
+    order.orderStatus === OrderStatus.CREATED,
+  );
 
-  const productionPresentation = getProductionOrderPresentation(order, productionDetail, order.statusLogs);
-
-  // X2: Server checks actual open case independently of actor's production read permission.
   const allowedTransitions = deliveryReadOnly ? [] : getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
     if (
       !isTransitionAllowedByProduction({
@@ -264,8 +157,6 @@ export async function loadOrderDetailContext(
       toStatus,
     }).allowed;
   });
-
-  const statusLabels = undefined;
 
   const deliveryCapabilities: OrderDeliveryCapabilities = {
     canEditAddress: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_ADDRESS_UPDATE, order).allowed,
@@ -328,11 +219,11 @@ export async function loadOrderDetailContext(
     AFTER_DELIVERY: photosWithCapabilities.filter((p) => p.photoType === PhotoType.AFTER_DELIVERY),
     RECEIPT: photosWithCapabilities.filter((p) => p.photoType === PhotoType.RECEIPT),
     CONFIRM_RECEIPT_PAYMENT: photosWithCapabilities.filter((p) => p.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT),
+    WAREHOUSE_RECEIPT: photosWithCapabilities.filter((p) => p.photoType === PhotoType.WAREHOUSE_RECEIPT),
   };
 
   let shippers: ShipperOption[] = [];
   let vehicleOptions: VehicleOption[] = [];
-  let supplierCatalog: SupplierCatalog | undefined;
   let paymentOperations: Awaited<ReturnType<typeof getPaymentOperations>> | null = null;
   let paymentLoadError = false;
 
@@ -342,24 +233,13 @@ export async function loadOrderDetailContext(
       order.orderStatus !== OrderStatus.DELIVERED &&
       order.orderStatus !== OrderStatus.CANCELLED;
 
-    const [shippersResult, vehiclesResult, supplierResult, paymentResult] = await Promise.all([
+    const [shippersResult, vehiclesResult, paymentResult] = await Promise.all([
       canEditDeliveryNow && deliveryCapabilities.canAssignAnyDriver
         ? getAssignableDrivers(actor)
         : Promise.resolve(null),
       canEditDeliveryNow && deliveryCapabilities.canEditVehicle
         ? getActiveVehicleOptions(actor)
         : Promise.resolve([]),
-      loadProductionSupplierCatalog(
-        productionDetail,
-        productionCapabilities,
-        options.actionPathname ?? `/orders/${order.id}`,
-        {
-          view: resolvedSearchParams.view,
-          ncc: resolvedSearchParams.ncc,
-          nccAfter: resolvedSearchParams.nccAfter,
-          returnTo,
-        },
-      ),
       canViewPaymentOperations && showPaymentPanel
         ? getPaymentOperations(orderId).then(
             (data) => ({ ok: true as const, data }),
@@ -370,7 +250,6 @@ export async function loadOrderDetailContext(
 
     shippers = shippersResult?.success ? shippersResult.data : [];
     vehicleOptions = vehiclesResult;
-    supplierCatalog = supplierResult;
     if (paymentResult) {
       if (paymentResult.ok) paymentOperations = paymentResult.data;
       else paymentLoadError = true;
@@ -400,6 +279,7 @@ export async function loadOrderDetailContext(
     allowedTransitions,
     canMarkNoStock,
     productionAllowedActions: productionDetail?.allowedActions ?? [],
+    productionNextTrack: productionDetail?.nextTrack ?? order.activeProductionNextTrack ?? null,
     deliveryCapabilities,
     canDeleteOrder,
     paymentHasIntent: Boolean(intent),
@@ -428,6 +308,7 @@ export async function loadOrderDetailContext(
     deliveryMissingRequired,
     paymentActionPending,
   });
+
   return {
     found: true,
     access: "full",
@@ -445,22 +326,16 @@ export async function loadOrderDetailContext(
     canClaimDelivery,
     canUnclaimDelivery,
     allowedTransitions,
-    statusLabels,
     deliveryCapabilities,
     photoUploadCapabilities,
     productionDetail,
     canMarkNoStock,
-    productionEvents,
-    productionHistory,
-    warehouseReceipts,
-    productionPresentation,
     paymentCapabilities,
     canViewPaymentOperations,
     paymentOperations,
     paymentLoadError,
     shippers,
     vehicleOptions,
-    supplierCatalog,
     tasks,
     defaultTaskSelection,
   };

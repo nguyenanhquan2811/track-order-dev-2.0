@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import "./globals.css";
-import { Analytics } from "@vercel/analytics/next"
+import { Analytics } from "@vercel/analytics/next";
+import { LoadingProvider } from "@/shared/context/LoadingContext";
+import { NavigationLoadingListener } from "@/shared/components/navigation/NavigationLoadingListener";
 
 
 export const metadata: Metadata = {
@@ -34,7 +37,12 @@ export default function RootLayout({
   return (
     <html lang="vi">
       <body>
-        {children}
+        <LoadingProvider>
+          <Suspense fallback={null}>
+            <NavigationLoadingListener />
+          </Suspense>
+          {children}
+        </LoadingProvider>
         <Analytics />
       </body>
     </html>

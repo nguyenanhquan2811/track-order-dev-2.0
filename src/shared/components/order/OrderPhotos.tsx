@@ -6,7 +6,9 @@
 import { useState, useEffect, useRef, useId, DragEvent, ClipboardEvent, ChangeEvent, type ComponentProps, type ReactNode } from "react";
 import NextImage from "next/image";
 import { useRouter } from "next/navigation";
-import { Upload, Trash2, Camera, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Upload, Trash2, Camera, ChevronLeft, ChevronRight } from "lucide-react";
+import Loading from "@/shared/components/Loading";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 import styles from "@/shared/components/order/orderDetail.module.css"
 import { orderErrors, orderResult, type OrderOperationResult } from "@/modules/orders/domain/types";
 import { deletePhotoCommand } from "@/modules/orders/actions";
@@ -259,7 +261,7 @@ export function OrderPhotoPicker({
                     }}
                 >
                     {isUploading ? (
-                        <Loader2 size={28} className="animate-spin" aria-hidden="true" />
+                        <Loading variant="inline" size="md" ariaLabel={uploadingLabel} />
                     ) : (
                         <Upload size={28} aria-hidden="true" />
                     )}
@@ -285,7 +287,7 @@ export function OrderPhotoPicker({
                     }}
                 >
                     {isUploading ? (
-                        <Loader2 size={28} className="animate-spin" aria-hidden="true" />
+                        <Loading variant="inline" size="md" ariaLabel={uploadingLabel} />
                     ) : (
                         <Camera size={28} aria-hidden="true" />
                     )}
@@ -365,6 +367,7 @@ export function ViewImageMulti<Id extends string | number>({
     filePaths, thumbnailPaths, photoIds, deletePermission = false, deletePermissions, onDeleted, onDeletePhoto, onReload,
 }: ViewImageMultiProps<Id>) {
     const [isDeletingId, setIsDeletingId] = useState<Id | null>(null);
+    useLoadingScope(isDeletingId !== null, "Đang xóa ảnh…");
     const deletionInFlight = useRef(false);
     const { feedback: deleteFeedback, setError: setDeleteError, clearFeedback: clearDeleteFeedback } = useFeedback();
     const [deleteConfirmId, setDeleteConfirmId] = useState<Id | null>(null);

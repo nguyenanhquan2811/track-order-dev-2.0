@@ -5,7 +5,7 @@ import {
   getMissingPreparedRequirements,
   PREPARED_REQUIREMENT_LABELS,
 } from "./preparedRequirements";
-import type { ProductionAction } from "./productionStateMachine";
+import type { ProductionAction, ProductionTrack } from "./productionStateMachine";
 
 export type ProductionRecordAction = ProductionAction | "UPLOAD_RECEIPT";
 
@@ -52,10 +52,11 @@ export type OrderActionTaskId =
   | "vehicle"
   | "prepare"
   | "cut"
-  | "supplier"
+  | "start_cutting"
+  | "finish_cutting"
   | "pulling"
   | "stock"
-  | "stock_ready"
+  | "switch_track"
   | "missing"
   | "photos"
   | "payment_ops"
@@ -96,6 +97,7 @@ export interface ResolveOrderActionTasksInput {
   allowedTransitions: readonly OrderStatus[];
   canMarkNoStock: boolean;
   productionAllowedActions: readonly ProductionRecordAction[];
+  productionNextTrack?: ProductionTrack | null;
   deliveryCapabilities: OrderDeliveryCapabilities;
   canDeleteOrder: boolean;
   paymentHasIntent: boolean;
@@ -128,6 +130,7 @@ const PHOTO_LABELS: Record<PhotoType, string> = {
   AFTER_DELIVERY: "ảnh sau khi giao",
   RECEIPT: "phiếu giao có chữ ký",
   CONFIRM_RECEIPT_PAYMENT: "ảnh thanh toán",
+  WAREHOUSE_RECEIPT: "ảnh chụp xác nhận nhập kho",
 };
 
 /**
@@ -309,7 +312,7 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
     });
   }
 
-  // Production actions F01–F07
+  // Production actions V2
   if (prodSet.has("CREATE_CUT_ORDER")) {
     tasks.push({
       id: "cut",
@@ -321,10 +324,21 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
       requiredPhotoTypes: [],
     });
   }
-  if (prodSet.has("CONFIRM_SUPPLIER_ORDER")) {
+  if (prodSet.has("START_CUTTING")) {
     tasks.push({
-      id: "supplier",
-      label: "Xác nhận đặt NCC",
+      id: "start_cutting",
+      label: "Xác nhận đang cắt",
+      group: "production",
+      riskLevel: "normal",
+      blocked: false,
+      blockedReasons: [],
+      requiredPhotoTypes: [],
+    });
+  }
+  if (prodSet.has("FINISH_CUTTING")) {
+    tasks.push({
+      id: "finish_cutting",
+      label: "Xác nhận đã cắt xong",
       group: "production",
       riskLevel: "normal",
       blocked: false,
@@ -335,7 +349,7 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
   if (prodSet.has("START_PULLING")) {
     tasks.push({
       id: "pulling",
-      label: "Xác nhận đang kéo hàng",
+      label: "Đang kéo",
       group: "production",
       riskLevel: "normal",
       blocked: false,
@@ -346,24 +360,34 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
   if (prodSet.has("UPLOAD_RECEIPT") || prodSet.has("CONFIRM_WAREHOUSE_RECEIPT")) {
     tasks.push({
       id: "stock",
-      label: "Xác nhận nhập kho",
-      group: "production",
-      riskLevel: "normal",
-      blocked: false,
-      blockedReasons: [],
-      requiredPhotoTypes: [],
-    });
-  }
-  if (prodSet.has("CONFIRM_STOCK_READY")) {
-    tasks.push({
-      id: "stock_ready",
       label: "Xác nhận đã có hàng",
       group: "production",
       riskLevel: "normal",
+      // Photo gates confirmation inside the task panel, not opening the upload step.
       blocked: false,
       blockedReasons: [],
-      requiredPhotoTypes: [],
+      requiredPhotoTypes: [PhotoType.WAREHOUSE_RECEIPT],
     });
+  }
+  if (prodSet.has("SWITCH_TRACK")) {
+    const currentTrack: ProductionTrack | null =
+      input.orderStatus === OrderStatus.CUTTING
+        ? "CUTTING"
+        : input.orderStatus === OrderStatus.PULLING
+          ? "PULLING"
+          : input.productionNextTrack ?? null;
+    if (currentTrack) {
+      const switchLabel = currentTrack === "CUTTING" ? "Chuyển sang Đang kéo" : "Chuyển sang Đang cắt";
+      tasks.push({
+        id: "switch_track",
+        label: switchLabel,
+        group: "production",
+        riskLevel: "normal",
+        blocked: false,
+        blockedReasons: [],
+        requiredPhotoTypes: [],
+      });
+    }
   }
 
   // Missing / No-stock (F01 or S03-S05 re-mark)
@@ -545,8 +569,8 @@ export function resolveDefaultOrderTask(
   const handover = pick(["finish", "pickup", "start"]);
   if (handover) return { kind: "selected", taskId: handover.id };
 
-  // 2. Active production step
-  const activeProduction = pick(["cut", "supplier", "pulling", "stock", "stock_ready"]);
+  // 2. Active production step (do not preselect switch_track over forward work)
+  const activeProduction = pick(["cut", "start_cutting", "finish_cutting", "pulling", "stock"]);
   if (activeProduction) return { kind: "selected", taskId: activeProduction.id };
 
   // 3. Pending payment decision / retry / reconcile

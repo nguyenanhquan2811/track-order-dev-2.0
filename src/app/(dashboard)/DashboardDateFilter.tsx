@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useLoading } from "@/shared/context/LoadingContext";
 import type { DashboardPeriod } from "@/shared/utils/timezone";
 import { dashboardOverviewHref } from "./dashboardLocation";
 import styles from "./dashboard-monitoring.module.css";
@@ -9,10 +10,12 @@ export default function DashboardDateFilter({ defaultStartDate, defaultEndDate, 
   defaultStartDate: string; defaultEndDate: string; defaultPeriod: DashboardPeriod;
 }) {
   const router = useRouter();
+  const { startNavigation } = useLoading();
   function setPeriod(period: string, start?: string, end?: string) {
     const dates: Record<string, string> = { period };
     if (start) dates.startDate = start;
     if (end) dates.endDate = end;
+    startNavigation();
     router.push(dashboardOverviewHref(dates), { scroll: false });
   }
 

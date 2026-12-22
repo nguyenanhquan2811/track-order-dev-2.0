@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { resolveNotificationRecipients } from "../recipients/resolveRecipients";
-import { isHardProductionAudience } from "../catalog";
+import { NOTIFICATION_EVENT_CODES } from "../catalog";
 import type { OrderNotificationDraft } from "../events/productionEvents";
 import type {
     NotificationEventDraft,
@@ -56,7 +56,7 @@ async function buildNotificationSnapshot(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
 ): Promise<NotificationEventSnapshot> {
-    if (isHardProductionAudience(event.eventCode)) {
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK) {
         return {
             orderId: event.orderId,
             orderCode: event.orderCode,

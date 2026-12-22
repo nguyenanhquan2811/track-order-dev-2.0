@@ -9,6 +9,7 @@ import { getInformationNotification } from "@/modules/realtime/context/notificat
 import { useNotifications } from "@/shared/context/NotificationContext";
 import { useInfiniteScrollTrigger } from "@/shared/hooks/useInfiniteScrollTrigger";
 import { InfiniteScrollFooter } from "@/shared/components/InfiniteScrollFooter";
+import Loading from "@/shared/components/Loading";
 
 export default function NotificationPage() {
     const {
@@ -128,14 +129,21 @@ export default function NotificationPage() {
                     }}
                 >
                     {/* dùng button thay vì <a href> tránh navigation làm gián đoạn PATCH request */}
-                    {unreadCount > 0 && !isMarkingAll ? (
+                    {unreadCount > 0 ? (
                         <button
                             onClick={handleMarkAllRead}
                             className={styles.markAllBtn}
+                            disabled={isMarkingAll}
                             title="Đánh dấu tất cả là đã đọc"
                         >
-                            <CheckCheck size={16} />
-                            {isMarkingAll ? "Đang xử lý..." : "Đánh dấu tất cả đã đọc"}
+                            {isMarkingAll ? (
+                                <Loading variant="inline" size="sm" label="Đang xử lý..." />
+                            ) : (
+                                <>
+                                    <CheckCheck size={16} />
+                                    Đánh dấu tất cả đã đọc
+                                </>
+                            )}
                         </button>
                     ) : (
                         <div className={styles.markAllBtn}>

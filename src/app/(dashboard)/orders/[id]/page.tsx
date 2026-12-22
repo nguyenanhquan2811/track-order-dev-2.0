@@ -2,7 +2,6 @@ import NotFound from "@/shared/components/404Page";
 import OrderDetailRealtimeRefresh from "./OrderDetailRealtimeRefresh";
 import { loadOrderDetailContext } from "./orderDetailContext.server";
 import { OrderDetailFrame } from "./OrderDetailFrame";
-import { ProductionOnlyOrderDetailFrame } from "./ProductionOnlyOrderDetailFrame";
 
 export default async function OrderDetailPage({
   params,
@@ -16,23 +15,10 @@ export default async function OrderDetailPage({
   const ctx = await loadOrderDetailContext(id, resolvedSearchParams, {
     includeActionData: showActions,
     actionPathname: `/orders/${id}`,
-    includeWarehouseReceipts: true,
   });
 
   if (!ctx.found) {
     return <NotFound href={ctx.returnTo} />;
-  }
-
-  if (ctx.access === "production-only") {
-    return (
-      <>
-        <OrderDetailRealtimeRefresh
-          orderId={ctx.productionDetail.orderId}
-          version={ctx.productionDetail.orderVersion}
-        />
-        <ProductionOnlyOrderDetailFrame ctx={ctx} showActions={showActions} />
-      </>
-    );
   }
 
   return (

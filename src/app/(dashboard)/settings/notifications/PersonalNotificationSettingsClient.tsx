@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { updateOwnNotificationPreferencesAction } from "@/modules/notifications/settings/actions";
 import type { PersonalNotificationSettingsData } from "@/modules/notifications/settings/queries";
+import Loading from "@/shared/components/Loading";
 import styles from "./page.module.css";
 
 interface PersonalNotificationSettingsClientProps {
@@ -93,7 +94,7 @@ export function PersonalNotificationSettingsClient({ initialSettings }: Personal
 
             <div className={styles.saveBar}>
                 <button type="button" className={styles.saveButton} onClick={handleSave} disabled={isPending}>
-                    {isPending ? "Đang lưu..." : "Lưu"}
+                    {isPending ? <Loading variant="inline" size="sm" label="Đang lưu..." /> : "Lưu"}
                 </button>
                 {message && <p className={isError ? styles.errorMessage : styles.successMessage}>{message}</p>}
             </div>

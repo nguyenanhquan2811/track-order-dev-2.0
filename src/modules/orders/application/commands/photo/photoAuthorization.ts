@@ -1,10 +1,9 @@
 import "server-only";
 
-import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType } from "@prisma/client";
-import { hasPermission, type Actor } from "@/modules/authz";
-import { PERMISSIONS } from "@/permissions/registry";
+import { OrderDelivery, OrderStatus, PaymentStatus, PhotoType, type OrderProductionCase } from "@prisma/client";
+import type { Actor } from "@/modules/authz";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
-import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
+import { BUSINESS_ACTIONS, type ProductionStage, type ProductionTrack } from "@/lib/authorization/business-actions";
 import {
   orderErrors,
   orderResult,
@@ -12,6 +11,7 @@ import {
 } from "@/modules/orders/domain/types";
 
 interface PhotoOrderContext {
+  id?: number;
   createdById: number;
   deliveryPersonId: number | null;
   orderStatus: OrderStatus;
@@ -23,6 +23,7 @@ export function checkPhotoMutationAllowed(
   actor: Actor,
   order: PhotoOrderContext,
   photoType: PhotoType,
+  activeCase: OrderProductionCase | null = null,
 ): OrderOperationResult<null> {
   if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
     if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.PAYMENT_PHOTO_UPLOAD, { ...order, photoKind: photoType }).allowed) {
@@ -34,11 +35,39 @@ export function checkPhotoMutationAllowed(
     return orderResult.success(null, "Được phép thay đổi ảnh thanh toán.");
   }
 
+  if (photoType === PhotoType.WAREHOUSE_RECEIPT) {
+    const orderId = order.id ?? activeCase?.orderId;
+    if (!orderId || !activeCase || activeCase.closedAt !== null) {
+      return orderResult.failure(orderErrors.forbidden("Chỉ có thể tải ảnh nhập kho khi đơn đang ở trạng thái Đang kéo."));
+    }
+    const allowed = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.UPLOAD_RECEIPT, {
+      kind: "record",
+      record: {
+        orderId,
+        createdById: order.createdById,
+        deliveryPersonId: order.deliveryPersonId,
+        orderStatus: order.orderStatus,
+        activeCase: {
+          id: activeCase.id,
+          orderId: activeCase.orderId,
+          cycle: activeCase.cycle,
+          stage: activeCase.stage as ProductionStage,
+          nextTrack: (activeCase.nextTrack as ProductionTrack | null) ?? null,
+          closedAt: null,
+        },
+      },
+    }).allowed;
+    if (!allowed) {
+      return orderResult.failure(orderErrors.forbidden("Bạn không có quyền tải ảnh xác nhận nhập kho ở trạng thái này."));
+    }
+    return orderResult.success(null, "Được phép thay đổi ảnh xác nhận nhập kho.");
+  }
+
   if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_PHOTO_UPLOAD, { ...order, photoKind: photoType }).allowed) {
     return orderResult.failure(orderErrors.forbidden());
   }
 
-  if (hasPermission(actor, PERMISSIONS.ORDER.UPDATE_INFOR)) {
+  if (authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DISPATCH_NOTE_UPDATE, order).allowed) {
     const allowedStatuses: OrderStatus[] = [
       OrderStatus.PREPARED,
       OrderStatus.DELIVERING,

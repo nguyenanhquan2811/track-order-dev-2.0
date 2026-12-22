@@ -248,16 +248,12 @@ export async function transitionOrderStatusCommand(
       }
 
       stage = "record-transition";
+      const transitionAt = new Date();
       if (productionPlan === "open") {
-        await openProductionCase(tx, { orderId: order.id, stage: "AWAITING_CUT_ORDER" }, {
-          actorId: actor.id, action: "MARK_NO_STOCK", fromStage: null, toStage: "AWAITING_CUT_ORDER",
-        });
+        await openProductionCase(tx, { orderId: order.id, stage: "AWAITING_CUT_ORDER" }, transitionAt);
       } else if (productionPlan === "close" && activeCase) {
-        // A reset from PREPARING/PREPARED to NO_STOCK uses the legacy permission.
-        // Do not synthesize a CREATED→NO_STOCK event. The owner can explicitly open the next cycle.
-        await updateProductionCase(tx, activeCase, { closedAt: new Date() }, {
-          actorId: actor.id, action: "CLOSE_CASE", fromStage: activeCase.stage, toStage: null,
-        });
+        // Close the active case when handing off STOCK_READY -> PREPARING or cancelling/reopening.
+        await updateProductionCase(tx, activeCase, { closedAt: transitionAt });
       }
 
       // xử lý thanh toán chuyển khoản đơn hàng sau khi hủy
@@ -345,7 +341,7 @@ export async function transitionOrderStatusCommand(
       }
 
       // tạo log theo dõi đơn hàng
-      const log = await recordOrderStatusChange(tx, order, data.toStatus, actor.id, nextPaymentStatus, data.note);
+      const log = await recordOrderStatusChange(tx, order, data.toStatus, actor.id, nextPaymentStatus, data.note, transitionAt);
 
       // tạo event draft để gửi thông báo (nếu hủy đơn khi đang mở hồ sơ sản xuất thì đính kèm productionRecord để báo cho Thu mua / Kho)
       const preCloseProductionRecord =
@@ -381,8 +377,6 @@ export async function transitionOrderStatusCommand(
           version: order.version + 1,
         },
         publicPaymentSignals,
-        productionAffected: Boolean(activeCase) || order.orderStatus === OrderStatus.NO_STOCK || data.toStatus === OrderStatus.NO_STOCK,
-        productionCaseId: activeCase?.id,
       });
     });
 
@@ -398,8 +392,6 @@ export async function transitionOrderStatusCommand(
       revalidatePath("/tasks");
       revalidatePath(`/orders/${data.orderId}`);
       revalidatePath(`/orders/${data.orderId}/edit`);
-      if (committed.productionAffected) revalidatePath("/orders/production");
-      if (committed.productionCaseId) revalidatePath(`/orders/production/${committed.productionCaseId}`);
     } catch (error) {
       logger.error("Order status changed but post-commit publication failed", {
         actorId: actor.id,

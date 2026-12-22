@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Camera, AlertCircle, RefreshCw, Loader2 } from "lucide-react";
+import { Camera, AlertCircle, RefreshCw } from "lucide-react";
+import Loading from "@/shared/components/Loading";
 import { Portal } from "@/shared/components/Portal";
 import { canvasToBlob, getImageExtension } from "@/shared/utils/upload-photos-helper";
 import styles from "./WebcamCaptureModal.module.css";
@@ -196,8 +197,11 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
       <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Camera chụp ảnh">
         {(isLoading || isCapturing) && (
           <div className={styles.loadingBox}>
-            <Loader2 size={18} />
-            <span>{isCapturing ? "Đang xử lý ảnh..." : "Đang kết nối camera..."}</span>
+            <Loading
+              variant="inline"
+              size="sm"
+              label={isCapturing ? "Đang xử lý ảnh..." : "Đang kết nối camera..."}
+            />
           </div>
         )}
 

@@ -12,18 +12,22 @@ export function deriveCutOrderCreatedEvent(
     actor: NotificationActor,
     logId: number | null = null,
 ): OrderNotificationDraft {
+    const nextTrack = productionRecord.activeCase?.nextTrack;
+    const eventCode = nextTrack === "CUTTING"
+        ? E.ORDER_PRODUCTION_CUT_ORDER_CUTTING
+        : E.ORDER_PRODUCTION_CUT_ORDER_CREATED;
     return {
-        eventCode: E.ORDER_PRODUCTION_CUT_ORDER_CREATED,
+        eventCode,
         typeNotification: TypeNotification.UPDATE_ORDER_STATUS,
         orderId: productionRecord.orderId,
         orderCreatorId: productionRecord.createdById,
         orderCode,
         currentDeliveryPersonId: productionRecord.deliveryPersonId,
-        oldDeliveryPersonId: null,
-        newDeliveryPersonId: null,
+        oldDeliveryPersonId: productionRecord.deliveryPersonId,
+        newDeliveryPersonId: productionRecord.deliveryPersonId,
         actor,
         logId,
-        toStatus: null,
+        toStatus: OrderStatus.CUT_ORDER_CREATED,
         toPayment: null,
         productionRecord,
     };

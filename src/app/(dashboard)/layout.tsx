@@ -64,8 +64,7 @@ export default async function DashboardLayout({
     .filter(([href, action]) => authorizeBusinessAction(actor, action, undefined).allowed && !(href.includes("ownByMe=own") && actionNeededAllowed))
     .map(([href]) => href),
   ...(productionDashboardAllowed ? ["/"] : []),
-  ...(productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed ? ["/"] : []),
-  ...(productionNavAllowed ? ["/orders/production"] : [])])] : [];
+  ...(productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed ? ["/"] : [])])] : [];
 
   const quickLinks: QuickNavAction[] = actor.isActive ? [
     ...((productionNavAllowed || authorizeBusinessAction(actor, A.ORDER.LIST_VIEW, undefined).allowed)

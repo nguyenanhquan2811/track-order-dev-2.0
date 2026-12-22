@@ -1,0 +1,6 @@
+-- Add official V2 production-branch order statuses and warehouse receipt photo type.
+ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'CUT_ORDER_CREATED';
+ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'CUTTING';
+ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'PULLING';
+ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'STOCK_READY';
+ALTER TYPE "PhotoType" ADD VALUE IF NOT EXISTS 'WAREHOUSE_RECEIPT';

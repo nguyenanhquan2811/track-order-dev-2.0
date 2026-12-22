@@ -9,6 +9,7 @@ import { Clock, Link2 } from "lucide-react";
 import styles from "./page.module.css";
 import { EXPIRY_DAYS } from "./constants";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 export default function GenerateLinkTrackingClient() {
     const [orderCode, setOrderCode] = useState("");
@@ -16,6 +17,7 @@ export default function GenerateLinkTrackingClient() {
     const [expiresAt, setExpiresAt] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [loading, setLoading] = useState(false);
+    useLoadingScope(loading, "Đang xử lý link tra cứu…");
     const [copied, setCopied] = useState(false);
     const [showRevokeConfirm, setShowRevokeConfirm] = useState(false);
 

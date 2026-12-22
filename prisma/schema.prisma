@@ -16,9 +16,8 @@ enum OrderStatus {
   CREATED
   NO_STOCK
   CUT_ORDER_CREATED
-  SUPPLIER_ORDERED
+  CUTTING
   PULLING
-  WAREHOUSE_RECEIVED
   STOCK_READY
   PREPARING
   PREPARED
@@ -53,6 +52,7 @@ enum PhotoType {
   AFTER_DELIVERY
   RECEIPT
   CONFIRM_RECEIPT_PAYMENT
+  WAREHOUSE_RECEIPT
 }
 
 enum TypeNotification {
@@ -265,7 +265,6 @@ model User {
   paymentAllocationsReleased PaymentAllocation[]          @relation("PaymentAllocationReleasedBy")
   paymentReviewCasesResolved PaymentReviewCase[]          @relation("PaymentReviewResolvedBy")
   paymentAuditEvents         PaymentAuditEvent[]          @relation("PaymentAuditActor")
-  productionEvents           OrderProductionEvent[]
 
   @@index([roleId])
   @@index([isActive])
@@ -379,53 +378,23 @@ model Order {
   @@map("orders")
 }
 
-model ProductionSupplier {
-  id   String @id @default(cuid())
-  name String
-
-  productionCases OrderProductionCase[]
-
-  @@map("production_suppliers")
-}
-
 model OrderProductionCase {
-  id               String         @id @default(cuid())
+  id               String    @id @default(cuid())
   orderId          Int
   cycle            Int
   stage            String
-  version          Int            @default(0)
+  nextTrack        String?
+  version          Int       @default(0)
   closedAt         DateTime?
-  cutOrderText     String?        @db.Text
-  requestedSlaText String?        @db.Text
-  supplierId       String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  cutOrderText     String?   @db.Text
+  requestedSlaText String?   @db.Text
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  order    Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  supplier ProductionSupplier?    @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  events   OrderProductionEvent[]
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@unique([orderId, cycle])
-  @@index([supplierId])
   @@map("order_production_cases")
-}
-
-model OrderProductionEvent {
-  id        String            @id @default(cuid())
-  caseId    String
-  version   Int
-  actorId   Int?
-  action    String
-  fromStage String?
-  toStage   String?
-  createdAt DateTime          @default(now())
-
-  productionCase OrderProductionCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  actor          User?               @relation(fields: [actorId], references: [id], onDelete: SetNull)
-
-  @@unique([caseId, version])
-  @@index([actorId])
-  @@map("order_production_events")
 }
 
 model OrderStatusLog {

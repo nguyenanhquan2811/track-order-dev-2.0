@@ -69,24 +69,31 @@ describe("resolveNotificationRecipients", () => {
         await expect(resolveNotificationRecipients(createTransaction([sales]).tx, draft, null)).resolves.toEqual([]);
     });
 
-    it("cut event excludes wrong roles, grants, stage, tuple and user preference even with a permissive rule", async () => {
+    it("cut event routes strictly by nextTrack (PULLING -> procurement, CUTTING -> coordinator)", async () => {
         const P = PERMISSIONS.PRODUCTION;
-        const enabledProcurement = { id: 10, slug: "procurement", permissions: [P.VIEW, P.CONFIRM_SUPPLIER_ORDER] };
+        const enabledProcurement = { id: 10, slug: "procurement", permissions: [P.VIEW, P.START_PULLING] };
+        const enabledCoordinator = { id: 20, slug: "coordinator", permissions: [P.VIEW, P.START_CUTTING, PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.ORDER.VIEW_ENTIRE] };
         const { tx } = createTransaction([
             enabledProcurement, { ...enabledProcurement, id: 11, active: false }, { ...enabledProcurement, id: 12 },
-            { ...enabledProcurement, id: 13, slug: "admin" }, { ...enabledProcurement, id: 14, permissions: [P.CONFIRM_SUPPLIER_ORDER] },
+            { ...enabledProcurement, id: 13, slug: "admin" }, { ...enabledProcurement, id: 14, permissions: [P.START_PULLING] },
             { ...enabledProcurement, id: 15, permissions: [P.VIEW, PERMISSIONS.ORDER.VIEW_ENTIRE] },
+            enabledCoordinator,
         ], [12]);
-        const activeCase = { id: `c${"2".repeat(24)}`, orderId: 10, cycle: 1, stage: "CUT_ORDER_CREATED", closedAt: null } as const;
-        const record = { orderId: 10, orderStatus: "CUT_ORDER_CREATED", createdById: 2, deliveryPersonId: null, activeCase } as const;
+        const pullingCase = { id: `c${"2".repeat(24)}`, orderId: 10, cycle: 1, stage: "CUT_ORDER_CREATED", nextTrack: "PULLING", closedAt: null } as const;
+        const pullingRecord = { orderId: 10, orderStatus: "CUT_ORDER_CREATED", createdById: 2, deliveryPersonId: null, activeCase: pullingCase } as const;
         const create = (rec: Parameters<typeof deriveCutOrderCreatedEvent>[0]) => deriveCutOrderCreatedEvent(rec, "BH0010", event.actor);
-        await expect(resolveNotificationRecipients(tx, create(record), rule)).resolves.toEqual([{ userId: 10, viewerPermissions: enabledProcurement.permissions }]);
+        await expect(resolveNotificationRecipients(tx, create(pullingRecord), rule)).resolves.toEqual([{ userId: 10, viewerPermissions: enabledProcurement.permissions }]);
         expect(tx.userNotificationPreference.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
             eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED, enabled: false, userId: { in: [10, 12] },
         } }));
-        await expect(resolveNotificationRecipients(tx, create({ ...record, activeCase: { ...activeCase, stage: "SUPPLIER_ORDERED" } }), rule)).resolves.toEqual([]);
-        await expect(resolveNotificationRecipients(tx, create({ ...record, activeCase: { ...activeCase, orderId: 999 } }), rule)).resolves.toEqual([]);
-        await expect(resolveNotificationRecipients(tx, { ...create(record), productionRecord: undefined }, rule)).resolves.toEqual([]);
+
+        const cuttingRecord = { ...pullingRecord, activeCase: { ...pullingCase, nextTrack: "CUTTING" as const } };
+        const coordTx = createTransaction([enabledProcurement, enabledCoordinator]).tx;
+        await expect(resolveNotificationRecipients(coordTx, create(cuttingRecord), rule)).resolves.toEqual([{ userId: 20, viewerPermissions: enabledCoordinator.permissions }]);
+
+        await expect(resolveNotificationRecipients(tx, create({ ...pullingRecord, activeCase: { ...pullingCase, stage: "PULLING" } }), rule)).resolves.toEqual([]);
+        await expect(resolveNotificationRecipients(tx, create({ ...pullingRecord, activeCase: { ...pullingCase, orderId: 999 } }), rule)).resolves.toEqual([]);
+        await expect(resolveNotificationRecipients(tx, { ...create(pullingRecord), productionRecord: undefined }, rule)).resolves.toEqual([]);
     });
 
     it("lọc candidate theo permission của rule rồi áp detail scope chuẩn", async () => {

@@ -8,6 +8,7 @@ import {
   setDefaultCompanyBankAccountAction,
   updatePaymentSettingsAction,
 } from "@/modules/payments/actions";
+import Loading from "@/shared/components/Loading";
 import styles from "./page.module.css";
 
 interface PaymentSettingsData {
@@ -317,7 +318,9 @@ export function PaymentSettingsClient({ initialData, canUpdate }: { initialData:
           Thời gian chờ ảnh xác nhận (phút)
           <input type="number" min={0} max={10080} value={evidenceDelayMinutes} onChange={(event) => setEvidenceDelayMinutes(event.target.value)} required />
         </label>
-        <button disabled={isSaving}>{isSaving ? "Đang lưu..." : "Lưu chính sách"}</button>
+        <button disabled={isSaving}>
+          {isSaving ? <Loading variant="inline" size="sm" label="Đang lưu..." /> : "Lưu chính sách"}
+        </button>
         </fieldset>
       </form>
 
@@ -389,7 +392,7 @@ export function PaymentSettingsClient({ initialData, canUpdate }: { initialData:
                 disabled={changingActiveId !== null}
               >
                 {changingActiveId === account.id
-                  ? "Đang cập nhật..."
+                  ? <Loading variant="inline" size="sm" label="Đang cập nhật..." />
                   : account.isActive ? "Ngừng sử dụng" : "Kích hoạt lại"}
               </button>
             )}

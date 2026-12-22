@@ -101,7 +101,38 @@ a.metric:hover { border-color: var(--blue); }
 .list > li { border-top: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: 0 72px; }
 .row { min-height: 64px; scroll-margin-top: 78px; overflow-wrap: anywhere; }
 .row:focus-within { background: #f1f7ff; }
-.code { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; color: var(--blue); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1.5px solid var(--color-primary, #0369a1);
+  border-radius: 8px;
+  background: #eff7fc;
+  box-shadow: 0 1px 2px rgba(3, 105, 161, 0.12);
+  color: var(--color-primary, #0369a1);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+.code:hover {
+  background: #e1f2ff;
+  border-color: #025787;
+  box-shadow: 0 3px 6px rgba(3, 105, 161, 0.22);
+  transform: translateY(-1px);
+}
+.code:active {
+  background: #cfe8fb;
+  box-shadow: 0 1px 2px rgba(3, 105, 161, 0.14);
+  transform: scale(0.97);
+}
 :is(.identity, .workLabel) :is(strong, small) { display: block; }
 :is(.identity, .workLabel) small { color: var(--muted); font-size: 13px; }
 .badge, .open, .note, .notice { display: flex; align-items: center; gap: 6px; }

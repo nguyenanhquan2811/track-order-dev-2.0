@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/infrastructure/db";
-import { OrderType } from "@prisma/client";
+import { OrderType, type Prisma } from "@prisma/client";
 
 
 // Định dạng ngày thành chuỗi YYYY-MM-DD theo múi giờ Việt Nam (UTC+7)
@@ -65,10 +65,10 @@ export function isSundayOrHoliday(
  */
 type SlaDbClient = {
     holidayCalendar: {
-        findMany(args?: any): Promise<Array<{ date: Date; isRecurring: boolean }>>;
+        findMany(args?: Prisma.HolidayCalendarFindManyArgs): Promise<Array<{ date: Date; isRecurring: boolean }>>;
     };
     systemSetting: {
-        findMany(args?: any): Promise<Array<{ key: string; value: string }>>;
+        findMany(args?: Prisma.SystemSettingFindManyArgs): Promise<Array<{ key: string; value: string }>>;
     };
 };
 

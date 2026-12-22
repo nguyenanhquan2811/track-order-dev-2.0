@@ -42,10 +42,21 @@ export function canReceiveNotificationEvent(
         const record = event.productionRecord;
         if (subject.roleSlug !== "procurement" || !record || record.orderId !== event.orderId
             || record.createdById !== event.orderCreatorId || record.deliveryPersonId !== event.currentDeliveryPersonId
-            || record.activeCase?.stage !== "CUT_ORDER_CREATED") return false;
+            || record.activeCase?.stage !== "CUT_ORDER_CREATED"
+            || record.activeCase?.nextTrack !== "PULLING") return false;
         const context = { kind: "record", record } as const;
         return authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.VIEW_DETAIL, context).allowed
-            && authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.CONFIRM_SUPPLIER_ORDER, context).allowed;
+            && authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.START_PULLING, context).allowed;
+    }
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING) {
+        const record = event.productionRecord;
+        if (subject.roleSlug !== "coordinator" || !record || record.orderId !== event.orderId
+            || record.createdById !== event.orderCreatorId || record.deliveryPersonId !== event.currentDeliveryPersonId
+            || record.activeCase?.stage !== "CUT_ORDER_CREATED"
+            || record.activeCase?.nextTrack !== "CUTTING") return false;
+        const context = { kind: "record", record } as const;
+        return authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.VIEW_DETAIL, context).allowed
+            && authorizeBusinessAction(subject, BUSINESS_ACTIONS.PRODUCTION.START_CUTTING, context).allowed;
     }
 
     const permissionDecision = authorizeBusinessAction(

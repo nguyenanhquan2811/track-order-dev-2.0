@@ -20,6 +20,7 @@ import {
 import { NotificationItem, TypeNotification, OrderStatus, PaymentStatus } from '@/modules/orders/types';
 import styles from './RealtimeToast.module.css';
 import { useNotifications } from '@/shared/context/NotificationContext';
+import { useLoading } from '@/shared/context/LoadingContext';
 
 interface ToastEntry {
   id: number;
@@ -87,11 +88,10 @@ function getNotificationTheme(item: NotificationItem): {
     };
   }
 
-  // Đã soạn xong / Đã có hàng / Đã nhập kho
+  // Đã soạn xong / Đã có hàng
   if (
     item.toStatus === OrderStatus.PREPARED ||
-    item.toStatus === OrderStatus.STOCK_READY ||
-    item.toStatus === OrderStatus.WAREHOUSE_RECEIVED
+    item.toStatus === OrderStatus.STOCK_READY
   ) {
     return {
       icon: <Package size={18} />,
@@ -100,13 +100,14 @@ function getNotificationTheme(item: NotificationItem): {
     };
   }
 
-  // Đang soạn / Lệnh cắt / Đã đặt NCC / Đang kéo
+  // Đang soạn / Lệnh cắt / Đang cắt / Đang kéo
   if (
     item.toStatus === OrderStatus.PREPARING ||
     item.toStatus === OrderStatus.CUT_ORDER_CREATED ||
-    item.toStatus === OrderStatus.SUPPLIER_ORDERED ||
+    item.toStatus === OrderStatus.CUTTING ||
     item.toStatus === OrderStatus.PULLING ||
-    item.eventCode === "order.production.cut_order_created"
+    item.eventCode === "order.production.cut_order_created" ||
+    item.eventCode === "order.production.cut_order_cutting"
   ) {
     return {
       icon: item.toStatus === OrderStatus.PULLING ? <Truck size={18} /> : <Package size={18} />,
@@ -388,6 +389,7 @@ export default function RealtimeToast() {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const router = useRouter();
   const { markRead } = useNotifications();
+  const { startNavigation } = useLoading();
 
   // Dismiss một toast theo id
   const dismissToast = useCallback((id: number) => {
@@ -428,6 +430,7 @@ export default function RealtimeToast() {
       }
     }
 
+    startNavigation();
     router.push(item.targetUrl);
   };
 

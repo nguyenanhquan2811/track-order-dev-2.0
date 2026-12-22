@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardDateFilter from "./DashboardDateFilter";
 
 const push = vi.hoisted(() => vi.fn());
+const startNavigation = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/shared/context/LoadingContext", () => ({ useLoading: () => ({ startNavigation }) }));
 
 type ElementProps = {
   children?: ReactElement<ElementProps> | ReactElement<ElementProps>[];
@@ -24,12 +26,16 @@ function findElements(node: ReactElement<ElementProps>, predicate: (el: ReactEle
 }
 
 describe("DashboardDateFilter", () => {
-  beforeEach(() => push.mockClear());
+  beforeEach(() => {
+    push.mockClear();
+    startNavigation.mockClear();
+  });
 
   it("keeps work=0 when switching to a preset period", () => {
     const tree = DashboardDateFilter({ defaultStartDate: "2026-12-01", defaultEndDate: "2026-12-21", defaultPeriod: "month" }) as ReactElement<ElementProps>;
     const [select] = findElements(tree, (el) => el.type === "select");
     select.props.onChange?.({ target: { value: "week" } } as ChangeEvent<HTMLSelectElement>);
+    expect(startNavigation).toHaveBeenCalledOnce();
     expect(push).toHaveBeenCalledExactlyOnceWith("/?work=0&period=week", { scroll: false });
   });
 

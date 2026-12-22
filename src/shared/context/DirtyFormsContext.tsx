@@ -13,6 +13,7 @@ export function DirtyFormsProvider({ children }: { children: ReactNode }) {
   const [dirtyFormIds, setDirtyFormIds] = useState<Set<string>>(() => new Set());
   const setFormDirty = useCallback((formId: string, dirty: boolean) => {
     setDirtyFormIds((current) => {
+      if (current.has(formId) === dirty) return current;
       const next = new Set(current);
       if (dirty) next.add(formId);
       else next.delete(formId);

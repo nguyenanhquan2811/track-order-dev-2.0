@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { getDeliveryEpodProofAction } from "@/modules/orders/actions";
+import Loading from "@/shared/components/Loading";
 import styles from "./DeliveryEpodProofPanel.module.css";
 type Proof = { recipientName: string; recipientType: string; deliveredItems: unknown; signaturePng: string; capturedAt: string; actor: { name: string } };
 export function DeliveryEpodProofPanel({ orderId }: { orderId: number }) {
@@ -42,7 +43,7 @@ export function DeliveryEpodProofPanel({ orderId }: { orderId: number }) {
   const deliveredItems = Array.isArray(proof?.deliveredItems) ? proof.deliveredItems : [];
   return (
     <section className={styles.panel} aria-label="Bằng chứng ký nhận">
-      {busy && <p className={styles.loading} role="status">Đang tải chữ ký điện tử…</p>}
+      {busy && <Loading variant="inline" size="sm" label="Đang tải chữ ký điện tử…" className={styles.loading} />}
       {message && <p className={styles.error} role="alert">{message}</p>}
       {proof && (
         <div className={styles.proof}>

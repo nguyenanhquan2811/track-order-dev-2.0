@@ -93,7 +93,7 @@ describe("Công việc của tôi", () => {
     expect(html).toContain("Không hiện SLA");
     expect(html).toContain("75 đơn phù hợp");
     expect(html).toContain("<span>Mã đơn</span><span>Mức hạn</span><span>Thông tin đơn hàng</span><span>Công việc</span>");
-    expect(html).toMatch(/>BH00042<\/a><span[^>]*>.*?Sắp đến hạn · 2 giờ<\/span><div[^>]*><strong>Lệnh cắt: LCT &lt;42&gt;<\/strong><small>Đợt: 2<\/small><\/div><div[^>]*><strong>Chứng từ &amp; nhập kho \(Kho\)<\/strong><small>Việc bộ phận<\/small><\/div>/);
+    expect(html).toMatch(/>BH00042<\/a><span[^>]*>.*?Sắp đến hạn · 2 giờ<\/span><div[^>]*><strong>Lệnh cắt: LCT &lt;42&gt;<\/strong><small>Đợt: 2<\/small><\/div><div[^>]*><strong>Chụp ảnh nhập kho \(Kho\)<\/strong><small>Việc bộ phận<\/small><\/div>/);
     expect(html.match(/data-task-trigger="action"/g)).toHaveLength(1);
     expect(html).not.toMatch(/\/orders\/production|slaDeadline|Đổi tài khoản/);
     expect(links(html).filter(url => url.pathname.startsWith("/orders")).map(url => [url.pathname, [...url.searchParams]])).toEqual([
@@ -122,8 +122,9 @@ describe("Công việc của tôi", () => {
   });
 
   it.each<[MyWorkTask, string]>([
-    ["check_stock", "Kiểm tra hàng"], ["prepare", "Xử lý soạn"], ["cut", "Lập lệnh cắt"], ["supplier", "Đặt NCC"],
-    ["pulling", "Đang kéo"], ["stock", "Nhập kho"], ["stock_ready", "Đã có hàng"],
+    ["check_stock", "Kiểm tra hàng"], ["prepare", "Xử lý soạn"], ["cut", "Lập lệnh cắt"],
+    ["start_cutting", "Bắt đầu cắt"], ["finish_cutting", "Đã cắt xong"],
+    ["pulling", "Đang kéo"], ["stock", "Xác nhận có hàng"],
     ["dispatch", "Phân công"], ["start", "Bắt đầu giao"], ["finish", "Hoàn tất giao"], ["pickup", "Bàn giao"],
   ])("names the %s action from targetTask rather than stage", async (targetTask, label) => {
     getMyWork.mockResolvedValue({ ...empty, matchedCount: 1, items: [{ ...warehouse, targetTask }] });
@@ -161,7 +162,7 @@ describe("Công việc của tôi", () => {
     expect(html).toContain('maxLength="64"');
     expect(html).toContain('name="period" value="week"');
     expect(html).toMatch(/<details class="[^"]+"><summary[^>]+>Lọc[^<]*\(2\)/);
-    expect(html).toContain('role="status">Đang lọc: Mã: bH · Chứng từ &amp; nhập kho (Kho) · Sắp đến hạn · 2 giờ');
+    expect(html).toContain('role="status">Đang lọc: Mã: bH · Chụp ảnh nhập kho (Kho) · Sắp đến hạn · 2 giờ');
     expect(html).not.toMatch(/name="(cursor|actorId)"|view=actions/);
     const urls = links(html);
     expect(urls.find(url => url.pathname === "/orders/42")?.searchParams.get("returnTo"))
@@ -231,7 +232,8 @@ describe("Công việc của tôi", () => {
 
   it("renders distinct loading and unexpected error UI", () => {
     const pending = renderToStaticMarkup(<Loading />);
-    expect(pending).toContain('role="status">Đang tải công việc…');
+    expect(pending).toContain('role="status"');
+    expect(pending).toContain("Đang tải công việc…");
     expect(pending).not.toContain("Chưa có việc");
     expect(renderToStaticMarkup(<TasksError />)).toContain(">Thử lại</button>");
   });

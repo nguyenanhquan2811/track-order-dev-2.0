@@ -5,6 +5,7 @@ import styles from "./page.module.css";
 import { updateRolePermissionsAction, unassignAllUsersFromRoleAction, deleteRoleAction } from "@/modules/roles/actions";
 import type { PermissionsByGroup, PermissionItem, RoleWithDetails } from "@/modules/roles/types";
 import { Portal } from "@/shared/components/Portal";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 // ─── Edit Permissions Modal ───────────────────────────────────────────────────
 
@@ -17,6 +18,7 @@ export function EditRoleButton({
 }) {
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
+    useLoadingScope(pending, "Đang cập nhật vai trò…");
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
 
@@ -166,6 +168,7 @@ export function EditRoleButton({
 export function DeleteRoleButton({ role }: { role: RoleWithDetails }) {
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
+    useLoadingScope(pending, "Đang cập nhật vai trò…");
     const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
     const [hasUsersError, setHasUsersError] = useState(false);
 

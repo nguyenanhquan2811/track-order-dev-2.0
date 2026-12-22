@@ -7,16 +7,18 @@ import { uploadOrderPhotosDirect } from "@/modules/orders/client/uploadOrderPhot
 import { createOrderSchema } from "@/modules/orders/schema";
 import { OrderType, OrderDelivery, PaymentStatus, PhotoType } from "@prisma/client";
 import { ORDER_DELIVERY_LABELS, ORDER_TYPE_DETAIL_LABELS, PAYMENT_LABELS } from "@/modules/orders/transitions";
-import { Camera, Upload, Loader2 } from "lucide-react";
+import { Camera, Upload } from "lucide-react";
 import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import Image from "next/image";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
+import { useLoading, useLoadingScope } from "@/shared/context/LoadingContext";
 import { compressImages } from "@/shared/utils/upload-photos-helper";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
 import { WebcamCaptureModal } from "@/shared/components/WebcamCaptureModal";
 import { isMobileCaptureDevice } from "@/shared/utils/device";
 import { CreateOrderCutOrderSection } from "./CreateOrderCutOrderSection";
+import type { ProductionTrack } from "@/modules/orders/domain/productionStateMachine";
 
 function LocalImagePreview({ file, index }: { file: File; index: number }) {
     const [previewUrl, setPreviewUrl] = useState("");
@@ -68,11 +70,14 @@ export default function CreateOrderForm({
     const [includeCutOrder, setIncludeCutOrder] = useState(false);
     const [cutOrderText, setCutOrderText] = useState("");
     const [requestedSlaText, setRequestedSlaText] = useState("");
+    const [nextTrack, setNextTrack] = useState<ProductionTrack | "">("");
     const [files, setFiles] = useState<File[]>([]);
     const mutationIdRef = useRef<string | null>(null);
 
     const [error, setError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    useLoadingScope(isSubmitting, "Đang tạo đơn…");
+    const { startNavigation } = useLoading();
     const [isOver, setIsOver] = useState(false);
     const isMobile = useIsMobile();
 
@@ -215,8 +220,13 @@ export default function CreateOrderForm({
             orderCode.trim().toUpperCase() : 'BH' + orderCode.trim();
         const name = customerName.trim().split(' ').map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
 
-        const cutOrderPayload = canCreateCutOrder && includeCutOrder
-            ? { cutOrderText, requestedSlaText }
+        if (canCreateCutOrder && includeCutOrder && !nextTrack) {
+            setError("Vui lòng chọn hướng xử lý tiếp theo cho lệnh cắt (Đang cắt hoặc Đang kéo).");
+            return;
+        }
+
+        const cutOrderPayload = canCreateCutOrder && includeCutOrder && nextTrack
+            ? { cutOrderText, requestedSlaText, nextTrack }
             : undefined;
 
         const formDataForZod = {
@@ -290,6 +300,7 @@ export default function CreateOrderForm({
             // Reset mutationIdRef
             mutationIdRef.current = null;
             // Chuyển sang trang danh sách đơn
+            startNavigation("Đang mở danh sách đơn…");
             router.push(`/orders`);
         } catch (err: unknown) {
             // Hiển thị lỗi
@@ -305,9 +316,6 @@ export default function CreateOrderForm({
         <form className={styles.form} onSubmit={handleSubmit}>
             {/* Hiển thị lỗi */}
             {error && <div className={styles.error}>{error}</div>}
-
-            {/* Hiển thị loading khi đang submit */}
-            {isSubmitting && <Loading />}
 
             {/* Số chứng từ */}
             <div className={styles.field}>
@@ -535,7 +543,7 @@ export default function CreateOrderForm({
                             }}
                         >
                             {isSubmitting ? (
-                                <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} aria-hidden="true" />
+                                <Loading variant="inline" size="md" ariaLabel="Đang tải ảnh…" />
                             ) : (
                                 <Upload size={28} aria-hidden="true" />
                             )}
@@ -572,7 +580,7 @@ export default function CreateOrderForm({
                             }}
                         >
                             {isSubmitting ? (
-                                <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} aria-hidden="true" />
+                                <Loading variant="inline" size="md" ariaLabel="Đang xử lý…" />
                             ) : (
                                 <Camera size={28} aria-hidden="true" />
                             )}
@@ -587,10 +595,15 @@ export default function CreateOrderForm({
                     enabled={includeCutOrder}
                     cutOrderText={cutOrderText}
                     requestedSlaText={requestedSlaText}
+                    nextTrack={nextTrack}
                     disabled={isSubmitting}
-                    onToggle={setIncludeCutOrder}
+                    onToggle={(enabled) => {
+                        setIncludeCutOrder(enabled);
+                        if (!enabled) setNextTrack("");
+                    }}
                     onCutOrderTextChange={setCutOrderText}
                     onRequestedSlaTextChange={setRequestedSlaText}
+                    onNextTrackChange={setNextTrack}
                 />
             )}
 

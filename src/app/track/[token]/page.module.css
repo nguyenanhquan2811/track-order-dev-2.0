@@ -172,32 +172,6 @@
   font-style: italic;
 }
 
-/* ── Loading ── */
-.loading {
-  width: 100%;
-  max-width: 640px;
-  padding: 3rem;
-  text-align: center;
-  color: var(--color-muted);
-  font-size: 0.95rem;
-}
-
-.spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--color-border);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.7s linear infinite;
-  margin: 0 auto 1rem;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ── Error card ── */
 .errorCard {
   width: 100%;

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { generateTrackingLinkCommand as generateTrackingLinkAction } from "@/modules/tracking/actions";
-import { Copy, Check, Loader2 } from "lucide-react";
+import { Copy, Check } from "lucide-react";
+import Loading from "@/shared/components/Loading";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 import {
@@ -54,10 +55,7 @@ export default function GenerateTrackingLinkButton({ orderCode, className }: Pro
                 style={className ? undefined : (copied ? buttonCopiedStyle : buttonStyle)}
             >
                 {loading ? (
-                    <>
-                        <Loader2 size={16} className="animate-spin" style={{ animation: "spin 1s linear infinite" }} />
-                        <span>Đang tạo...</span>
-                    </>
+                    <Loading variant="inline" size="sm" label="Đang tạo..." />
                 ) : copied ? (
                     <>
                         <Check size={16} />
@@ -72,12 +70,6 @@ export default function GenerateTrackingLinkButton({ orderCode, className }: Pro
             </button>
 
             <ActionFeedback value={feedback} onClose={clearFeedback} />
-            <style jsx>{`
-                @keyframes spin {
-                    from { transform: rotate(0deg); }
-                    to { transform: rotate(360deg); }
-                }
-            `}</style>
         </div>
     );
 }

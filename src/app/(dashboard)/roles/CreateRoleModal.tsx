@@ -5,6 +5,7 @@ import styles from "./page.module.css";
 import { createRoleAction } from "@/modules/roles/actions";
 import type { PermissionsByGroup, PermissionItem } from "@/modules/roles/types";
 import { Portal } from "@/shared/components/Portal";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 export function CreateRoleButton({
     groupedPermissions,
@@ -13,6 +14,7 @@ export function CreateRoleButton({
 }) {
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
+    useLoadingScope(pending, "Đang tạo vai trò…");
     const [error, setError] = useState("");
     const [success, setSuccess] = useState(false);
     

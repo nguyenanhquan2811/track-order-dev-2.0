@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { updateNotificationRulesAction } from "@/modules/notifications/settings/actions";
 import type { NotificationManagementSettingsData } from "@/modules/notifications/settings/queries";
 import { PermissionMultiSelect } from "./PermissionMultiSelect";
+import Loading from "@/shared/components/Loading";
 import styles from "./page.module.css";
 
 interface NotificationSettingsClientProps {
@@ -122,7 +123,7 @@ export function NotificationSettingsClient({ initialSettings }: NotificationSett
             {/* save button */}
             <div className={styles.saveBar}>
                 <button type="button" className={styles.saveButton} onClick={handleSave} disabled={isPending}>
-                    {isPending ? "Đang lưu..." : "Lưu cấu hình"}
+                    {isPending ? <Loading variant="inline" size="sm" label="Đang lưu..." /> : "Lưu cấu hình"}
                 </button>
                 {message && <p className={isError ? styles.errorMessage : styles.successMessage}>{message}</p>}
             </div>

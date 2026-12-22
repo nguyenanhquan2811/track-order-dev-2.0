@@ -7,6 +7,7 @@ import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 import { useOrderActionPanel, type DeliverySnapshot } from "./OrderActionPanelContext";
 import { OrderDelivery, OrderStatus } from "@prisma/client";
 import type { OrderDeliveryCapabilities } from "@/permissions/orderDeliveryCapabilities";
@@ -113,6 +114,7 @@ export function DeliveryActions(props: DeliveryActionsProps) {
   const [dirtyFields, setDirtyFields] = useState<DeliveryDirtyFields>(CLEAN_FIELDS);
   const [conflict, setConflict] = useState<DeliverySnapshot | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLoadingScope(isSubmitting, "Đang lưu điều phối…");
   const { feedback, setFeedback, clearFeedback } = useFeedback();
   const lastServerSnapshot = useRef(initialSnapshot);
   const isDirty = Object.values(dirtyFields).some(Boolean);

@@ -147,13 +147,12 @@ export const BUSINESS_ACTIONS = {
     VIEW_DETAIL: "production.detail.view",
     MARK_NO_STOCK: "production.mark_no_stock",
     CREATE_CUT_ORDER: "production.create_cut_order",
-    VIEW_SUPPLIERS: "production.suppliers.view",
-    CREATE_SUPPLIER: "production.supplier.create",
-    CONFIRM_SUPPLIER_ORDER: "production.supplier_order.confirm",
+    SWITCH_TRACK: "production.track.switch",
+    START_CUTTING: "production.cutting.start",
+    FINISH_CUTTING: "production.cutting.finish",
     START_PULLING: "production.pulling.start",
     UPLOAD_RECEIPT: "production.receipt.upload",
     CONFIRM_WAREHOUSE_RECEIPT: "production.receipt.confirm",
-    CONFIRM_STOCK_READY: "production.stock_ready.confirm",
   },
 } as const;
 
@@ -278,29 +277,28 @@ export interface NotificationEventContext {
   requiredPermissions: readonly string[];
 }
 
+export type ProductionTrack = "CUTTING" | "PULLING";
 export type ProductionStage =
   | "AWAITING_CUT_ORDER"
   | "CUT_ORDER_CREATED"
-  | "SUPPLIER_ORDERED"
+  | "CUTTING"
   | "PULLING"
-  | "WAREHOUSE_RECEIVED"
   | "STOCK_READY";
 export type ProductionOrderStatus =
   | "CREATED"
   | "NO_STOCK"
   | "CUT_ORDER_CREATED"
-  | "SUPPLIER_ORDERED"
+  | "CUTTING"
   | "PULLING"
-  | "WAREHOUSE_RECEIVED"
   | "STOCK_READY"
   | "PREPARING"
   | "PREPARED"
   | "CANCELLED"
   | "DELIVERING"
   | "DELIVERED";
-export interface ProductionCaseContext { id: string; orderId: number; cycle: number; stage: ProductionStage; closedAt: null; }
+export interface ProductionCaseContext { id: string; orderId: number; cycle: number; stage: ProductionStage; nextTrack: ProductionTrack | null; closedAt: null; }
 export interface ProductionRecordContext { orderId: number; createdById: number; deliveryPersonId: number | null; orderStatus: ProductionOrderStatus; activeCase: ProductionCaseContext | null; }
-export type ProductionActionContext = { kind: "queue" | "supplier_catalog" } | { kind: "record"; record: ProductionRecordContext };
+export type ProductionActionContext = { kind: "queue" } | { kind: "record"; record: ProductionRecordContext };
 
 /**
  * Nhóm action cần `OrderAuthorizationContext` vì quyết định phụ thuộc một order

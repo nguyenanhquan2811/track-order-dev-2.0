@@ -4,6 +4,18 @@ import { describe, expect, it, vi } from "vitest";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { OrderDetailView } from "./OrderDetailView";
 
+const reactMocks = vi.hoisted(() => ({ forceCutOrderOpen: false }));
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return {
+    ...actual,
+    useState: (initial: unknown) =>
+      reactMocks.forceCutOrderOpen && initial === false
+        ? [true, vi.fn()]
+        : actual.useState(initial),
+  };
+});
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/modules/orders/actions", () => ({ getDeliveryEpodProofAction: vi.fn() }));
 vi.mock("@/shared/components/order/OrderPhotos", () => ({ ViewImageMulti: () => null }));
@@ -41,12 +53,12 @@ const ctx = {
     AFTER_DELIVERY: [],
     RECEIPT: [],
     CONFIRM_RECEIPT_PAYMENT: [],
+    WAREHOUSE_RECEIPT: [],
   },
   canEditBasic: true,
   isAssignedDriver: false,
   tasks: [],
   productionDetail: null,
-  productionPresentation: { logLabels: {} },
 } as unknown as Extract<OrderDetailContextResult, { found: true; access: "full" }>;
 
 describe("OrderDetailView task return context", () => {
@@ -73,7 +85,6 @@ describe("OrderDetailView task return context", () => {
   it.each([
     OrderStatus.CREATED,
     OrderStatus.PREPARING,
-    OrderStatus.WAREHOUSE_RECEIVED,
     OrderStatus.STOCK_READY,
   ])("shows the assigned driver instead of Điều phối for %s", (status) => {
     const withDriver = {
@@ -94,7 +105,6 @@ describe("OrderDetailView task return context", () => {
   });
 
   it.each([
-    { status: OrderStatus.WAREHOUSE_RECEIVED, deliveryPerson: null },
     { status: OrderStatus.STOCK_READY, deliveryPerson: null },
     { status: OrderStatus.STOCK_READY, deliveryPerson: { id: 9, name: "   ", phone_number: "0900000009" } },
   ])("falls back to Điều phối when unassigned or blank driver for $status", ({ status, deliveryPerson }) => {
@@ -114,7 +124,7 @@ describe("OrderDetailView task return context", () => {
   });
 
   it("keeps non-coordinator production roles when a driver is already assigned", () => {
-    const withDriverAndStage = (status: OrderStatus, stage: string, expected: string) => {
+    const withDriverAndStage = (status: OrderStatus, stage: string, expected: string, nextTrack?: "CUTTING" | "PULLING") => {
       const target = {
         ...ctx,
         order: {
@@ -123,7 +133,7 @@ describe("OrderDetailView task return context", () => {
           deliveryPersonId: 9,
           deliveryPerson: { id: 9, name: "Nguyễn Văn Giao", phone_number: "0900000009" },
         },
-        productionDetail: { stage, case: null },
+        productionDetail: { stage, nextTrack: nextTrack ?? null, case: null },
       } as unknown as typeof ctx;
       const html = renderToStaticMarkup(<OrderDetailView ctx={target} />);
       const responsibleBlock = html.slice(html.indexOf('aria-label="Phụ trách bước tiếp theo"'), html.indexOf("Loại đơn"));
@@ -132,29 +142,194 @@ describe("OrderDetailView task return context", () => {
       expect(responsibleBlock).not.toContain("Người giao hàng");
     };
 
-    withDriverAndStage(OrderStatus.CUT_ORDER_CREATED, "CUT_ORDER_CREATED", "Thu mua");
+    withDriverAndStage(OrderStatus.CUT_ORDER_CREATED, "CUT_ORDER_CREATED", "Thu mua", "PULLING");
+    withDriverAndStage(OrderStatus.CUT_ORDER_CREATED, "CUT_ORDER_CREATED", "Điều phối", "CUTTING");
+    withDriverAndStage(OrderStatus.CUTTING, "CUTTING", "Điều phối");
     withDriverAndStage(OrderStatus.PULLING, "PULLING", "Kho");
     withDriverAndStage(OrderStatus.NO_STOCK, "AWAITING_CUT_ORDER", "Sales fixture");
   });
 
-  it("shows warehouse receipt photos inside order detail only when available", () => {
+  it("places created timestamp right under customer and before next responsibility", () => {
+    const html = renderToStaticMarkup(<OrderDetailView ctx={ctx} />);
+    const customerIdx = html.indexOf("Khách kiểm thử");
+    const createdIdx = html.indexOf("Tạo lúc ");
+    const responsibleIdx = html.indexOf('aria-label="Phụ trách bước tiếp theo"');
+    const orderTypeIdx = html.indexOf("Loại đơn");
+
+    expect(customerIdx).toBeGreaterThan(-1);
+    expect(createdIdx).toBeGreaterThan(customerIdx);
+    expect(responsibleIdx).toBeGreaterThan(createdIdx);
+    expect(orderTypeIdx).toBeGreaterThan(responsibleIdx);
+    expect(html).toContain("bởi Sales fixture");
+  });
+
+  it("shows full closed cutting order info and warehouse receipt photos after leaving production", () => {
+    const createdAt = new Date("2026-12-23T00:34:00.000Z");
+    const pullingAt = new Date("2026-12-23T00:50:00.000Z");
+    const stockReadyAt = new Date("2026-12-23T01:20:00.000Z");
+    const closedAt = new Date("2026-12-23T01:30:00.000Z");
+    const oldCycleLogAt = new Date("2026-12-22T20:00:00.000Z");
+
+    const passedCutBranch = {
+      ...ctx,
+      deliveryReadOnly: false,
+      productionDetail: null,
+      order: {
+        ...ctx.order,
+        orderStatus: OrderStatus.PREPARED,
+        latestProductionCase: {
+          cycle: 2,
+          stage: "STOCK_READY",
+          nextTrack: "PULLING",
+          cutOrderText: "C150-65x86\nSố lượng: 2 cuộn",
+          requestedSlaText: "Trước 9h sáng",
+          createdAt,
+          updatedAt: closedAt,
+          closedAt,
+        },
+        statusLogs: [
+          {
+            id: 4,
+            fromStatus: OrderStatus.PULLING,
+            toStatus: OrderStatus.STOCK_READY,
+            createdAt: stockReadyAt,
+            changedBy: { id: 15, name: "Warehouse Demo" },
+          },
+          {
+            id: 3,
+            fromStatus: OrderStatus.CUT_ORDER_CREATED,
+            toStatus: OrderStatus.PULLING,
+            createdAt: pullingAt,
+            changedBy: { id: 14, name: "Procurement Demo" },
+          },
+          {
+            id: 2,
+            fromStatus: OrderStatus.NO_STOCK,
+            toStatus: OrderStatus.CUT_ORDER_CREATED,
+            createdAt,
+            changedBy: { id: 11, name: "Sales Demo" },
+          },
+          {
+            id: 1,
+            fromStatus: OrderStatus.NO_STOCK,
+            toStatus: OrderStatus.CUT_ORDER_CREATED,
+            createdAt: oldCycleLogAt,
+            changedBy: { id: 99, name: "Old Cycle User" },
+          },
+        ],
+      },
+      photosByType: {
+        ...ctx.photosByType,
+        WAREHOUSE_RECEIPT: [
+          {
+            id: 91,
+            filePath: "orders/42/WAREHOUSE_RECEIPT/1.jpg",
+            thumbnailPath: "orders/42/WAREHOUSE_RECEIPT/1.jpg.thumb",
+            canDelete: false,
+          },
+        ],
+      },
+    } as unknown as typeof ctx;
+
+    const collapsedHtml = renderToStaticMarkup(<OrderDetailView ctx={passedCutBranch} />);
+    expect(collapsedHtml).toContain('aria-label="Thông tin lệnh cắt"');
+    expect(collapsedHtml).toContain('aria-expanded="false"');
+    expect(collapsedHtml).toContain("Đã hoàn tất");
+    expect(collapsedHtml).not.toContain('id="cut-order-body-42"');
+    expect(collapsedHtml).not.toContain("C150-65x86");
+    // Next responsibility must reflect PREPARED, not the closed production case.
+    const responsibleBlock = collapsedHtml.slice(
+      collapsedHtml.indexOf('aria-label="Phụ trách bước tiếp theo"'),
+      collapsedHtml.indexOf("Loại đơn"),
+    );
+    expect(responsibleBlock).toContain("Bàn giao hoặc giao hàng");
+    expect(responsibleBlock).not.toContain("Bắt đầu soạn");
+
+    reactMocks.forceCutOrderOpen = true;
+    let html = "";
+    try {
+      html = renderToStaticMarkup(<OrderDetailView ctx={passedCutBranch} />);
+    } finally {
+      reactMocks.forceCutOrderOpen = false;
+    }
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('aria-controls="cut-order-body-42"');
+    expect(html).toContain("Đã hoàn tất");
+    expect(html).toContain("C150-65x86\nSố lượng: 2 cuộn");
+    expect(html).toContain("Trước 9h sáng");
+    expect(html).toContain("Không thay hạn giao gốc");
+    expect(html).toContain("Đang kéo");
+    expect(html).toContain("Đợt 2");
+    expect(html).toContain("Sales Demo");
+    expect(html).toContain("Procurement Demo");
+    expect(html).toContain("Warehouse Demo");
+    expect(html).not.toContain("Old Cycle User");
+    expect(html).toContain("Ảnh nhập kho");
+    expect(html).toContain("1 ảnh");
+    // Warehouse receipt photos should appear once, inside the cutting order section.
+    expect(html.match(/Ảnh nhập kho/g)).toHaveLength(1);
+    expect(html.indexOf("Thông tin lệnh cắt")).toBeLessThan(html.indexOf("Ảnh nhập kho"));
+  });
+
+  it("renders server-supplied latestProductionCase and hides ePOD when deliveryReadOnly is true", () => {
+    const readOnly = {
+      ...ctx,
+      deliveryReadOnly: true,
+      order: {
+        ...ctx.order,
+        orderDelivery: OrderDelivery.DELIVERY,
+        orderStatus: OrderStatus.DELIVERED,
+        latestProductionCase: {
+          cycle: 1,
+          stage: "STOCK_READY",
+          nextTrack: "CUTTING",
+          cutOrderText: "READ ONLY CUT ORDER",
+          requestedSlaText: "Trước 9h",
+          createdAt: new Date("2026-12-23T00:34:00.000Z"),
+          updatedAt: new Date("2026-12-23T01:30:00.000Z"),
+          closedAt: new Date("2026-12-23T01:30:00.000Z"),
+        },
+      },
+    } as unknown as typeof ctx;
+
+    reactMocks.forceCutOrderOpen = true;
+    let html = "";
+    try {
+      html = renderToStaticMarkup(<OrderDetailView ctx={readOnly} />);
+    } finally {
+      reactMocks.forceCutOrderOpen = false;
+    }
+    expect(html).toContain("Thông tin lệnh cắt");
+    expect(html).toContain("READ ONLY CUT ORDER");
+    expect(html).not.toContain("Bằng chứng ký nhận");
+
+    const withheld = {
+      ...readOnly,
+      order: { ...readOnly.order, latestProductionCase: null },
+    } as unknown as typeof ctx;
+    const withheldHtml = renderToStaticMarkup(<OrderDetailView ctx={withheld} />);
+    expect(withheldHtml).not.toContain("Thông tin lệnh cắt");
+  });
+
+  it("shows unified WAREHOUSE_RECEIPT photos inside order detail only when available", () => {
     expect(renderToStaticMarkup(<OrderDetailView ctx={ctx} />)).not.toContain("Ảnh nhập kho");
 
     const withReceipts = {
       ...ctx,
-      warehouseReceipts: [
-        {
-          evidenceId: "11111111-1111-4111-8111-111111111111",
-          kind: "GOODS",
-          cycle: 1,
-          consumedAt: "2026-12-20T08:30:00.000Z",
-          viewUrl: "https://signed.example/goods",
-        },
-      ],
+      photosByType: {
+        ...ctx.photosByType,
+        WAREHOUSE_RECEIPT: [
+          {
+            id: 91,
+            filePath: "orders/42/WAREHOUSE_RECEIPT/1.jpg",
+            thumbnailPath: "orders/42/WAREHOUSE_RECEIPT/1.jpg.thumb",
+            canDelete: true,
+          },
+        ],
+      },
     } as typeof ctx;
     const html = renderToStaticMarkup(<OrderDetailView ctx={withReceipts} />);
     expect(html).toContain("Ảnh nhập kho");
-    expect(html).toContain("Hàng hóa: 1 · Phiếu giao: 0");
-    expect(html).toContain("Ảnh hàng hóa");
+    expect(html).toContain("1 ảnh");
   });
 });

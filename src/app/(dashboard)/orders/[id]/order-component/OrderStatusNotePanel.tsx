@@ -40,7 +40,7 @@ export function DeleteOrderPanel({ order }: { order: FoundContext["order"] }) {
       <div className={`${styles.flag} ${styles.flagDanger}`}>
         <strong>Vùng nguy hiểm · Xóa vĩnh viễn đơn {order.orderCode}</strong>
         <p>
-          Không thể xóa nếu đơn đã phát sinh thanh toán, ảnh, rà soát hoặc yêu cầu NCC.
+          Không thể xóa nếu đơn đã phát sinh thanh toán, ảnh, rà soát hoặc lệnh cắt.
         </p>
       </div>
       <div>
@@ -69,7 +69,7 @@ export function StatusNotePanel({
   const guidance = (() => {
     if (task.id === "prepare") {
       if (orderStatus === OrderStatus.STOCK_READY) {
-        return "Chuyển sang Đang soạn và đóng đợt cắt hiện tại.";
+        return "Chuyển sang Đang soạn.";
       }
       return orderStatus === OrderStatus.CREATED
         ? "Chuyển sang Đang soạn."
@@ -87,7 +87,7 @@ export function StatusNotePanel({
     if (task.id === "missing") {
       return task.missingSource === "production_mark_no_stock"
         ? "Báo Sales tạo đơn lập lệnh cắt."
-        : "Chuyển sang Chưa có hàng (mở đợt cắt mới khi lập lệnh).";
+        : "Chuyển sang Chưa có hàng.";
     }
     return "";
   })();

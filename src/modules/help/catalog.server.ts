@@ -94,7 +94,7 @@ export const HELP_ARTICLES: readonly Article[] = [
         title: "Các trạng thái trên đơn",
         paragraphs: [
           "**Đã tạo**: đơn mới được ghi nhận, chờ kiểm tra hàng hoặc bắt đầu soạn.",
-          "**Chưa có hàng → Lệnh cắt → Đã đặt NCC → Đang kéo → Đã nhập kho → Đã có hàng**: luồng trạng thái đơn hàng chính thức cho đơn thiếu hàng. Ở bước **Đã nhập kho**, Kho cần tải tối thiểu 1 ảnh chứng từ để hệ thống thông báo cho Điều phối xác nhận **Đã có hàng**.",
+          "**Chưa có hàng → Lệnh cắt → Đang cắt / Đang kéo → Đã có hàng**: luồng trạng thái đơn hàng chính thức cho đơn thiếu hàng. Khi lập lệnh cắt, Sales chọn hướng tiếp theo là **Đang cắt** (báo Điều phối) hoặc **Đang kéo** (báo Thu mua). Sales vẫn có thể đổi hướng qua lại trong phần Actions khi đơn còn ở **Lệnh cắt**, **Đang cắt** hoặc **Đang kéo**. Ở nhánh **Đang kéo**, Thu mua xác nhận đã đặt NCC để chuyển sang **Đang kéo**, rồi Kho chụp ít nhất 1 ảnh nhập kho để chuyển thẳng sang **Đã có hàng**.",
           "**Đang soạn**: Điều phối bấm **Bắt đầu soạn** từ **Đã tạo** hoặc **Đã có hàng** (đồng thời đóng hồ sơ đợt cắt đang mở).",
           "**Đã soạn**: đã chuẩn bị xong, sẵn sàng giao nhận (vẫn có đường lùi dự phòng về **Chưa có hàng** để mở đợt lệnh cắt tiếp theo nếu phát hiện thiếu).",
           "**Đang giao**: tài xế được chỉ định đang vận chuyển hàng.",

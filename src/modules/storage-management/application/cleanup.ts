@@ -1,6 +1,5 @@
 import "server-only";
 import { invalidateDashboardCache } from "@/modules/orders/server/dashboardCache";
-import { sweepProductionReceiptOrphans } from "@/modules/orders/application/commands/production/receipt/cleanup";
 
 import { randomUUID } from "node:crypto";
 import {
@@ -575,17 +574,6 @@ export async function runStorageMaintenance(
     const run = await createDailyCleanupRun(metrics, startedAt);
     if (run) runIds.add(run.id);
     if (autoCleanupEnabled) processed += await processAvailableItems(deadlineAt, workerId, runIds);
-    // Separate opt-in so an unapplied C1 migration or bucket can't break the old worker.
-    // Keep existing order cleanup priority, cron authentication and kill switch.
-    let receiptOrphans: Awaited<ReturnType<typeof sweepProductionReceiptOrphans>> | { unavailable: true } | undefined;
-    if (autoCleanupEnabled && process.env.PRODUCTION_RECEIPT_CLEANUP_ENABLED === "true") {
-      try {
-        receiptOrphans = await sweepProductionReceiptOrphans(deadlineAt);
-      } catch (error) {
-        receiptOrphans = { unavailable: true };
-        logger.error("Production receipt sweep unavailable", { errorType: error instanceof Error ? error.name : "UnknownError" });
-      }
-    }
     if (processed > 0) metrics = await measureStorageMetrics(new Date());
     await finalizeCleanupRuns(metrics, new Date());
     // Include resumed runs even if their work has brought usage below 90%.
@@ -623,7 +611,6 @@ export async function runStorageMaintenance(
       databaseBytes: metrics.databaseBytes.toString(),
       storageBytes: metrics.storageBytes.toString(),
       autoCleanupEnabled,
-      ...(receiptOrphans ? { receiptOrphans } : {}),
     };
   } catch (error) {
     await prisma.storageManagementState.upsert({

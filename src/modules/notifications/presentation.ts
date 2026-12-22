@@ -1,5 +1,5 @@
 import { OrderStatus } from "@prisma/client";
-import { isHardProductionAudience, NOTIFICATION_EVENT_CATALOG, NOTIFICATION_EVENT_CODES } from "./catalog";
+import { NOTIFICATION_EVENT_CATALOG, NOTIFICATION_EVENT_CODES } from "./catalog";
 import type { NotificationEventSnapshot, NotificationPresentation } from "./types";
 import { PERMISSIONS } from "@/permissions/registry";
 import { PAYMENT_LABELS, STATUS_LABELS } from "@/modules/orders/transitions";
@@ -154,9 +154,10 @@ function buildRichDescription(
 
         // thay đổi trạng thái đơn hàng
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED:
-        case NOTIFICATION_EVENT_CODES.ORDER_STATUS_SUPPLIER_ORDERED:
+        case NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED:
+        case NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING:
+        case NOTIFICATION_EVENT_CODES.ORDER_STATUS_CUTTING:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_PULLING:
-        case NOTIFICATION_EVENT_CODES.ORDER_STATUS_WAREHOUSE_RECEIVED:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_STOCK_READY:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARING:
         case NOTIFICATION_EVENT_CODES.ORDER_STATUS_PREPARED:
@@ -167,7 +168,11 @@ function buildRichDescription(
                 actorName,
                 statusFrom,
                 statusTo,
-                "cập nhật trạng thái",
+                eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED
+                    ? "chuyển lệnh cắt chờ kéo hàng"
+                    : eventCode === NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CUTTING
+                        ? "chuyển lệnh cắt chờ cắt"
+                        : "cập nhật trạng thái",
             );
             description = appendOperationalNote(summary, snapshot.changeNote);
             break;
@@ -270,7 +275,7 @@ export function buildNotificationPresentation(
     const catalogLabel = catalogItem?.label ?? FALLBACK_LABEL;
     const presentationLabel = buildPresentationLabel(eventCode, snapshot, catalogLabel);
     const orderCode = snapshot.orderCode || "Đơn hàng";
-    if (isHardProductionAudience(eventCode)) {
+    if (eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK) {
         return {
             title: truncateNotificationText(orderCode, NOTIFICATION_TITLE_MAX_CODE_POINTS),
             label: presentationLabel,

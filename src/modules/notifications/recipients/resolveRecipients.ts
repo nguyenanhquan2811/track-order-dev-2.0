@@ -35,8 +35,10 @@ export async function resolveNotificationRecipients(
     const roleFilter: Prisma.RoleWhereInput = event.eventCode === E.ORDER_STATUS_NO_STOCK
         ? { slug: "sales" }
         : event.eventCode === E.ORDER_PRODUCTION_CUT_ORDER_CREATED
-            ? { slug: "procurement", rolePermissions: { some: { permission: { code: PERMISSIONS.PRODUCTION.VIEW } } } }
-            : { rolePermissions: { some: { permission: { code: { in: permissionCodes } } } } };
+            ? { slug: "procurement", rolePermissions: { some: { permission: { code: PERMISSIONS.PRODUCTION.START_PULLING } } } }
+            : event.eventCode === E.ORDER_PRODUCTION_CUT_ORDER_CUTTING
+                ? { slug: "coordinator", rolePermissions: { some: { permission: { code: PERMISSIONS.PRODUCTION.START_CUTTING } } } }
+                : { rolePermissions: { some: { permission: { code: { in: permissionCodes } } } } };
 
     // 2. Lấy candidate bằng một query set-based; audience scope được đánh giá bằng
     // authorization kernel dùng chung để không nhân bản logic ALL/RELATED/UNASSIGNED.

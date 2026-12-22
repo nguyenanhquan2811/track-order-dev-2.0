@@ -30,8 +30,8 @@ export default async function OrderEditPage({
     return <NotFound href={detailHref} />;
   }
 
-  const { order, productionPresentation } = ctx;
-  const statusLabel = productionPresentation.statusLabel ?? STATUS_LABELS[order.orderStatus];
+  const { order } = ctx;
+  const statusLabel = STATUS_LABELS[order.orderStatus];
 
   return (
     <div className={styles.shell}>

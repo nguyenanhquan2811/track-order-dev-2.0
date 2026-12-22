@@ -10,6 +10,7 @@ import {
 import { ViewImageMulti, type OrderPhotoView } from "@/shared/components/order/OrderPhotos";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
 import styles from "./PaymentOperations.module.css";
 
@@ -156,6 +157,7 @@ export function PaymentOperations({
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLoadingScope(isSubmitting, "Đang xử lý thanh toán…");
   const { feedback, setFeedback, clearFeedback } = useFeedback();
   const intent = data.intent;
   const selectedTotal = useMemo(() => intent?.transactions

@@ -69,4 +69,111 @@ describe("scoped order detail before and after claiming", () => {
     ] } }));
     expect(mocks.sign).not.toHaveBeenCalled();
   });
+
+  it("returns latestProductionCase for full detail viewers even after the case is closed, while keeping active fields null", async () => {
+    const createdAt = new Date("2026-12-23T00:34:00.000Z");
+    const closedAt = new Date("2026-12-23T01:30:00.000Z");
+    const closedCase = {
+      cycle: 1,
+      stage: "STOCK_READY",
+      nextTrack: "PULLING",
+      cutOrderText: "C150-65x86 - 2R",
+      requestedSlaText: "Trước 9h sáng",
+      createdAt,
+      updatedAt: closedAt,
+      closedAt,
+    };
+    const manager = { ...driver, roleSlug: "coordinator", permissions: [...driver.permissions, P.ORDER.VIEW_ENTIRE, P.ORDER.VIEW_DETAIL] };
+    mocks.findFirst.mockResolvedValue({ ...order, productionCases: [closedCase] });
+    const managerResult = await getOrderByIdScoped(manager, 42);
+    expect(managerResult).toMatchObject({
+      success: true,
+      data: {
+        activeProductionStage: null,
+        activeProductionNextTrack: null,
+        latestProductionCase: closedCase,
+      },
+    });
+
+    // Unassigned driver with pre-claim DELIVERY_DETAIL_VIEW only must not receive cut order content.
+    mocks.findFirst.mockResolvedValue({ ...order, productionCases: [closedCase] });
+    const preClaimResult = await getOrderByIdScoped(driver, 42);
+    expect(preClaimResult).toMatchObject({
+      success: true,
+      data: {
+        activeProductionStage: null,
+        activeProductionNextTrack: null,
+        latestProductionCase: null,
+      },
+    });
+  });
+
+  it("allows any active actor with order:view:detail to read any order including latestProductionCase without widening other scopes", async () => {
+    const prodCase = {
+      cycle: 1,
+      stage: "PULLING",
+      nextTrack: "PULLING",
+      cutOrderText: "C150-65x86 - 2R",
+      requestedSlaText: "Trước 9h sáng",
+      createdAt: new Date("2026-12-23T00:34:00.000Z"),
+      updatedAt: new Date("2026-12-23T01:30:00.000Z"),
+      closedAt: null,
+    };
+    type FixtureRow = Omit<typeof order, "deliveryPersonId" | "orderStatus" | "productionCases"> & {
+      deliveryPersonId: number | null;
+      orderStatus: OrderStatus;
+      productionCases: (typeof prodCase)[];
+    };
+    const cases: Array<{ label: string; actor: Actor; row: FixtureRow }> = [
+      {
+        label: "reassigned delivery driver",
+        actor: { ...driver, permissions: [...driver.permissions, P.ORDER.VIEW_DETAIL] },
+        row: { ...order, deliveryPersonId: 9, productionCases: [prodCase] },
+      },
+      {
+        label: "delivery driver on unassigned delivered order",
+        actor: { ...driver, permissions: [...driver.permissions, P.ORDER.VIEW_DETAIL] },
+        row: { ...order, deliveryPersonId: null, orderStatus: OrderStatus.DELIVERED, productionCases: [prodCase] },
+      },
+      {
+        label: "sales viewing another creator's order",
+        actor: { ...driver, roleSlug: "sales", permissions: [P.ORDER.VIEW, P.ORDER.CREATE, P.ORDER.VIEW_DETAIL] },
+        row: { ...order, createdById: 99, deliveryPersonId: 8, productionCases: [prodCase] },
+      },
+      {
+        label: "warehouse without VIEW_ENTIRE",
+        actor: { ...driver, roleSlug: "warehouse", permissions: [P.ORDER.VIEW, P.ORDER.VIEW_DETAIL, P.PRODUCTION.VIEW] },
+        row: { ...order, createdById: 99, deliveryPersonId: 8, productionCases: [prodCase] },
+      },
+      {
+        label: "procurement without VIEW_ENTIRE",
+        actor: { ...driver, roleSlug: "procurement", permissions: [P.ORDER.VIEW, P.ORDER.VIEW_DETAIL, P.PRODUCTION.VIEW] },
+        row: { ...order, createdById: 99, deliveryPersonId: 8, productionCases: [prodCase] },
+      },
+    ];
+
+    for (const entry of cases) {
+      mocks.findFirst.mockResolvedValueOnce(entry.row);
+      const result = await getOrderByIdScoped(entry.actor, 42);
+      expect(result, entry.label).toMatchObject({
+        success: true,
+        data: { latestProductionCase: prodCase },
+      });
+      expect(mocks.findFirst, entry.label).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: { AND: [{ id: 42 }, {}] } }),
+      );
+    }
+    expect(mocks.sign).toHaveBeenCalledTimes(cases.length);
+  });
+
+  it("keeps inactive and anonymous actors with order:view:detail denied", async () => {
+    mocks.findFirst.mockResolvedValue(order);
+    await expect(
+      getOrderByIdScoped({ ...driver, isActive: false, permissions: [P.ORDER.VIEW_DETAIL] }, 42),
+    ).resolves.toMatchObject({ success: false });
+    await expect(
+      getOrderByIdScoped({ ...driver, id: 0, permissions: [P.ORDER.VIEW_DETAIL] }, 42),
+    ).resolves.toMatchObject({ success: false });
+    expect(mocks.sign).not.toHaveBeenCalled();
+  });
 });

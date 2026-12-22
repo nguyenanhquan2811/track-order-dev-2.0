@@ -11,6 +11,7 @@ import styles from "@/shared/components/order/orderDetail.module.css";
 import { useDirtyGuard } from "@/shared/hooks/useDirtyGuard";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 import { useOrderActionPanel } from "./OrderActionPanelContext";
 
 interface LegacyPaymentActionsProps {
@@ -44,6 +45,7 @@ export function LegacyPaymentActions({
   const [approvalNote, setApprovalNote] = useState("");
   const [conflict, setConflict] = useState<PaymentStatus | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLoadingScope(isSubmitting, "Đang lưu thanh toán…");
   const { feedback, setFeedback, clearFeedback } = useFeedback();
   const lastServerSnapshot = useRef(currentPaymentStatus);
   const isDirty = paymentStatus !== acknowledged || approvalNote.trim().length > 0;

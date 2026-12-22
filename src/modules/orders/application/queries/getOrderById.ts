@@ -5,6 +5,7 @@ import { buildOrderVisibilityWhere } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
 import { signPhotoPaths } from "../../server/photoUrls";
 import { orderErrors, orderResult } from "../../domain/types";
+import type { ProductionStage, ProductionTrack } from "../../domain/productionStateMachine";
 import { runOrderOperation } from "../runOrderOperation";
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
@@ -16,19 +17,22 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
       return orderResult.failure(orderErrors.invalidInput());
     }
     const detailScope = buildOrderVisibilityWhere(actor, "detail");
+    const canReadAnyDetail = actor.id !== 0 && actor.isActive && actor.permissions.includes(PERMISSIONS.ORDER.VIEW_DETAIL);
     const canUseDeliveryDetail = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DETAIL_VIEW, {
       createdById: actor.id,
       deliveryPersonId: actor.id,
     }).allowed;
     // Full detail scope compiles to {}. Prisma drops {} inside OR instead of
     // treating it as a match-all branch, which would narrow managers to the delivery queue.
-    const visibleOrders = canUseDeliveryDetail && Object.keys(detailScope).length > 0 ? {
-      OR: [
-        detailScope,
-        { deliveryPersonId: actor.id },
-        { deliveryPersonId: null, orderStatus: { notIn: ["DELIVERED", "CANCELLED", "DELIVERING"] } },
-      ],
-    } : detailScope;
+    const visibleOrders = canReadAnyDetail
+      ? {}
+      : canUseDeliveryDetail && Object.keys(detailScope).length > 0 ? {
+          OR: [
+            detailScope,
+            { deliveryPersonId: actor.id },
+            { deliveryPersonId: null, orderStatus: { notIn: ["DELIVERED", "CANCELLED", "DELIVERING"] } },
+          ],
+        } : detailScope;
     const order = await prisma.order.findFirst({
     where: {
       AND: [{ id: orderId }, visibleOrders],
@@ -54,9 +58,18 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
       },
       photos: { orderBy: { createdAt: "asc" } },
       productionCases: {
-        where: { closedAt: null },
+        orderBy: { cycle: "desc" },
         take: 1,
-        select: { stage: true },
+        select: {
+          cycle: true,
+          stage: true,
+          nextTrack: true,
+          cutOrderText: true,
+          requestedSlaText: true,
+          createdAt: true,
+          updatedAt: true,
+          closedAt: true,
+        },
       },
     },
   });
@@ -64,17 +77,32 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     const detailAccess = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, order).allowed;
     const deliveryReadAccess = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_DETAIL_VIEW, order).allowed &&
       (order.deliveryPersonId !== null || !["DELIVERED", "CANCELLED", "DELIVERING"].includes(order.orderStatus));
-    if (!detailAccess && !deliveryReadAccess) {
+    if (!detailAccess && !deliveryReadAccess && !canReadAnyDetail) {
       return orderResult.failure(orderErrors.notFound());
     }
     const photos = await signPhotoPaths(order.photos);
     if (!photos.success) return photos;
     const { productionCases, ...orderWithoutCases } = order;
+    const latestCase = productionCases[0] ?? null;
+    const activeCase = latestCase && (latestCase.closedAt ?? null) === null ? latestCase : null;
     return orderResult.success(
       {
         ...orderWithoutCases,
         photos: photos.data,
-        activeProductionStage: productionCases[0]?.stage ?? null,
+        activeProductionStage: activeCase?.stage ?? null,
+        activeProductionNextTrack: (activeCase?.nextTrack as ProductionTrack | null) ?? null,
+        latestProductionCase: (detailAccess || canReadAnyDetail) && latestCase
+          ? {
+              cycle: latestCase.cycle,
+              stage: latestCase.stage as ProductionStage,
+              nextTrack: (latestCase.nextTrack as ProductionTrack | null) ?? null,
+              cutOrderText: latestCase.cutOrderText ?? null,
+              requestedSlaText: latestCase.requestedSlaText ?? null,
+              createdAt: latestCase.createdAt,
+              updatedAt: latestCase.updatedAt,
+              closedAt: latestCase.closedAt ?? null,
+            }
+          : null,
       },
       "Tải chi tiết đơn hàng thành công.",
     );

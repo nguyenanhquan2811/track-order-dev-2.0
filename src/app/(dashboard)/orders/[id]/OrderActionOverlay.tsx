@@ -44,7 +44,8 @@ export function OrderActionOverlay({
       (child): child is HTMLElement =>
         child instanceof HTMLElement &&
         child !== element &&
-        !child.hasAttribute("data-floating-action-group"),
+        !child.hasAttribute("data-floating-action-group") &&
+        !child.hasAttribute("data-loading-overlay"),
     );
     const inertStates = background.map((child) => child.inert);
     background.forEach((child) => { child.inert = true; });

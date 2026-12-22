@@ -150,17 +150,15 @@ export async function createOrderCommand(input: unknown) {
               {
                 orderId: order.id,
                 stage: "CUT_ORDER_CREATED",
+                nextTrack: parsed.cutOrder.nextTrack,
                 cutOrderText: parsed.cutOrder.cutOrderText,
                 requestedSlaText: parsed.cutOrder.requestedSlaText,
               },
-              {
-                actorId: actor.id,
-                action: "CREATE_CUT_ORDER",
-                fromStage: null,
-                toStage: "CUT_ORDER_CREATED",
-              },
               createdAt,
             )
+          : null;
+        const cutTrackNote = parsed.cutOrder
+          ? `Hướng tiếp theo: ${parsed.cutOrder.nextTrack === "CUTTING" ? "Đang cắt" : "Đang kéo"}`
           : null;
         const log = await tx.orderStatusLog.create({
           data: {
@@ -170,7 +168,7 @@ export async function createOrderCommand(input: unknown) {
             fromPayment: null,
             toPayment: initialPaymentStatus,
             note: hasCutOrder
-              ? (needsPaymentProof ? "Chờ tải chứng từ thanh toán" : null)
+              ? [cutTrackNote, needsPaymentProof ? "Chờ tải chứng từ thanh toán" : null].filter(Boolean).join(" · ")
               : (needsPaymentProof
                 ? "Khởi tạo đơn; chờ tải chứng từ thanh toán"
                 : "Khởi tạo đơn hàng từ hệ thống"),
@@ -237,10 +235,7 @@ export async function createOrderCommand(input: unknown) {
       revalidatePath("/orders");
       if (committed.result.cutOrderCreated) {
         revalidatePath("/tasks");
-        revalidatePath("/orders/production");
-        if (committed.result.productionCaseId) {
-          revalidatePath(`/orders/production/${committed.result.productionCaseId}`);
-        }
+        revalidatePath(`/orders/${committed.result.orderId}`);
       }
       return orderResult.success(
         committed.result,

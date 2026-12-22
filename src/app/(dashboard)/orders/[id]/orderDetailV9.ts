@@ -1,5 +1,6 @@
 import { OrderStatus } from "@prisma/client";
 import type { OrderActionTask, OrderActionTaskId } from "@/modules/orders/domain/orderDetailActions";
+import type { ProductionTrack } from "@/modules/orders/domain/productionStateMachine";
 
 /** Presentation only: the server-supplied task list remains the authority. */
 export function classifyOrderDetailTasks(
@@ -16,10 +17,10 @@ export function classifyOrderDetailTasks(
     "pickup",
     "start",
     "cut",
-    "supplier",
+    "start_cutting",
+    "finish_cutting",
     "pulling",
     "stock",
-    "stock_ready",
     "prepare",
   ];
   const primary = dispatch ?? forward.map((id) => visibleTasks.find((task) => task.id === id && task.riskLevel === "normal")).find(Boolean);
@@ -30,30 +31,26 @@ export function classifyOrderDetailTasks(
 export function nextResponsible(input: {
   status: OrderStatus;
   productionStage?: string | null;
+  nextTrack?: ProductionTrack | null;
   creator: string;
   driver?: string | null;
 }): string | null {
   const driver = input.driver?.trim() || null;
   if (input.status === OrderStatus.DELIVERED || input.status === OrderStatus.CANCELLED) return null;
   if (input.status === OrderStatus.NO_STOCK || input.productionStage === "AWAITING_CUT_ORDER") return input.creator;
-  if (
-    input.status === OrderStatus.CUT_ORDER_CREATED ||
-    input.status === OrderStatus.SUPPLIER_ORDERED ||
-    input.productionStage === "CUT_ORDER_CREATED" ||
-    input.productionStage === "SUPPLIER_ORDERED"
-  ) {
-    return "Thu mua";
+  if (input.status === OrderStatus.CUT_ORDER_CREATED || input.productionStage === "CUT_ORDER_CREATED") {
+    if (input.nextTrack === "CUTTING") return "Điều phối";
+    if (input.nextTrack === "PULLING") return "Thu mua";
+    return "Điều phối / Thu mua";
   }
+  if (input.status === OrderStatus.CUTTING || input.productionStage === "CUTTING") return "Điều phối";
   if (input.status === OrderStatus.PULLING || input.productionStage === "PULLING") return "Kho";
   if (
-    input.status === OrderStatus.WAREHOUSE_RECEIVED ||
     input.status === OrderStatus.STOCK_READY ||
-    input.productionStage === "WAREHOUSE_RECEIVED" ||
-    input.productionStage === "STOCK_READY"
+    input.productionStage === "STOCK_READY" ||
+    input.status === OrderStatus.CREATED ||
+    input.status === OrderStatus.PREPARING
   ) {
-    return driver || "Điều phối";
-  }
-  if (input.status === OrderStatus.CREATED || input.status === OrderStatus.PREPARING) {
     return driver || "Điều phối";
   }
   if (input.status === OrderStatus.PREPARED || input.status === OrderStatus.DELIVERING) {
@@ -62,22 +59,27 @@ export function nextResponsible(input: {
   return null;
 }
 
-export function nextWork(status: OrderStatus, productionStage?: string | null): string | null {
+export function nextWork(
+  status: OrderStatus,
+  productionStage?: string | null,
+  nextTrack?: ProductionTrack | null,
+): string | null {
   if (status === OrderStatus.DELIVERED || status === OrderStatus.CANCELLED) return null;
+  if (productionStage === "CUT_ORDER_CREATED" || status === OrderStatus.CUT_ORDER_CREATED) {
+    if (nextTrack === "CUTTING") return "Xác nhận đang cắt";
+    if (nextTrack === "PULLING") return "Xác nhận đang kéo";
+    return "Chọn hướng xử lý lệnh cắt";
+  }
   const stages: Record<string, string> = {
     AWAITING_CUT_ORDER: "Lập lệnh cắt",
-    CUT_ORDER_CREATED: "Xác nhận đặt NCC",
-    SUPPLIER_ORDERED: "Xác nhận đang kéo",
-    PULLING: "Xác nhận nhập kho",
-    WAREHOUSE_RECEIVED: "Xác nhận đã có hàng",
+    CUTTING: "Xác nhận đã cắt xong",
+    PULLING: "Chụp ảnh xác nhận đã có hàng",
     STOCK_READY: "Bắt đầu soạn",
   };
   if (productionStage && stages[productionStage]) return stages[productionStage];
   if (status === OrderStatus.NO_STOCK) return "Lập lệnh cắt";
-  if (status === OrderStatus.CUT_ORDER_CREATED) return "Xác nhận đặt NCC";
-  if (status === OrderStatus.SUPPLIER_ORDERED) return "Xác nhận đang kéo";
-  if (status === OrderStatus.PULLING) return "Xác nhận nhập kho";
-  if (status === OrderStatus.WAREHOUSE_RECEIVED) return "Xác nhận đã có hàng";
+  if (status === OrderStatus.CUTTING) return "Xác nhận đã cắt xong";
+  if (status === OrderStatus.PULLING) return "Chụp ảnh xác nhận đã có hàng";
   if (status === OrderStatus.STOCK_READY || status === OrderStatus.CREATED) return "Bắt đầu soạn";
   if (status === OrderStatus.PREPARING) return "Hoàn tất soạn";
   if (status === OrderStatus.PREPARED) return "Bàn giao hoặc giao hàng";
@@ -100,10 +102,11 @@ const TASK_DESCRIPTIONS: Partial<Record<OrderActionTaskId, string>> = {
   prepare: "Cập nhật soạn hàng",
   check_stock: "Có hàng hoặc thiếu hàng",
   cut: "Gửi yêu cầu cắt hàng",
-  supplier: "Đặt hàng nhà cung cấp",
-  pulling: "Bắt đầu kéo về kho",
-  stock: "Chứng từ & nhập kho",
-  stock_ready: "Hàng sẵn sàng soạn",
+  start_cutting: "Tiếp nhận và bắt đầu cắt",
+  finish_cutting: "Hoàn tất cắt, báo đã có hàng",
+  pulling: "Xác nhận đã đặt NCC & chuyển kéo",
+  stock: "Chụp ảnh nhập kho & báo có hàng",
+  switch_track: "Đổi hướng Đang cắt / Đang kéo",
   missing: "Báo người tạo lập lệnh cắt",
   photos: "Xem, bổ sung ảnh",
   payment_ops: "Đối soát chuyển khoản",

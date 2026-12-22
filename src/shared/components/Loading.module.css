@@ -1,24 +1,58 @@
-.container {
+.overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background-color: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   z-index: 100000;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.section {
+  width: 100%;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 2rem 1rem;
+  color: var(--color-muted, #475569);
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  vertical-align: middle;
 }
 
 .spinner {
-  width: 5rem;
-  height: 5rem;
   display: inline-block;
+  flex-shrink: 0;
   vertical-align: middle;
   animation: spin 0.7s linear infinite;
+}
+
+.sm {
+  width: 1rem;
+  height: 1rem;
+}
+
+.md {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.lg {
+  width: 5rem;
+  height: 5rem;
 }
 
 .path {
@@ -27,6 +61,23 @@
   stroke-dasharray: 150;
   stroke-dashoffset: 150;
   animation: dash 1.5s ease-in-out infinite;
+}
+
+.inlinePath {
+  stroke: currentColor;
+}
+
+.label {
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.overlayLabel {
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
 
 @keyframes spin {

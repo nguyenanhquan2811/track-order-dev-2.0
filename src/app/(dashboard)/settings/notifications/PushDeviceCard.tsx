@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Loading from "@/shared/components/Loading";
 import {
   getCurrentPushSubscription,
   isIosDevice,
@@ -148,10 +149,14 @@ export function PushDeviceCard() {
           onClick={state === "subscribed" ? handleDisable : handleEnable}
           disabled={busy}
         >
-          {busy ? "Đang xử lý..." : state === "subscribed" ? "Tắt trên thiết bị này" : "Bật thông báo"}
+          {busy ? <Loading variant="inline" size="sm" label="Đang xử lý..." /> : state === "subscribed" ? "Tắt trên thiết bị này" : "Bật thông báo"}
         </button>
       )}
-      {busy && !actionable && <p className={styles.eventDescription}>Đang kiểm tra thiết bị...</p>}
+      {busy && !actionable && (
+        <div className={styles.eventDescription}>
+          <Loading variant="inline" size="sm" label="Đang kiểm tra thiết bị..." />
+        </div>
+      )}
     </section>
   );
 }

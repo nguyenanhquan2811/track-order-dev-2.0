@@ -15,6 +15,9 @@ export const cutOrderFieldsSchema = z.object({
         .string()
         .max(2_000, "Yêu cầu hạn SLA tối đa 2.000 ký tự")
         .refine((value) => value.trim().length > 0, "Vui lòng nhập yêu cầu hạn SLA"),
+    nextTrack: z.enum(["CUTTING", "PULLING"], {
+        message: "Vui lòng chọn hướng xử lý tiếp theo (Đang cắt hoặc Đang kéo)",
+    }),
 }).strict();
 
 /**

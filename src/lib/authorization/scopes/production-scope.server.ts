@@ -3,7 +3,14 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { BUSINESS_POLICY_REGISTRY } from "../business-policy-registry.server";
 import { isOrderInResolvedScope, resolveOrderScope } from "./order-scope.server";
 import type { AuthorizationSubject } from "../subject";
-import type { BusinessAction, ProductionActionContext, ProductionOrderStatus, ProductionRecordContext, ProductionStage } from "../business-actions";
+import type {
+  BusinessAction,
+  ProductionActionContext,
+  ProductionOrderStatus,
+  ProductionRecordContext,
+  ProductionStage,
+  ProductionTrack,
+} from "../business-actions";
 import type { ResolvedScope } from "../decision";
 import { BUSINESS_ACTIONS as A } from "../business-actions";
 
@@ -11,26 +18,25 @@ type ProductionScope = Extract<ResolvedScope, { kind: "production" }>;
 const NONE: ProductionScope = { kind: "production", grants: [] };
 const ALL: ProductionScope = { kind: "production", grants: ["ALL"] };
 const OWN: ProductionScope = { kind: "production", grants: ["CREATED_BY_ACTOR"] };
-const WAREHOUSE_STAGES: readonly ProductionStage[] = ["PULLING", "WAREHOUSE_RECEIVED", "STOCK_READY"];
-const PROCUREMENT_STAGES: readonly ProductionStage[] = ["CUT_ORDER_CREATED", "SUPPLIER_ORDERED", ...WAREHOUSE_STAGES];
-// Prisma cuid() v1 shape. The case identity migration enforces it for persisted rows.
+const WAREHOUSE_STAGES: readonly ProductionStage[] = ["PULLING", "STOCK_READY"];
+const PROCUREMENT_STAGES: readonly ProductionStage[] = ["CUT_ORDER_CREATED", "PULLING", "STOCK_READY"];
+// Prisma cuid() v1 shape. The migration CHECK enforces it for persisted rows.
 const PRODUCTION_CASE_ID = /^c[0-9a-z]{24,29}$/;
 
 const STAGES = new Set<ProductionStage>([
   "AWAITING_CUT_ORDER",
   "CUT_ORDER_CREATED",
-  "SUPPLIER_ORDERED",
+  "CUTTING",
   "PULLING",
-  "WAREHOUSE_RECEIVED",
   "STOCK_READY",
 ]);
+const TRACKS = new Set<ProductionTrack>(["CUTTING", "PULLING"]);
 const ORDER_STATES = new Set<ProductionOrderStatus>([
   "CREATED",
   "NO_STOCK",
   "CUT_ORDER_CREATED",
-  "SUPPLIER_ORDERED",
+  "CUTTING",
   "PULLING",
-  "WAREHOUSE_RECEIVED",
   "STOCK_READY",
   "PREPARING",
   "CANCELLED",
@@ -40,22 +46,22 @@ const ORDER_STATES = new Set<ProductionOrderStatus>([
 ]);
 
 const STAGE_FOR_ACTION: Partial<Record<BusinessAction, ProductionStage>> = {
-  [A.PRODUCTION.CREATE_CUT_ORDER]: "AWAITING_CUT_ORDER",
-  [A.PRODUCTION.CONFIRM_SUPPLIER_ORDER]: "CUT_ORDER_CREATED",
-  [A.PRODUCTION.START_PULLING]: "SUPPLIER_ORDERED",
+  [A.PRODUCTION.START_CUTTING]: "CUT_ORDER_CREATED",
+  [A.PRODUCTION.FINISH_CUTTING]: "CUTTING",
+  [A.PRODUCTION.START_PULLING]: "CUT_ORDER_CREATED",
   [A.PRODUCTION.UPLOAD_RECEIPT]: "PULLING",
   [A.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT]: "PULLING",
-  [A.PRODUCTION.CONFIRM_STOCK_READY]: "WAREHOUSE_RECEIVED",
 };
 
 const EXPECTED_STATUS_FOR_STAGE: Readonly<Record<ProductionStage, ProductionOrderStatus>> = {
   AWAITING_CUT_ORDER: "NO_STOCK",
   CUT_ORDER_CREATED: "CUT_ORDER_CREATED",
-  SUPPLIER_ORDERED: "SUPPLIER_ORDERED",
+  CUTTING: "CUTTING",
   PULLING: "PULLING",
-  WAREHOUSE_RECEIVED: "WAREHOUSE_RECEIVED",
   STOCK_READY: "STOCK_READY",
 };
+
+const SWITCHABLE_STAGES = new Set<ProductionStage>(["CUT_ORDER_CREATED", "CUTTING", "PULLING"]);
 
 export function isValidProductionRecord(record: ProductionRecordContext): boolean {
   if (
@@ -81,6 +87,7 @@ export function isValidProductionRecord(record: ProductionRecordContext): boolea
     Number.isSafeInteger(c.cycle) &&
     c.cycle > 0 &&
     STAGES.has(c.stage) &&
+    (c.nextTrack === null || TRACKS.has(c.nextTrack)) &&
     c.closedAt === null
   );
 }
@@ -104,7 +111,7 @@ function visibilityScope(subject: AuthorizationSubject): ProductionScope {
     case "admin":
       return ALL;
     case "procurement":
-      return { ...NONE, activeStages: PROCUREMENT_STAGES };
+      return { ...NONE, activeStages: PROCUREMENT_STAGES, cutOrderTrack: "PULLING" };
     case "warehouse":
       return { ...NONE, activeStages: WAREHOUSE_STAGES };
     case "coordinator": {
@@ -124,7 +131,14 @@ export function canSeeProductionRecord(subject: AuthorizationSubject, record: Pr
   if (record.orderStatus === "DELIVERED" || record.orderStatus === "CANCELLED") return false;
   if (record.activeCase === null && record.orderStatus !== "NO_STOCK") return false;
   const scope = visibilityScope(subject);
-  if (scope.activeStages) return record.activeCase !== null && scope.activeStages.includes(record.activeCase.stage);
+  if (scope.activeStages) {
+    if (record.activeCase === null) return false;
+    if (!scope.activeStages.includes(record.activeCase.stage)) return false;
+    if (scope.cutOrderTrack && record.activeCase.stage === "CUT_ORDER_CREATED") {
+      return record.activeCase.nextTrack === scope.cutOrderTrack;
+    }
+    return true;
+  }
   return (
     scope.grants.includes("ALL") ||
     (scope.grants.includes("CREATED_BY_ACTOR") && record.createdById === subject.id) ||
@@ -133,8 +147,9 @@ export function canSeeProductionRecord(subject: AuthorizationSubject, record: Pr
 }
 
 export function resolveProductionScope(subject: AuthorizationSubject, context: ProductionActionContext, action: BusinessAction): ProductionScope {
-  if (context.kind === "supplier_catalog") return NONE;
-  if (context.kind === "queue") return action === A.PRODUCTION.VIEW_QUEUE || action === A.PRODUCTION.DASHBOARD_VIEW ? visibilityScope(subject) : NONE;
+  if (context.kind === "queue") {
+    return action === A.PRODUCTION.VIEW_QUEUE || action === A.PRODUCTION.DASHBOARD_VIEW ? visibilityScope(subject) : NONE;
+  }
   if (context.kind !== "record" || !isValidProductionRecord(context.record)) return NONE;
   const record = context.record;
   if (action === A.PRODUCTION.VIEW_DETAIL) return canSeeProductionRecord(subject, record) ? visibilityScope(subject) : NONE;
@@ -142,26 +157,36 @@ export function resolveProductionScope(subject: AuthorizationSubject, context: P
     return record.orderStatus === "CREATED" && record.activeCase === null && canCoordinate(subject, record) ? visibilityScope(subject) : NONE;
   }
   if (action === A.PRODUCTION.CREATE_CUT_ORDER) {
-    // Supports both cycle 1 (case already opened at AWAITING_CUT_ORDER) and cycle 2+ (order rolled back from PREPARED/PREPARING to NO_STOCK).
+    // Supports cycle 1 (NO_STOCK with open AWAITING_CUT_ORDER case), order creation probe, and cycle 2+ (after rollback to NO_STOCK).
     return record.orderStatus === "NO_STOCK" &&
       record.createdById === subject.id &&
       (record.activeCase === null || record.activeCase.stage === "AWAITING_CUT_ORDER")
       ? OWN
       : NONE;
   }
+  if (action === A.PRODUCTION.SWITCH_TRACK) {
+    const active = record.activeCase;
+    if (!active || !SWITCHABLE_STAGES.has(active.stage)) return NONE;
+    if (record.orderStatus !== EXPECTED_STATUS_FOR_STAGE[active.stage]) return NONE;
+    if (active.stage === "CUT_ORDER_CREATED" && active.nextTrack === null) return NONE;
+    return record.createdById === subject.id ? OWN : NONE;
+  }
 
   const requiredStage = STAGE_FOR_ACTION[action];
   if (!requiredStage || !record.activeCase || record.activeCase.stage !== requiredStage) return NONE;
   if (record.orderStatus !== EXPECTED_STATUS_FOR_STAGE[requiredStage]) return NONE;
   switch (action) {
-    case A.PRODUCTION.CONFIRM_SUPPLIER_ORDER:
+    case A.PRODUCTION.START_CUTTING:
+      return record.activeCase.nextTrack === "CUTTING" && canCoordinate(subject, record) ? visibilityScope(subject) : NONE;
+    case A.PRODUCTION.FINISH_CUTTING:
+      return canCoordinate(subject, record) ? visibilityScope(subject) : NONE;
     case A.PRODUCTION.START_PULLING:
-      return subject.roleSlug === "procurement" || subject.roleSlug === "admin" ? visibilityScope(subject) : NONE;
+      return record.activeCase.nextTrack === "PULLING" && (subject.roleSlug === "procurement" || subject.roleSlug === "admin")
+        ? visibilityScope(subject)
+        : NONE;
     case A.PRODUCTION.UPLOAD_RECEIPT:
     case A.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT:
       return subject.roleSlug === "warehouse" || subject.roleSlug === "admin" ? visibilityScope(subject) : NONE;
-    case A.PRODUCTION.CONFIRM_STOCK_READY:
-      return canCoordinate(subject, record) ? visibilityScope(subject) : NONE;
     default:
       return NONE;
   }
@@ -176,15 +201,27 @@ export function compileProductionScopeWhere(subject: AuthorizationSubject, scope
     OR: [{ deliveryPersonId: null }, { deliveryPersonId: { gt: 0 } }],
   };
   const activeCase = { closedAt: null };
+  const stageFilter = scope.activeStages
+    ? scope.cutOrderTrack && scope.activeStages.includes("CUT_ORDER_CREATED")
+      ? {
+          OR: [
+            { stage: "CUT_ORDER_CREATED", nextTrack: scope.cutOrderTrack },
+            ...(scope.activeStages.filter((stage) => stage !== "CUT_ORDER_CREATED").length > 0
+              ? [{ stage: { in: scope.activeStages.filter((stage) => stage !== "CUT_ORDER_CREATED") } }]
+              : []),
+          ],
+        }
+      : { stage: { in: [...scope.activeStages] } }
+    : { stage: { in: [...STAGES] } };
   const validActiveCase = {
     ...activeCase,
     cycle: { gt: 0 },
-    stage: { in: scope.activeStages ? [...scope.activeStages] : [...STAGES] },
+    ...stageFilter,
   };
   const withValidCase = { productionCases: { some: validActiveCase } };
   if (scope.activeStages) return { AND: [validOrder, withValidCase] };
   const inProduction = includeClosed
-    ? { productionCases: { some: { cycle: { gt: 0 }, stage: { in: [...STAGES, "CUTTING", "CUT"] } } } }
+    ? { productionCases: { some: { cycle: { gt: 0 }, stage: { in: [...STAGES] } } } }
     : { OR: [withValidCase, { orderStatus: "NO_STOCK", productionCases: { none: activeCase } }] };
   if (scope.grants.includes("ALL")) return { AND: [validOrder, inProduction] };
   const relationships: Record<string, unknown>[] = [];

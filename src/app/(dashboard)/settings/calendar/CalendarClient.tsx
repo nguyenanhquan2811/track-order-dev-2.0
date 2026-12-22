@@ -17,6 +17,8 @@ import {
     deleteHolidayAction 
 } from "@/modules/calendar/actions";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import Loading from "@/shared/components/Loading";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 interface CalendarClientProps {
     initialSettings: {
@@ -58,6 +60,7 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
     const [isSavingSchedule, setIsSavingSchedule] = useState(false);
     const [isAddingHoliday, setIsAddingHoliday] = useState(false);
     const [deletingId, setDeletingId] = useState<number | null>(null);
+    useLoadingScope(deletingId !== null, "Đang xóa ngày nghỉ…");
     const [holidayToDelete, setHolidayToDelete] = useState<{ id: number; name: string } | null>(null);
 
     // Form inputs for new holiday
@@ -236,8 +239,14 @@ export function CalendarClient({ initialSettings, holidays }: CalendarClientProp
                         className={styles.submitBtn} 
                         disabled={isSavingSchedule}
                     >
-                        <Save size={16} />
-                        {isSavingSchedule ? "Đang lưu..." : "Lưu cấu hình"}
+                        {isSavingSchedule ? (
+                            <Loading variant="inline" size="sm" label="Đang lưu..." />
+                        ) : (
+                            <>
+                                <Save size={16} />
+                                Lưu cấu hình
+                            </>
+                        )}
                     </button>
                 </form>
 

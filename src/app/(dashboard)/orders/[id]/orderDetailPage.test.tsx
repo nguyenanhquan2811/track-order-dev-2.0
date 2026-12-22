@@ -18,11 +18,6 @@ vi.mock("./OrderActionsWorkspace", () => ({
     <div data-task={ctx.defaultTaskSelection?.taskId}>Actions view</div>
   ),
 }));
-vi.mock("./ProductionOnlyOrderDetailFrame", () => ({
-  ProductionOnlyOrderDetailFrame: ({ ctx, showActions }: { ctx: { order: { orderCode: string } }; showActions: boolean }) => (
-    <div>{showActions ? "Limited actions" : "Limited preview"} · {ctx.order.orderCode}</div>
-  ),
-}));
 vi.mock("@/modules/tracking/client/GenerateTrackingLinkButton", () => ({ default: () => null }));
 vi.mock("../production/ProductionFeedback", () => ({ ProductionFeedback: () => null }));
 
@@ -31,8 +26,6 @@ const detailContext = {
   access: "full",
   order: { id: 42, version: 3, orderCode: "BH42", orderStatus: "CREATED", statusLogs: [], slaDeadline: new Date() },
   returnTo: "/orders",
-  productionPresentation: {},
-  productionEvents: [],
   tasks: [{ id: "missing", label: "Ghi nhận thiếu hàng", riskLevel: "normal" }],
 };
 
@@ -61,7 +54,7 @@ describe("order detail modes", () => {
     expect(html).toContain("<h1>BH42</h1>");
     expect(html).toContain("Ghi nhận thiếu hàng");
     expect(html).toContain("task=missing");
-    expect(mocks.load).toHaveBeenCalledWith("42", {}, { includeActionData: false, actionPathname: "/orders/42", includeWarehouseReceipts: true });
+    expect(mocks.load).toHaveBeenCalledWith("42", {}, { includeActionData: false, actionPathname: "/orders/42" });
   });
 
   it("keeps the task context and label on full-detail action links", async () => {
@@ -71,8 +64,6 @@ describe("order detail modes", () => {
       order: { id: 42, version: 3, orderCode: "BH42", orderStatus: "CREATED", statusLogs: [], slaDeadline: new Date() },
       returnTo: "/tasks?group=needs&q=BH42#order-42",
       fromDashboard: false,
-      productionPresentation: {},
-      productionEvents: [],
       tasks: [{ id: "missing", label: "Ghi nhận thiếu hàng", riskLevel: "normal" }],
     });
 
@@ -94,8 +85,6 @@ describe("order detail modes", () => {
       order: { id: 42, version: 3, orderCode: "BH42", orderStatus: "CREATED", statusLogs: [], slaDeadline: new Date() },
       returnTo: "/?work=1&group=needs#order-42",
       fromDashboard: true,
-      productionPresentation: {},
-      productionEvents: [],
       tasks: [{ id: "missing", label: "Ghi nhận thiếu hàng", riskLevel: "normal" }],
     });
 
@@ -124,10 +113,10 @@ describe("order detail modes", () => {
     expect(html).toContain("<h1>BH42</h1>");
     expect(html).toContain("Công việc của tôi");
     expect(mocks.load).toHaveBeenCalledTimes(1);
-    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42", includeWarehouseReceipts: true });
+    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
   });
 
-  it.each(["dispatch", "vehicle", "supplier", "finish"])("opens legacy task %s in the overlay on detail", async (task) => {
+  it.each(["dispatch", "vehicle", "pulling", "finish"])("opens task %s in the overlay on detail", async (task) => {
     const params = { view: "actions", task, returnTo: "/tasks?group=needs#order-42" };
     mocks.load.mockResolvedValue({ ...detailContext, returnTo: params.returnTo,
       tasks: [{ id: task, label: task, riskLevel: "normal" }], defaultTaskSelection: { kind: "selected", taskId: task } });
@@ -136,28 +125,25 @@ describe("order detail modes", () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain(`data-task="${task}"`);
     expect(html).toContain("/tasks?group=needs#order-42");
-    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42", includeWarehouseReceipts: true });
+    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
   });
 
-  it("routes a production-scoped result to the limited preview/actions renderer", async () => {
+  it("omits cycle labels and duplicate status text from the hero subtitle", async () => {
     mocks.load.mockResolvedValue({
-      found: true,
-      access: "production-only",
-      returnTo: "/tasks?group=needs#order-42",
-      order: { id: 42, version: 3, orderCode: "BH42" },
-      productionDetail: { orderId: 42, orderVersion: 3, orderCode: "BH42", allowedActions: [] },
-      supplierCatalog: undefined,
+      ...detailContext,
+      order: { ...detailContext.order, orderStatus: "NO_STOCK", customerName: "Test-2.0" },
+      productionDetail: {
+        stage: "AWAITING_CUT_ORDER",
+        nextTrack: null,
+        case: { caseId: "c1", cycle: 1, caseVersion: 0 },
+      },
     });
-    const params = { view: "actions", caseId: "client-controlled" };
-
     const html = renderToStaticMarkup(await OrderDetailPage({
       params: Promise.resolve({ id: "42" }),
-      searchParams: Promise.resolve(params),
+      searchParams: Promise.resolve({}),
     }));
-
-    expect(html).toContain("Limited actions · BH42");
-    expect(html).toContain("Realtime");
-    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42", includeWarehouseReceipts: true });
+    expect(html).not.toContain("Đợt ");
+    expect(html).toContain("Test-2.0 · Hạn ");
   });
 
 });

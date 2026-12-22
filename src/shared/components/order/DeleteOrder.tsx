@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteOrderCommand } from "@/modules/orders/actions";
 import { ConfirmDialog } from "@/shared/components/ConfirmDialog";
+import { useLoading, useLoadingScope } from "@/shared/context/LoadingContext";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
 
@@ -16,6 +17,8 @@ import { useFeedback } from "@/shared/hooks/useFeedback";
  */
 export function DeleteOrder({ orderId, version }: { orderId: number; version: number }) {
     const [pending, startTransition] = useTransition();
+    useLoadingScope(pending, "Đang xóa đơn…");
+    const { startNavigation } = useLoading();
     const { feedback, setError, clearFeedback } = useFeedback();
     const [showConfirm, setShowConfirm] = useState(false);
     const router = useRouter();
@@ -28,6 +31,7 @@ export function DeleteOrder({ orderId, version }: { orderId: number; version: nu
                 if (res.success) {
                     setShowConfirm(false);
                     // Redirect back to orders list
+                    startNavigation();
                     router.push("/orders");
                 } else {
                     setError(res.error.message);

@@ -7,6 +7,7 @@ import styles from "./login.module.css";
 import { loginAction } from "./actions";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import Script from "next/script";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 // login form component
 export default function LoginPage({
@@ -23,6 +24,7 @@ export default function LoginPage({
     message: null,
     redirectTo: null,
   });
+  useLoadingScope(isPending, "Đang đăng nhập…");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

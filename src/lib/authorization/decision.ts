@@ -1,5 +1,5 @@
 import type { PermissionCode } from "@/permissions/registry";
-import type { BusinessAction, ProductionStage } from "./business-actions";
+import type { BusinessAction, ProductionStage, ProductionTrack } from "./business-actions";
 
 /**
  * Mã nguyên nhân deny ổn định để server log, test hoặc adapter chuyển thành lỗi
@@ -47,7 +47,12 @@ export type ResolvedScope =
     { kind: "not_applicable" } |
     { kind: "all" } |
     { kind: "order"; grants: readonly OrderScopeGrant[] } |
-    { kind: "production"; grants: readonly ProductionScopeGrant[]; activeStages?: readonly ProductionStage[] };
+    {
+        kind: "production";
+        grants: readonly ProductionScopeGrant[];
+        activeStages?: readonly ProductionStage[];
+        cutOrderTrack?: ProductionTrack;
+    };
 
 export type ProductionScopeGrant = "ALL" | "CREATED_BY_ACTOR" | "ASSIGNED_TO_ACTOR";
 

@@ -6,6 +6,7 @@ import styles from "./register.module.css";
 import { registerAction, type FormState } from "@/app/(auth)/register/actions";
 import Script from "next/script";
 import { PASSWORD_MIN_LENGTH } from "@/modules/users/passwordPolicy";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 
 export default function RegisterForm() {
     const [state, formAction, isPending] = useActionState(registerAction, {
@@ -13,6 +14,7 @@ export default function RegisterForm() {
         error: null,
         message: null,
     } satisfies FormState);
+    useLoadingScope(isPending, "Đang đăng ký…");
 
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");

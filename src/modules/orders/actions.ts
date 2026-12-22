@@ -10,7 +10,6 @@ import { issueUploadUrlCommand as issueUploadUrl } from "./application/commands/
 import { deleteOrderCommand as deleteOrder } from "./application/commands/deleteOrder";
 import { transitionOrderStatusCommand as transitionOrderStatus } from "./application/commands/transitionOrderStatus";
 import { updateBasicInfoCommand as updateBasicInfo } from "./application/commands/updateBasicInfo";
-import { updateDeliveryInfoCommand as updateDeliveryInfo } from "./application/commands/updateDeliveryInfo";
 import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
 import { toOrderActionFailure } from "./application/orderActionError";
@@ -96,11 +95,6 @@ export async function transitionOrderStatusCommand(input: unknown) {
 // Cập nhật thông tin cơ bản
 export async function updateBasicInfoCommand(input: unknown) {
   return runOrderResultAction("order.updateBasicInfo", () => updateBasicInfo(input));
-}
-
-// Cập nhật thông tin giao hàng
-export async function updateDeliveryInfoCommand(input: unknown) {
-  return runOrderResultAction("order.updateDeliveryInfo", () => updateDeliveryInfo(input));
 }
 
 // Lưu atomically các field thuộc scope giao hàng trên form chi tiết.

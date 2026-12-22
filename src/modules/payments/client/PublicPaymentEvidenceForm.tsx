@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Upload } from "lucide-react";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowserClient";
+import Loading from "@/shared/components/Loading";
+import { useLoadingScope } from "@/shared/context/LoadingContext";
 import styles from "./PublicPaymentCard.module.css";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
@@ -39,6 +41,7 @@ export function PublicPaymentEvidenceForm({
   const [files, setFiles] = useState<File[]>([]);
   const [note, setNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useLoadingScope(isSubmitting, "Đang gửi ảnh…");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const mutationIdRef = useRef<string | null>(null);
   const submissionInFlight = useRef(false);
@@ -199,7 +202,7 @@ export function PublicPaymentEvidenceForm({
         />
       </label>
       <button className={styles.submitButton} disabled={isSubmitting}>
-        {isSubmitting ? "Đang gửi ảnh..." : "Gửi ảnh để kiểm tra"}
+        {isSubmitting ? <Loading variant="inline" size="sm" label="Đang gửi ảnh..." /> : "Gửi ảnh để kiểm tra"}
       </button>
       {feedback && (
         <p className={feedback.type === "error" ? styles.error : styles.hint} role={feedback.type === "error" ? "alert" : "status"}>

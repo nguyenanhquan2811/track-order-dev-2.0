@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useFeedback } from "@/shared/hooks/useFeedback";
+import { useLoading, useLoadingScope } from "@/shared/context/LoadingContext";
 import styles from "./[id]/orderDetailUx.module.css";
 
 export interface ReceiptOrderProps {
@@ -38,6 +39,8 @@ function BaseDriverActionButton({
   const router = useRouter();
   const { feedback, setSuccess, setError, clearFeedback } = useFeedback(3500);
   const [isPending, startTransition] = useTransition();
+  useLoadingScope(isPending, "Đang xử lý…");
+  const { startNavigation } = useLoading();
 
   const handleAction = async () => {
     if (isPending) return;
@@ -55,8 +58,10 @@ function BaseDriverActionButton({
 
       if (result.success) {
         setSuccess(successMessage);
-        if (successHref) router.push(successHref);
-        else router.refresh();
+        if (successHref) {
+          startNavigation();
+          router.push(successHref);
+        } else router.refresh();
       } else {
         setError(result.error.message);
       }

@@ -172,7 +172,8 @@ function contextualInvariant(
     const order = context as OrderAuthorizationContext;
     const ownsOrDeletes = order.uploadedById === subject.id || has(subject, PERMISSIONS.ORDER.DELETE) || has(subject, PERMISSIONS.ORDER.UPDATE_INFOR);
     if (!ownsOrDeletes) return false;
-    if (order.photoKind !== "CONFIRM_RECEIPT_PAYMENT" && order.orderStatus === "DELIVERED" && !has(subject, PERMISSIONS.ORDER.UPDATE_INFOR)) return false;
+    if (order.photoKind === "WAREHOUSE_RECEIPT" && order.orderStatus !== "PULLING" && !has(subject, PERMISSIONS.ORDER.UPDATE_INFOR)) return false;
+    if (order.photoKind !== "CONFIRM_RECEIPT_PAYMENT" && order.photoKind !== "WAREHOUSE_RECEIPT" && order.orderStatus === "DELIVERED" && !has(subject, PERMISSIONS.ORDER.UPDATE_INFOR)) return false;
     if (order.photoKind === "CONFIRM_RECEIPT_PAYMENT" && (order.paymentStatus === "AWAIT_APPROVAL" || order.paymentStatus === "PAID") && (order.paymentEvidenceCount ?? 0) <= 1) return false;
     return true;
   }
@@ -286,12 +287,11 @@ export function authorizeBusinessAction<Action extends BusinessAction>(subject: 
     const productionContext = context as ProductionActionContext;
     if (!productionContext || typeof productionContext !== "object") return deny(action, "INCOMPLETE_CONTEXT", permissions);
     const isQueueAction = action === A.PRODUCTION.VIEW_QUEUE || action === A.PRODUCTION.DASHBOARD_VIEW;
-    const isSupplierAction = action === A.PRODUCTION.VIEW_SUPPLIERS || action === A.PRODUCTION.CREATE_SUPPLIER;
-    if ((isQueueAction && productionContext.kind !== "queue") || (isSupplierAction && productionContext.kind !== "supplier_catalog") || (!isQueueAction && !isSupplierAction && productionContext.kind !== "record"))
+    if ((isQueueAction && productionContext.kind !== "queue") || (!isQueueAction && productionContext.kind !== "record"))
       return deny(action, "INCOMPLETE_CONTEXT", permissions);
     if (productionContext.kind === "record" && !isValidProductionRecord(productionContext.record)) return deny(action, "INCOMPLETE_CONTEXT", permissions);
     const scope = resolveProductionScope(subject, productionContext, action);
-    if (scope.kind === "production" && !isSupplierAction && scope.grants.length === 0 && !scope.activeStages?.length) return deny(action, "OUT_OF_SCOPE", permissions, scope);
+    if (scope.kind === "production" && scope.grants.length === 0 && !scope.activeStages?.length) return deny(action, "OUT_OF_SCOPE", permissions, scope);
     return { action, allowed: true, matchedPermissions: permissions, scope };
   }
 
