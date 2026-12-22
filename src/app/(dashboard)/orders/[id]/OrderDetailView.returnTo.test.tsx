@@ -136,4 +136,25 @@ describe("OrderDetailView task return context", () => {
     withDriverAndStage(OrderStatus.PULLING, "PULLING", "Kho");
     withDriverAndStage(OrderStatus.NO_STOCK, "AWAITING_CUT_ORDER", "Sales fixture");
   });
+
+  it("shows warehouse receipt photos inside order detail only when available", () => {
+    expect(renderToStaticMarkup(<OrderDetailView ctx={ctx} />)).not.toContain("Ảnh nhập kho");
+
+    const withReceipts = {
+      ...ctx,
+      warehouseReceipts: [
+        {
+          evidenceId: "11111111-1111-4111-8111-111111111111",
+          kind: "GOODS",
+          cycle: 1,
+          consumedAt: "2026-12-20T08:30:00.000Z",
+          viewUrl: "https://signed.example/goods",
+        },
+      ],
+    } as typeof ctx;
+    const html = renderToStaticMarkup(<OrderDetailView ctx={withReceipts} />);
+    expect(html).toContain("Ảnh nhập kho");
+    expect(html).toContain("Hàng hóa: 1 · Phiếu giao: 0");
+    expect(html).toContain("Ảnh hàng hóa");
+  });
 });

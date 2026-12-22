@@ -60,6 +60,26 @@ export function listVerifiedReceipts(tx: Tx, b: ReceiptBinding) {
     ORDER BY created_at, id LIMIT 6`;
 }
 
+export type ConsumedReceiptRow = ReceiptObject & { consumedAt: Date };
+
+export function listConsumedReceipts(
+  db: Pick<Tx, "$queryRaw">,
+  orderId: number,
+  options?: { caseId?: string },
+) {
+  return db.$queryRaw<ConsumedReceiptRow[]>`
+    SELECT e.id::text AS "evidenceId", e.order_id AS "orderId", e.case_id AS "caseId",
+           e.cycle, e.actor_id AS "actorId", e.kind, e.consumed_at AS "consumedAt"
+    FROM public.production_receipt_evidence e
+    WHERE e.order_id = ${orderId}
+      ${options?.caseId ? Prisma.sql`AND e.case_id = ${options.caseId}` : Prisma.empty}
+      AND e.consumed_at IS NOT NULL
+      AND e.verified_at IS NOT NULL
+      AND e.discarded_at IS NULL
+    ORDER BY e.cycle DESC, e.created_at ASC, e.id ASC
+    LIMIT 60`;
+}
+
 // Caller holds the Order lock and has verified the active snapshot. Mark only;
 // the existing cleanup lease and quarantine govern physical deletion.
 export async function discardUnconsumedReceipt(tx: Tx, b: ReceiptBinding, evidenceId: string, options?: { pendingOnly: true }) {

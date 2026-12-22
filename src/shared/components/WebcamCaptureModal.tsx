@@ -227,8 +227,14 @@ export function WebcamCaptureModal({ isOpen, onClose, onCapture }: WebcamCapture
             {error ? "Đóng" : "Hủy"}
           </button>
           {!error && !isLoading && !isCapturing && (
-            <button type="button" onClick={handleCapture} className={styles.btnCapture}>
-              <Camera size={18} /> Chụp ảnh
+            <button
+              type="button"
+              onClick={handleCapture}
+              className={styles.btnCapture}
+              title="Chụp ảnh"
+              aria-label="Chụp ảnh"
+            >
+              <Camera size={20} aria-hidden="true" />
             </button>
           )}
         </div>

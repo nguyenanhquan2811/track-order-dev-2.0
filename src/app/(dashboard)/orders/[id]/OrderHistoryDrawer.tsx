@@ -97,21 +97,22 @@ export function OrderHistoryDrawer({
           }}
         >
           <div className={styles.histHeader}>
-            <h2 id="order-history-drawer-title">Lịch sử cập nhật</h2>
+            <div>
+              <h2 id="order-history-drawer-title">Lịch sử cập nhật</h2>
+              <span className={styles.histHeaderSub}>
+                {orderCode} · Tạo lúc {formatDateTime(createdAt)} · Mới nhất trước
+              </span>
+            </div>
             <button
               type="button"
-              className={styles.plainBtn}
+              className={styles.iconBtn}
               onClick={() => closeDrawer()}
               aria-label="Đóng lịch sử"
             >
-              <X size={18} />
-              <span>Đóng</span>
+              <X size={20} aria-hidden="true" />
             </button>
           </div>
           <div className={styles.histBody}>
-            <p className={styles.heroSub} style={{ marginTop: 0, marginBottom: 14 }}>
-              {orderCode} · Tạo lúc {formatDateTime(createdAt)} · Mới nhất trước
-            </p>
             <OrderTimeline
               embedded
               statusLogs={statusLogs}

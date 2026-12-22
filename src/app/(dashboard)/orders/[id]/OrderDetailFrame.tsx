@@ -24,6 +24,8 @@ import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
 
+const WIDE_OVERLAY_TASKS = new Set(["payment_ops", "legacy_payment", "supplier", "stock", "dispatch", "finish"]);
+
 type ActionsState = {
   source: FoundContext;
   showActions: boolean;
@@ -65,12 +67,17 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
   if (returnTo !== "/orders") query.set("returnTo", returnTo);
   const detailHref = query.size ? `${path}?${query}` : path;
   const canOpenActions = ctx.tasks.length > 0;
+  const canShowDispatchAction = Boolean(ctx.deliveryCapabilities?.canEditDispatchNote);
   const preferDispatch =
+    canShowDispatchAction &&
     order.orderStatus === OrderStatus.PREPARED &&
     order.deliveryPersonId === null &&
     ctx.deliveryCapabilities.canAssignAnyDriver;
   const activeActionCtx = actions.loaded;
   const isSheetOpen = !ctx.deliveryReadOnly && actions.loaded !== null && actions.isOpen;
+  const isWideOverlay =
+    activeActionCtx?.defaultTaskSelection?.kind === "selected" &&
+    WIDE_OVERLAY_TASKS.has(activeActionCtx.defaultTaskSelection.taskId);
 
   useLayoutEffect(() => () => { pendingLoad.current = null; }, [ctx, showActions]);
   const loadTask = useCallback(async (taskId: string) => {
@@ -142,7 +149,12 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
           />
         </nav>
         <ProductionFeedback key={order.id} orderId={order.id} />
-        {actions.status === "loading" && <p role="status">Đang tải thao tác...</p>}
+        {actions.status === "loading" && (
+          <div className={styles.loadingBarCard} role="status">
+            <span>Đang tải thao tác...</span>
+            <div className={styles.loadingTrack} aria-hidden="true" />
+          </div>
+        )}
         {!isSheetOpen && actions.status === "error" && <ActionFeedback value={{ type: "error", text: "Không thể tải dữ liệu xử lý đơn. Vui lòng thử lại." }} onDismiss={() => setActions((current) => ({ ...current, status: "idle" }))} />}
 
         <header className={styles.hero}>
@@ -178,6 +190,7 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
             canClaimDelivery={ctx.canClaimDelivery}
             canUnclaimDelivery={ctx.canUnclaimDelivery}
             preferDispatch={preferDispatch}
+            showDispatchAction={canShowDispatchAction}
           />
         </div>
         {!canOpenActions && <div className={styles.bottomClearance} />}
@@ -194,11 +207,17 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
           canClaimDelivery={ctx.canClaimDelivery}
           canUnclaimDelivery={ctx.canUnclaimDelivery}
           preferDispatch={preferDispatch}
+          showDispatchAction={canShowDispatchAction}
         />
       )}
 
       {isSheetOpen && activeActionCtx &&
-        <OrderActionOverlay title={`Xử lý đơn · ${order.orderCode}`} closeHref={detailHref} onRequestClose={() => requestExitRef.current?.(detailHref)}
+        <OrderActionOverlay
+          title={`Xử lý đơn · ${order.orderCode}`}
+          subtitle={order.customerName}
+          wide={isWideOverlay}
+          closeHref={detailHref}
+          onRequestClose={() => requestExitRef.current?.(detailHref)}
           onSubmitCapture={(event) => {
             const form = event.target;
             if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "get" || !form.elements.namedItem("ncc")) return;
@@ -224,7 +243,12 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
             requestExitRef.current?.(`${url.pathname}${url.search}${url.hash}`);
           }}>
 
-          {actions.status === "revalidating" && <p role="status">Đang cập nhật dữ liệu đơn…</p>}
+          {actions.status === "revalidating" && (
+            <div className={styles.loadingBarCard} role="status">
+              <span>Đang cập nhật dữ liệu đơn…</span>
+              <div className={styles.loadingTrack} aria-hidden="true" />
+            </div>
+          )}
           {actions.status === "error" && <button type="button" className={styles.secondaryBtn} onClick={() => setActions((current) => ({ ...current, status: "revalidating" }))}>Không tải được dữ liệu. Thử lại</button>}
           <div data-workspace hidden={actions.status !== "idle"}>
             <OrderActionsWorkspace key={`${ctx.actorId}:${order.id}:${returnTo}`} ctx={activeActionCtx} detailHref={detailHref} requestExitRef={requestExitRef} onExitToDetail={exitToDetail} />

@@ -16,6 +16,7 @@ export default async function OrderDetailPage({
   const ctx = await loadOrderDetailContext(id, resolvedSearchParams, {
     includeActionData: showActions,
     actionPathname: `/orders/${id}`,
+    includeWarehouseReceipts: true,
   });
 
   if (!ctx.found) {

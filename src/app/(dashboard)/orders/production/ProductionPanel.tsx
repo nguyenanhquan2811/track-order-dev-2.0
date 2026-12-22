@@ -358,7 +358,7 @@ function ProductionPanelBody({
           <span>Yêu cầu hạn SLA</span>
           <input className={styles.input} value={slaText} onChange={(e) => setSlaText(e.target.value)} maxLength={2000} />
         </label>
-        <p className={styles.helperText}>Hạn yêu cầu không thay thế hạn giao gốc.</p>
+        <p className={styles.helperText}>Không thay hạn giao gốc.</p>
         <div className={styles.actionBar}>
           <button type="button" className={styles.primaryBtn} disabled={!cutText.trim() || !slaText.trim()} onClick={() => run("CREATE_CUT_ORDER")}>Lập lệnh cắt</button>
         </div>
@@ -448,7 +448,7 @@ function ProductionPanelBody({
         })}
         {receipt.state === "loading" && <p role="status" className={styles.statusBanner}>Đang tải trạng thái chứng từ…</p>}
         {receipt.state === "error" && <p role="alert" className={styles.alertError}>{receipt.message} <button type="button" className={styles.inlineRetryBtn} onClick={refreshProofs}>Đọc lại trạng thái</button></p>}
-        {receipt.state === "ready" && !hasEnoughProofs && !hasPendingUpload && <p role="status" className={styles.statusBanner}>Cần tải tối thiểu 1 ảnh chứng từ nhập kho (ảnh hàng hóa hoặc ảnh phiếu giao).</p>}
+        {receipt.state === "ready" && !hasEnoughProofs && !hasPendingUpload && <p role="status" className={styles.statusBanner}>Cần ít nhất 1 ảnh chứng từ nhập kho.</p>}
         {canConfirm && (
           <div className={styles.actionBar}>
             <button type="button" className={styles.primaryBtn} disabled={receiptBusy || !hasEnoughProofs || hasPendingUpload} onClick={confirmReceipt}>Xác nhận đã nhập kho</button>

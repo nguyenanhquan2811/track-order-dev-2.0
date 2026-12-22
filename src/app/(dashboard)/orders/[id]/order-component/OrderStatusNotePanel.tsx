@@ -17,10 +17,8 @@ export function CheckStockPanel({ tasks, onSwitchTask }: CheckStockPanelProps) {
 
   return (
     <div className={styles.stack}>
-      <p className={styles.flag}>
-        Chọn hướng xử lý sau khi kiểm tra hàng. Chọn hướng không thực hiện lệnh ghi.
-      </p>
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <p className={styles.flag}>Chọn hướng xử lý sau khi kiểm tra hàng.</p>
+      <div className={styles.inlineActionRow}>
         {prepare && (
           <button type="button" className={styles.secondaryBtn} onClick={() => onSwitchTask("prepare")}>
             Có hàng · Soạn hàng
@@ -42,7 +40,7 @@ export function DeleteOrderPanel({ order }: { order: FoundContext["order"] }) {
       <div className={`${styles.flag} ${styles.flagDanger}`}>
         <strong>Vùng nguy hiểm · Xóa vĩnh viễn đơn {order.orderCode}</strong>
         <p>
-          Xóa khác với hủy đơn. Hệ thống sẽ chặn xóa nếu đơn đã có phân bổ tài chính, bằng chứng, hồ sơ rà soát hoặc yêu cầu nhà cung cấp đang hoạt động.
+          Không thể xóa nếu đơn đã phát sinh thanh toán, ảnh, rà soát hoặc yêu cầu NCC.
         </p>
       </div>
       <div>
@@ -71,25 +69,25 @@ export function StatusNotePanel({
   const guidance = (() => {
     if (task.id === "prepare") {
       if (orderStatus === OrderStatus.STOCK_READY) {
-        return "Đơn sẽ chuyển sang Đang soạn và đóng hồ sơ đợt cắt hiện tại.";
+        return "Chuyển sang Đang soạn và đóng đợt cắt hiện tại.";
       }
       return orderStatus === OrderStatus.CREATED
-        ? "Đơn sẽ chuyển sang Đang soạn."
-        : "Xác nhận hoàn tất soạn hàng trước khi điều phối giao.";
+        ? "Chuyển sang Đang soạn."
+        : "Xác nhận đã soạn xong.";
     }
     if (task.id === "rollback") {
-      return "Huỷ chuyến giao hiện tại và trả đơn về Đã soạn để điều phối lại.";
+      return "Trả đơn về Đã soạn để điều phối lại.";
     }
     if (task.id === "cancel") {
-      return "Hủy khác với xóa. Đơn vẫn còn trong hệ thống; yêu cầu thanh toán đang hoạt động sẽ được đóng.";
+      return "Đơn vẫn được giữ lại; yêu cầu thanh toán đang mở sẽ bị đóng.";
     }
     if (task.id === "reopen") {
-      return "Đơn về Đã tạo. Thanh toán tiền mặt hoặc đã trả được giữ nguyên; các trạng thái khác về Chưa thanh toán và có thể tạo lại yêu cầu chuyển khoản nếu có tổng tiền.";
+      return "Về Đã tạo. Giữ nguyên tiền mặt/đã trả; trạng thái khác về Chưa thanh toán.";
     }
     if (task.id === "missing") {
       return task.missingSource === "production_mark_no_stock"
-        ? "Mở đợt xử lý thiếu hàng. Sales tạo đơn sẽ nhận thông báo lập lệnh cắt."
-        : "Đổi sang Chưa có hàng. Khi Sales lập lệnh cắt tiếp theo sẽ tính sang đợt mới.";
+        ? "Báo Sales tạo đơn lập lệnh cắt."
+        : "Chuyển sang Chưa có hàng (mở đợt cắt mới khi lập lệnh).";
     }
     return "";
   })();
@@ -100,7 +98,7 @@ export function StatusNotePanel({
     <div className={styles.stack}>
       <p className={`${styles.flag} ${isRisky ? styles.flagWarn : ""}`}>{guidance}</p>
       {!hideNoteForF01 && (
-        <label style={{ display: "grid", gap: 6, fontWeight: 600, fontSize: 14 }}>
+        <label className={styles.fieldLabel}>
           <span>Ghi chú cập nhật (không bắt buộc)</span>
           <textarea
             value={note}
@@ -109,13 +107,7 @@ export function StatusNotePanel({
             rows={3}
             placeholder="Nhập ghi chú..."
             disabled={isSubmitting}
-            style={{
-              width: "100%",
-              padding: 11,
-              borderRadius: 10,
-              border: "1px solid #c8d5e1",
-              fontSize: 16,
-            }}
+            className={styles.fieldTextarea}
           />
         </label>
       )}

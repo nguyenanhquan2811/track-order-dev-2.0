@@ -34,6 +34,8 @@
 .body { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 18px; }
 .body > .row:first-child { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .body p { margin: 4px 0 0; color: #536979; font-size: 14px; }
+.optionalReceipt { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.optionalReceipt > p { margin: 0; font-size: 13px; color: #536979; }
 .body [role=alert] { color: #ac2424; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
 .row > button {

@@ -508,6 +508,8 @@ export default function CreateOrderForm({
                         />
                         <label
                             htmlFor="upload-payment"
+                            title={isSubmitting ? "Đang tải ảnh..." : isOver ? "Thả ảnh vào đây" : isMobile ? "Chọn ảnh" : "Chọn / Kéo thả / Dán ảnh"}
+                            aria-label={isSubmitting ? "Đang tải ảnh..." : isOver ? "Thả ảnh vào đây" : isMobile ? "Chọn ảnh" : "Chọn / Kéo thả / Dán ảnh"}
                             style={{
                                 flex: 1,
                                 display: "flex",
@@ -532,24 +534,11 @@ export default function CreateOrderForm({
                                 transform: isOver ? "scale(1.02)" : "none"
                             }}
                         >
-                            {isSubmitting ?
-                                <>
-                                    <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} />
-                                    <span>Đang tải ảnh...</span>
-                                </>
-                                : isOver ?
-                                    <>
-                                        <Upload size={28} />
-                                        <span>Thả ảnh vào đây ...</span>
-                                    </> :
-                                    <>
-                                        <Upload size={28} />
-                                        {isMobile ? (
-                                            <span>Chọn ảnh</span>
-                                        ) : (
-                                            <span>Chọn/Kéo thả/Paste</span>
-                                        )}
-                                    </>}
+                            {isSubmitting ? (
+                                <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} aria-hidden="true" />
+                            ) : (
+                                <Upload size={28} aria-hidden="true" />
+                            )}
                         </label>
 
                         {/* nút chụp ảnh */}
@@ -557,6 +546,8 @@ export default function CreateOrderForm({
                             type="button"
                             onClick={handleOpenCamera}
                             disabled={isSubmitting}
+                            title={isSubmitting ? "Đang xử lý..." : "Chụp ảnh"}
+                            aria-label={isSubmitting ? "Đang xử lý..." : "Chụp ảnh"}
                             style={{
                                 marginLeft: "10px",
                                 flex: 1,
@@ -580,16 +571,11 @@ export default function CreateOrderForm({
                                 boxShadow: isSubmitting ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
                             }}
                         >
-                            {isSubmitting ?
-                                <>
-                                    <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} />
-                                    <span>Đang xử lý...</span>
-                                </> :
-                                <>
-                                    <Camera size={28} />
-                                    <span>Chụp ảnh</span>
-                                </>
-                            }
+                            {isSubmitting ? (
+                                <Loader2 size={28} style={{ animation: "spin 1s linear infinite" }} aria-hidden="true" />
+                            ) : (
+                                <Camera size={28} aria-hidden="true" />
+                            )}
                         </button>
                     </div>
                 </div>

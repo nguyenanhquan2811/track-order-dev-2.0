@@ -7,7 +7,15 @@
   height: 46px;
   pointer-events: none;
   transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    top 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    top 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 0.2s ease;
+}
+
+/* Clear the centered bottom action bar on mobile and narrow tablet viewports. */
+@media (max-width: 1167px) {
+  :global(body:has([data-bottom-action-bar])) .container {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
 }
 
 .dragging {

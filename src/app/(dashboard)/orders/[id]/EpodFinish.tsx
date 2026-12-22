@@ -146,8 +146,20 @@ export function EpodFinish(props: {
             </select></label>
           </div>
         )}
-        {paper && props.receiptPhoto}
-        {props.afterPhoto}
+        {paper ? (
+          <>
+            {props.receiptPhoto}
+            {props.afterPhoto}
+          </>
+        ) : (
+          <>
+            {props.afterPhoto}
+            <div className={ui.optionalReceipt}>
+              <p>Tùy chọn khi đã ký nhận (không bắt buộc)</p>
+              {props.receiptPhoto}
+            </div>
+          </>
+        )}
         {error && <p role="alert">{error}</p>}
       </div>
       <footer>

@@ -9,7 +9,7 @@ export function MutationReadbackAlert() {
   return (
     <section role="alert">
       <h2>Chưa xác nhận được kết quả lưu</h2>
-      <p>Tải lại đơn để kiểm tra dữ liệu đã lưu trước khi thao tác tiếp.</p>
+      <p>Tải lại đơn để kiểm tra trước khi tiếp tục.</p>
       <button type="button" className={styles.secondaryBtn} onClick={() => window.location.reload()}>
         Tải lại đơn
       </button>
@@ -21,9 +21,7 @@ export function NoTasksCard({ onBack }: { onBack: () => void }) {
   return (
     <section className={styles.card}>
       <div className={`${styles.cardInner} ${styles.stack}`}>
-        <p className={styles.flag}>
-          Tài khoản của bạn hiện không có thao tác khả dụng cho đơn hàng ở trạng thái này.
-        </p>
+        <p className={styles.flag}>Không có thao tác khả dụng ở trạng thái này.</p>
         <div>
           <button type="button" className={styles.primaryBtn} onClick={onBack}>
             Về chi tiết đơn
@@ -42,7 +40,7 @@ export function UnavailableTaskCard({ onBack }: { onBack: () => void }) {
           <strong>Thao tác không còn khả dụng.</strong>
           <p>Vui lòng quay về chi tiết đơn.</p>
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div className={styles.inlineActionRow}>
           <button type="button" className={styles.plainBtn} onClick={onBack}>
             Về chi tiết đơn
           </button>
@@ -66,10 +64,8 @@ export function ChooseRiskyTaskCard({
         <h2>Chọn thao tác</h2>
       </div>
       <div className={`${styles.cardInner} ${styles.stack}`}>
-        <p className={styles.flag}>
-          Chỉ còn các thao tác có tác động lớn. Chọn một thao tác bên dưới nếu bạn muốn tiếp tục.
-        </p>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <p className={styles.flag}>Chọn thao tác cần thực hiện:</p>
+        <div className={styles.inlineActionRow}>
           {tasks.map((t) => (
             <button
               key={t.id}

@@ -31,9 +31,9 @@ export type PendingNavDiscard =
   | { kind: "exit"; href: string };
 
 export const PHOTO_SECTION_TITLES: Record<PhotoType, string> = {
-  BEFORE_DELIVERY: "Ảnh trước khi giao (bắt buộc trước Đang giao)",
-  AFTER_DELIVERY: "Ảnh sau khi giao (bắt buộc trước Đã giao)",
-  RECEIPT: "Ảnh phiếu giao hàng có chữ ký (bắt buộc khi dùng phiếu giấy)",
+  BEFORE_DELIVERY: "Ảnh trước khi giao *",
+  AFTER_DELIVERY: "Ảnh sau khi giao *",
+  RECEIPT: "Phiếu giao có chữ ký",
   CONFIRM_RECEIPT_PAYMENT: "Ảnh thanh toán nhân viên",
 };
 

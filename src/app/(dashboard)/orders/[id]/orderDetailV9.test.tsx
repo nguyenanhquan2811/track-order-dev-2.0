@@ -13,10 +13,27 @@ function task(id: OrderActionTaskId, riskLevel: "normal" | "risky" = "normal"): 
 }
 
 describe("OD-V9 presentation", () => {
-  it("prioritizes preparation and keeps dispatch, vehicle, and missing in secondary", () => {
-    const result = classifyOrderDetailTasks([task("dispatch"), task("vehicle"), task("missing"), task("check_stock"), task("prepare"), task("cancel", "risky")]);
+  it("prioritizes preparation and keeps dispatch, vehicle, and missing in secondary when dispatch is allowed", () => {
+    const result = classifyOrderDetailTasks(
+      [task("dispatch"), task("vehicle"), task("missing"), task("check_stock"), task("prepare"), task("cancel", "risky")],
+      { showDispatchAction: true },
+    );
     expect(result.primary?.id).toBe("prepare");
     expect(result.secondary.map((item) => item.id)).toEqual(["dispatch", "vehicle", "missing", "cancel"]);
+  });
+  it("hides dispatch when showDispatchAction is false while keeping vehicle and other tasks", () => {
+    const result = classifyOrderDetailTasks(
+      [task("dispatch"), task("vehicle"), task("prepare")],
+      { preferDispatch: true, showDispatchAction: false },
+    );
+    expect(result.primary?.id).toBe("prepare");
+    expect(result.secondary.map((item) => item.id)).toEqual(["vehicle"]);
+    const html = renderToStaticMarkup(
+      <OrderDetailTaskMenu orderId={42} returnTo="/orders" tasks={[task("dispatch"), task("vehicle"), task("prepare")]} preferDispatch />,
+    );
+    expect(html).not.toContain("task=dispatch");
+    expect(html).toContain("task=vehicle");
+    expect(html).toContain("task=prepare");
   });
   it("does not automatically select risky actions", () => {
     const result = classifyOrderDetailTasks([task("cancel", "risky"), task("delete", "risky")]);
@@ -26,8 +43,8 @@ describe("OD-V9 presentation", () => {
   it("keeps check_stock when it is the only available route", () => {
     expect(classifyOrderDetailTasks([task("check_stock")]).secondary.map((item) => item.id)).toEqual(["check_stock"]);
   });
-  it("renders real task links preserving returnTo and keeps dispatch and vehicle", () => {
-    const html = renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/tasks?q=x#order-42" tasks={[task("prepare"), task("dispatch"), task("vehicle"), task("missing")]} />);
+  it("renders real task links preserving returnTo and keeps dispatch and vehicle when dispatch is allowed", () => {
+    const html = renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/tasks?q=x#order-42" tasks={[task("prepare"), task("dispatch"), task("vehicle"), task("missing")]} showDispatchAction />);
     expect(html).toContain("task=prepare");
     expect(html).toContain("task=dispatch");
     expect(html).toContain("task=vehicle");
@@ -81,12 +98,12 @@ describe("OD-V9 presentation", () => {
     }
   });
 
-  it("prioritizes dispatch over start and claim when preferDispatch is enabled", () => {
-    const result = classifyOrderDetailTasks([task("dispatch"), task("start"), task("cancel", "risky")], { preferDispatch: true });
+  it("prioritizes dispatch over start and claim when preferDispatch and showDispatchAction are enabled", () => {
+    const result = classifyOrderDetailTasks([task("dispatch"), task("start"), task("cancel", "risky")], { preferDispatch: true, showDispatchAction: true });
     expect(result.primary?.id).toBe("dispatch");
     expect(result.secondary.map((item) => item.id)).toEqual(["start", "cancel"]);
     const html = renderToStaticMarkup(<OrderDetailTaskMenu orderId={42} returnTo="/orders"
-      tasks={[task("dispatch"), task("start")]} version={6} actorId={7} canClaimDelivery preferDispatch />);
+      tasks={[task("dispatch"), task("start")]} version={6} actorId={7} canClaimDelivery preferDispatch showDispatchAction />);
     expect(html).toMatch(/primaryBtn[^>]*>dispatch<\/a>/);
     expect(html).toContain("task=dispatch");
     expect(html).toContain("Nhận giao");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Upload } from "lucide-react";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowserClient";
 import styles from "./PublicPaymentCard.module.css";
 
@@ -171,8 +172,8 @@ export function PublicPaymentEvidenceForm({
         <strong>Đã chuyển khoản nhưng chưa được xác nhận?</strong>
         <p>Gửi tối đa 3 ảnh để bộ phận kế toán kiểm tra. Ảnh không tự động xác nhận thanh toán.</p>
       </div>
-      <label className={styles.filePicker}>
-        Chọn ảnh xác nhận
+      <label className={styles.filePicker} title="Chọn ảnh xác nhận" aria-label="Chọn ảnh xác nhận">
+        <Upload size={22} aria-hidden="true" />
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"

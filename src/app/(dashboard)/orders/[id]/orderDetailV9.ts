@@ -4,10 +4,12 @@ import type { OrderActionTask, OrderActionTaskId } from "@/modules/orders/domain
 /** Presentation only: the server-supplied task list remains the authority. */
 export function classifyOrderDetailTasks(
   tasks: readonly OrderActionTask[],
-  options?: { preferDispatch?: boolean },
+  options?: { preferDispatch?: boolean; showDispatchAction?: boolean },
 ) {
-  const dispatch = options?.preferDispatch
-    ? tasks.find((task) => task.id === "dispatch" && task.riskLevel === "normal" && !task.blocked)
+  const allowDispatch = options?.showDispatchAction ?? false;
+  const visibleTasks = allowDispatch ? tasks : tasks.filter((task) => task.id !== "dispatch");
+  const dispatch = options?.preferDispatch && allowDispatch
+    ? visibleTasks.find((task) => task.id === "dispatch" && task.riskLevel === "normal" && !task.blocked)
     : undefined;
   const forward: OrderActionTaskId[] = [
     "finish",
@@ -20,8 +22,8 @@ export function classifyOrderDetailTasks(
     "stock_ready",
     "prepare",
   ];
-  const primary = dispatch ?? forward.map((id) => tasks.find((task) => task.id === id && task.riskLevel === "normal")).find(Boolean);
-  const secondary = tasks.filter((task) => task.id !== primary?.id && (task.id !== "check_stock" || (!tasks.some((item) => item.id === "missing") && !primary)));
+  const primary = dispatch ?? forward.map((id) => visibleTasks.find((task) => task.id === id && task.riskLevel === "normal")).find(Boolean);
+  const secondary = visibleTasks.filter((task) => task.id !== primary?.id && (task.id !== "check_stock" || (!visibleTasks.some((item) => item.id === "missing") && !primary)));
   return { primary, secondary };
 }
 
@@ -87,4 +89,32 @@ export function taskHref(orderId: number, returnTo: string, taskId: OrderActionT
   const params = new URLSearchParams({ view: "actions", task: taskId });
   if (returnTo && returnTo !== "/orders") params.set("returnTo", returnTo);
   return `/orders/${orderId}?${params.toString()}`;
+}
+
+const TASK_DESCRIPTIONS: Partial<Record<OrderActionTaskId, string>> = {
+  dispatch: "Địa chỉ, người giao, xe",
+  vehicle: "Đổi xe giao",
+  start: "Chụp ảnh trước khi giao",
+  pickup: "Khách tự lấy tại kho",
+  finish: "Chụp ảnh & ký nhận",
+  prepare: "Cập nhật soạn hàng",
+  check_stock: "Có hàng hoặc thiếu hàng",
+  cut: "Gửi yêu cầu cắt hàng",
+  supplier: "Đặt hàng nhà cung cấp",
+  pulling: "Bắt đầu kéo về kho",
+  stock: "Chứng từ & nhập kho",
+  stock_ready: "Hàng sẵn sàng soạn",
+  missing: "Báo người tạo lập lệnh cắt",
+  photos: "Xem, bổ sung ảnh",
+  payment_ops: "Đối soát chuyển khoản",
+  legacy_payment: "Cập nhật, duyệt thanh toán",
+  rollback: "Trả về Đã soạn",
+  reopen: "Đưa về Đã tạo",
+  cancel: "Dừng xử lý, giữ hồ sơ",
+  delete: "Xóa vĩnh viễn",
+};
+
+/** Presentation-only one-line helper text for secondary action rows. */
+export function taskDescription(taskId: OrderActionTaskId): string | undefined {
+  return TASK_DESCRIPTIONS[taskId];
 }

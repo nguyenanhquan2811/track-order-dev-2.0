@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode, type FormEventHandler, type MouseEventHandler } from "react";
+import { X } from "lucide-react";
 import { Portal } from "@/shared/components/Portal";
 import styles from "./orderDetailUx.module.css";
 
@@ -9,7 +10,25 @@ let overlayEpoch = 0;
 let historyEntry: { url: string; state: unknown; token: number } | null = null;
 
 /** Shared overlay: keep body portals (confirmation/image viewers) interactive above it. */
-export function OrderActionOverlay({ title, onRequestClose, children, onSubmitCapture, onClickCapture, closeHref }: { title: string; onRequestClose: () => void; children: ReactNode; onSubmitCapture?: FormEventHandler<HTMLDivElement>; onClickCapture?: MouseEventHandler<HTMLDivElement>; closeHref?: string }) {
+export function OrderActionOverlay({
+  title,
+  subtitle,
+  wide = false,
+  onRequestClose,
+  children,
+  onSubmitCapture,
+  onClickCapture,
+  closeHref,
+}: {
+  title: string;
+  subtitle?: string;
+  wide?: boolean;
+  onRequestClose: () => void;
+  children: ReactNode;
+  onSubmitCapture?: FormEventHandler<HTMLDivElement>;
+  onClickCapture?: MouseEventHandler<HTMLDivElement>;
+  closeHref?: string;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onRequestClose);
@@ -21,7 +40,12 @@ export function OrderActionOverlay({ title, onRequestClose, children, onSubmitCa
     if (!element) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
-    const background = Array.from(document.body.children).filter((child): child is HTMLElement => child instanceof HTMLElement && child !== element);
+    const background = Array.from(document.body.children).filter(
+      (child): child is HTMLElement =>
+        child instanceof HTMLElement &&
+        child !== element &&
+        !child.hasAttribute("data-floating-action-group"),
+    );
     const inertStates = background.map((child) => child.inert);
     background.forEach((child) => { child.inert = true; });
     document.body.style.overflow = "hidden";
@@ -96,10 +120,27 @@ export function OrderActionOverlay({ title, onRequestClose, children, onSubmitCa
       }, 0);
     };
   }, []);
+  const handleBackdropClick = () => {
+    const element = root.current;
+    if (!element) return;
+    if (element.querySelector("dialog[data-epod][open]")) return;
+    const hasNested = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'))
+      .some((dialog) => dialog !== panel.current && !dialog.closest("[inert]") && dialog.getClientRects().length > 0);
+    if (hasNested) return;
+    onRequestClose();
+  };
   return <Portal><div ref={root} className={styles.v9Overlay}>
-    <div className={styles.v9Backdrop} aria-hidden="true" />
-    <div ref={panel} className={styles.v9Dialog} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
-      <div className={styles.v9DialogHeader}><strong>{title}</strong><button type="button" className={styles.plainBtn} onClick={onRequestClose}>Đóng</button></div>
+    <div className={styles.v9Backdrop} aria-hidden="true" onClick={handleBackdropClick} />
+    <div ref={panel} className={`${styles.v9Dialog} ${wide ? styles.v9DialogWide : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div className={styles.v9DialogHeader}>
+        <div className={styles.v9DialogTitleGroup}>
+          <strong>{title}</strong>
+          {subtitle && <span className={styles.v9DialogSubtitle}>{subtitle}</span>}
+        </div>
+        <button type="button" className={styles.iconBtn} onClick={onRequestClose} aria-label="Đóng">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
       <div className={styles.v9DialogBody} onSubmitCapture={onSubmitCapture} onClickCapture={onClickCapture}>{children}</div>
     </div>
   </div></Portal>;

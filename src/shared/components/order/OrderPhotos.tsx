@@ -222,7 +222,7 @@ export function OrderPhotoPicker({
             {children}
 
             {/* Form upload */}
-            <div style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "center", gap: "12px" }}>
                 {/* input để chọn file upload */}
                 <OrderPhotoInput
                     ref={fileInput}
@@ -240,8 +240,9 @@ export function OrderPhotoPicker({
                     className={styles.button_capture}
                     disabled={unavailable}
                     onClick={() => fileInput.current?.click()}
+                    title={isUploading ? uploadingLabel : isOver ? "Thả ảnh vào đây" : isMobile ? "Chọn ảnh" : "Chọn / Kéo thả / Dán ảnh"}
+                    aria-label={isUploading ? uploadingLabel : isOver ? "Thả ảnh vào đây" : isMobile ? "Chọn ảnh" : "Chọn / Kéo thả / Dán ảnh"}
                     style={{
-                        marginRight: "10px",
                         border: "none",
                         // BIẾN ĐỔI GIAO DIỆN KHI ĐANG UPLOADING HOẶC DISABLED
                         backgroundColor: disabled
@@ -257,24 +258,11 @@ export function OrderPhotoPicker({
                         transform: isOver ? "scale(1.02)" : "none"
                     }}
                 >
-                    {isUploading ?
-                        <>
-                            <Loader2 size={28} className="animate-spin" />
-                            <span>{uploadingLabel}</span>
-                        </> :
-                        isOver ?
-                            <>
-                                <Upload size={28} />
-                                <span>Thả ảnh vào đây ...</span>
-                            </> :
-                            <>
-                                <Upload size={28} />
-                                {isMobile ? (
-                                    <span>Chọn ảnh</span>
-                                ) : (
-                                    <span>Chọn/ Kéo thả<br /> Paste ảnh</span>
-                                )}
-                            </>}
+                    {isUploading ? (
+                        <Loader2 size={28} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                        <Upload size={28} aria-hidden="true" />
+                    )}
                 </button>
 
                 {/* capture image */}
@@ -283,27 +271,24 @@ export function OrderPhotoPicker({
                     className={styles.button_capture}
                     onClick={handleOpenCamera}
                     disabled={unavailable}
+                    title={isUploading ? uploadingLabel : "Chụp ảnh"}
+                    aria-label={isUploading ? uploadingLabel : "Chụp ảnh"}
                     style={{
-                        marginLeft: "10px",
                         backgroundColor: disabled
                             ? "#6b7280"
                             : "var(--color-primary)",
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
-                        pointerEvents: disabled ? "none" : "auto",
+                        pointerEvents: disabled || isUploading ? "none" : "auto",
                         border: "none",
                         boxShadow: disabled ? "none" : "0 4px 6px -1px rgba(0, 0, 0, 0.5)",
                     }}
                 >
-                    {isUploading ?
-                        <>
-                            <Loader2 size={28} className="animate-spin" />
-                            <span>{uploadingLabel}</span>
-                        </> :
-                        <>
-                            <Camera size={28} />
-                            <span>Chụp ảnh</span>
-                        </>}
+                    {isUploading ? (
+                        <Loader2 size={28} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                        <Camera size={28} aria-hidden="true" />
+                    )}
                 </button>
             </div>
 

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 
 vi.mock("@/modules/orders/actions", () => ({ transitionOrderStatusCommand: vi.fn() }));
 import { EpodFinish } from "./EpodFinish";
@@ -27,5 +28,12 @@ describe("EpodFinish full-screen customer handoff", () => {
     expect(html).not.toContain("AFTER_UPLOAD");
     expect(html).not.toContain("RECEIPT_UPLOAD");
     expect(html).not.toContain("Hoàn tất giao hàng");
+  });
+
+  it("shows optional receipt upload after signing while requiring only the after-delivery photo", () => {
+    const source = readFileSync(new URL("./EpodFinish.tsx", import.meta.url), "utf8");
+    expect(source).toContain("const valid = props.hasAfterPhoto && (paper ? props.hasReceiptPhoto : signed && confirmed && !!recipientName.trim());");
+    expect(source).toContain("Tùy chọn khi đã ký nhận (không bắt buộc)");
+    expect(source).toMatch(/props\.afterPhoto[\s\S]*props\.receiptPhoto/);
   });
 });

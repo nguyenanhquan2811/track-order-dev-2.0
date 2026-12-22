@@ -275,7 +275,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     if (task.id === "cancel") {
       setPendingActionConfirm({
         title: "Hủy đơn hàng?",
-        description: `${order.orderCode} · ${order.customerName}. Đơn vẫn được giữ trong hệ thống; yêu cầu thanh toán đang hoạt động sẽ bị đóng.`,
+        description: `${order.orderCode} · ${order.customerName}. Đơn vẫn được giữ lại; yêu cầu thanh toán đang mở sẽ bị đóng.`,
         variant: "danger",
         confirmText: "Xác nhận hủy đơn",
         toStatus: OrderStatus.CANCELLED,
@@ -285,7 +285,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
     if (task.id === "reopen") {
       setPendingActionConfirm({
         title: "Mở lại đơn hàng?",
-        description: `${order.orderCode} · Đơn sẽ về Đã tạo. Thanh toán tiền mặt/đã trả giữ nguyên; trạng thái khác về Chưa thanh toán.`,
+        description: `${order.orderCode} · Về Đã tạo. Giữ tiền mặt/đã trả; trạng thái khác về Chưa thanh toán.`,
         variant: "warning",
         confirmText: "Xác nhận mở lại",
         toStatus: OrderStatus.CREATED,
@@ -298,7 +298,7 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       } else {
         setPendingActionConfirm({
           title: "Ghi nhận thiếu hàng?",
-          description: `${order.orderCode} · Đổi sang Chưa có hàng. Khi Sales lập lệnh cắt tiếp theo sẽ tính sang đợt mới.`,
+          description: `${order.orderCode} · Chuyển sang Chưa có hàng (mở đợt cắt mới khi lập lệnh).`,
           variant: "warning",
           confirmText: "Xác nhận thiếu hàng",
           toStatus: OrderStatus.NO_STOCK,
@@ -402,27 +402,14 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
                   {taskIcon(activeTask.id)}
                   <h2 id="active-task-heading">{activeTask.label}</h2>
                   {activeTask.blocked && (
-                    <span
-                      className={styles.railDot}
-                      style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }}
-                    >
+                    <span className={styles.railDot}>
                       Chưa đủ điều kiện
                     </span>
                   )}
                   {!activeTask.blocked &&
                     (activeTask.id === "start" || activeTask.id === "finish" || activeTask.id === "pickup") && (
-                      <span
-                        style={{
-                          marginLeft: "auto",
-                          color: "#087459",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 4,
-                          fontSize: 13,
-                          fontWeight: 700,
-                        }}
-                      >
-                        <CheckCircle2 size={15} />
+                      <span className={styles.readyBadge}>
+                        <CheckCircle2 size={14} aria-hidden="true" />
                         Sẵn sàng
                       </span>
                     )}

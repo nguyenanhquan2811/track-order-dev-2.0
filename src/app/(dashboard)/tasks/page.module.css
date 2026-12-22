@@ -109,8 +109,8 @@ a.metric:hover { border-color: var(--blue); }
 .overdue { color: #a12327; background: #fce7e8; }
 .dueSoon { color: #7d4900; background: #fff0cd; }
 .neutral { color: #425972; background: #edf2f7; }
-.open { justify-self: end; max-width: 100%; min-height: 48px; border-color: var(--blue); background: var(--blue); color: white; }
-.open:hover { background: #104d9c; }
+.open { justify-self: end; max-width: 100%; min-height: 48px; border-color: var(--color-primary, #0369a1); background: var(--color-primary, #0369a1); color: #fff; }
+.open:hover { border-color: #025787; background: #025787; }
 .page svg { flex-shrink: 0; }
 
 .foot { flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }

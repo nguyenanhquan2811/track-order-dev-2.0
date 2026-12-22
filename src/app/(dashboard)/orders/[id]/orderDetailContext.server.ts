@@ -5,10 +5,13 @@ import { requireActor } from "@/modules/authz";
 import { getAssignableDrivers, getOrderByIdScoped } from "@/modules/orders/queries";
 import {
   getOrderProductionHistory,
+  getOrderWarehouseReceipts,
   getProductionCapabilities,
   getProductionDetailForOrder,
   type ProductionDetail,
+  type WarehouseReceiptPhotoView,
 } from "@/modules/orders/productionQueries";
+import { logger } from "@/infrastructure/logger";
 import { getPotentialTransitions } from "@/modules/orders/transitions";
 import { getPaymentOperations } from "@/modules/payments/queries";
 import { getActiveVehicleOptions } from "@/modules/vehicles/queries";
@@ -77,6 +80,7 @@ export type OrderDetailContextResult =
       order: { id: number; version: number; orderCode: string };
       productionDetail: Omit<ProductionDetail, "history">;
       supplierCatalog: SupplierCatalog | undefined;
+      warehouseReceipts?: WarehouseReceiptPhotoView[];
     }
   | {
       found: true;
@@ -102,6 +106,7 @@ export type OrderDetailContextResult =
       canMarkNoStock: boolean;
       productionEvents: Awaited<ReturnType<typeof loadOrderProduction>>["productionEvents"];
       productionHistory: Awaited<ReturnType<typeof getOrderProductionHistory>>;
+      warehouseReceipts?: WarehouseReceiptPhotoView[];
       productionPresentation: ReturnType<typeof getProductionOrderPresentation>;
       paymentCapabilities: {
         canView: boolean;
@@ -118,10 +123,22 @@ export type OrderDetailContextResult =
       defaultTaskSelection: DefaultOrderTaskSelection;
     };
 
+async function loadWarehouseReceiptsSafe(orderId: number): Promise<WarehouseReceiptPhotoView[]> {
+  try {
+    return await getOrderWarehouseReceipts(orderId);
+  } catch (error) {
+    logger.warn("Failed to load warehouse receipt photos", {
+      orderId,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
+    return [];
+  }
+}
+
 export async function loadOrderDetailContext(
   orderIdRaw: string,
   resolvedSearchParams: ProductionSearchParams,
-  options: { includeActionData?: boolean; actionPathname?: string } = {},
+  options: { includeActionData?: boolean; actionPathname?: string; includeWarehouseReceipts?: boolean } = {},
 ): Promise<OrderDetailContextResult> {
   const actor = await requireActor();
   const orderId = Number(orderIdRaw);
@@ -168,6 +185,14 @@ export async function loadOrderDetailContext(
       );
     }
 
+    const shouldLoadWarehouseReceipts =
+      Boolean(options.includeWarehouseReceipts) &&
+      productionDetail.case !== null &&
+      (productionDetail.stage === "WAREHOUSE_RECEIVED" || productionDetail.stage === "STOCK_READY");
+    const warehouseReceipts = shouldLoadWarehouseReceipts
+      ? await loadWarehouseReceiptsSafe(productionDetail.orderId)
+      : [];
+
     return {
       found: true,
       access: "production-only",
@@ -181,6 +206,7 @@ export async function loadOrderDetailContext(
       },
       productionDetail,
       supplierCatalog,
+      warehouseReceipts,
     };
   }
 
@@ -204,6 +230,13 @@ export async function loadOrderDetailContext(
       loadOrderProduction(order.id, order.orderStatus === OrderStatus.CREATED),
       getOrderProductionHistory(order.id),
     ]);
+  const shouldLoadWarehouseReceipts =
+    Boolean(options.includeWarehouseReceipts) &&
+    !deliveryReadOnly &&
+    Boolean(productionHistory?.some((event) => event.action === "CONFIRM_WAREHOUSE_RECEIPT"));
+  const warehouseReceipts = shouldLoadWarehouseReceipts
+    ? await loadWarehouseReceiptsSafe(order.id)
+    : [];
 
   const productionPresentation = getProductionOrderPresentation(order, productionDetail, order.statusLogs);
 
@@ -419,6 +452,7 @@ export async function loadOrderDetailContext(
     canMarkNoStock,
     productionEvents,
     productionHistory,
+    warehouseReceipts,
     productionPresentation,
     paymentCapabilities,
     canViewPaymentOperations,

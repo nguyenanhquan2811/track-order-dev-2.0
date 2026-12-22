@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Package } from "lucide-react";
 import { productionStageLabel } from "../production/productionPresentation";
 import { ProductionFeedback } from "../production/ProductionFeedback";
 import { isTaskReturnHref } from "./orderDetailNavigation";
@@ -13,6 +13,7 @@ import { loadProductionOnlyActionContext } from "./orderDetailActions";
 import { taskHref } from "./orderDetailV9";
 import type { OrderActionTaskId } from "@/modules/orders/domain/orderDetailActions";
 import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
+import { WarehouseReceiptPhotosSection } from "./WarehouseReceiptPhotosSection";
 import styles from "./orderDetailUx.module.css";
 
 type ProductionOnlyContext = Extract<OrderDetailContextResult, { found: true; access: "production-only" }>;
@@ -39,6 +40,7 @@ export function ProductionOnlyOrderDetailFrame({
   showActions: boolean;
 }) {
   const { order, productionDetail, returnTo } = ctx;
+  const warehouseReceipts = ctx.warehouseReceipts ?? [];
   const [loaded, setLoaded] = useState<ProductionOnlyContext | null>(showActions ? ctx : null);
   const [source, setSource] = useState(ctx);
   const [loading, setLoading] = useState(false);
@@ -106,19 +108,25 @@ export function ProductionOnlyOrderDetailFrame({
             </p>
           </div>
           {productionDetail.allowedActions.length > 0 && (
-            <div className={`${styles.quick} ${styles.v9ProductionBar}`}>
+            <div className={`${styles.quick} ${styles.v9ProductionBar}`} data-bottom-action-bar="">
               <Link href={task ? taskHref(order.id, returnTo, task.task) : actionsHref} className={styles.primaryBtn} prefetch={false} onClick={task ? (event) => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); void openTask(task.task); } : undefined}>
                 {task?.label ?? "Xử lý sản xuất"} <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </div>
           )}
         </header>
-        {loading && <p role="status">Đang tải thao tác...</p>}
-        {error && <p role="alert">Không thể tải thao tác. Vui lòng thử lại.</p>}
+        {loading && (
+          <div className={styles.loadingBarCard} role="status">
+            <span>Đang tải thao tác...</span>
+            <div className={styles.loadingTrack} aria-hidden="true" />
+          </div>
+        )}
+        {error && <p className={`${styles.flag} ${styles.flagDanger}`} role="alert">Không thể tải thao tác. Vui lòng thử lại.</p>}
 
         {(
           <section className={styles.card} aria-labelledby="production-only-detail-title">
             <div className={styles.cardTitle}>
+              <Package size={20} aria-hidden="true" />
               <h2 id="production-only-detail-title">Thông tin sản xuất được phép xem</h2>
             </div>
             <div className={`${styles.cardInner} ${styles.stack}`}>
@@ -140,14 +148,24 @@ export function ProductionOnlyOrderDetailFrame({
                   <strong>{productionDetail.supplier.name}</strong>
                 </div>
               )}
+              {warehouseReceipts.length > 0 && (
+                <WarehouseReceiptPhotosSection receipts={warehouseReceipts} />
+              )}
               {productionDetail.allowedActions.length === 0 && (
-                <p className={styles.flag}>Tài khoản của bạn chỉ có thể xem tiến độ sản xuất ở bước này.</p>
+                <p className={styles.flag}>Chỉ xem tiến độ ở bước này.</p>
               )}
             </div>
           </section>
         )}
       </div>
-      {loaded && <OrderActionOverlay title={`Xử lý sản xuất · ${order.orderCode}`} closeHref={detailHref} onRequestClose={() => requestExitRef.current ? requestExitRef.current() : closeOverlay()}>
+      {loaded && (
+        <OrderActionOverlay
+          title={`Xử lý sản xuất · ${order.orderCode}`}
+          subtitle={`${stageLabel}${productionDetail.case ? ` · Đợt ${productionDetail.case.cycle}` : ""}`}
+          wide={loaded.actionTaskSelection?.kind === "selected" && (loaded.actionTaskSelection.action === "CONFIRM_SUPPLIER_ORDER" || loaded.actionTaskSelection.action === "RECEIPT_AND_CONFIRM")}
+          closeHref={detailHref}
+          onRequestClose={() => requestExitRef.current ? requestExitRef.current() : closeOverlay()}
+        >
         {loaded.actionTaskSelection?.kind !== "unavailable" ? <ProductionOnlyActions
           orderId={loaded.order.id} orderCode={loaded.order.orderCode} orderVersion={loaded.order.version}
           detail={loaded.productionDetail} supplierCatalog={loaded.supplierCatalog} detailHref={detailHref}
@@ -155,7 +173,8 @@ export function ProductionOnlyOrderDetailFrame({
           onlyAction={loaded.actionTaskSelection?.action} requestExitRef={requestExitRef}
           onExitToDetail={closeOverlay} onCompleted={closeOverlay}
         /> : <section role="alert"><h2>Thao tác không còn khả dụng</h2><p>Không có biểu mẫu thay thế nào được mở.</p><button type="button" className={styles.secondaryBtn} onClick={closeOverlay}>Đóng</button></section>}
-      </OrderActionOverlay>}
+      </OrderActionOverlay>
+      )}
     </div>
   );
 }

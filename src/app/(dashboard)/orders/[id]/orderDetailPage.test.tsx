@@ -61,7 +61,7 @@ describe("order detail modes", () => {
     expect(html).toContain("<h1>BH42</h1>");
     expect(html).toContain("Ghi nhận thiếu hàng");
     expect(html).toContain("task=missing");
-    expect(mocks.load).toHaveBeenCalledWith("42", {}, { includeActionData: false, actionPathname: "/orders/42" });
+    expect(mocks.load).toHaveBeenCalledWith("42", {}, { includeActionData: false, actionPathname: "/orders/42", includeWarehouseReceipts: true });
   });
 
   it("keeps the task context and label on full-detail action links", async () => {
@@ -124,7 +124,7 @@ describe("order detail modes", () => {
     expect(html).toContain("<h1>BH42</h1>");
     expect(html).toContain("Công việc của tôi");
     expect(mocks.load).toHaveBeenCalledTimes(1);
-    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
+    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42", includeWarehouseReceipts: true });
   });
 
   it.each(["dispatch", "vehicle", "supplier", "finish"])("opens legacy task %s in the overlay on detail", async (task) => {
@@ -136,7 +136,7 @@ describe("order detail modes", () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain(`data-task="${task}"`);
     expect(html).toContain("/tasks?group=needs#order-42");
-    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
+    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42", includeWarehouseReceipts: true });
   });
 
   it("routes a production-scoped result to the limited preview/actions renderer", async () => {
@@ -157,7 +157,7 @@ describe("order detail modes", () => {
 
     expect(html).toContain("Limited actions · BH42");
     expect(html).toContain("Realtime");
-    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42" });
+    expect(mocks.load).toHaveBeenCalledWith("42", params, { includeActionData: true, actionPathname: "/orders/42", includeWarehouseReceipts: true });
   });
 
 });

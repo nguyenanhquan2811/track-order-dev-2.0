@@ -5,6 +5,7 @@ import type { ProductionDetail } from "@/modules/orders/productionQueries";
 const mocks = vi.hoisted(() => ({
   requireActor: vi.fn(),
   getOrderByIdScoped: vi.fn(),
+  getOrderWarehouseReceipts: vi.fn(),
   getProductionDetailForOrder: vi.fn(),
   getProductionCapabilities: vi.fn(),
   loadProductionSupplierCatalog: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/modules/orders/queries", () => ({
 }));
 vi.mock("@/modules/orders/productionQueries", () => ({
   getOrderProductionHistory: vi.fn(),
+  getOrderWarehouseReceipts: mocks.getOrderWarehouseReceipts,
   getProductionCapabilities: mocks.getProductionCapabilities,
   getProductionDetailForOrder: mocks.getProductionDetailForOrder,
 }));
@@ -155,5 +157,46 @@ describe("production-only order detail context", () => {
 
     expect(result).toMatchObject({ found: false });
     expect(mocks.getProductionDetailForOrder).not.toHaveBeenCalled();
+  });
+
+  it("loads warehouse receipt photos only when requested on a received or stock-ready production-only view", async () => {
+    const receipts = [{
+      evidenceId: "11111111-1111-4111-8111-111111111111",
+      kind: "GOODS",
+      cycle: 2,
+      consumedAt: "2026-12-20T08:30:00.000Z",
+      viewUrl: "https://signed.example/goods",
+    }];
+    mocks.getOrderWarehouseReceipts.mockResolvedValue(receipts);
+
+    const cutStage = await loadOrderDetailContext("42", {}, { includeWarehouseReceipts: true });
+    expect(cutStage).toMatchObject({ found: true, access: "production-only", warehouseReceipts: [] });
+    expect(mocks.getOrderWarehouseReceipts).not.toHaveBeenCalled();
+
+    mocks.getProductionDetailForOrder.mockResolvedValue({
+      ...productionFixture,
+      stage: "WAREHOUSE_RECEIVED",
+    });
+    const withoutFlag = await loadOrderDetailContext("42", {});
+    expect(withoutFlag).toMatchObject({ found: true, access: "production-only", warehouseReceipts: [] });
+    expect(mocks.getOrderWarehouseReceipts).not.toHaveBeenCalled();
+
+    const received = await loadOrderDetailContext("42", {}, { includeWarehouseReceipts: true });
+    expect(received).toMatchObject({ found: true, access: "production-only", warehouseReceipts: receipts });
+    expect(mocks.getOrderWarehouseReceipts).toHaveBeenCalledExactlyOnceWith(42);
+  });
+
+  it("returns an empty warehouse receipt list if loading receipts throws", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.getProductionDetailForOrder.mockResolvedValue({
+      ...productionFixture,
+      stage: "STOCK_READY",
+    });
+    mocks.getOrderWarehouseReceipts.mockRejectedValue(new Error("boom"));
+
+    const result = await loadOrderDetailContext("42", {}, { includeWarehouseReceipts: true });
+    expect(result).toMatchObject({ found: true, access: "production-only", warehouseReceipts: [] });
+    expect(warnSpy).toHaveBeenCalledOnce();
+    warnSpy.mockRestore();
   });
 });

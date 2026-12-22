@@ -8,6 +8,7 @@ import styles from "./FloatingActionGroup.module.css";
 import { RefreshButton } from "./RefreshButton";
 import { ScrollToTopButton } from "./ScrollToTopButton";
 import { HelpContextLink } from "./HelpContextLink";
+import { Portal } from "./Portal";
 
 export type QuickNavKey = "my-work" | "create-order" | "tracking-link" | "payment-review";
 
@@ -468,40 +469,43 @@ export function FloatingActionGroup({
     .join(" ");
 
   return (
-    <aside
-      ref={containerRef}
-      className={containerClassName}
-      style={position ? { left: position.left, top: position.top, right: "auto", bottom: "auto" } : undefined}
-      aria-label="Cụm phím tắt tiện ích"
-    >
-      <button
-        ref={toggleRef}
-        type="button"
-        className={styles.toggle}
-        onPointerDown={handleTogglePointerDown}
-        onPointerMove={handleTogglePointerMove}
-        onPointerUp={(event) => finishDrag(event, false)}
-        onPointerCancel={(event) => finishDrag(event, true)}
-        onClick={handleToggleClick}
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={open ? "Đóng tiện ích nhanh" : "Mở tiện ích nhanh"}
-        title={open ? "Đóng tiện ích nhanh" : "Tiện ích nhanh (kéo để di chuyển)"}
+    <Portal>
+      <aside
+        ref={containerRef}
+        className={containerClassName}
+        data-floating-action-group=""
+        style={position ? { left: position.left, top: position.top, right: "auto", bottom: "auto" } : undefined}
+        aria-label="Cụm phím tắt tiện ích"
       >
-        <Plus size={22} aria-hidden="true" />
-      </button>
+        <button
+          ref={toggleRef}
+          type="button"
+          className={styles.toggle}
+          onPointerDown={handleTogglePointerDown}
+          onPointerMove={handleTogglePointerMove}
+          onPointerUp={(event) => finishDrag(event, false)}
+          onPointerCancel={(event) => finishDrag(event, true)}
+          onClick={handleToggleClick}
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={open ? "Đóng tiện ích nhanh" : "Mở tiện ích nhanh"}
+          title={open ? "Đóng tiện ích nhanh" : "Tiện ích nhanh (kéo để di chuyển)"}
+        >
+          <Plus size={22} aria-hidden="true" />
+        </button>
 
-      <div id={panelId} className={styles.orbit} aria-hidden={!open}>
-        {orbitItems.map((item, index) => {
-          const offset = offsets[index] ?? { x: 0, y: 0 };
-          const tipOnRight = viewport.width > 0 && cx + offset.x < viewport.width / 2;
-          return (
-            <ActionTooltip key={item.key} label={item.label} offset={offset} delayMs={index * 45} tipOnRight={tipOnRight}>
-              {item.node}
-            </ActionTooltip>
-          );
-        })}
-      </div>
-    </aside>
+        <div id={panelId} className={styles.orbit} aria-hidden={!open}>
+          {orbitItems.map((item, index) => {
+            const offset = offsets[index] ?? { x: 0, y: 0 };
+            const tipOnRight = viewport.width > 0 && cx + offset.x < viewport.width / 2;
+            return (
+              <ActionTooltip key={item.key} label={item.label} offset={offset} delayMs={index * 45} tipOnRight={tipOnRight}>
+                {item.node}
+              </ActionTooltip>
+            );
+          })}
+        </div>
+      </aside>
+    </Portal>
   );
 }

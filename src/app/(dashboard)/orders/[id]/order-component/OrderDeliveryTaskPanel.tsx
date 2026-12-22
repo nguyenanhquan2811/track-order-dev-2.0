@@ -59,9 +59,9 @@ export function DispatchOrVehiclePanel({
         onDirtyChange={onDirtyChange}
       />
       <p className={styles.flag}>
-        Lưu thông tin không tự chuyển trạng thái đơn.
+        Chỉ lưu thông tin, không đổi trạng thái.
         {order.orderStatus === OrderStatus.DELIVERING
-          ? " Đang giao nên không thể đổi người phụ trách."
+          ? " Không đổi được người giao khi đang giao."
           : ""}
       </p>
       {photoTypes.length > 0 && (
@@ -100,8 +100,8 @@ export function PhotosOnlyPanel({ ctx, onUploadStateChange, onDone }: PhotosOnly
     <div className={styles.stack}>
       <div className={styles.flag}>
         {order.orderStatus === OrderStatus.DELIVERED
-          ? "Đơn đã giao. Thêm hoặc xóa ảnh không mở lại trạng thái đơn."
-          : "Tải lên hoặc kiểm tra ảnh giao hàng được phép."}
+          ? "Thêm/xóa ảnh không đổi trạng thái đơn."
+          : "Tải hoặc kiểm tra ảnh giao hàng."}
       </div>
       {types.map((photoType) => (
         <div key={photoType} className={styles.proofBox}>
@@ -217,9 +217,7 @@ export function StartOrPickupPanel({
   return (
     <div className={styles.stack}>
       <p className={styles.heroSub} style={{ marginTop: 0 }}>
-        {task.id === "start"
-          ? "Kiểm tra thông tin đã lưu và tải ảnh trước khi rời kho."
-          : "Khách tự lấy tại kho. Chỉ cần ảnh sau bàn giao, không yêu cầu xe hay phiếu."}
+        {task.id === "start" ? "Tải ảnh trước khi rời kho." : "Chỉ cần ảnh sau bàn giao."}
       </p>
 
       {task.id === "start" && (
@@ -258,19 +256,12 @@ export function StartOrPickupPanel({
 
       <div className={styles.sectionLine}>
         <h3>Ảnh minh chứng</h3>
-        <small style={{ color: liveMissingPhotos.length === 0 ? "#087459" : "#854807", fontWeight: 700 }}>
+        <small className={liveMissingPhotos.length === 0 ? styles.hintGood : styles.hintWarn}>
           {doneCount}/{requiredTypes.length} đã đủ
         </small>
       </div>
-      <div
-        style={{
-          height: 6,
-          borderRadius: 6,
-          background: "#e2eaf3",
-          overflow: "hidden",
-        }}
-      >
-        <div style={{ width: `${pct}%`, height: "100%", background: "#07816c" }} />
+      <div className={styles.progressTrack}>
+        <div className={styles.progressFill} style={{ width: `${pct}%` }} />
       </div>
 
       {requiredTypes.map((photoType) => (
@@ -285,7 +276,7 @@ export function StartOrPickupPanel({
         </div>
       ))}
 
-      <label style={{ display: "grid", gap: 6, fontWeight: 600, fontSize: 14 }}>
+      <label className={styles.fieldLabel}>
         <span>Ghi chú cập nhật (không bắt buộc)</span>
         <textarea
           value={note}
@@ -294,13 +285,7 @@ export function StartOrPickupPanel({
           rows={2}
           placeholder="Nhập ghi chú..."
           disabled={isSubmitting}
-          style={{
-            width: "100%",
-            padding: 11,
-            borderRadius: 10,
-            border: "1px solid #c8d5e1",
-            fontSize: 16,
-          }}
+          className={styles.fieldTextarea}
         />
       </label>
 
@@ -312,12 +297,12 @@ export function StartOrPickupPanel({
         }`}
       >
         {uploadingCount > 0
-          ? "Ảnh đang được tải lên và xác nhận trên máy chủ..."
+          ? "Đang tải ảnh…"
           : liveMissingDelivery.length > 0
-            ? "Cần hoàn tất thông tin điều phối trước khi xác nhận."
+            ? "Chưa đủ thông tin điều phối."
             : liveMissingPhotos.length > 0
-              ? "Cần tải đủ ảnh minh chứng bắt buộc mới có thể xác nhận."
-              : "Đã đủ điều kiện và minh chứng. Kiểm tra lại trước khi xác nhận."}
+              ? "Cần tải đủ ảnh bắt buộc."
+              : "Đã đủ điều kiện, sẵn sàng xác nhận."}
       </div>
     </div>
   );

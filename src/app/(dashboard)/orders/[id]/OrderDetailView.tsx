@@ -23,6 +23,7 @@ import { productionStageLabel } from "../production/productionPresentation";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { nextResponsible, nextWork } from "./orderDetailV9";
 import { DeliveryEpodProofPanel } from "./DeliveryEpodProofPanel";
+import { WarehouseReceiptPhotosSection } from "./WarehouseReceiptPhotosSection";
 import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
@@ -70,6 +71,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
     ...ctx.photosByType[PhotoType.RECEIPT],
   ];
   const paymentPhotos = ctx.photosByType[PhotoType.CONFIRM_RECEIPT_PAYMENT];
+  const warehouseReceipts = ctx.warehouseReceipts ?? [];
 
   const primaryHandoverTask = tasks.find(
     (t) => t.id === "finish" || t.id === "pickup" || t.id === "start",
@@ -139,12 +141,12 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
               <small>Khách hàng</small>
               <strong>{order.customerName}</strong>
             </div>
-            {responsible && <div className={`${styles.wide} ${styles.v9Responsible}`} role="group" aria-label="Phụ trách bước tiếp theo">
+            {responsible && <div className={`${styles.wide} ${styles.v9Responsible} ${responsiblePerson ? styles.v9ResponsiblePersonal : styles.v9ResponsibleDept}`} role="group" aria-label="Phụ trách bước tiếp theo">
               <span className={styles.v9ResponsibleAvatar} aria-hidden="true">{initials || <Users size={20} />}</span>
               <div className={styles.v9ResponsibleBody}>
                 <small>Phụ trách bước tiếp theo</small>
                 <strong>{responsible}{responsibleRelation && <small>{responsibleRelation}</small>}</strong>
-                {work && <span><ArrowRight size={16} aria-hidden="true" />{work}</span>}
+                {work && <span className={styles.v9ResponsibleTask}><ArrowRight size={16} aria-hidden="true" />{work}</span>}
               </div>
             </div>}
             <div className={styles.field}>
@@ -167,12 +169,12 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
 
           {/* SLA Banner (X8) */}
           <div className={styles.slaBanner} data-variant={sla.variant}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
-              <Clock size={16} />
+            <span className={styles.slaBannerLabel}>
+              <Clock size={16} aria-hidden="true" />
               Hạn giao · {formatDateTime(order.slaDeadline)}
             </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontWeight: sla.fontWeight }}>
-              <SlaIcon size={15} />
+            <span className={styles.slaBannerStatus} style={{ fontWeight: sla.fontWeight }}>
+              <SlaIcon size={15} aria-hidden="true" />
               {sla.text}
             </span>
           </div>
@@ -196,12 +198,16 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
             </div>
           )}
 
+          {warehouseReceipts.length > 0 && (
+            <WarehouseReceiptPhotosSection receipts={warehouseReceipts} />
+          )}
+
           <div className={`${styles.field} ${styles.noteBox}`}>
             <small>Ghi chú bán hàng</small>
             <strong>{order.salesNote || "Không có"}</strong>
           </div>
 
-          <p className={styles.heroSub} style={{ marginTop: 0 }}>
+          <p className={styles.metaTimestamp}>
             Tạo lúc {formatDateTime(order.createdAt)} bởi {order.createdBy.name}
           </p>
         </div>
@@ -287,7 +293,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
               />
             </div>
           ) : (
-            <p className={styles.heroSub} style={{ marginTop: 0 }}>
+            <p className={styles.metaTimestamp}>
               Chưa có ảnh giao hàng.
             </p>
           )}
@@ -304,7 +310,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
             >
               {primaryHandoverTask.blocked
                 ? primaryHandoverTask.blockedReasons.join(" ")
-                : "Đã đủ điều kiện và ảnh cho bước bàn giao hiện tại."}
+                : "Đủ điều kiện bàn giao."}
             </div>
           )}
 

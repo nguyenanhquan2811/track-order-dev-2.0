@@ -817,7 +817,16 @@
 .actionBar {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.65rem;
+}
+
+.actionBar > .primaryBtn {
+  flex: 1 1 auto;
+  max-width: 440px;
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 0.95rem;
 }
 
 /* ── Alerts & Status Banners ───────────────────────────────────────────── */
