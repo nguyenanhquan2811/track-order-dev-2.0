@@ -64,6 +64,7 @@ export default async function OrdersPage({
   const viewOrderType = true;
   const viewOrderSLA = true;
   const viewDispatchNote = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed;
+  const viewSalesNote = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed;
   const viewCreateBy = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATOR_VIEW, undefined).allowed;
   const viewDeliveryPerson = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DELIVERY_PERSON_VIEW, undefined).allowed;
   const viewCreateAt = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATED_AT_VIEW, undefined).allowed;
@@ -388,6 +389,7 @@ export default async function OrdersPage({
           viewOrderType={viewOrderType}
           viewOrderSLA={viewOrderSLA}
           viewDispatchNote={viewDispatchNote}
+          viewSalesNote={viewSalesNote}
           viewCreateBy={viewCreateBy}
           viewDeliveryPerson={viewDeliveryPerson}
           viewCreateAt={viewCreateAt}

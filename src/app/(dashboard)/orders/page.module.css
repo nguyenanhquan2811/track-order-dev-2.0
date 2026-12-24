@@ -435,7 +435,8 @@
   max-width: 140px;
 }
 
-.colDispatchNote {
+.colDispatchNote,
+.colSalesNote {
   width: 200px;
   min-width: 200px;
   max-width: 260px;
@@ -676,7 +677,8 @@
     max-width: 100px;
   }
 
-  .colDispatchNote {
+  .colDispatchNote,
+  .colSalesNote {
     width: 140px;
     min-width: 140px;
     max-width: 160px;

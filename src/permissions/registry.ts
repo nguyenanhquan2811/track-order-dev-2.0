@@ -53,6 +53,8 @@ export const PERMISSIONS = {
         CREATE_CUT_ORDER: "production:create_cut_order",
         START_CUTTING: "production:start_cutting",
         FINISH_CUTTING: "production:finish_cutting",
+        VIEW_SUPPLIERS: "production:view_suppliers",
+        CREATE_SUPPLIER: "production:create_supplier",
         START_PULLING: "production:start_pulling",
         UPLOAD_RECEIPT: "production:upload_receipt",
         CONFIRM_WAREHOUSE_RECEIPT: "production:confirm_warehouse_receipt",

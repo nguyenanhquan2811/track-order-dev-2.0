@@ -18,11 +18,22 @@ describe("loadOrderActionContext", () => {
     );
   });
 
-  it("returns null for not-found or read-only delivery context", async () => {
+  it("returns null for not-found or read-only delivery context without tasks", async () => {
     mocks.load
       .mockResolvedValueOnce({ found: false })
-      .mockResolvedValueOnce({ found: true, access: "full", deliveryReadOnly: true });
+      .mockResolvedValueOnce({ found: true, access: "full", deliveryReadOnly: true, tasks: [] });
     expect(await loadOrderActionContext(42, "/orders")).toBeNull();
     expect(await loadOrderActionContext(42, "/orders")).toBeNull();
+  });
+
+  it("allows loading action context when deliveryReadOnly is true but production tasks exist", async () => {
+    const ctx = {
+      found: true,
+      access: "full",
+      deliveryReadOnly: true,
+      tasks: [{ id: "stock", label: "Xác nhận đã có hàng" }],
+    };
+    mocks.load.mockResolvedValueOnce(ctx);
+    expect(await loadOrderActionContext(42, "/tasks?group=needs#order-42")).toEqual(ctx);
   });
 });

@@ -349,6 +349,7 @@ model Order {
   deliveryAddress  String?
   vehicleInfo      String?
   dispatchNote     String?
+  procurementNote  String?
   deliveryPersonId Int?
   version          Int           @default(0)
   deliveredAt      DateTime?
@@ -378,6 +379,14 @@ model Order {
   @@map("orders")
 }
 
+model ProductionSupplier {
+  id              String                @id @default(cuid())
+  name            String
+  productionCases OrderProductionCase[]
+
+  @@map("production_suppliers")
+}
+
 model OrderProductionCase {
   id               String    @id @default(cuid())
   orderId          Int
@@ -388,12 +397,15 @@ model OrderProductionCase {
   closedAt         DateTime?
   cutOrderText     String?   @db.Text
   requestedSlaText String?   @db.Text
+  supplierId       String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order    Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplier ProductionSupplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
 
   @@unique([orderId, cycle])
+  @@index([supplierId])
   @@map("order_production_cases")
 }
 

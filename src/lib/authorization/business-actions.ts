@@ -61,6 +61,7 @@ export const BUSINESS_ACTIONS = {
     FIELD_DELIVERY_PERSON_VIEW: "order.list.field.delivery_person.view",
     FIELD_CREATED_AT_VIEW: "order.list.field.created_at.view",
     FIELD_DISPATCH_NOTE_VIEW: "order.list.field.dispatch_note.view",
+    FIELD_SALES_NOTE_VIEW: "order.list.field.sales_note.view",
   },
 
   VEHICLE: {
@@ -150,6 +151,8 @@ export const BUSINESS_ACTIONS = {
     SWITCH_TRACK: "production.track.switch",
     START_CUTTING: "production.cutting.start",
     FINISH_CUTTING: "production.cutting.finish",
+    VIEW_SUPPLIERS: "production.suppliers.view",
+    CREATE_SUPPLIER: "production.suppliers.create",
     START_PULLING: "production.pulling.start",
     UPLOAD_RECEIPT: "production.receipt.upload",
     CONFIRM_WAREHOUSE_RECEIPT: "production.receipt.confirm",
@@ -298,7 +301,7 @@ export type ProductionOrderStatus =
   | "DELIVERED";
 export interface ProductionCaseContext { id: string; orderId: number; cycle: number; stage: ProductionStage; nextTrack: ProductionTrack | null; closedAt: null; }
 export interface ProductionRecordContext { orderId: number; createdById: number; deliveryPersonId: number | null; orderStatus: ProductionOrderStatus; activeCase: ProductionCaseContext | null; }
-export type ProductionActionContext = { kind: "queue" } | { kind: "record"; record: ProductionRecordContext };
+export type ProductionActionContext = { kind: "queue" } | { kind: "supplier_catalog" } | { kind: "record"; record: ProductionRecordContext };
 
 /**
  * Nhóm action cần `OrderAuthorizationContext` vì quyết định phụ thuộc một order

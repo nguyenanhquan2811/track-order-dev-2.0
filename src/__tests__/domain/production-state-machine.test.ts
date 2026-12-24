@@ -38,11 +38,25 @@ describe('production state machine V2', () => {
     })).toEqual({ ok: true, stage: 'STOCK_READY', orderStatus: 'STOCK_READY', nextTrack: 'CUTTING' });
   });
 
-  it('handles pulling branch CUT_ORDER_CREATED(PULLING) -> PULLING -> STOCK_READY with receipt photo', () => {
+  it('handles pulling branch CUT_ORDER_CREATED(PULLING) -> PULLING -> STOCK_READY with supplier and receipt photo', () => {
     expect(decideProductionTransition({
       stage: 'CUT_ORDER_CREATED',
       currentTrack: 'PULLING',
       action: 'START_PULLING',
+    })).toEqual({ ok: false, reason: 'SUPPLIER_REQUIRED' });
+
+    expect(decideProductionTransition({
+      stage: 'CUT_ORDER_CREATED',
+      currentTrack: 'PULLING',
+      action: 'START_PULLING',
+      supplierId: '   ',
+    })).toEqual({ ok: false, reason: 'SUPPLIER_REQUIRED' });
+
+    expect(decideProductionTransition({
+      stage: 'CUT_ORDER_CREATED',
+      currentTrack: 'PULLING',
+      action: 'START_PULLING',
+      supplierId: 'c000000000000000000000050',
     })).toEqual({ ok: true, stage: 'PULLING', orderStatus: 'PULLING', nextTrack: 'PULLING' });
 
     expect(decideProductionTransition({

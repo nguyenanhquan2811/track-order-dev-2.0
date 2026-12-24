@@ -80,6 +80,7 @@ function deriveForwardEdges(node: PersonalFlowNode): PersonalFlowNode[] {
       stage: "CUT_ORDER_CREATED",
       currentTrack: "PULLING",
       action: "START_PULLING",
+      supplierId: "graph-probe",
     });
     if (next.ok && next.stage === "PULLING") edges.push("PULLING");
     return edges;

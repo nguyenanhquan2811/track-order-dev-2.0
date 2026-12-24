@@ -24,7 +24,7 @@ export default async function OrderDetailPage({
   return (
     <>
       <OrderDetailRealtimeRefresh orderId={ctx.order.id} version={ctx.order.version} />
-      <OrderDetailFrame key={ctx.order.id} ctx={ctx} showActions={showActions && !ctx.deliveryReadOnly} />
+      <OrderDetailFrame key={ctx.order.id} ctx={ctx} showActions={showActions && (!ctx.deliveryReadOnly || ctx.tasks.length > 0)} />
     </>
   );
 }

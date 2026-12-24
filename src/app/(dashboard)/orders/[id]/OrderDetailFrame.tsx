@@ -100,10 +100,11 @@ function OrderCodeCopyBadge({ orderCode }: { orderCode: string }) {
 export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; showActions: boolean }) {
   const requestExitRef = useRef<((href: string) => void) | null>(null);
   const pendingLoad = useRef<symbol | null>(null);
+  const canOpenWorkspace = !ctx.deliveryReadOnly || ctx.tasks.length > 0;
   const [actions, setActions] = useState(() => initialActions(ctx, showActions));
   if (actions.source !== ctx || actions.showActions !== showActions) {
     const directSelection = actions.loaded?.defaultTaskSelection;
-    const keepSheet = !ctx.deliveryReadOnly && showActions === actions.showActions && actions.isOpen && actions.loaded &&
+    const keepSheet = canOpenWorkspace && showActions === actions.showActions && actions.isOpen && actions.loaded &&
       (!showActions || (directSelection?.kind === "selected" &&
         ((ctx.defaultTaskSelection.kind === "selected" && ctx.defaultTaskSelection.taskId === directSelection.taskId) ||
           (ctx.defaultTaskSelection.kind === "unavailable" && ctx.defaultTaskSelection.requestedTask === directSelection.taskId)))) &&
@@ -124,7 +125,7 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
     order.deliveryPersonId === null &&
     ctx.deliveryCapabilities.canAssignAnyDriver;
   const activeActionCtx = actions.loaded;
-  const isSheetOpen = !ctx.deliveryReadOnly && actions.loaded !== null && actions.isOpen;
+  const isSheetOpen = canOpenWorkspace && actions.loaded !== null && actions.isOpen;
   useLoadingScope(actions.status === "loading", "Đang tải thao tác…");
   useLoadingScope(actions.status === "revalidating", "Đang cập nhật dữ liệu đơn…");
   const isWideOverlay =

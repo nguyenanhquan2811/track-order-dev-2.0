@@ -3,15 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PERMISSIONS } from "@/permissions/registry";
 import type { Actor } from "@/modules/authz/domain/actor";
 import { NOTIFICATION_EVENT_CODES as E } from "@/modules/notifications/catalog";
-import { advanceProductionAction } from "../../../productionActions";
+import { advanceProductionAction, createProductionSupplierAction } from "../../../productionActions";
 import { transitionOrderStatusCommand } from "../transitionOrderStatus";
 import type { ProductionAdvanceInput } from "./input";
 
 const mock = vi.hoisted(() => ({
   transaction: vi.fn(), actor: vi.fn(), publish: vi.fn(), prepare: vi.fn(),
-  logError: vi.fn(), revalidate: vi.fn(),
+  createSupplier: vi.fn(), logError: vi.fn(), revalidate: vi.fn(),
 }));
-vi.mock("@/infrastructure/db", () => ({ prisma: { $transaction: mock.transaction } }));
+vi.mock("@/infrastructure/db", () => ({
+  prisma: { $transaction: mock.transaction, productionSupplier: { create: mock.createSupplier } },
+}));
 vi.mock("@/infrastructure/logger", () => ({ logger: { error: mock.logError, info: vi.fn() } }));
 vi.mock("@/modules/authz", () => ({ requireActor: mock.actor, AuthorizationError: class extends Error {} }));
 vi.mock("next/cache", () => ({ revalidatePath: mock.revalidate }));
@@ -25,7 +27,7 @@ const O = PERMISSIONS.ORDER;
 const actor = (id: number, roleSlug: string, permissions: string[]): Actor => ({ id, name: roleSlug, roleSlug, permissions, isActive: true, roleId: 1, phone: "" });
 const coordinator = actor(1, "coordinator", [P.VIEW, P.MARK_NO_STOCK, P.START_CUTTING, P.FINISH_CUTTING, O.VIEW_DETAIL, O.VIEW_ENTIRE, O.UPDATE_STATUS, O.UPDATE_INFOR, O.UPDATE_DELIVERY, O.CANCEL, O.REOPEN]);
 const sales = actor(2, "sales", [P.VIEW, P.CREATE_CUT_ORDER]);
-const procurement = actor(3, "procurement", [P.VIEW, P.START_PULLING, O.VIEW, O.VIEW_DETAIL, O.VIEW_ENTIRE]);
+const procurement = actor(3, "procurement", [P.VIEW, P.VIEW_SUPPLIERS, P.CREATE_SUPPLIER, P.START_PULLING, O.VIEW, O.VIEW_DETAIL, O.VIEW_ENTIRE]);
 const warehouse = actor(4, "warehouse", [P.VIEW, P.UPLOAD_RECEIPT, P.CONFIRM_WAREHOUSE_RECEIPT, O.VIEW, O.VIEW_DETAIL, O.VIEW_ENTIRE]);
 const driver = actor(5, "shipper", [O.UPDATE_STATUS, O.UPDATE_DELIVERY]);
 const id = (index: number) => `c${String(index).padStart(24, "0")}`;
@@ -36,9 +38,11 @@ const startOrder = () => ({
   orderStatus: OrderStatus.CREATED as OrderStatus, orderDelivery: OrderDelivery.DELIVERY as OrderDelivery,
   paymentStatus: PaymentStatus.CASH, totalAmount: null, deliveredAt: null as Date | null,
   slaDeadline: new Date("2026-12-12T08:00:00+07:00"), deliveryAddress: "Địa chỉ fixture", vehicleInfo: "Xe fixture",
+  procurementNote: null as string | null,
 });
 const initial = () => ({
   order: startOrder(), cases: [] as OrderProductionCase[],
+  suppliers: [{ id: id(50), name: "NCC có sẵn" }],
   statusLogs: [] as Prisma.OrderStatusLogUncheckedCreateInput[],
   photos: [] as PhotoType[], expiredTracking: false, appliedOrderCas: 0,
 });
@@ -81,6 +85,7 @@ function txFor(draft: ReturnType<typeof initial>) {
           nextTrack: data.nextTrack ?? null,
           closedAt: data.closedAt ? new Date(data.closedAt) : null,
           cutOrderText: data.cutOrderText ?? null, requestedSlaText: data.requestedSlaText ?? null,
+          supplierId: data.supplierId ?? null,
           version: data.version ?? 0, createdAt: data.createdAt ? new Date(data.createdAt) : new Date(), updatedAt: new Date(),
         };
         draft.cases.push(row);
@@ -94,6 +99,10 @@ function txFor(draft: ReturnType<typeof initial>) {
         Object.assign(row, updates, { version: row.version + version.increment });
         return { count: 1 };
       },
+    },
+    productionSupplier: {
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        draft.suppliers.find((row) => row.id === where.id) ?? null,
     },
     orderStatusLog: {
       create: async ({ data }: { data: Prisma.OrderStatusLogUncheckedCreateInput }) => {
@@ -135,7 +144,7 @@ function setStage(
   db.cases.push({
     id: id(1), orderId: db.order.id, cycle: 1, stage,
     nextTrack: options.nextTrack === undefined ? (stage === "CUTTING" ? "CUTTING" : stage === "PULLING" ? "PULLING" : null) : options.nextTrack,
-    version: 3, cutOrderText: text, requestedSlaText, closedAt: null, createdAt: new Date(), updatedAt: new Date(),
+    version: 3, cutOrderText: text, requestedSlaText, supplierId: null, closedAt: null, createdAt: new Date(), updatedAt: new Date(),
   });
 }
 const ok = { success: true };
@@ -160,6 +169,11 @@ beforeEach(() => {
     return job;
   });
   mock.prepare.mockResolvedValue({ recipients: [], pushDeliveryIds: [] });
+  mock.createSupplier.mockImplementation(async ({ data }: { data: { name: string } }) => {
+    const supplier = { id: id(51), name: data.name };
+    db.suppliers.push(supplier);
+    return supplier;
+  });
 });
 
 describe("transactional production V2 and legacy status", () => {
@@ -173,10 +187,22 @@ describe("transactional production V2 and legacy status", () => {
       data: { stage: "CUT_ORDER_CREATED", nextTrack: "PULLING", orderStatus: "CUT_ORDER_CREATED", caseVersion: 1 },
     });
     as(procurement);
-    await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING" })).resolves.toMatchObject({
+    await expect(createProductionSupplierAction({ name: "NCC mới" })).resolves.toMatchObject({
+      ...ok,
+      data: { supplierId: id(51) },
+    });
+    await expect(advanceProductionAction({
+      ...snapshot(),
+      action: "START_PULLING",
+      supplierId: id(51),
+      procurementNote: "  NCC giao 15h chiều  ",
+    })).resolves.toMatchObject({
       ...ok,
       data: { stage: "PULLING", nextTrack: "PULLING", orderStatus: "PULLING", caseVersion: 2 },
     });
+    expect(currentCase()?.supplierId).toBe(id(51));
+    expect(db.order.procurementNote).toBe("NCC giao 15h chiều");
+    expect(db.statusLogs[2]?.note).toBe("Nhà cung cấp: NCC mới");
     as(warehouse);
     await expect(advanceProductionAction({ ...snapshot(), action: "CONFIRM_WAREHOUSE_RECEIPT" })).resolves.toMatchObject({
       success: false,
@@ -218,7 +244,7 @@ describe("transactional production V2 and legacy status", () => {
       data: { stage: "CUT_ORDER_CREATED", nextTrack: "CUTTING", orderStatus: "CUT_ORDER_CREATED" },
     });
     as(procurement);
-    await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING" })).resolves.toMatchObject(denied);
+    await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING", supplierId: id(50) })).resolves.toMatchObject(denied);
     as(coordinator);
     await expect(advanceProductionAction({ ...snapshot(), action: "START_CUTTING" })).resolves.toMatchObject({
       ...ok,
@@ -250,7 +276,12 @@ describe("transactional production V2 and legacy status", () => {
     expect(mock.prepare.mock.calls.at(-1)?.[1][0].eventCode).toBe(E.ORDER_PRODUCTION_CUT_ORDER_CREATED);
 
     as(procurement);
-    await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING" })).resolves.toMatchObject(ok);
+    await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING", supplierId: id(99) })).resolves.toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
+    await expect(advanceProductionAction({ ...snapshot(), action: "START_PULLING", supplierId: id(50) })).resolves.toMatchObject(ok);
+    expect(currentCase()?.supplierId).toBe(id(50));
     as(sales);
     await expect(advanceProductionAction({ ...snapshot(), action: "SWITCH_TRACK", targetTrack: "CUTTING" })).resolves.toMatchObject({
       ...ok,
@@ -363,5 +394,11 @@ describe("transactional production V2 and legacy status", () => {
     db.photos = [PhotoType.AFTER_DELIVERY];
     await expect(legacy(OrderStatus.DELIVERED)).resolves.toMatchObject(ok);
     expect(db.expiredTracking).toBe(true);
+  });
+
+  it("rejects supplier creation without production:create_supplier", async () => {
+    as(sales);
+    await expect(createProductionSupplierAction({ name: "NCC trái phép" })).resolves.toMatchObject(denied);
+    expect(mock.createSupplier).not.toHaveBeenCalled();
   });
 });

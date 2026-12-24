@@ -37,6 +37,7 @@ function createOrderFixture(overrides: Partial<Order> = {}): Order {
         deliveryAddress: null,
         vehicleInfo: null,
         dispatchNote: null,
+        procurementNote: null,
         deliveryPersonId: null,
         version: 0,
         deliveredAt: null,

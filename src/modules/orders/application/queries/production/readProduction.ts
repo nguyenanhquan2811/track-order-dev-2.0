@@ -12,7 +12,16 @@ import type { ProductionAction, ProductionStage, ProductionTrack } from "../../.
 
 const P = BUSINESS_ACTIONS.PRODUCTION;
 const queueContext = { kind: "queue" } as const;
+const catalogContext = { kind: "supplier_catalog" } as const;
 const orderIdSchema = z.number().int().positive().max(2_147_483_647);
+const supplierIdSchema = z.string().regex(/^c[0-9a-z]{24,29}$/);
+const supplierLimit = z.number().int().min(1).max(50).default(20);
+const supplierInput = z.object({
+  limit: supplierLimit,
+  afterSupplierId: supplierIdSchema.optional(),
+  search: z.string().trim().max(100).optional(),
+}).strict();
+const supplierSelect = { id: true, name: true } as const;
 
 const caseIdentity = { id: true, orderId: true, cycle: true, version: true, stage: true, nextTrack: true, closedAt: true } as const;
 const orderIdentity = { id: true, orderCode: true, version: true, orderStatus: true, createdById: true, deliveryPersonId: true } as const;
@@ -24,7 +33,12 @@ const detailSelect = {
   productionCases: {
     where: { closedAt: null },
     take: 1,
-    select: { ...caseIdentity, cutOrderText: true, requestedSlaText: true },
+    select: {
+      ...caseIdentity,
+      cutOrderText: true,
+      requestedSlaText: true,
+      supplier: { select: supplierSelect },
+    },
   },
 } satisfies Prisma.OrderSelect;
 
@@ -51,6 +65,7 @@ export interface ProductionDetail {
   allowedActions: RecordAction[];
   cutOrderText: string | null;
   requestedSlaText: string | null;
+  supplier: { id: string; name: string } | null;
 }
 
 function productionWhere(actor: Actor): Prisma.OrderWhereInput {
@@ -91,6 +106,7 @@ function projectDetail(actor: Actor, row: ProductionRow): ProductionDetail | nul
     allowedActions: recordActions.filter((action) => authorizeBusinessAction(actor, P[action], context).allowed),
     cutOrderText: activeCase?.cutOrderText ?? null,
     requestedSlaText: activeCase?.requestedSlaText ?? null,
+    supplier: activeCase?.supplier ? { id: activeCase.supplier.id, name: activeCase.supplier.name } : null,
   };
 }
 
@@ -98,6 +114,8 @@ export async function getProductionCapabilities() {
   const actor = await requireActor();
   return {
     canViewQueue: authorizeBusinessAction(actor, P.VIEW_QUEUE, queueContext).allowed,
+    canViewSuppliers: authorizeBusinessAction(actor, P.VIEW_SUPPLIERS, catalogContext).allowed,
+    canCreateSupplier: authorizeBusinessAction(actor, P.CREATE_SUPPLIER, catalogContext).allowed,
   };
 }
 
@@ -132,4 +150,23 @@ export async function canMarkProductionNoStock(orderId: unknown): Promise<boolea
   return authorizeBusinessAction(actor, P.MARK_NO_STOCK, {
     kind: "record", record: { ...row, orderId: row.id, activeCase: null },
   }).allowed;
+}
+
+export async function getProductionSuppliers(input: z.input<typeof supplierInput> = {}) {
+  const actor = await requireActor();
+  if (!authorizeBusinessAction(actor, P.VIEW_SUPPLIERS, catalogContext).allowed) {
+    throw new AuthorizationError("Bạn không có quyền xem nhà cung cấp sản xuất.", "UNAUTHORIZED");
+  }
+  const page = supplierInput.parse(input);
+  const rows = await prisma.productionSupplier.findMany({
+    where: {
+      ...(page.afterSupplierId ? { id: { gt: page.afterSupplierId } } : {}),
+      ...(page.search ? { name: { contains: page.search, mode: "insensitive" } } : {}),
+    },
+    select: supplierSelect,
+    orderBy: { id: "asc" },
+    take: page.limit + 1,
+  });
+  const items = rows.slice(0, page.limit).map(({ id, name }) => ({ id, name }));
+  return { items, nextAfterSupplierId: rows.length > page.limit ? items.at(-1)?.id ?? null : null };
 }

@@ -156,6 +156,9 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
           cycle: productionDetail?.case?.cycle ?? latestCase?.cycle ?? 1,
           cutOrderText: productionDetail?.cutOrderText ?? latestCase?.cutOrderText ?? null,
           requestedSlaText: productionDetail?.requestedSlaText ?? latestCase?.requestedSlaText ?? null,
+          supplierName: latestCase
+            ? (latestCase.supplier?.name ?? null)
+            : (productionDetail?.supplier?.name ?? null),
           createdAt: latestCase?.createdAt ?? null,
           closedAt: productionDetail ? null : (latestCase?.closedAt ?? null),
           isClosed: productionDetail ? false : Boolean(latestCase?.closedAt),
@@ -198,6 +201,9 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
     ? [
         cutOrderInfo.nextTrack
           ? { label: "Hướng xử lý", value: productionTrackLabel[cutOrderInfo.nextTrack] }
+          : null,
+        cutOrderInfo.supplierName
+          ? { label: "Nhà cung cấp", value: cutOrderInfo.supplierName }
           : null,
         cutOrderInfo.cycle > 1
           ? { label: "Lần xử lý", value: `Đợt ${cutOrderInfo.cycle}` }
@@ -470,6 +476,11 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
                     : "Chưa chọn")}
               </strong>
             </div>
+          </div>
+
+          <div className={`${styles.field} ${styles.noteBox}`}>
+            <small>Ghi chú Thu Mua</small>
+            <strong>{order.procurementNote || "Không có"}</strong>
           </div>
 
           <div className={`${styles.field} ${styles.noteBox}`}>

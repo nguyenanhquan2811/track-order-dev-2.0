@@ -67,7 +67,7 @@ export async function openProductionCase(
 export async function updateProductionCase(
   tx: Prisma.TransactionClient,
   activeCase: OrderProductionCase,
-  data: Pick<Prisma.OrderProductionCaseUpdateManyMutationInput, "stage" | "nextTrack" | "closedAt" | "cutOrderText" | "requestedSlaText">,
+  data: Pick<Prisma.OrderProductionCaseUpdateManyMutationInput, "stage" | "nextTrack" | "closedAt" | "cutOrderText" | "requestedSlaText"> & { supplierId?: string | null },
 ) {
   const { id, orderId, cycle, version, stage } = activeCase;
   const updated = await tx.orderProductionCase.updateMany({

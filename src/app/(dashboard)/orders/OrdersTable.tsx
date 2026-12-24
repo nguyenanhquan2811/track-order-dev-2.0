@@ -46,6 +46,7 @@ interface OrdersTableProps {
   viewOrderType: boolean;
   viewOrderSLA: boolean;
   viewDispatchNote: boolean;
+  viewSalesNote: boolean;
   viewCreateBy: boolean;
   viewDeliveryPerson: boolean;
   viewCreateAt: boolean;
@@ -62,6 +63,7 @@ interface OrderRowProps {
   viewOrderType: boolean;
   viewOrderSLA: boolean;
   viewDispatchNote: boolean;
+  viewSalesNote: boolean;
   viewCreateBy: boolean;
   viewDeliveryPerson: boolean;
   viewCreateAt: boolean;
@@ -96,6 +98,7 @@ const OrderRow = React.memo(function OrderRow({
   viewDeliveryPerson,
   viewCreateAt,
   viewDispatchNote,
+  viewSalesNote,
 }: OrderRowProps) {
   const sla = order.slaDeadline
     ? getSlaIndicator(order.slaDeadline, order.orderStatus)
@@ -194,6 +197,20 @@ const OrderRow = React.memo(function OrderRow({
         </td>
       )}
 
+      {/* ghi chú bán hàng */}
+      {viewSalesNote && (
+        <td className={styles.colSalesNote}>
+          {order.salesNote ? (
+            <div className={styles.dispatchNoteCard} title={order.salesNote}>
+              <StickyNote size={13} className={styles.dispatchNoteIcon} aria-hidden="true" />
+              <span className={styles.dispatchNoteText}>{order.salesNote}</span>
+            </div>
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
+        </td>
+      )}
+
       {/* ghi chú điều phối */}
       {viewDispatchNote && (
         <td className={styles.colDispatchNote}>
@@ -272,6 +289,7 @@ export default function OrdersTable({
   viewOrderType,
   viewOrderSLA,
   viewDispatchNote,
+  viewSalesNote,
   viewCreateBy,
   viewDeliveryPerson,
   viewCreateAt,
@@ -320,6 +338,10 @@ export default function OrdersTable({
       desktopWidth += 140;
       mobileWidth += 100;
     }
+    if (viewSalesNote) {
+      desktopWidth += 160;
+      mobileWidth += 120;
+    }
     if (viewDispatchNote) {
       desktopWidth += 160;
       mobileWidth += 120;
@@ -360,6 +382,7 @@ export default function OrdersTable({
     viewCreateBy,
     viewCreateAt,
     viewDispatchNote,
+    viewSalesNote,
   ]);
 
   // Stable state ref để IntersectionObserver không bị hủy và tạo mới liên tục
@@ -581,6 +604,7 @@ export default function OrdersTable({
               {viewOrderStatus && <th className={styles.colStatus}>Trạng thái</th>}
               {viewDeliveryPerson && <th className={styles.colDeliveryPerson}>Người giao</th>}
               {viewOrderSLA && <th className={styles.colSla}>Hạn SLA</th>}
+              {viewSalesNote && <th className={styles.colSalesNote}>Ghi chú bán hàng</th>}
               {viewDispatchNote && <th className={styles.colDispatchNote}>Ghi chú điều phối</th>}
               {viewOrderType && <th className={styles.colType}>Loại đơn</th>}
               {viewOrderDelivery && <th className={styles.colDelivery}>Nhận hàng</th>}
@@ -606,6 +630,7 @@ export default function OrdersTable({
                 viewDeliveryPerson={viewDeliveryPerson}
                 viewCreateAt={viewCreateAt}
                 viewDispatchNote={viewDispatchNote}
+                viewSalesNote={viewSalesNote}
               />
             ))}
           </tbody>

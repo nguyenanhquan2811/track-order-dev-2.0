@@ -19,7 +19,7 @@ import { orderErrors, orderResult, type OrderOperationResult } from "../../../do
 import { productionTrackLabel } from "../../../productionStageLabels";
 import { compareAndSwapOrder, lockOrderForMutation } from "../orderMutationConcurrency";
 import { publishCommittedOrderMutation } from "../mutationSupport";
-import { productionAdvanceSchema } from "./input";
+import { createProductionSupplierSchema, productionAdvanceSchema } from "./input";
 import {
   openProductionCase,
   productionRecord,
@@ -91,6 +91,16 @@ export async function advanceProductionCommand(
 
       const stage = record.activeCase?.stage ?? "AWAITING_CUT_ORDER";
       const currentTrack = record.activeCase?.nextTrack ?? null;
+      let supplier: { id: string; name: string } | null = null;
+      if (data.action === "START_PULLING") {
+        supplier = await tx.productionSupplier.findUnique({
+          where: { id: data.supplierId },
+          select: { id: true, name: true },
+        });
+        if (!supplier) {
+          return orderResult.failure(orderErrors.invalidInput("Không tìm thấy nhà cung cấp đã chọn."));
+        }
+      }
       const hasWarehouseReceiptPhoto = data.action === "CONFIRM_WAREHOUSE_RECEIPT"
         ? Boolean(await tx.deliveryPhoto.findFirst({
             where: { orderId: order.id, photoType: PhotoType.WAREHOUSE_RECEIPT },
@@ -104,13 +114,16 @@ export async function advanceProductionCommand(
         action: data.action,
         nextTrack: data.action === "CREATE_CUT_ORDER" ? data.nextTrack : undefined,
         targetTrack: data.action === "SWITCH_TRACK" ? data.targetTrack : undefined,
+        supplierId: supplier?.id,
         hasWarehouseReceiptPhoto,
       });
       if (!next.ok) {
         return orderResult.failure(
           next.reason === "RECEIPT_EVIDENCE_REQUIRED"
             ? receiptRequired
-            : orderErrors.invalidStatusTransition(),
+            : next.reason === "SUPPLIER_REQUIRED"
+              ? orderErrors.invalidInput("Vui lòng chọn nhà cung cấp trước khi chuyển Đang kéo.")
+              : orderErrors.invalidStatusTransition(),
         );
       }
 
@@ -118,7 +131,13 @@ export async function advanceProductionCommand(
       if (!keepsOrderStatus && !isValidStatusTransition(order.orderStatus, next.orderStatus, order.orderDelivery)) {
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
-      if (!await compareAndSwapOrder(tx, order, { orderStatus: next.orderStatus })) {
+      const procurementNote = data.action === "START_PULLING" && data.procurementNote !== undefined
+        ? data.procurementNote.trim() || null
+        : undefined;
+      if (!await compareAndSwapOrder(tx, order, {
+        orderStatus: next.orderStatus,
+        ...(procurementNote !== undefined ? { procurementNote } : {}),
+      })) {
         return orderResult.failure(orderErrors.versionConflict());
       }
 
@@ -128,6 +147,7 @@ export async function advanceProductionCommand(
         ...(data.action === "CREATE_CUT_ORDER"
           ? { cutOrderText: data.cutOrderText, requestedSlaText: data.requestedSlaText }
           : {}),
+        ...(supplier ? { supplierId: supplier.id } : {}),
       };
       const transitionAt = new Date();
       const saved = activeCase
@@ -136,11 +156,13 @@ export async function advanceProductionCommand(
 
       const note = data.action === "CREATE_CUT_ORDER"
         ? `Hướng tiếp theo: ${productionTrackLabel[next.nextTrack]}`
-        : data.action === "SWITCH_TRACK"
-          ? keepsOrderStatus
-            ? `Đổi hướng lệnh cắt sang ${productionTrackLabel[next.nextTrack]}`
-            : `Chuyển hướng từ ${productionTrackLabel[currentTrack === "CUTTING" ? "CUTTING" : "PULLING"]} sang ${productionTrackLabel[next.nextTrack]}`
-          : undefined;
+        : data.action === "START_PULLING" && supplier
+          ? `Nhà cung cấp: ${supplier.name}`
+          : data.action === "SWITCH_TRACK"
+            ? keepsOrderStatus
+              ? `Đổi hướng lệnh cắt sang ${productionTrackLabel[next.nextTrack]}`
+              : `Chuyển hướng từ ${productionTrackLabel[currentTrack === "CUTTING" ? "CUTTING" : "PULLING"]} sang ${productionTrackLabel[next.nextTrack]}`
+            : undefined;
 
       const log = await recordOrderStatusChange(tx, order, next.orderStatus, actor.id, order.paymentStatus, note, transitionAt);
       const updatedRecord = {
@@ -205,5 +227,21 @@ export async function advanceProductionCommand(
       });
     }
     return orderResult.success(result, "Đã cập nhật trạng thái đơn hàng.");
+  });
+}
+
+export async function createProductionSupplierCommand(input: unknown): Promise<OrderOperationResult<{ supplierId: string }>> {
+  const parsed = createProductionSupplierSchema.safeParse(input);
+  if (!parsed.success) return orderResult.failure(orderErrors.invalidInput());
+  return runProductionOperation("CREATE_SUPPLIER", async () => {
+    const actor = await requireActor();
+    if (!authorizeBusinessAction(actor, P.CREATE_SUPPLIER, { kind: "supplier_catalog" }).allowed) {
+      return orderResult.failure(orderErrors.forbidden());
+    }
+    const supplier = await prisma.productionSupplier.create({
+      data: { name: parsed.data.name },
+      select: { id: true },
+    });
+    return orderResult.success({ supplierId: supplier.id }, "Đã thêm nhà cung cấp.");
   });
 }

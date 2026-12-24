@@ -220,5 +220,12 @@ describe("business authorization kernel", () => {
     expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed).toBe(false);
     expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).reasonCode).toBe("MISSING_PERMISSION");
   });
+
+  it("authorizes sales note field view only for update_infor", () => {
+    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_INFOR]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed).toBe(true);
+    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_DELIVERY]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed).toBe(false);
+    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed).toBe(false);
+    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).reasonCode).toBe("MISSING_PERMISSION");
+  });
 });
 

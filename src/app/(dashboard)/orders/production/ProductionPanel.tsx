@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PhotoType } from "@prisma/client";
-import { Scissors, Truck } from "lucide-react";
-import { advanceProductionAction } from "@/modules/orders/productionActions";
+import { Plus, Scissors, Truck } from "lucide-react";
+import {
+  advanceProductionAction,
+  createProductionSupplierAction,
+} from "@/modules/orders/productionActions";
 import { transitionOrderStatusCommand } from "@/modules/orders/actions";
 import type { ProductionTrack } from "@/modules/orders/domain/productionStateMachine";
 import type { ProductionDetail } from "@/modules/orders/productionQueries";
@@ -14,6 +17,8 @@ import Loading from "@/shared/components/Loading";
 import { useLoadingScope } from "@/shared/context/LoadingContext";
 import { productionStageLabel, productionTrackLabel } from "@/modules/orders/productionStageLabels";
 import { handoff } from "./ProductionFeedback";
+import type { SupplierCatalog } from "./productionPageData";
+import { SupplierPicker } from "./SupplierPicker";
 import styles from "./production.module.css";
 
 export type ProductionOnlyAction =
@@ -30,6 +35,7 @@ type Props = {
   canMarkNoStock?: boolean;
   orderId: number;
   orderVersion: number;
+  supplierCatalog?: SupplierCatalog;
   warehouseReceiptPhotos?: OrderPhotoView[];
   onlyAction?: ProductionOnlyAction;
   requireReadbackOnUnknown?: boolean;
@@ -63,6 +69,7 @@ function ProductionPanelBody({
   canMarkNoStock = false,
   orderId,
   orderVersion,
+  supplierCatalog,
   warehouseReceiptPhotos = [],
   onlyAction,
   requireReadbackOnUnknown = false,
@@ -74,10 +81,17 @@ function ProductionPanelBody({
   const [busy, startTransition] = useTransition();
   useLoadingScope(busy, "Đang cập nhật tiến độ…");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [needsReadback, setNeedsReadback] = useState(false);
+  const [supplier, setSupplier] = useState(detail?.supplier ?? null);
+  const [supplierName, setSupplierName] = useState("");
+  const [supplierFormOpen, setSupplierFormOpen] = useState(false);
+  const supplierTitleId = useId();
+  const supplierFormId = useId();
   const [cutText, setCutText] = useState(detail?.cutOrderText ?? "");
   const [slaText, setSlaText] = useState(detail?.requestedSlaText ?? "");
   const [nextTrack, setNextTrack] = useState<ProductionTrack | "">("");
+  const [procurementNote, setProcurementNote] = useState("");
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
 
   const canUploadReceipt = detail?.allowedActions.includes("UPLOAD_RECEIPT") ?? false;
@@ -86,7 +100,16 @@ function ProductionPanelBody({
 
   const initialCutText = detail?.cutOrderText ?? "";
   const initialSlaText = detail?.requestedSlaText ?? "";
-  const isDirty = cutText !== initialCutText || slaText !== initialSlaText || nextTrack !== "" || uploadingReceipt;
+  const initialSupplierId = detail?.supplier?.id ?? "";
+  const selectedSupplierId = supplier?.id ?? "";
+  const isDirty =
+    cutText !== initialCutText ||
+    slaText !== initialSlaText ||
+    nextTrack !== "" ||
+    selectedSupplierId !== initialSupplierId ||
+    supplierName.trim().length > 0 ||
+    procurementNote.trim().length > 0 ||
+    uploadingReceipt;
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -107,17 +130,29 @@ function ProductionPanelBody({
       setError("Vui lòng chọn hướng xử lý tiếp theo (Đang cắt hoặc Đang kéo).");
       return;
     }
+    if (action === "START_PULLING" && !selectedSupplierId) {
+      setError("Vui lòng chọn nhà cung cấp trước khi chuyển Đang kéo.");
+      return;
+    }
     if (action === "CONFIRM_WAREHOUSE_RECEIPT" && (!hasWarehouseReceiptPhoto || uploadingReceipt)) {
       return;
     }
     setError("");
+    setNotice("");
     startTransition(async () => {
       const scope = { orderId: detail.orderId, orderVersion: detail.orderVersion, case: detail.case };
       const payload = action === "CREATE_CUT_ORDER"
         ? { ...scope, action, cutOrderText: cutText, requestedSlaText: slaText, nextTrack }
-        : action === "SWITCH_TRACK"
-          ? { ...scope, action, targetTrack }
-          : { ...scope, action };
+        : action === "START_PULLING"
+          ? {
+            ...scope,
+            action,
+            supplierId: selectedSupplierId,
+            ...(procurementNote.trim() ? { procurementNote } : {}),
+          }
+          : action === "SWITCH_TRACK"
+            ? { ...scope, action, targetTrack }
+            : { ...scope, action };
       try {
         const result = await advanceProductionAction(payload);
         if (!result.success) {
@@ -133,6 +168,29 @@ function ProductionPanelBody({
       } catch {
         if (requireReadbackOnUnknown) setNeedsReadback(true);
         else setError("Không thể cập nhật tiến độ. Hãy tải lại và thử lại.");
+      }
+    });
+  };
+
+  const createSupplier = () => {
+    const name = supplierName.trim();
+    if (!supplierCatalog?.canCreate || !name || busy) return;
+    setError("");
+    setNotice("");
+    startTransition(async () => {
+      try {
+        const result = await createProductionSupplierAction({ name });
+        if (!result.success) {
+          setError(result.error.message);
+          return;
+        }
+        setSupplier({ id: result.data.supplierId, name });
+        setSupplierName("");
+        setSupplierFormOpen(false);
+        setNotice("Đã tạo và chọn nhà cung cấp. Chưa xác nhận đặt hàng.");
+      } catch {
+        if (requireReadbackOnUnknown) setNeedsReadback(true);
+        else setError("Không tạo được nhà cung cấp. Hãy thử lại.");
       }
     });
   };
@@ -178,6 +236,7 @@ function ProductionPanelBody({
           </button>
         </p>
       )}
+      {notice && <p role="status" className={styles.alertSuccess}>{notice}</p>}
       {busy && (
         <p className={styles.statusBanner}>
           <Loading variant="inline" size="sm" label="Đang lưu…" />
@@ -238,7 +297,7 @@ function ProductionPanelBody({
         </div>
       )}
 
-      {(detail.cutOrderText || detail.requestedSlaText) && (
+      {(detail.cutOrderText || detail.requestedSlaText || detail.supplier) && (
         <div className={styles.infoGrid}>
           {detail.cutOrderText && (
             <div className={`${styles.infoBox} ${styles.infoBoxWide}`}>
@@ -258,6 +317,12 @@ function ProductionPanelBody({
             <div className={`${styles.infoBox} ${styles.infoBoxWide}`}>
               <span className={styles.infoLabel}>Yêu cầu hạn SLA</span>
               <span className={styles.infoValue}>{detail.requestedSlaText}</span>
+            </div>
+          )}
+          {detail.supplier && (
+            <div className={`${styles.infoBox} ${styles.infoBoxWide}`}>
+              <span className={styles.infoLabel}>Nhà cung cấp</span>
+              <span className={styles.infoValue}>{detail.supplier.name}</span>
             </div>
           )}
         </div>
@@ -353,16 +418,69 @@ function ProductionPanelBody({
       )}
 
       {showSection("START_PULLING") && detail.allowedActions.includes("START_PULLING") && (
-        <div className={styles.stackGap}>
+        <fieldset disabled={busy} className={styles.fieldset} aria-labelledby={supplierTitleId}>
+          <legend className={`${styles.legend}${supplierCatalog?.canCreate ? ` ${styles.supplierLegend}` : ""}`}>
+            <span id={supplierTitleId}>Nhà cung cấp *</span>
+            {supplierCatalog?.canCreate && (
+              <button
+                type="button"
+                className={`${styles.primaryBtn} ${styles.supplierAddBtn}`}
+                disabled={busy}
+                aria-label="Thêm nhà cung cấp"
+                aria-expanded={supplierFormOpen}
+                aria-controls={supplierFormId}
+                onClick={() => setSupplierFormOpen((open) => !open)}
+              >
+                <Plus size={16} aria-hidden="true" /> Thêm NCC
+              </button>
+            )}
+          </legend>
+          {supplierCatalog ? (
+            <SupplierPicker
+              catalog={supplierCatalog}
+              selected={supplier}
+              onSelect={setSupplier}
+              createSupplier={createSupplier}
+              name={supplierName}
+              onName={setSupplierName}
+              disabled={busy}
+              creating={supplierFormOpen}
+              createFormId={supplierFormId}
+            />
+          ) : (
+            <p role="alert" className={styles.alertError}>
+              Không tải được danh sách nhà cung cấp.{" "}
+              <button type="button" className={styles.inlineRetryBtn} onClick={() => router.refresh()}>
+                Thử tải lại
+              </button>
+            </p>
+          )}
           <p className={styles.helperText}>
-            Sau khi đặt hàng nhà cung cấp, bấm xác nhận để chuyển đơn sang <strong>Đang kéo</strong> và báo cho Kho tiếp nhận.
+            Chọn nhà cung cấp đã đặt hàng, rồi bấm xác nhận để chuyển đơn sang <strong>Đang kéo</strong> và báo cho Kho tiếp nhận.
           </p>
+          <label className={styles.fieldLabel}>
+            <span>Ghi chú Thu Mua</span>
+            <textarea
+              className={styles.textarea}
+              rows={2}
+              maxLength={1000}
+              value={procurementNote}
+              onChange={(e) => setProcurementNote(e.target.value)}
+              placeholder="Nhập ghi chú Thu Mua..."
+              disabled={busy}
+            />
+          </label>
           <div className={styles.actionBar}>
-            <button type="button" className={styles.primaryBtn} disabled={busy} onClick={() => runAction("START_PULLING")}>
-              Xác nhận đã đặt NCC &amp; chuyển Đang kéo
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              disabled={busy || !selectedSupplierId}
+              onClick={() => runAction("START_PULLING")}
+            >
+              Xác nhận đã đặt NCC → Đang kéo
             </button>
           </div>
-        </div>
+        </fieldset>
       )}
 
       {showSection("CONFIRM_WAREHOUSE_RECEIPT") && (canUploadReceipt || canConfirmReceipt) && (

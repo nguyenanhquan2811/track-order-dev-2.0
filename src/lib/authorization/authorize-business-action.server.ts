@@ -287,11 +287,12 @@ export function authorizeBusinessAction<Action extends BusinessAction>(subject: 
     const productionContext = context as ProductionActionContext;
     if (!productionContext || typeof productionContext !== "object") return deny(action, "INCOMPLETE_CONTEXT", permissions);
     const isQueueAction = action === A.PRODUCTION.VIEW_QUEUE || action === A.PRODUCTION.DASHBOARD_VIEW;
-    if ((isQueueAction && productionContext.kind !== "queue") || (!isQueueAction && productionContext.kind !== "record"))
+    const isSupplierAction = action === A.PRODUCTION.VIEW_SUPPLIERS || action === A.PRODUCTION.CREATE_SUPPLIER;
+    if ((isQueueAction && productionContext.kind !== "queue") || (isSupplierAction && productionContext.kind !== "supplier_catalog") || (!isQueueAction && !isSupplierAction && productionContext.kind !== "record"))
       return deny(action, "INCOMPLETE_CONTEXT", permissions);
     if (productionContext.kind === "record" && !isValidProductionRecord(productionContext.record)) return deny(action, "INCOMPLETE_CONTEXT", permissions);
     const scope = resolveProductionScope(subject, productionContext, action);
-    if (scope.kind === "production" && scope.grants.length === 0 && !scope.activeStages?.length) return deny(action, "OUT_OF_SCOPE", permissions, scope);
+    if (scope.kind === "production" && !isSupplierAction && scope.grants.length === 0 && !scope.activeStages?.length) return deny(action, "OUT_OF_SCOPE", permissions, scope);
     return { action, allowed: true, matchedPermissions: permissions, scope };
   }
 
@@ -308,9 +309,21 @@ export function authorizeBusinessAction<Action extends BusinessAction>(subject: 
   // xác định scope của business action
   const scope = definition.compatibleScopeGrants ? resolveOrderScope(subject, definition.compatibleScopeGrants, action) : { kind: "not_applicable" } as const;
 
+  // Kho tự xóa ảnh nhập kho do chính mình tải lên khi đơn đang Đang kéo, không cần order:view:entire.
+  const photoContext = action === A.ORDER.PHOTO_DELETE && isRecord(context)
+    ? (context as unknown as OrderAuthorizationContext)
+    : null;
+  const isOwnWarehouseReceiptDelete =
+    photoContext !== null &&
+    photoContext.photoKind === "WAREHOUSE_RECEIPT" &&
+    photoContext.orderStatus === "PULLING" &&
+    photoContext.uploadedById === subject.id &&
+    subject.roleSlug === "warehouse" &&
+    has(subject, PERMISSIONS.PRODUCTION.UPLOAD_RECEIPT);
+
   // nếu action là LIST_VIEW thì không xác định scope
   const resolvesCollectionScope = action === A.ORDER.LIST_VIEW;
-  if (definition.compatibleScopeGrants?.length && !resolvesCollectionScope && (!context || !isOrderInResolvedScope(subject, context as OrderAuthorizationContext, scope)))
+  if (!isOwnWarehouseReceiptDelete && definition.compatibleScopeGrants?.length && !resolvesCollectionScope && (!context || !isOrderInResolvedScope(subject, context as OrderAuthorizationContext, scope)))
     return deny(action, context ? "OUT_OF_SCOPE" : "INCOMPLETE_CONTEXT", permissions, scope);
 
   // chỉ áp target invariant cho action được registry gắn policy tương ứng

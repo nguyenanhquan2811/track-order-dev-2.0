@@ -8,6 +8,8 @@ const productionExpected = {
   CREATE_CUT_ORDER: "production:create_cut_order",
   START_CUTTING: "production:start_cutting",
   FINISH_CUTTING: "production:finish_cutting",
+  VIEW_SUPPLIERS: "production:view_suppliers",
+  CREATE_SUPPLIER: "production:create_supplier",
   START_PULLING: "production:start_pulling",
   UPLOAD_RECEIPT: "production:upload_receipt",
   CONFIRM_WAREHOUSE_RECEIPT: "production:confirm_warehouse_receipt",
@@ -20,7 +22,7 @@ function flatten(value: unknown): string[] {
 }
 
 describe("production permission registry", () => {
-  it("exports only the 9 active V2 production keys with their exact codes", () => {
+  it("exports all 11 active V2 production keys with their exact codes", () => {
     expect(Object.keys(PERMISSIONS.PRODUCTION).sort()).toEqual(Object.keys(productionExpected).sort());
     expect(PERMISSIONS.PRODUCTION.VIEW).toBe("production:view");
     expect(PERMISSIONS.PRODUCTION.DASHBOARD_VIEW).toBe("production:dashboard:view");
@@ -28,6 +30,8 @@ describe("production permission registry", () => {
     expect(PERMISSIONS.PRODUCTION.CREATE_CUT_ORDER).toBe("production:create_cut_order");
     expect(PERMISSIONS.PRODUCTION.START_CUTTING).toBe("production:start_cutting");
     expect(PERMISSIONS.PRODUCTION.FINISH_CUTTING).toBe("production:finish_cutting");
+    expect(PERMISSIONS.PRODUCTION.VIEW_SUPPLIERS).toBe("production:view_suppliers");
+    expect(PERMISSIONS.PRODUCTION.CREATE_SUPPLIER).toBe("production:create_supplier");
     expect(PERMISSIONS.PRODUCTION.START_PULLING).toBe("production:start_pulling");
     expect(PERMISSIONS.PRODUCTION.UPLOAD_RECEIPT).toBe("production:upload_receipt");
     expect(PERMISSIONS.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT).toBe("production:confirm_warehouse_receipt");

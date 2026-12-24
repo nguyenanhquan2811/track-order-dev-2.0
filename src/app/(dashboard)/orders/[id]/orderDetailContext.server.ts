@@ -26,6 +26,7 @@ import {
   type DefaultOrderTaskSelection,
   type OrderActionTask,
 } from "@/modules/orders/domain/orderDetailActions";
+import { loadProductionSupplierCatalog, type SupplierCatalog } from "../production/productionPageData";
 import { dashboardReturn } from "../../dashboardLocation";
 import { taskReturn } from "../../taskLocation";
 import type { OrderPhotoView } from "@/shared/components/order/OrderPhotos";
@@ -51,7 +52,7 @@ async function loadOrderProduction(orderId: number, isCreated: boolean) {
     isCreated ? canMarkProductionNoStock(orderId) : Promise.resolve(false),
   ]);
   const detail = capabilities.canViewQueue ? await getProductionDetailForOrder(orderId) : null;
-  return { canMarkNoStock, detail };
+  return { capabilities, canMarkNoStock, detail };
 }
 
 export type OrderDetailContextResult =
@@ -76,6 +77,7 @@ export type OrderDetailContextResult =
       deliveryCapabilities: OrderDeliveryCapabilities;
       photoUploadCapabilities: ReturnType<typeof resolveDeliveryPhotoUploadCapabilities>;
       productionDetail: ProductionDetail | null;
+      supplierCatalog: SupplierCatalog | undefined;
       canMarkNoStock: boolean;
       paymentCapabilities: {
         canView: boolean;
@@ -129,10 +131,12 @@ export async function loadOrderDetailContext(
   const canManageTracking = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
   const isAssignedDriver = order.deliveryPersonId === actor.id;
 
-  const { detail: productionDetail, canMarkNoStock } = await loadOrderProduction(
+  const { capabilities: productionCapabilities, detail: productionDetail, canMarkNoStock } = await loadOrderProduction(
     order.id,
     order.orderStatus === OrderStatus.CREATED,
   );
+  const productionAllowedActions = productionDetail?.allowedActions ?? [];
+  const hasProductionAction = canMarkNoStock || productionAllowedActions.length > 0;
 
   const allowedTransitions = deliveryReadOnly ? [] : getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
     if (
@@ -173,7 +177,7 @@ export async function loadOrderDetailContext(
     : resolveDeliveryPhotoUploadCapabilities(actor, order, allowedTransitions);
 
   const paymentContext = { createdById: order.createdById, deliveryPersonId: order.deliveryPersonId };
-  const canViewPaymentOperations = [
+  const canViewPaymentOperations = !deliveryReadOnly && [
     BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW,
     BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE,
     BUSINESS_ACTIONS.PAYMENT.TRANSACTION_RECONCILE,
@@ -181,9 +185,9 @@ export async function loadOrderDetailContext(
   ].some((action) => authorizeBusinessAction(actor, action, paymentContext).allowed);
 
   const paymentCapabilities = {
-    canView: authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW, paymentContext).allowed,
-    canUpdate: authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.STATUS_UPDATE, paymentContext).allowed,
-    canApprove: authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, paymentContext).allowed,
+    canView: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW, paymentContext).allowed,
+    canUpdate: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.STATUS_UPDATE, paymentContext).allowed,
+    canApprove: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, paymentContext).allowed,
   };
   const showPaymentPanel =
     paymentCapabilities.canView || paymentCapabilities.canUpdate || paymentCapabilities.canApprove;
@@ -212,7 +216,9 @@ export async function loadOrderDetailContext(
     filePath: photo.filePath,
     thumbnailPath: photo.thumbnailPath,
     photoType: photo.photoType,
-    canDelete: !deliveryReadOnly && (photoDeleteCapabilities.get(photo.id) ?? false),
+    canDelete:
+      (!deliveryReadOnly || (photo.photoType === PhotoType.WAREHOUSE_RECEIPT && hasProductionAction)) &&
+      (photoDeleteCapabilities.get(photo.id) ?? false),
   }));
   const photosByType: Record<PhotoType, OrderPhotoView[]> = {
     BEFORE_DELIVERY: photosWithCapabilities.filter((p) => p.photoType === PhotoType.BEFORE_DELIVERY),
@@ -226,30 +232,34 @@ export async function loadOrderDetailContext(
   let vehicleOptions: VehicleOption[] = [];
   let paymentOperations: Awaited<ReturnType<typeof getPaymentOperations>> | null = null;
   let paymentLoadError = false;
+  let supplierCatalog: SupplierCatalog | undefined;
 
-  if (options.includeActionData && !deliveryReadOnly) {
+  if (options.includeActionData && (!deliveryReadOnly || hasProductionAction)) {
     const canEditDeliveryNow =
+      !deliveryReadOnly &&
       canEditAnyOrderDeliveryField(deliveryCapabilities) &&
       order.orderStatus !== OrderStatus.DELIVERED &&
       order.orderStatus !== OrderStatus.CANCELLED;
 
-    const [shippersResult, vehiclesResult, paymentResult] = await Promise.all([
+    const [shippersResult, vehiclesResult, paymentResult, supplierCatalogResult] = await Promise.all([
       canEditDeliveryNow && deliveryCapabilities.canAssignAnyDriver
         ? getAssignableDrivers(actor)
         : Promise.resolve(null),
       canEditDeliveryNow && deliveryCapabilities.canEditVehicle
         ? getActiveVehicleOptions(actor)
         : Promise.resolve([]),
-      canViewPaymentOperations && showPaymentPanel
+      !deliveryReadOnly && canViewPaymentOperations && showPaymentPanel
         ? getPaymentOperations(orderId).then(
             (data) => ({ ok: true as const, data }),
             () => ({ ok: false as const }),
           )
         : Promise.resolve(null),
+      loadProductionSupplierCatalog(productionDetail, productionCapabilities),
     ]);
 
     shippers = shippersResult?.success ? shippersResult.data : [];
     vehicleOptions = vehiclesResult;
+    supplierCatalog = supplierCatalogResult;
     if (paymentResult) {
       if (paymentResult.ok) paymentOperations = paymentResult.data;
       else paymentLoadError = true;
@@ -269,29 +279,32 @@ export async function loadOrderDetailContext(
       intent?.transactions.some((tx) => tx.allocated),
   );
 
-  const tasks = deliveryReadOnly ? [] : resolveOrderActionTasks({
-    orderStatus: order.orderStatus,
-    orderDelivery: order.orderDelivery,
-    deliveryPersonId: order.deliveryPersonId,
-    deliveryAddress: order.deliveryAddress,
-    vehicleInfo: order.vehicleInfo,
-    paymentStatus: order.paymentStatus,
-    allowedTransitions,
-    canMarkNoStock,
-    productionAllowedActions: productionDetail?.allowedActions ?? [],
-    productionNextTrack: productionDetail?.nextTrack ?? order.activeProductionNextTrack ?? null,
-    deliveryCapabilities,
-    canDeleteOrder,
-    paymentHasIntent: Boolean(intent),
-    paymentLoadError,
-    paymentCapabilities,
-    paymentNeedsApproval,
-    paymentHasRetryableQr,
-    paymentHasReconcilableTx,
-    photoUploadCapabilities,
-    savedPhotoTypes: [...new Set(order.photos.map((p) => p.photoType))],
-  }).filter((task) => !dashboardTarget || task.id !== "dispatch" || (order.orderStatus === OrderStatus.PREPARED &&
-    order.activeProductionStage === null));
+  const productionNextTrack = productionDetail?.nextTrack ?? order.activeProductionNextTrack ?? null;
+  const tasks = !deliveryReadOnly || hasProductionAction
+    ? resolveOrderActionTasks({
+        orderStatus: order.orderStatus,
+        orderDelivery: order.orderDelivery,
+        deliveryPersonId: order.deliveryPersonId,
+        deliveryAddress: order.deliveryAddress,
+        vehicleInfo: order.vehicleInfo,
+        paymentStatus: order.paymentStatus,
+        allowedTransitions,
+        canMarkNoStock,
+        productionAllowedActions,
+        productionNextTrack,
+        deliveryCapabilities,
+        canDeleteOrder,
+        paymentHasIntent: !deliveryReadOnly && Boolean(intent),
+        paymentLoadError: !deliveryReadOnly && paymentLoadError,
+        paymentCapabilities,
+        paymentNeedsApproval: !deliveryReadOnly && paymentNeedsApproval,
+        paymentHasRetryableQr: !deliveryReadOnly && paymentHasRetryableQr,
+        paymentHasReconcilableTx: !deliveryReadOnly && paymentHasReconcilableTx,
+        photoUploadCapabilities,
+        savedPhotoTypes: [...new Set(order.photos.map((p) => p.photoType))],
+      }).filter((task) => !dashboardTarget || task.id !== "dispatch" || (order.orderStatus === OrderStatus.PREPARED &&
+        order.activeProductionStage === null))
+    : [];
 
   const requestedTask =
     typeof resolvedSearchParams.task === "string" ? resolvedSearchParams.task : undefined;
@@ -329,6 +342,7 @@ export async function loadOrderDetailContext(
     deliveryCapabilities,
     photoUploadCapabilities,
     productionDetail,
+    supplierCatalog,
     canMarkNoStock,
     paymentCapabilities,
     canViewPaymentOperations,

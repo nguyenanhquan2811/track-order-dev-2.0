@@ -188,6 +188,7 @@ const ORDER_LIST_SELECT = {
   slaDeadline: true,
   createdAt: true,
   dispatchNote: true,
+  salesNote: true,
   createdBy: { select: { name: true } },
   deliveryPerson: { select: { id: true, name: true } },
 } satisfies Prisma.OrderSelect;

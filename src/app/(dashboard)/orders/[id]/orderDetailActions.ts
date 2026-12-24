@@ -20,6 +20,6 @@ export async function loadOrderActionContext(
       actionPathname: `/orders/${orderId}`,
     },
   );
-  if (!ctx.found || ctx.access !== "full" || ctx.deliveryReadOnly) return null;
+  if (!ctx.found || ctx.access !== "full" || (ctx.deliveryReadOnly && ctx.tasks.length === 0)) return null;
   return ctx;
 }

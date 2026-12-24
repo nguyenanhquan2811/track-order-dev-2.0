@@ -147,6 +147,7 @@ export function canSeeProductionRecord(subject: AuthorizationSubject, record: Pr
 }
 
 export function resolveProductionScope(subject: AuthorizationSubject, context: ProductionActionContext, action: BusinessAction): ProductionScope {
+  if (context.kind === "supplier_catalog") return NONE;
   if (context.kind === "queue") {
     return action === A.PRODUCTION.VIEW_QUEUE || action === A.PRODUCTION.DASHBOARD_VIEW ? visibilityScope(subject) : NONE;
   }

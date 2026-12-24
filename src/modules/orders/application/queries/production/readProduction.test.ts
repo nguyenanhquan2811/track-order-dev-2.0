@@ -6,11 +6,13 @@ import {
   canMarkProductionNoStock,
   getProductionCapabilities,
   getProductionDetailForOrder,
+  getProductionSuppliers,
 } from "../../../productionQueries";
 
-const mock = vi.hoisted(() => ({ actor: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() }));
+const mock = vi.hoisted(() => ({ actor: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), suppliers: vi.fn() }));
 vi.mock("@/infrastructure/db", () => ({ prisma: {
   order: { findMany: mock.findMany, findFirst: mock.findFirst },
+  productionSupplier: { findMany: mock.suppliers },
 } }));
 vi.mock("@/modules/authz", () => ({ requireActor: mock.actor, AuthorizationError: class extends Error {
   constructor(message: string, readonly code: string) { super(message); }
@@ -27,6 +29,8 @@ const iso = "2026-12-10T01:00:00.000Z";
 const cutText = " C150-65x86(HN)(BB) - 2R\nF kem 100-65x86-3.2 RAM \n";
 const requested = "  trước 8h  ";
 
+const supplier = { id: key(501), name: "NCC 1" };
+
 function order(id: number, createdById: number, stage: string | null, opts: { closed?: boolean; status?: string; nextTrack?: string | null } = {}) {
   const defaultStatus = stage && stage !== "AWAITING_CUT_ORDER" ? stage : "NO_STOCK";
   const nextTrack = opts.nextTrack ?? (stage === "CUTTING" ? "CUTTING" : stage === "PULLING" || stage === "CUT_ORDER_CREATED" ? "PULLING" : null);
@@ -35,6 +39,7 @@ function order(id: number, createdById: number, stage: string | null, opts: { cl
     orderStatus: opts.status ?? defaultStatus, customerName: "Khách fixture", slaDeadline: new Date(iso),
     productionCases: stage ? [{ id: key(id), orderId: id, cycle: 2, stage, nextTrack, version: 3,
       closedAt: opts.closed ? new Date(iso) : null, cutOrderText: cutText, requestedSlaText: requested,
+      supplier: stage === "PULLING" ? supplier : null,
     }] : [],
   };
 }
@@ -99,7 +104,7 @@ describe("production read adapters V2", () => {
       stage: "CUT_ORDER_CREATED", nextTrack: "PULLING",
       case: { caseId: key(50), cycle: 2, caseVersion: 3 },
       allowedActions: ["SWITCH_TRACK"],
-      cutOrderText: cutText, requestedSlaText: requested,
+      cutOrderText: cutText, requestedSlaText: requested, supplier: null,
     });
     await expect(getProductionDetailForOrder(52)).resolves.toBeNull();
     await expect(getProductionDetailForOrder(46)).resolves.toBeNull();
@@ -122,17 +127,50 @@ describe("production read adapters V2", () => {
     const detail = await getProductionDetailForOrder(51);
     expect(detail).toMatchObject({
       cutOrderText: cutText, requestedSlaText: requested, nextTrack: "PULLING",
+      supplier: { id: supplier.id, name: supplier.name },
       allowedActions: ["UPLOAD_RECEIPT", "CONFIRM_WAREHOUSE_RECEIPT"],
     });
   });
 
   it("denies broad-only or unauthenticated reads", async () => {
     as(1, "coordinator", broad);
-    await expect(getProductionCapabilities()).resolves.toEqual({ canViewQueue: false });
+    await expect(getProductionCapabilities()).resolves.toEqual({
+      canViewQueue: false,
+      canViewSuppliers: false,
+      canCreateSupplier: false,
+    });
     await expect(getProductionDetailForOrder(50)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    await expect(getProductionSuppliers()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     mock.actor.mockRejectedValueOnce(new Error("unauthenticated"));
     await expect(getProductionDetailForOrder(50)).rejects.toThrow("unauthenticated");
     expect(mock.findFirst).not.toHaveBeenCalled();
+    expect(mock.suppliers).not.toHaveBeenCalled();
+  });
+
+  it("requires fresh supplier read grant and supports paged search plus distinct create capability", async () => {
+    as(31, "procurement", [P.VIEW_SUPPLIERS]);
+    mock.suppliers.mockResolvedValue([supplier, { id: key(502), name: "NCC 2" }]);
+    await expect(getProductionCapabilities()).resolves.toEqual({
+      canViewQueue: false,
+      canViewSuppliers: true,
+      canCreateSupplier: false,
+    });
+    await expect(getProductionSuppliers({ limit: 1, afterSupplierId: key(500), search: " NCC " })).resolves.toEqual({
+      items: [{ id: supplier.id, name: supplier.name }],
+      nextAfterSupplierId: supplier.id,
+    });
+    expect(mock.suppliers).toHaveBeenCalledWith({
+      where: { id: { gt: key(500) }, name: { contains: "NCC", mode: "insensitive" } },
+      select: { id: true, name: true },
+      orderBy: { id: "asc" },
+      take: 2,
+    });
+    as(31, "procurement", [P.CREATE_SUPPLIER]);
+    await expect(getProductionCapabilities()).resolves.toMatchObject({
+      canViewSuppliers: false,
+      canCreateSupplier: true,
+    });
+    await expect(getProductionSuppliers()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 
   it("reports canMarkProductionNoStock only with exact grant and scoped CREATED order", async () => {

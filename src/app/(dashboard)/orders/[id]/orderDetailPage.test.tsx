@@ -46,6 +46,24 @@ describe("order detail modes", () => {
     expect(html).not.toContain("Actions view");
     await expect(loadOrderActionContext(42, "/orders")).resolves.toBeNull();
   });
+
+  it("opens production task overlay when deliveryReadOnly is true and actor has a production task", async () => {
+    const stockCtx = {
+      ...detailContext,
+      actorId: 8,
+      deliveryReadOnly: true,
+      tasks: [{ id: "stock", label: "Xác nhận đã có hàng", riskLevel: "normal" }],
+      defaultTaskSelection: { kind: "selected", taskId: "stock" },
+    };
+    mocks.load.mockResolvedValue(stockCtx);
+    const html = renderToStaticMarkup(await OrderDetailPage({
+      params: Promise.resolve({ id: "42" }),
+      searchParams: Promise.resolve({ view: "actions", task: "stock" }),
+    }));
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('<div data-task="stock">Actions view</div>');
+    await expect(loadOrderActionContext(42, "/orders")).resolves.toEqual(stockCtx);
+  });
   it("shows details without loading action data by default", async () => {
     const html = renderToStaticMarkup(await OrderDetailPage({ params: Promise.resolve({ id: "42" }), searchParams: Promise.resolve({}) }));
     expect(html).toContain("Detail view");

@@ -145,6 +145,7 @@ export function OrderTaskPanelBody({
         canMarkNoStock={ctx.canMarkNoStock}
         orderId={order.id}
         orderVersion={version}
+        supplierCatalog={ctx.supplierCatalog}
         warehouseReceiptPhotos={ctx.photosByType[PhotoType.WAREHOUSE_RECEIPT]}
         onlyAction={onlyAction}
         requireReadbackOnUnknown

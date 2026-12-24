@@ -22,9 +22,15 @@ export const productionAdvanceSchema = z.discriminatedUnion("action", [
   }).strict(),
   z.object({ ...active, action: z.literal("START_CUTTING") }).strict(),
   z.object({ ...active, action: z.literal("FINISH_CUTTING") }).strict(),
-  z.object({ ...active, action: z.literal("START_PULLING") }).strict(),
+  z.object({
+    ...active,
+    action: z.literal("START_PULLING"),
+    supplierId: entityId,
+    procurementNote: z.string().max(1000).optional(),
+  }).strict(),
   z.object({ ...active, action: z.literal("CONFIRM_WAREHOUSE_RECEIPT") }).strict(),
   z.object({ ...active, action: z.literal("SWITCH_TRACK"), targetTrack: track }).strict(),
 ]);
 
+export const createProductionSupplierSchema = z.object({ name: z.string().trim().min(1).max(255) }).strict();
 export type ProductionAdvanceInput = z.input<typeof productionAdvanceSchema>;

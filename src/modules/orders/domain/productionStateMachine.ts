@@ -31,6 +31,7 @@ export type ProductionTransitionInput = {
   action: ProductionAction;
   nextTrack?: ProductionTrack;
   targetTrack?: ProductionTrack;
+  supplierId?: string;
   /** Verified server-side against DeliveryPhoto (PhotoType.WAREHOUSE_RECEIPT). */
   hasWarehouseReceiptPhoto?: boolean;
 };
@@ -44,7 +45,7 @@ export type ProductionTransitionResult =
     }
   | {
       ok: false;
-      reason: 'INVALID_TRANSITION' | 'TRACK_REQUIRED' | 'RECEIPT_EVIDENCE_REQUIRED';
+      reason: 'INVALID_TRANSITION' | 'TRACK_REQUIRED' | 'SUPPLIER_REQUIRED' | 'RECEIPT_EVIDENCE_REQUIRED';
     };
 
 export function decideProductionTransition(input: ProductionTransitionInput): ProductionTransitionResult {
@@ -90,6 +91,9 @@ export function decideProductionTransition(input: ProductionTransitionInput): Pr
   if (input.action === 'START_PULLING') {
     if (input.stage !== 'CUT_ORDER_CREATED' || input.currentTrack !== 'PULLING') {
       return { ok: false, reason: 'INVALID_TRANSITION' };
+    }
+    if (!input.supplierId || !input.supplierId.trim()) {
+      return { ok: false, reason: 'SUPPLIER_REQUIRED' };
     }
     return {
       ok: true,

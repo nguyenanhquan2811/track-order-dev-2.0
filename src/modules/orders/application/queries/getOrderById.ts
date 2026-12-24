@@ -66,6 +66,7 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
           nextTrack: true,
           cutOrderText: true,
           requestedSlaText: true,
+          supplier: { select: { id: true, name: true } },
           createdAt: true,
           updatedAt: true,
           closedAt: true,
@@ -85,6 +86,7 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     const { productionCases, ...orderWithoutCases } = order;
     const latestCase = productionCases[0] ?? null;
     const activeCase = latestCase && (latestCase.closedAt ?? null) === null ? latestCase : null;
+    const canViewOrder = authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined).allowed;
     return orderResult.success(
       {
         ...orderWithoutCases,
@@ -98,6 +100,9 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
               nextTrack: (latestCase.nextTrack as ProductionTrack | null) ?? null,
               cutOrderText: latestCase.cutOrderText ?? null,
               requestedSlaText: latestCase.requestedSlaText ?? null,
+              supplier: canViewOrder && latestCase.supplier
+                ? { id: latestCase.supplier.id, name: latestCase.supplier.name }
+                : null,
               createdAt: latestCase.createdAt,
               updatedAt: latestCase.updatedAt,
               closedAt: latestCase.closedAt ?? null,

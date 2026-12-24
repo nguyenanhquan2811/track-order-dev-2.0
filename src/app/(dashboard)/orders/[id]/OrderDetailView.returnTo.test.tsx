@@ -44,6 +44,7 @@ const ctx = {
     deliveryPerson: null,
     vehicleInfo: null,
     dispatchNote: null,
+    procurementNote: null,
     salesNote: null,
     photos: [],
     statusLogs: [],
@@ -66,6 +67,23 @@ describe("OrderDetailView task return context", () => {
     const html = renderToStaticMarkup(<OrderDetailView ctx={ctx} />);
 
     expect(html).toContain("href=\"/orders/42/edit?returnTo=%2Ftasks%3Fgroup%3Dneeds%26q%3DBH42%23order-42\"");
+  });
+  it("renders procurementNote above dispatchNote in the delivery section", () => {
+    const withNotes = {
+      ...ctx,
+      order: {
+        ...ctx.order,
+        procurementNote: "NCC giao chiều nay",
+        dispatchNote: "Gọi trước khi giao",
+      },
+    };
+    const html = renderToStaticMarkup(<OrderDetailView ctx={withNotes} />);
+
+    const procIdx = html.indexOf("Ghi chú Thu Mua");
+    const dispIdx = html.indexOf("Ghi chú điều phối");
+    expect(procIdx).toBeGreaterThan(-1);
+    expect(dispIdx).toBeGreaterThan(procIdx);
+    expect(html).toContain("NCC giao chiều nay");
   });
   it.each(["dispatch", "vehicle"] as const)("preserves the %s edit shortcut", (id) => {
     const withTask = { ...ctx, tasks: [{ id }] } as unknown as typeof ctx;
@@ -285,6 +303,7 @@ describe("OrderDetailView task return context", () => {
           nextTrack: "CUTTING",
           cutOrderText: "READ ONLY CUT ORDER",
           requestedSlaText: "Trước 9h",
+          supplier: { id: "c000000000000000000000050", name: "NCC Hoà Phát" },
           createdAt: new Date("2026-12-23T00:34:00.000Z"),
           updatedAt: new Date("2026-12-23T01:30:00.000Z"),
           closedAt: new Date("2026-12-23T01:30:00.000Z"),
@@ -301,6 +320,8 @@ describe("OrderDetailView task return context", () => {
     }
     expect(html).toContain("Thông tin lệnh cắt");
     expect(html).toContain("READ ONLY CUT ORDER");
+    expect(html).toContain("Nhà cung cấp");
+    expect(html).toContain("NCC Hoà Phát");
     expect(html).not.toContain("Bằng chứng ký nhận");
 
     const withheld = {

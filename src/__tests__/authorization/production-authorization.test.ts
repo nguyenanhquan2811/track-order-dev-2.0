@@ -212,6 +212,7 @@ describe("production authorization V2", () => {
   });
 
   const p = PERMISSIONS.PRODUCTION;
+  const catalog = { kind: "supplier_catalog" } as const;
   const broadOrderPermissions = Object.values(PERMISSIONS.ORDER);
   const coordinator = actor({
     id: 20,
@@ -229,10 +230,18 @@ describe("production authorization V2", () => {
     [A.PRODUCTION.SWITCH_TRACK, p.CREATE_CUT_ORDER, p.VIEW, actor(), atStage("CUTTING")],
     [A.PRODUCTION.START_CUTTING, p.START_CUTTING, p.FINISH_CUTTING, coordinator, atStage("CUT_ORDER_CREATED", { nextTrack: "CUTTING" })],
     [A.PRODUCTION.FINISH_CUTTING, p.FINISH_CUTTING, p.START_CUTTING, coordinator, atStage("CUTTING")],
+    [A.PRODUCTION.VIEW_SUPPLIERS, p.VIEW_SUPPLIERS, p.CREATE_SUPPLIER, procurement, catalog],
+    [A.PRODUCTION.CREATE_SUPPLIER, p.CREATE_SUPPLIER, p.VIEW_SUPPLIERS, procurement, catalog],
     [A.PRODUCTION.START_PULLING, p.START_PULLING, p.START_CUTTING, procurement, atStage("CUT_ORDER_CREATED", { nextTrack: "PULLING" })],
     [A.PRODUCTION.UPLOAD_RECEIPT, p.UPLOAD_RECEIPT, p.CONFIRM_WAREHOUSE_RECEIPT, warehouse, atStage("PULLING")],
     [A.PRODUCTION.CONFIRM_WAREHOUSE_RECEIPT, p.CONFIRM_WAREHOUSE_RECEIPT, p.UPLOAD_RECEIPT, warehouse, atStage("PULLING")],
   ] as const;
+
+  it("keeps supplier catalog capability codes distinct and requires supplier_catalog context", () => {
+    expect(authorizeBusinessAction(actor({ permissions: [p.VIEW] }), A.PRODUCTION.CREATE_SUPPLIER, catalog).allowed).toBe(false);
+    expect(authorizeBusinessAction(actor({ permissions: [p.VIEW_SUPPLIERS] }), A.PRODUCTION.VIEW_SUPPLIERS, catalog).allowed).toBe(true);
+    expect(authorizeBusinessAction(actor({ permissions: [p.VIEW_SUPPLIERS] }), A.PRODUCTION.VIEW_SUPPLIERS, { kind: "queue" }).allowed).toBe(false);
+  });
 
   it.each(checks)("%s needs its own production grant", (action, expected, other, subject, input) => {
     expect(authorizeBusinessAction({ ...subject, permissions: [...broadOrderPermissions, expected] }, action, input).allowed).toBe(true);
@@ -248,5 +257,19 @@ describe("production authorization V2", () => {
     expect(authorizeBusinessAction(wh, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "STOCK_READY" }).allowed).toBe(false);
     const coord = { ...wh, roleSlug: "coordinator", permissions: [...wh.permissions, PERMISSIONS.ORDER.UPDATE_INFOR] };
     expect(authorizeBusinessAction(coord, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "STOCK_READY" }).allowed).toBe(true);
+  });
+
+  it("allows warehouse without ORDER.VIEW_ENTIRE to delete only its own WAREHOUSE_RECEIPT photo during PULLING", () => {
+    const wh = actor({
+      id: 15,
+      roleSlug: "warehouse",
+      permissions: [PERMISSIONS.ORDER.VIEW, PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.PRODUCTION.UPLOAD_RECEIPT],
+    });
+    const baseCtx = { createdById: 3, deliveryPersonId: null, paymentStatus: "NOT_CONFIRMED" as const, uploadedById: 15, photoKind: "WAREHOUSE_RECEIPT" as const, paymentEvidenceCount: 0 };
+    expect(authorizeBusinessAction(wh, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "PULLING" }).allowed).toBe(true);
+    expect(authorizeBusinessAction(wh, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "STOCK_READY" }).allowed).toBe(false);
+    expect(authorizeBusinessAction(wh, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "PULLING", uploadedById: 99 }).allowed).toBe(false);
+    expect(authorizeBusinessAction(wh, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "PULLING", photoKind: "BEFORE_DELIVERY" }).allowed).toBe(false);
+    expect(authorizeBusinessAction({ ...wh, permissions: [PERMISSIONS.ORDER.VIEW_DETAIL] }, A.ORDER.PHOTO_DELETE, { ...baseCtx, orderStatus: "PULLING" }).allowed).toBe(false);
   });
 });
