@@ -2,6 +2,7 @@ import "server-only";
 import { ORDER_TABLE_COLUMNS, type OrderColumnKey } from "@/modules/orders/tableColumns";
 import { authorizeBusinessAction } from "./authorize-business-action.server";
 import { BUSINESS_ACTIONS as A, type BusinessAction } from "./business-actions";
+import { resolveOrderScope } from "./scopes/order-scope.server";
 import type { AuthorizationSubject } from "./subject";
 
 type OrderListFieldAction = Extract<BusinessAction, `order.list.field.${string}`>;
@@ -57,4 +58,30 @@ export function resolveOrderListColumns(subject: AuthorizationSubject): OrderLis
   ).allowed;
 
   return { allowedColumns, canViewDeliveryAddress };
+}
+
+export type OrderListScopeKind = "all" | "production_queue" | "delivery_queue" | "own";
+
+/** Phân loại phạm vi đơn hàng hiển thị trên `/orders` để đồng bộ mô tả header với row-scope thực tế. */
+export function resolveOrderListScopeKind(subject: AuthorizationSubject): OrderListScopeKind {
+  const scope = resolveOrderScope(
+    subject,
+    ["ALL", "CREATED_BY_ACTOR", "ASSIGNED_TO_ACTOR", "UNASSIGNED"],
+    A.ORDER.LIST_VIEW,
+  );
+  if (scope.kind === "all") return "all";
+  if (scope.kind === "order") {
+    const productionDecision = authorizeBusinessAction(subject, A.PRODUCTION.VIEW_QUEUE, {
+      kind: "queue",
+    });
+    if (
+      productionDecision.allowed &&
+      productionDecision.scope.kind === "production" &&
+      productionDecision.scope.activeStages?.length
+    ) {
+      return "production_queue";
+    }
+    if (scope.grants.includes("UNASSIGNED")) return "delivery_queue";
+  }
+  return "own";
 }

@@ -25,7 +25,7 @@ interface NavItem {
 // 1. Menu chính
 const primaryNavItems: NavItem[] = [
     { href: "/", label: "Dashboard" },
-    { href: "/orders", label: "Tất Cả Đơn hàng" },
+    { href: "/orders", label: "Danh sách đơn hàng" },
     // { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật" },
     // { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành" },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng" },
@@ -94,7 +94,7 @@ export function Navbar(
             return pathname === "/";
         }
 
-        // 2. Orders routes (phân biệt Tất Cả Đơn hàng, Đơn cần cập nhật, Đơn chưa Hoàn Thành)
+        // 2. Orders routes (phân biệt Danh sách đơn hàng, Đơn cần cập nhật, Đơn chưa Hoàn Thành)
         if (itemPath === "/orders") {
             if (!pathname.startsWith("/orders")) return false;
 
@@ -111,7 +111,7 @@ export function Navbar(
                 return pathname === "/orders" && currentTaskStatus === "action_needed" && currentOwnByMe !== "own";
             }
 
-            // Link: Tất Cả Đơn hàng (/orders) hoặc các trang con (/orders/[id], /orders/create)
+            // Link: Danh sách đơn hàng (/orders) hoặc các trang con (/orders/[id], /orders/create)
             if (!itemQuery) {
                 if (pathname === "/orders") {
                     return currentTaskStatus !== "action_needed";

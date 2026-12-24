@@ -51,7 +51,7 @@ export const HELP_ARTICLES: readonly Article[] = [
         id: "find",
         title: "Tìm trong danh sách",
         steps: [
-          "Mở **Tất Cả Đơn hàng** từ menu.",
+          "Mở **Danh sách đơn hàng** từ menu.",
           "Nhập mã đơn hoặc tên khách hàng vào ô tìm kiếm; kiểm tra các bộ lọc ngày, trạng thái và phạm vi đang chọn.",
           "Nếu không tìm thấy, bỏ bớt bộ lọc và thử lại với mã đơn chính xác."
         ]
@@ -60,7 +60,7 @@ export const HELP_ARTICLES: readonly Article[] = [
         id: "scope",
         title: "Vì sao danh sách khác nhau?",
         paragraphs: [
-          "Tên menu **Tất Cả Đơn hàng** chỉ bao gồm các đơn bạn được phép xem. Tùy quyền, danh sách có thể gồm đơn do bạn tạo, đơn giao cho bạn, đơn chưa có người giao hoặc toàn bộ đơn.",
+          "**Danh sách đơn hàng** chỉ gồm các đơn bạn được phép xem. Tùy quyền, danh sách có thể gồm đơn do bạn tạo, đơn giao cho bạn, đơn chưa phân công, đơn sản xuất phụ trách hoặc toàn bộ đơn.",
           "Quyền xem danh sách và quyền mở chi tiết được kiểm tra riêng. Đơn chưa được phân công có thể xuất hiện để nhận giao nhưng chưa mở được chi tiết."
         ]
       },

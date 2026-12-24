@@ -1,7 +1,11 @@
 // page danh sach don hang
 
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
-import { resolveOrderListColumns } from "@/lib/authorization/resolve-order-list-columns.server";
+import {
+  resolveOrderListColumns,
+  resolveOrderListScopeKind,
+  type OrderListScopeKind,
+} from "@/lib/authorization/resolve-order-list-columns.server";
 import { requireBusinessActionV1 } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 import { getOrderList, getOrderListFilterOptions, getOrdersTablePreference } from "@/modules/orders/queries";
@@ -18,6 +22,13 @@ import {
   SLA_STATUS_LABELS,
   ORDER_DELIVERY_LABELS,
 } from "@/modules/orders/transitions";
+
+const SCOPE_DESCRIPTIONS: Readonly<Record<OrderListScopeKind, string>> = {
+  all: "Hiển thị toàn bộ đơn hàng trên hệ thống.",
+  production_queue: "Hiển thị đơn của bạn và đơn sản xuất thuộc bước bạn phụ trách.",
+  delivery_queue: "Hiển thị đơn liên quan và đơn chưa phân công giao hàng.",
+  own: "Hiển thị đơn do bạn tạo hoặc được phân công.",
+};
 
 export default async function OrdersPage({
   searchParams,
@@ -59,14 +70,7 @@ export default async function OrdersPage({
   const viewCutOrder =
     allowedColumnSet.has("cutOrderText") || allowedColumnSet.has("requestedSlaText");
   const canCreate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined).allowed;
-
-  // Text mô tả theo quyền sở hữu
-  const ownByMe =
-    params.ownByMe === "own"
-      ? "của tôi"
-      : params.ownByMe === "notassigned"
-        ? "chưa phân công"
-        : "toàn hệ thống";
+  const scopeKind = resolveOrderListScopeKind(actor);
 
   return (
     <section className={styles.container}>
@@ -80,17 +84,17 @@ export default async function OrdersPage({
           <h1 className={styles.title}>
             <Package size={24} className={styles.titleIcon} />
             {params.taskStatus === "action_needed"
-              ? `Đơn cần thao tác (${ownByMe})`
+              ? "Đơn cần thao tác"
               : params.taskStatus === "completed"
-                ? `Đơn đã hoàn thành (${ownByMe})`
+                ? "Đơn đã hoàn thành"
                 : params.taskStatus === "unpaid"
-                  ? `Đơn chưa thanh toán (${ownByMe})`
+                  ? "Đơn chưa thanh toán"
                   : params.taskStatus === "paid"
-                    ? `Đơn đã thanh toán (${ownByMe})`
-                    : `Quản lý Đơn hàng (${ownByMe})`}
+                    ? "Đơn đã thanh toán"
+                    : "Danh sách đơn hàng"}
           </h1>
           <p className={styles.description}>
-            Theo dõi danh sách đơn hàng, tiến độ xử lý, trạng thái thanh toán và hạn SLA.
+            {SCOPE_DESCRIPTIONS[scopeKind]}
           </p>
         </div>
 
@@ -168,7 +172,7 @@ export default async function OrdersPage({
                     className={styles.select}
                     autoComplete="off"
                   >
-                    <option value="">Tất cả</option>
+                    <option value="">Tất cả trong phạm vi</option>
                     <option value="own">Của tôi</option>
                     <option value="notassigned">Chưa phân công</option>
                   </select>
