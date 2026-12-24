@@ -12,6 +12,7 @@ import { transitionOrderStatusCommand as transitionOrderStatus } from "./applica
 import { updateBasicInfoCommand as updateBasicInfo } from "./application/commands/updateBasicInfo";
 import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
+import { saveOrdersTablePreference } from "./application/commands/saveOrderTablePreference";
 import { toOrderActionFailure } from "./application/orderActionError";
 import { orderErrors, orderResult } from "./domain/types";
 import type { OrderOperationResult } from "./domain/types";
@@ -111,4 +112,9 @@ export async function updatePaymentCommand(input: unknown) {
 export async function getDeliveryEpodProofAction(input: unknown) {
   const { getDeliveryEpodProofCommand } = await import("./application/queries/getDeliveryEpodProof");
   return getDeliveryEpodProofCommand(input);
+}
+
+// Lưu cấu hình ẩn/hiện & thứ tự cột bảng /orders của người dùng hiện tại.
+export async function saveOrdersTablePreferenceAction(input: unknown) {
+  return runOrderResultAction("order.saveTablePreference", () => saveOrdersTablePreference(input));
 }

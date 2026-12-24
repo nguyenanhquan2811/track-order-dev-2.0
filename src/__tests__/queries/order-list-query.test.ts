@@ -49,6 +49,52 @@ describe("order list WHERE composition", () => {
     expect(filters(result)).toContainEqual({ orderStatus: OrderStatus.PREPARED });
   });
 
+  it("includes active production queue scope for procurement and warehouse in order list", () => {
+    const procurement = actor({
+      id: 6,
+      roleSlug: "procurement",
+      permissions: ["order:view", "production:view", "production:start_pulling"],
+    });
+    const warehouse = actor({
+      id: 7,
+      roleSlug: "warehouse",
+      permissions: ["order:view", "production:view", "production:confirm_warehouse_receipt"],
+    });
+
+    expect(filters(buildOrderListWhere(procurement, {}))[0]).toMatchObject({
+      OR: [
+        { createdById: 6 },
+        { deliveryPersonId: 6 },
+        {
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              productionCases: expect.anything(),
+            }),
+          ]),
+        },
+      ],
+    });
+    expect(filters(buildOrderListWhere(warehouse, {}))[0]).toMatchObject({
+      OR: [
+        { createdById: 7 },
+        { deliveryPersonId: 7 },
+        {
+          AND: expect.arrayContaining([
+            expect.objectContaining({
+              productionCases: {
+                some: {
+                  closedAt: null,
+                  cycle: { gt: 0 },
+                  stage: { in: ["PULLING", "STOCK_READY"] },
+                },
+              },
+            }),
+          ]),
+        },
+      ],
+    });
+  });
+
   it("maps completed, action-needed, paid and unpaid task filters", () => {
     expect(filters(buildOrderListWhere(actor(), { taskStatus: "completed" })))
       .toContainEqual({ orderStatus: { in: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] } });
@@ -110,6 +156,79 @@ describe("order list WHERE composition", () => {
     expect(result.success && result.data.input).toEqual({ take: 50 });
     expect(filters(result)).toEqual([
       { OR: [{ createdById: 2 }, { deliveryPersonId: 2 }] },
+    ]);
+  });
+
+  it("filters by supplier, delivery person, creator, cut order text, and notes respecting column permissions", () => {
+    const supplierId = "c000000000000000000000050";
+    const fullActor = actor({
+      id: 1,
+      roleSlug: "admin",
+      permissions: ["order:view", "order:view:entire"],
+    });
+    const fullFilters = filters(
+      buildOrderListWhere(fullActor, {
+        supplierId,
+        deliveryPersonId: "8",
+        createdById: "4",
+        cutOrder: "C150",
+        note: "gọi trước",
+      }),
+    );
+
+    expect(fullFilters).toContainEqual({
+      productionCases: { some: { supplierId } },
+    });
+    expect(fullFilters).toContainEqual({ deliveryPersonId: 8 });
+    expect(fullFilters).toContainEqual({ createdById: 4 });
+    expect(fullFilters).toContainEqual({
+      productionCases: {
+        some: {
+          OR: [
+            { cutOrderText: { contains: "C150", mode: "insensitive" } },
+            { requestedSlaText: { contains: "C150", mode: "insensitive" } },
+          ],
+        },
+      },
+    });
+    expect(fullFilters).toContainEqual({
+      OR: [
+        { salesNote: { contains: "gọi trước", mode: "insensitive" } },
+        { dispatchNote: { contains: "gọi trước", mode: "insensitive" } },
+        { procurementNote: { contains: "gọi trước", mode: "insensitive" } },
+      ],
+    });
+
+    expect(filters(buildOrderListWhere(fullActor, { supplierId: "none", deliveryPersonId: "unassigned" }))).toEqual([
+      {},
+      { productionCases: { some: {}, every: { supplierId: null } } },
+      { deliveryPersonId: null },
+    ]);
+  });
+
+  it("ignores supplier, creator, deliveryPerson, and cutOrder filters when actor lacks those column permissions", () => {
+    const restricted = actor({
+      id: 9,
+      roleSlug: "custom",
+      permissions: ["order:view"],
+    });
+    const result = buildOrderListWhere(restricted, {
+      supplierId: "c000000000000000000000050",
+      deliveryPersonId: "8",
+      createdById: "4",
+      cutOrder: "C150",
+      note: "lưu ý",
+    });
+
+    expect(filters(result)).toEqual([
+      { OR: [{ createdById: 9 }, { deliveryPersonId: 9 }] },
+      {
+        OR: [
+          { salesNote: { contains: "lưu ý", mode: "insensitive" } },
+          { dispatchNote: { contains: "lưu ý", mode: "insensitive" } },
+          { procurementNote: { contains: "lưu ý", mode: "insensitive" } },
+        ],
+      },
     ]);
   });
 });

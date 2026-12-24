@@ -1,10 +1,18 @@
 "use client";
 
-// OrdersTable — cursor pagination with memoized rows and smooth non-blocking infinite scroll.
+// OrdersTable — cursor pagination, dynamic role-based columns, saved column prefs, and sticky order code.
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, useCallback } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
-import { StickyNote } from "lucide-react";
+import { Building2, Clock, Scissors, StickyNote } from "lucide-react";
 import styles from "./page.module.css";
 import {
   STATUS_LABELS,
@@ -18,10 +26,23 @@ import {
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { PaymentStatus } from "@/modules/orders/types";
 import type { OrderListItem as Order, SerializedOrderListItem } from "@/modules/orders/types";
-import { deserializeOrderListItem, mergeOrderListUpdates } from "@/modules/orders/client/orderListUpdates";
+import {
+  deserializeOrderListItem,
+  mergeOrderListUpdates,
+} from "@/modules/orders/client/orderListUpdates";
+import { saveOrdersTablePreferenceAction } from "@/modules/orders/actions";
+import {
+  areOrderTablePreferencesEqual,
+  getOrderColumnDef,
+  isDefaultOrderTablePreference,
+  resolveVisibleOrderColumns,
+  type OrderColumnKey,
+  type OrderTablePreferenceValue,
+} from "@/modules/orders/tableColumns";
 import { useRealtimeRefresh } from "@/shared/hooks/useRealtimeRefresh";
 import { useInfiniteScrollTrigger } from "@/shared/hooks/useInfiniteScrollTrigger";
 import { InfiniteScrollFooter } from "@/shared/components/InfiniteScrollFooter";
+import { ActionFeedback, type ActionFeedbackValue } from "@/shared/components/ActionFeedback";
 import { ORDER_LIST_PAGE_SIZE } from "@/modules/orders/constants";
 import {
   consumeRouteState,
@@ -30,6 +51,7 @@ import {
   saveRouteScroll,
   saveRouteState,
 } from "@/shared/components/navigation/scrollMemory";
+import { OrderColumnsPanel } from "./OrderColumnsPanel";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -39,34 +61,17 @@ interface OrdersTableProps {
   initialNextCursor: string | null;
   filters: Record<string, string | undefined>;
   returnToUrl: string;
-  viewSearch: boolean;
-  viewOrderDelivery: boolean;
-  viewOrderStatus: boolean;
-  viewPaymentStatus: boolean;
-  viewOrderType: boolean;
-  viewOrderSLA: boolean;
-  viewDispatchNote: boolean;
-  viewSalesNote: boolean;
-  viewCreateBy: boolean;
-  viewDeliveryPerson: boolean;
-  viewCreateAt: boolean;
+  allowedColumns: readonly OrderColumnKey[];
+  canViewDeliveryAddress: boolean;
+  initialPreference: OrderTablePreferenceValue;
 }
 
 interface OrderRowProps {
   order: Order;
   returnToUrl: string;
   onOpenOrder: (orderId: number) => void;
-  viewSearch: boolean;
-  viewOrderDelivery: boolean;
-  viewOrderStatus: boolean;
-  viewPaymentStatus: boolean;
-  viewOrderType: boolean;
-  viewOrderSLA: boolean;
-  viewDispatchNote: boolean;
-  viewSalesNote: boolean;
-  viewCreateBy: boolean;
-  viewDeliveryPerson: boolean;
-  viewCreateAt: boolean;
+  visibleColumns: readonly OrderColumnKey[];
+  canViewDeliveryAddress: boolean;
 }
 
 type OrdersTableSnapshot = {
@@ -82,39 +87,41 @@ const PAGE_LIMIT = ORDER_LIST_PAGE_SIZE;
 const ORDERS_TABLE_STATE_NS = "orders-table";
 const MAX_CACHED_ORDERS = 500;
 
-// ─── Memoized Row Component ───────────────────────────────────────────────────
+const COLUMN_CLASS_BY_KEY: Readonly<Record<OrderColumnKey, string>> = {
+  orderCode: styles.colOrderCode,
+  customer: styles.colCustomer,
+  orderStatus: styles.colStatus,
+  deliveryPerson: styles.colDeliveryPerson,
+  slaDeadline: styles.colSla,
+  cutOrderText: styles.colCutOrderText,
+  requestedSlaText: styles.colRequestedSla,
+  supplier: styles.colSupplier,
+  salesNote: styles.colSalesNote,
+  dispatchNote: styles.colDispatchNote,
+  procurementNote: styles.colProcurementNote,
+  orderType: styles.colType,
+  orderDelivery: styles.colDelivery,
+  paymentStatus: styles.colPayment,
+  createdBy: styles.colCreator,
+  createdAt: styles.colCreatedAt,
+};
 
-const OrderRow = React.memo(function OrderRow({
-  order,
-  returnToUrl,
-  onOpenOrder,
-  viewSearch,
-  viewOrderDelivery,
-  viewOrderStatus,
-  viewPaymentStatus,
-  viewOrderType,
-  viewOrderSLA,
-  viewCreateBy,
-  viewDeliveryPerson,
-  viewCreateAt,
-  viewDispatchNote,
-  viewSalesNote,
-}: OrderRowProps) {
-  const sla = order.slaDeadline
-    ? getSlaIndicator(order.slaDeadline, order.orderStatus)
-    : null;
+// ─── Cell Renderer ────────────────────────────────────────────────────────────
 
-  return (
-    <tr
-      style={
-        order.orderStatus === "DELIVERED"
-          ? { backgroundColor: STATUS_COLORS[order.orderStatus] }
-          : undefined
-      }
-    >
-      {/* Số chứng từ */}
-      {viewSearch && (
-        <td className={styles.colOrderCode}>
+function renderOrderCell(
+  columnKey: OrderColumnKey,
+  order: Order,
+  returnToUrl: string,
+  onOpenOrder: (orderId: number) => void,
+  canViewDeliveryAddress: boolean,
+): React.ReactNode {
+  const production = order.latestProductionCase;
+  const isClosedProduction = Boolean(production?.closedAt);
+
+  switch (columnKey) {
+    case "orderCode":
+      return (
+        <td key={columnKey} className={`${styles.colOrderCode} ${styles.stickyOrderCodeCell}`}>
           <div className={styles.orderCodeCell}>
             <Link
               href={`/orders/${order.id}?returnTo=${returnToUrl}`}
@@ -126,21 +133,23 @@ const OrderRow = React.memo(function OrderRow({
             </Link>
           </div>
         </td>
-      )}
+      );
 
-      {/* Khách hàng */}
-      {viewSearch && (
-        <td className={styles.colCustomer} style={{ wordBreak: "break-word" }}>
+    case "customer":
+      return (
+        <td key={columnKey} className={styles.colCustomer} style={{ wordBreak: "break-word" }}>
           <div className={styles.customerName}>{order.customerName}</div>
-          <div className={styles.customerAddress}>
-            {order.deliveryAddress ? `Đ/c: ${order.deliveryAddress}` : "Chưa có địa chỉ"}
-          </div>
+          {canViewDeliveryAddress && (
+            <div className={styles.customerAddress}>
+              {order.deliveryAddress ? `Đ/c: ${order.deliveryAddress}` : "Chưa có địa chỉ"}
+            </div>
+          )}
         </td>
-      )}
+      );
 
-      {/* Trạng thái đơn */}
-      {viewOrderStatus && (
-        <td className={styles.colStatus}>
+    case "orderStatus":
+      return (
+        <td key={columnKey} className={styles.colStatus}>
           <span
             className={styles.badge}
             style={{
@@ -152,32 +161,25 @@ const OrderRow = React.memo(function OrderRow({
             {STATUS_LABELS[order.orderStatus]}
           </span>
         </td>
-      )}
+      );
 
-      {/* Người giao */}
-      {viewDeliveryPerson && (
-        <td className={styles.colDeliveryPerson} style={{ fontSize: "0.85rem" }}>
+    case "deliveryPerson":
+      return (
+        <td key={columnKey} className={styles.colDeliveryPerson} style={{ fontSize: "0.85rem" }}>
           {order.deliveryPerson ? (
-            <span style={{ color: "var(--color-text)" }}>
-              {order.deliveryPerson.name}
-            </span>
+            <span style={{ color: "var(--color-text)" }}>{order.deliveryPerson.name}</span>
           ) : (
-            <span
-              style={{
-                color: "var(--color-text)",
-                fontStyle: "italic",
-                opacity: 0.4,
-              }}
-            >
-              chưa gán đơn
-            </span>
+            <span className={styles.emptyNote}>chưa gán đơn</span>
           )}
         </td>
-      )}
+      );
 
-      {/* SLA Deadline */}
-      {viewOrderSLA && (
-        <td className={styles.colSla}>
+    case "slaDeadline": {
+      const sla = order.slaDeadline
+        ? getSlaIndicator(order.slaDeadline, order.orderStatus)
+        : null;
+      return (
+        <td key={columnKey} className={styles.colSla}>
           <div className={styles.slaContainer}>
             <span className={styles.slaTime}>
               {order.slaDeadline ? formatDateTime(order.slaDeadline) : "—"}
@@ -195,80 +197,193 @@ const OrderRow = React.memo(function OrderRow({
             )}
           </div>
         </td>
-      )}
+      );
+    }
 
-      {/* ghi chú bán hàng */}
-      {viewSalesNote && (
-        <td className={styles.colSalesNote}>
+    case "cutOrderText":
+      return (
+        <td key={columnKey} className={styles.colCutOrderText}>
+          {production?.cutOrderText ? (
+            <div
+              className={`${styles.productionCellStack} ${
+                isClosedProduction ? styles.productionClosed : ""
+              }`}
+            >
+              <div className={styles.cutOrderCard} title={production.cutOrderText}>
+                <Scissors size={13} className={styles.cutOrderIcon} aria-hidden="true" />
+                <span className={styles.dispatchNoteText}>{production.cutOrderText}</span>
+              </div>
+              {isClosedProduction && <span className={styles.closedCycleHint}>Đợt cũ (đã đóng)</span>}
+            </div>
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
+        </td>
+      );
+
+    case "requestedSlaText":
+      return (
+        <td key={columnKey} className={styles.colRequestedSla}>
+          {production?.requestedSlaText ? (
+            <div
+              className={`${styles.productionCellStack} ${
+                isClosedProduction ? styles.productionClosed : ""
+              }`}
+            >
+              <div className={styles.requestedSlaWrap} title={production.requestedSlaText}>
+                <Clock size={12} className={styles.requestedSlaIcon} aria-hidden="true" />
+                <span className={styles.dispatchNoteText}>{production.requestedSlaText}</span>
+              </div>
+              {isClosedProduction && <span className={styles.closedCycleHint}>Đợt cũ (đã đóng)</span>}
+            </div>
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
+        </td>
+      );
+
+    case "supplier":
+      return (
+        <td key={columnKey} className={styles.colSupplier}>
+          {production?.supplierName ? (
+            <div
+              className={`${styles.productionCellStack} ${
+                isClosedProduction ? styles.productionClosed : ""
+              }`}
+            >
+              <div className={styles.supplierChip} title={production.supplierName}>
+                <Building2 size={12} className={styles.supplierIcon} aria-hidden="true" />
+                <span className={styles.supplierText}>{production.supplierName}</span>
+              </div>
+              {isClosedProduction && <span className={styles.closedCycleHint}>Đợt cũ (đã đóng)</span>}
+            </div>
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
+        </td>
+      );
+
+    case "salesNote":
+      return (
+        <td key={columnKey} className={styles.colSalesNote}>
           {order.salesNote ? (
-            <div className={styles.dispatchNoteCard} title={order.salesNote}>
-              <StickyNote size={13} className={styles.dispatchNoteIcon} aria-hidden="true" />
+            <div className={`${styles.dispatchNoteCard} ${styles.salesNoteCard}`} title={order.salesNote}>
+              <StickyNote size={13} className={styles.salesNoteIcon} aria-hidden="true" />
               <span className={styles.dispatchNoteText}>{order.salesNote}</span>
             </div>
           ) : (
             <span className={styles.emptyNote}>—</span>
           )}
         </td>
-      )}
+      );
 
-      {/* ghi chú điều phối */}
-      {viewDispatchNote && (
-        <td className={styles.colDispatchNote}>
+    case "dispatchNote":
+      return (
+        <td key={columnKey} className={styles.colDispatchNote}>
           {order.dispatchNote ? (
-            <div className={styles.dispatchNoteCard} title={order.dispatchNote}>
-              <StickyNote size={13} className={styles.dispatchNoteIcon} aria-hidden="true" />
+            <div
+              className={`${styles.dispatchNoteCard} ${styles.dispatchNoteVariant}`}
+              title={order.dispatchNote}
+            >
+              <StickyNote size={13} className={styles.dispatchNoteAccentIcon} aria-hidden="true" />
               <span className={styles.dispatchNoteText}>{order.dispatchNote}</span>
             </div>
           ) : (
             <span className={styles.emptyNote}>—</span>
           )}
         </td>
-      )}
+      );
 
-      {/* Loại đơn */}
-      {viewOrderType && (
-        <td className={styles.colType}>
-          <span className={styles.badge}>
-            {ORDER_TYPE_LABELS[order.orderType]}
-          </span>
+    case "procurementNote":
+      return (
+        <td key={columnKey} className={styles.colProcurementNote}>
+          {order.procurementNote ? (
+            <div
+              className={`${styles.dispatchNoteCard} ${styles.procurementNoteCard}`}
+              title={order.procurementNote}
+            >
+              <StickyNote size={13} className={styles.procurementNoteIcon} aria-hidden="true" />
+              <span className={styles.dispatchNoteText}>{order.procurementNote}</span>
+            </div>
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
         </td>
-      )}
+      );
 
-      {/* Phương thức nhận hàng */}
-      {viewOrderDelivery && (
-        <td className={styles.colDelivery}>
-          {ORDER_DELIVERY_LABELS[order.orderDelivery]}
+    case "orderType":
+      return (
+        <td key={columnKey} className={styles.colType}>
+          <span className={styles.badge}>{ORDER_TYPE_LABELS[order.orderType]}</span>
         </td>
-      )}
+      );
 
-      {/* Thanh toán */}
-      {viewPaymentStatus && (
+    case "orderDelivery":
+      return (
+        <td key={columnKey} className={styles.colDelivery}>
+          {order.orderDelivery ? (
+            ORDER_DELIVERY_LABELS[order.orderDelivery]
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
+        </td>
+      );
+
+    case "paymentStatus":
+      return (
         <td
+          key={columnKey}
           className={styles.colPayment}
-          style={{
-            color:
-              order.paymentStatus === PaymentStatus.PAID ||
-                order.paymentStatus === PaymentStatus.CASH
-                ? "var(--color-text)"
-                : PAYMENT_COLORS[order.paymentStatus],
-          }}
+          style={
+            order.paymentStatus
+              ? {
+                  color:
+                    order.paymentStatus === PaymentStatus.PAID ||
+                    order.paymentStatus === PaymentStatus.CASH
+                      ? "var(--color-text)"
+                      : PAYMENT_COLORS[order.paymentStatus],
+                }
+              : undefined
+          }
         >
-          {PAYMENT_LABELS[order.paymentStatus]}
+          {order.paymentStatus ? (
+            PAYMENT_LABELS[order.paymentStatus]
+          ) : (
+            <span className={styles.emptyNote}>—</span>
+          )}
         </td>
-      )}
+      );
 
-      {/* Người tạo */}
-      {viewCreateBy && (
-        <td className={styles.colCreator} style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
-          {order.createdBy.name}
+    case "createdBy":
+      return (
+        <td key={columnKey} className={styles.colCreator} style={{ fontSize: "0.85rem", color: "var(--color-text)" }}>
+          {order.createdBy ? order.createdBy.name : <span className={styles.emptyNote}>—</span>}
         </td>
-      )}
+      );
 
-      {/* Ngày tạo */}
-      {viewCreateAt && (
-        <td className={styles.colCreatedAt} style={{ fontSize: "0.85rem" }}>
+    case "createdAt":
+      return (
+        <td key={columnKey} className={styles.colCreatedAt} style={{ fontSize: "0.85rem" }}>
           {formatDateTime(order.createdAt)}
         </td>
+      );
+  }
+}
+
+// ─── Memoized Row Component ───────────────────────────────────────────────────
+
+const OrderRow = React.memo(function OrderRow({
+  order,
+  returnToUrl,
+  onOpenOrder,
+  visibleColumns,
+  canViewDeliveryAddress,
+}: OrderRowProps) {
+  const isDelivered = order.orderStatus === "DELIVERED";
+  return (
+    <tr className={isDelivered ? styles.deliveredRow : undefined}>
+      {visibleColumns.map((columnKey) =>
+        renderOrderCell(columnKey, order, returnToUrl, onOpenOrder, canViewDeliveryAddress),
       )}
     </tr>
   );
@@ -282,17 +397,9 @@ export default function OrdersTable({
   initialNextCursor,
   filters,
   returnToUrl,
-  viewSearch,
-  viewOrderDelivery,
-  viewOrderStatus,
-  viewPaymentStatus,
-  viewOrderType,
-  viewOrderSLA,
-  viewDispatchNote,
-  viewSalesNote,
-  viewCreateBy,
-  viewDeliveryPerson,
-  viewCreateAt,
+  allowedColumns,
+  canViewDeliveryAddress,
+  initialPreference,
 }: OrdersTableProps) {
   const [isPendingTransition, startTransition] = useTransition();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
@@ -302,12 +409,70 @@ export default function OrdersTable({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
+  // Column customization state: preview draft trực tiếp, commit chỉ khi bấm "Lưu"
+  const [savedPreference, setSavedPreference] = useState<OrderTablePreferenceValue>(initialPreference);
+  const [draftPreference, setDraftPreference] = useState<OrderTablePreferenceValue>(initialPreference);
+  const [isColumnsPanelOpen, setIsColumnsPanelOpen] = useState(false);
+  const [isSavingColumns, setIsSavingColumns] = useState(false);
+  const [saveColumnsError, setSaveColumnsError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<ActionFeedbackValue>(null);
+
   if (sourceOrders !== initialOrders) {
     setSourceOrders(initialOrders);
     setOrders(initialOrders);
     setNextCursor(initialNextCursor);
     setHasMore(initialHasMore);
   }
+
+  const activePreference = isColumnsPanelOpen ? draftPreference : savedPreference;
+  const isDraftDirty = useMemo(
+    () => !areOrderTablePreferencesEqual(allowedColumns, draftPreference, savedPreference),
+    [allowedColumns, draftPreference, savedPreference],
+  );
+  const isSavedCustomized = useMemo(
+    () => !isDefaultOrderTablePreference(allowedColumns, savedPreference),
+    [allowedColumns, savedPreference],
+  );
+  const visibleColumns = useMemo(
+    () => resolveVisibleOrderColumns(allowedColumns, activePreference),
+    [activePreference, allowedColumns],
+  );
+
+  const handleOpenColumnsPanel = useCallback(() => {
+    setDraftPreference(savedPreference);
+    setSaveColumnsError(null);
+    setIsColumnsPanelOpen(true);
+  }, [savedPreference]);
+
+  const handleCancelColumnsPanel = useCallback(() => {
+    setDraftPreference(savedPreference);
+    setSaveColumnsError(null);
+    setIsColumnsPanelOpen(false);
+  }, [savedPreference]);
+
+  const handleSaveColumns = useCallback(async () => {
+    if (isSavingColumns || !isDraftDirty) return;
+    setIsSavingColumns(true);
+    setSaveColumnsError(null);
+    try {
+      const result = await saveOrdersTablePreferenceAction({
+        hiddenColumns: draftPreference.hiddenColumns,
+        columnOrder: draftPreference.columnOrder,
+      });
+      if (!result.success) {
+        setSaveColumnsError(result.error.message);
+        return;
+      }
+      setSavedPreference(result.data);
+      setDraftPreference(result.data);
+      setIsColumnsPanelOpen(false);
+      setFeedback({ type: "success", text: result.message });
+    } catch {
+      setSaveColumnsError("Không thể lưu cài đặt cột. Vui lòng thử lại.");
+    } finally {
+      setIsSavingColumns(false);
+    }
+  }, [draftPreference, isDraftDirty, isSavingColumns]);
 
   // Serialize pagination and event reconciliation so older responses cannot resurrect rows.
   const requests = useRef<Promise<void>>(Promise.resolve());
@@ -317,73 +482,20 @@ export default function OrdersTable({
     return next;
   }, []);
 
-  // Tính tổng min-width dynamic cho desktop & mobile dựa trên các cột thực tế được cấp quyền hiển thị
+  // Tính tổng min-width động từ danh sách cột đang hiển thị
   const tableMinWidthStyles = useMemo(() => {
     let desktopWidth = 0;
     let mobileWidth = 0;
-
-    if (viewSearch) {
-      desktopWidth += 95 + 200; // colOrderCode + colCustomer
-      mobileWidth += 72 + 150;
+    for (const key of visibleColumns) {
+      const def = getOrderColumnDef(key);
+      desktopWidth += def.desktopWidth;
+      mobileWidth += def.mobileWidth;
     }
-    if (viewOrderStatus) {
-      desktopWidth += 135;
-      mobileWidth += 95;
-    }
-    if (viewDeliveryPerson) {
-      desktopWidth += 125;
-      mobileWidth += 85;
-    }
-    if (viewOrderSLA) {
-      desktopWidth += 140;
-      mobileWidth += 100;
-    }
-    if (viewSalesNote) {
-      desktopWidth += 160;
-      mobileWidth += 120;
-    }
-    if (viewDispatchNote) {
-      desktopWidth += 160;
-      mobileWidth += 120;
-    }
-    if (viewOrderType) {
-      desktopWidth += 105;
-      mobileWidth += 75;
-    }
-    if (viewOrderDelivery) {
-      desktopWidth += 115;
-      mobileWidth += 80;
-    }
-    if (viewPaymentStatus) {
-      desktopWidth += 125;
-      mobileWidth += 90;
-    }
-    if (viewCreateBy) {
-      desktopWidth += 120;
-      mobileWidth += 75;
-    }
-    if (viewCreateAt) {
-      desktopWidth += 140;
-      mobileWidth += 95;
-    }
-
     return {
       "--table-desktop-min-width": `${desktopWidth}px`,
       "--table-mobile-min-width": `${mobileWidth}px`,
     } as React.CSSProperties;
-  }, [
-    viewSearch,
-    viewOrderStatus,
-    viewDeliveryPerson,
-    viewOrderSLA,
-    viewOrderType,
-    viewOrderDelivery,
-    viewPaymentStatus,
-    viewCreateBy,
-    viewCreateAt,
-    viewDispatchNote,
-    viewSalesNote,
-  ]);
+  }, [visibleColumns]);
 
   // Stable state ref để IntersectionObserver không bị hủy và tạo mới liên tục
   const stateRef = useRef({
@@ -425,7 +537,18 @@ export default function OrdersTable({
     const serialized: SerializedOrderListItem[] = current.orders.map((item) => ({
       ...item,
       createdAt: item.createdAt instanceof Date ? item.createdAt.toISOString() : String(item.createdAt),
-      slaDeadline: item.slaDeadline instanceof Date ? item.slaDeadline.toISOString() : String(item.slaDeadline),
+      slaDeadline:
+        item.slaDeadline instanceof Date ? item.slaDeadline.toISOString() : String(item.slaDeadline),
+      latestProductionCase: item.latestProductionCase
+        ? {
+            ...item.latestProductionCase,
+            closedAt: item.latestProductionCase.closedAt
+              ? item.latestProductionCase.closedAt instanceof Date
+                ? item.latestProductionCase.closedAt.toISOString()
+                : String(item.latestProductionCase.closedAt)
+              : null,
+          }
+        : null,
     }));
     saveRouteState<OrdersTableSnapshot>(ORDERS_TABLE_STATE_NS, key, {
       orders: serialized,
@@ -481,35 +604,62 @@ export default function OrdersTable({
     };
   }, []);
 
-  const refreshOrders = useCallback((ids: number[] | null) => enqueue(async () => {
-    const source = initialOrders;
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value && !["cursor", "take", "limit", "skip", "ids"].includes(key)) params.set(key, value);
-    });
-    if (ids) params.set("ids", ids.join(","));
-    else params.set("take", String(PAGE_LIMIT));
-    const response = await fetch(`/api/orders?${params}`, { cache: "no-store" });
-    const payload = await response.json() as {
-      success: boolean;
-      data?: { orders: SerializedOrderListItem[]; changedIds?: number[]; hasMore: boolean; nextCursor: string | null };
-    };
-    if (!response.ok || !payload.success || !payload.data) throw new Error("Order reconciliation failed");
-    if (stateRef.current.initialOrders !== source) return;
-    const data = payload.data;
-    const updates = data.orders.map(deserializeOrderListItem);
-    if (ids) {
-      setOrders((current) => mergeOrderListUpdates(current, data.changedIds ?? ids, updates, stateRef.current.hasMore, filters.sort === "oldest"));
-    } else {
-      stateRef.current = { ...stateRef.current, hasMore: data.hasMore, nextCursor: data.nextCursor };
-      setOrders(updates);
-      setHasMore(data.hasMore);
-      setNextCursor(data.nextCursor);
-    }
-  }), [enqueue, filters, initialOrders]);
+  const refreshOrders = useCallback(
+    (ids: number[] | null) =>
+      enqueue(async () => {
+        const source = initialOrders;
+        const params = new URLSearchParams();
+        Object.entries(filters).forEach(([key, value]) => {
+          if (value && !["cursor", "take", "limit", "skip", "ids"].includes(key)) {
+            params.set(key, value);
+          }
+        });
+        if (ids) params.set("ids", ids.join(","));
+        else params.set("take", String(PAGE_LIMIT));
+        const response = await fetch(`/api/orders?${params}`, { cache: "no-store" });
+        const payload = (await response.json()) as {
+          success: boolean;
+          data?: {
+            orders: SerializedOrderListItem[];
+            changedIds?: number[];
+            hasMore: boolean;
+            nextCursor: string | null;
+          };
+        };
+        if (!response.ok || !payload.success || !payload.data) {
+          throw new Error("Order reconciliation failed");
+        }
+        if (stateRef.current.initialOrders !== source) return;
+        const data = payload.data;
+        const updates = data.orders.map(deserializeOrderListItem);
+        if (ids) {
+          setOrders((current) =>
+            mergeOrderListUpdates(
+              current,
+              data.changedIds ?? ids,
+              updates,
+              stateRef.current.hasMore,
+              filters.sort === "oldest",
+            ),
+          );
+        } else {
+          stateRef.current = {
+            ...stateRef.current,
+            hasMore: data.hasMore,
+            nextCursor: data.nextCursor,
+          };
+          setOrders(updates);
+          setHasMore(data.hasMore);
+          setNextCursor(data.nextCursor);
+        }
+      }),
+    [enqueue, filters, initialOrders],
+  );
 
   useRealtimeRefresh({
-    debounceMs: 1_000, minIntervalMs: 5_000, onRefresh: refreshOrders,
+    debounceMs: 1_000,
+    minIntervalMs: 5_000,
+    onRefresh: refreshOrders,
   });
 
   // Sau khi khôi phục snapshot, âm thầm làm mới đúng đơn vừa mở để cập nhật thay đổi mới nhất
@@ -520,65 +670,74 @@ export default function OrdersTable({
     void refreshOrders([focusedOrderId]).catch(() => undefined);
   }, [refreshOrders]);
 
-  const loadMore = useCallback(async (retry = false) => {
-    const state = stateRef.current;
-    if (state.isLoadingMore || !state.hasMore || !state.nextCursor || (state.loadError && !retry)) {
-      return;
-    }
+  const loadMore = useCallback(
+    async (retry = false) => {
+      const state = stateRef.current;
+      if (state.isLoadingMore || !state.hasMore || !state.nextCursor || (state.loadError && !retry)) {
+        return;
+      }
 
-    state.isLoadingMore = true;
-    setIsLoadingMore(true);
-    setLoadError(false);
+      state.isLoadingMore = true;
+      setIsLoadingMore(true);
+      setLoadError(false);
 
-    try {
-      await enqueue(async () => {
-        if (stateRef.current.initialOrders !== state.initialOrders) return;
-        const current = stateRef.current;
-        if (!current.hasMore || !current.nextCursor) return;
-        const params = new URLSearchParams();
-        Object.entries(current.filters).forEach(([key, val]) => {
-          if (val && !["limit", "skip", "cursor", "take", "ids"].includes(key)) params.set(key, val);
-        });
-        params.set("cursor", current.nextCursor);
-        params.set("take", String(PAGE_LIMIT));
-        const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
-        const payload = (await response.json()) as
-          | {
-            success: true;
-            message: string;
-            data: {
-              orders: SerializedOrderListItem[];
-              hasMore: boolean;
-              nextCursor: string | null;
-            };
-          }
-          | { success: false; error: string };
-        if (!response.ok || !payload.success) {
-          setLoadError(true);
-          return;
-        }
-        const page = payload.data;
-        if (stateRef.current.initialOrders !== state.initialOrders) return;
-        const normalized = page.orders.map(deserializeOrderListItem);
-
-        stateRef.current = { ...stateRef.current, hasMore: page.hasMore, nextCursor: page.nextCursor };
-        // Render các hàng mới trong background transition để tránh giật lag scroll
-        startTransition(() => {
-          setOrders((current) => {
-            const ids = new Set(current.map((order) => order.id));
-            return [...current, ...normalized.filter((order) => !ids.has(order.id))];
+      try {
+        await enqueue(async () => {
+          if (stateRef.current.initialOrders !== state.initialOrders) return;
+          const current = stateRef.current;
+          if (!current.hasMore || !current.nextCursor) return;
+          const params = new URLSearchParams();
+          Object.entries(current.filters).forEach(([key, val]) => {
+            if (val && !["limit", "skip", "cursor", "take", "ids"].includes(key)) {
+              params.set(key, val);
+            }
           });
-          setHasMore(page.hasMore);
-          setNextCursor(page.nextCursor);
+          params.set("cursor", current.nextCursor);
+          params.set("take", String(PAGE_LIMIT));
+          const response = await fetch(`/api/orders?${params.toString()}`, { cache: "no-store" });
+          const payload = (await response.json()) as
+            | {
+                success: true;
+                message: string;
+                data: {
+                  orders: SerializedOrderListItem[];
+                  hasMore: boolean;
+                  nextCursor: string | null;
+                };
+              }
+            | { success: false; error: string };
+          if (!response.ok || !payload.success) {
+            setLoadError(true);
+            return;
+          }
+          const page = payload.data;
+          if (stateRef.current.initialOrders !== state.initialOrders) return;
+          const normalized = page.orders.map(deserializeOrderListItem);
+
+          stateRef.current = {
+            ...stateRef.current,
+            hasMore: page.hasMore,
+            nextCursor: page.nextCursor,
+          };
+          // Render các hàng mới trong background transition để tránh giật lag scroll
+          startTransition(() => {
+            setOrders((current) => {
+              const ids = new Set(current.map((order) => order.id));
+              return [...current, ...normalized.filter((order) => !ids.has(order.id))];
+            });
+            setHasMore(page.hasMore);
+            setNextCursor(page.nextCursor);
+          });
         });
-      });
-    } catch {
-      setLoadError(true);
-    } finally {
-      setIsLoadingMore(false);
-      stateRef.current.isLoadingMore = false;
-    }
-  }, [enqueue]);
+      } catch {
+        setLoadError(true);
+      } finally {
+        setIsLoadingMore(false);
+        stateRef.current.isLoadingMore = false;
+      }
+    },
+    [enqueue],
+  );
 
   // IntersectionObserver — theo dõi sentinel ở cuối bảng với buffer 800px mượt mà
   const showLoading = isLoadingMore || isPendingTransition;
@@ -594,23 +753,56 @@ export default function OrdersTable({
 
   return (
     <>
-      {orders.length === 0 && <p role="status">Không tìm thấy đơn hàng nào phù hợp bộ lọc.</p>}
+      <div className={styles.tableToolbar}>
+        <div className={styles.tableToolbarSummary}>
+          <span className={styles.columnCountText}>
+            Đang hiện <strong>{visibleColumns.length}</strong>/{allowedColumns.length} cột
+          </span>
+          {isColumnsPanelOpen && isDraftDirty ? (
+            <span className={styles.previewBadge}>Đang xem trước · Chưa lưu</span>
+          ) : isSavedCustomized ? (
+            <span className={styles.customizedBadge}>Đã tùy chỉnh</span>
+          ) : null}
+        </div>
+
+        <OrderColumnsPanel
+          open={isColumnsPanelOpen}
+          allowedColumns={allowedColumns}
+          savedPreference={savedPreference}
+          draftPreference={draftPreference}
+          isDirty={isDraftDirty}
+          isSaving={isSavingColumns}
+          saveError={saveColumnsError}
+          onOpen={handleOpenColumnsPanel}
+          onCancel={handleCancelColumnsPanel}
+          onDraftChange={setDraftPreference}
+          onSave={() => void handleSaveColumns()}
+        />
+      </div>
+
+      {orders.length === 0 && (
+        <p role="status" className={styles.emptyTableStatus}>
+          Không tìm thấy đơn hàng nào phù hợp bộ lọc.
+        </p>
+      )}
       <div className={styles.tableContainer}>
         <table className={styles.table} style={tableMinWidthStyles}>
           <thead>
             <tr>
-              {viewSearch && <th className={styles.colOrderCode}>Số BH</th>}
-              {viewSearch && <th className={styles.colCustomer}>Khách hàng</th>}
-              {viewOrderStatus && <th className={styles.colStatus}>Trạng thái</th>}
-              {viewDeliveryPerson && <th className={styles.colDeliveryPerson}>Người giao</th>}
-              {viewOrderSLA && <th className={styles.colSla}>Hạn SLA</th>}
-              {viewSalesNote && <th className={styles.colSalesNote}>Ghi chú bán hàng</th>}
-              {viewDispatchNote && <th className={styles.colDispatchNote}>Ghi chú điều phối</th>}
-              {viewOrderType && <th className={styles.colType}>Loại đơn</th>}
-              {viewOrderDelivery && <th className={styles.colDelivery}>Nhận hàng</th>}
-              {viewPaymentStatus && <th className={styles.colPayment}>Thanh toán</th>}
-              {viewCreateBy && <th className={styles.colCreator}>Người tạo</th>}
-              {viewCreateAt && <th className={styles.colCreatedAt}>Ngày tạo</th>}
+              {visibleColumns.map((columnKey) => {
+                const def = getOrderColumnDef(columnKey);
+                const isOrderCode = columnKey === "orderCode";
+                return (
+                  <th
+                    key={columnKey}
+                    className={`${COLUMN_CLASS_BY_KEY[columnKey]} ${
+                      isOrderCode ? styles.stickyOrderCodeHeader : ""
+                    }`}
+                  >
+                    {def.label}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -620,17 +812,8 @@ export default function OrdersTable({
                 order={order}
                 returnToUrl={returnToUrl}
                 onOpenOrder={handleOpenOrder}
-                viewSearch={viewSearch}
-                viewOrderDelivery={viewOrderDelivery}
-                viewOrderStatus={viewOrderStatus}
-                viewPaymentStatus={viewPaymentStatus}
-                viewOrderType={viewOrderType}
-                viewOrderSLA={viewOrderSLA}
-                viewCreateBy={viewCreateBy}
-                viewDeliveryPerson={viewDeliveryPerson}
-                viewCreateAt={viewCreateAt}
-                viewDispatchNote={viewDispatchNote}
-                viewSalesNote={viewSalesNote}
+                visibleColumns={visibleColumns}
+                canViewDeliveryAddress={canViewDeliveryAddress}
               />
             ))}
           </tbody>
@@ -648,6 +831,8 @@ export default function OrdersTable({
         endText={`Đã hiển thị tất cả ${orders.length} đơn hàng`}
         onRetry={() => void loadMore(true)}
       />
+
+      <ActionFeedback value={feedback} onClose={() => setFeedback(null)} />
     </>
   );
 }

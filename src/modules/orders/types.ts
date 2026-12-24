@@ -1,15 +1,18 @@
 import { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType, TypeNotification } from "@prisma/client";
-import type { getOrderList } from "./application/queries/getOrderList";
+import type { OrderListItem, OrderListProductionSummary } from "./application/queries/getOrderList";
 
 export { OrderStatus, PaymentStatus, OrderType, OrderDelivery, PhotoType, TypeNotification };
+export type { OrderListItem, OrderListProductionSummary };
 
-/** Inferred from the DB projection so list consumers cannot depend on detail fields. */
-export type OrderListItem = Extract<Awaited<ReturnType<typeof getOrderList>>, { success: true }>["data"]["orders"][number];
+export type SerializedOrderListProductionSummary = Omit<OrderListProductionSummary, "closedAt"> & {
+    closedAt: string | null;
+};
 
 /** Dates cross the HTTP pagination boundary as ISO strings. */
-export type SerializedOrderListItem = Omit<OrderListItem, "createdAt" | "slaDeadline"> & {
+export type SerializedOrderListItem = Omit<OrderListItem, "createdAt" | "slaDeadline" | "latestProductionCase"> & {
     createdAt: string;
     slaDeadline: string;
+    latestProductionCase: SerializedOrderListProductionSummary | null;
 };
 
 /** Lỗi dạng dữ liệu an toàn để trả qua ranh giới Server Action. */
@@ -34,6 +37,11 @@ export interface OrderFilterParams {
     paymentStatus?: PaymentStatus; // Lọc theo trạng thái thanh toán
     orderType?: OrderType;   // Lọc theo loại đơn hàng (Bình thường / Gấp)
     orderDelivery?: OrderDelivery; // Lọc theo hình thức giao hàng (Giao hàng / Tự lấy)
+    supplierId?: string;    // ID NCC hoặc "none" (đơn SX chưa gán NCC)
+    deliveryPersonId?: string; // ID người giao hoặc "unassigned"
+    createdById?: string;   // ID người tạo đơn
+    cutOrder?: string;      // Tìm theo nội dung lệnh cắt / YC hạn lệnh cắt
+    note?: string;          // Tìm trong ghi chú bán hàng / điều phối / thu mua
     startDate?: string;     // Ngày tạo từ (YYYY-MM-DD)
     endDate?: string;       // Ngày tạo đến (YYYY-MM-DD)
     limit?: number;         // Số đơn tối đa mỗi lần tải (phân trang)

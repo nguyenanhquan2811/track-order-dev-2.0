@@ -62,6 +62,10 @@ export const BUSINESS_ACTIONS = {
     FIELD_CREATED_AT_VIEW: "order.list.field.created_at.view",
     FIELD_DISPATCH_NOTE_VIEW: "order.list.field.dispatch_note.view",
     FIELD_SALES_NOTE_VIEW: "order.list.field.sales_note.view",
+    FIELD_PROCUREMENT_NOTE_VIEW: "order.list.field.procurement_note.view",
+    FIELD_SUPPLIER_VIEW: "order.list.field.supplier.view",
+    FIELD_CUT_ORDER_TEXT_VIEW: "order.list.field.cut_order_text.view",
+    FIELD_REQUESTED_SLA_TEXT_VIEW: "order.list.field.requested_sla_text.view",
   },
 
   VEHICLE: {

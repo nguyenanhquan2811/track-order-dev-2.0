@@ -3,7 +3,9 @@ import type { Actor } from "../domain/actor";
 import { hasPermission } from "../domain/actor";
 import { AUTHZ_PERMISSIONS } from "../domain/permissions";
 import { PERMISSIONS } from "@/permissions/registry";
+import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { resolveOrderScope, compileOrderScopeWhere } from "@/lib/authorization/scopes/order-scope.server";
+import { compileProductionScopeWhere } from "@/lib/authorization/scopes/production-scope.server";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 
 /**
@@ -18,9 +20,10 @@ import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
 /**
  * Tạo Prisma `where` giới hạn order theo semantics list hoặc detail.
  *
- * List cho phép grant `UNASSIGNED` phục vụ delivery queue; detail cố ý không cho
- * grant đó để người giao không mở trực tiếp order chưa nhận. Hàm chọn action tương
- * ứng, resolve scope từ permission actor rồi compile scope thành predicate DB.
+ * List cho phép grant `UNASSIGNED` phục vụ delivery queue và ghép thêm phạm vi
+ * stage sản xuất cho các role như Thu mua / Kho (không còn `order:view:entire`);
+ * detail cố ý không cho grant `UNASSIGNED` để người giao không mở trực tiếp
+ * order chưa nhận.
  *
  * @param actor Actor mới nhất của request.
  * @param view `detail` dùng scope detail; bỏ trống hoặc `list` dùng scope list.
@@ -33,7 +36,29 @@ export function buildOrderVisibilityWhere(
     ? ["ALL", "CREATED_BY_ACTOR", "ASSIGNED_TO_ACTOR"] as const
     : ["ALL", "CREATED_BY_ACTOR", "ASSIGNED_TO_ACTOR", "UNASSIGNED"] as const;
   const action = view === "detail" ? BUSINESS_ACTIONS.ORDER.DETAIL_VIEW : BUSINESS_ACTIONS.ORDER.LIST_VIEW;
-  return compileOrderScopeWhere(actor, resolveOrderScope(actor, compatible, action));
+  const scope = resolveOrderScope(actor, compatible, action);
+  const orderWhere = compileOrderScopeWhere(actor, scope);
+
+  if (view === "detail" || scope.kind !== "order") {
+    return orderWhere;
+  }
+
+  const productionDecision = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.VIEW_QUEUE, {
+    kind: "queue",
+  });
+  if (
+    !productionDecision.allowed ||
+    productionDecision.scope.kind !== "production" ||
+    !productionDecision.scope.activeStages?.length
+  ) {
+    return orderWhere;
+  }
+
+  const productionWhere = compileProductionScopeWhere(actor, productionDecision.scope);
+  if (Array.isArray(orderWhere.OR)) {
+    return { OR: [...orderWhere.OR, productionWhere] };
+  }
+  return { OR: [orderWhere, productionWhere] };
 }
 
 /**

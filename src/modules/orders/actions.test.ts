@@ -24,6 +24,7 @@ vi.mock("./application/commands/transitionOrderStatus", () => ({ transitionOrder
 vi.mock("./application/commands/updateBasicInfo", () => ({ updateBasicInfoCommand: vi.fn() }));
 vi.mock("./application/commands/updateDeliveryFromPanel", () => ({ updateDeliveryFromPanelCommand: vi.fn() }));
 vi.mock("./application/commands/updatePayment", () => ({ updatePaymentCommand: vi.fn() }));
+vi.mock("./application/commands/saveOrderTablePreference", () => ({ saveOrdersTablePreference: vi.fn() }));
 
 import { transitionOrderStatusCommand } from "./actions";
 import { orderErrors } from "./domain/types";

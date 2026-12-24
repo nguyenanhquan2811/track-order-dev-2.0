@@ -1,9 +1,10 @@
 // page danh sach don hang
 
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
+import { resolveOrderListColumns } from "@/lib/authorization/resolve-order-list-columns.server";
 import { requireBusinessActionV1 } from "@/modules/authz";
 import { BUSINESS_ACTIONS } from "@/lib/authorization/business-actions";
-import { getOrderList } from "@/modules/orders/queries";
+import { getOrderList, getOrderListFilterOptions, getOrdersTablePreference } from "@/modules/orders/queries";
 import { ORDER_LIST_PAGE_SIZE } from "@/modules/orders/constants";
 import Link from "next/link";
 import styles from "./page.module.css";
@@ -18,22 +19,6 @@ import {
   ORDER_DELIVERY_LABELS,
 } from "@/modules/orders/transitions";
 
-// Helper build URL cho các Quick Filter Tabs
-function buildFilterUrl(currentParams: Record<string, string | undefined>, key: string, value?: string) {
-  const search = new URLSearchParams();
-  Object.entries(currentParams).forEach(([k, v]) => {
-    if (!v || k === key || ["skip", "limit", "cursor", "take"].includes(k)) return;
-    // Chuyển tab Nhóm đơn (taskStatus) sẽ xóa bộ lọc trạng thái đơn cụ thể để tab phản ánh đúng kết quả.
-    if (key === "taskStatus" && k === "status") return;
-    search.set(k, String(v));
-  });
-  if (value) {
-    search.set(key, value);
-  }
-  const q = search.toString();
-  return q ? `/orders?${q}` : `/orders`;
-}
-
 export default async function OrdersPage({
   searchParams,
 }: {
@@ -47,27 +32,32 @@ export default async function OrdersPage({
   const currentQueryString = new URLSearchParams(params as Record<string, string>).toString();
   const returnToUrl = encodeURIComponent(currentQueryString ? `/orders?${currentQueryString}` : "/orders");
 
-  // 2. Gọi query lấy danh sách đơn hàng đã phân quyền dữ liệu
-  const orderListResult = await getOrderList(actor, {
-    ...params,
-    take: ORDER_LIST_PAGE_SIZE,
-  });
+  // 2. Gọi query lấy danh sách đơn hàng, cấu hình cột và tùy chọn bộ lọc song song
+  const [orderListResult, initialPreference, filterOptions] = await Promise.all([
+    getOrderList(actor, {
+      ...params,
+      take: ORDER_LIST_PAGE_SIZE,
+    }),
+    getOrdersTablePreference(actor),
+    getOrderListFilterOptions(actor),
+  ]);
   const { orders, hasMore, nextCursor } = orderListResult.success
     ? orderListResult.data
     : { orders: [], hasMore: false, nextCursor: null };
 
-  // Check permissions hiển thị các thông tin liên quan
+  // Resolve danh sách cột được phép xem từ Single Source of Truth
+  const { allowedColumns, canViewDeliveryAddress } = resolveOrderListColumns(actor);
+  const allowedColumnSet = new Set(allowedColumns);
   const viewSearch = true;
-  const viewOrderDelivery = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DELIVERY_INFO_VIEW, undefined).allowed;
-  const viewOrderStatus = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_STATUS_VIEW, undefined).allowed;
-  const viewPaymentStatus = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_PAYMENT_STATUS_VIEW, undefined).allowed;
-  const viewOrderType = true;
-  const viewOrderSLA = true;
-  const viewDispatchNote = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed;
-  const viewSalesNote = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed;
-  const viewCreateBy = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATOR_VIEW, undefined).allowed;
-  const viewDeliveryPerson = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_DELIVERY_PERSON_VIEW, undefined).allowed;
-  const viewCreateAt = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.FIELD_CREATED_AT_VIEW, undefined).allowed;
+  const viewOrderDelivery = allowedColumnSet.has("orderDelivery");
+  const viewOrderStatus = allowedColumnSet.has("orderStatus");
+  const viewPaymentStatus = allowedColumnSet.has("paymentStatus");
+  const viewOrderType = allowedColumnSet.has("orderType");
+  const viewSupplier = allowedColumnSet.has("supplier");
+  const viewDeliveryPerson = allowedColumnSet.has("deliveryPerson");
+  const viewCreator = allowedColumnSet.has("createdBy");
+  const viewCutOrder =
+    allowedColumnSet.has("cutOrderText") || allowedColumnSet.has("requestedSlaText");
   const canCreate = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.CREATE_PAGE_VIEW, undefined).allowed;
 
   // Text mô tả theo quyền sở hữu
@@ -114,73 +104,8 @@ export default async function OrdersPage({
 
       {/* Filter Card */}
       <div id="orders-filter-card" className={styles.filterCard}>
-        {/* Quick Filter Tabs (Sở hữu & Nhóm đơn) */}
-        <div className={styles.quickTabsContainer}>
-          {/* Tabs theo Sở hữu */}
-          <div className={styles.tabGroupWrapper}>
-            <span className={styles.tabLabel}>Sở hữu:</span>
-            <div className={styles.tabsGroup}>
-              <Link
-                href={buildFilterUrl(params, "ownByMe", undefined)}
-                className={`${styles.tabBtn} ${!params.ownByMe ? styles.activeTab : ""}`}
-                prefetch={false}
-              >
-                Tất cả
-              </Link>
-              <Link
-                href={buildFilterUrl(params, "ownByMe", "own")}
-                className={`${styles.tabBtn} ${params.ownByMe === "own" ? styles.activeTab : ""}`}
-                prefetch={false}
-              >
-                Của tôi
-              </Link>
-              <Link
-                href={buildFilterUrl(params, "ownByMe", "notassigned")}
-                className={`${styles.tabBtn} ${params.ownByMe === "notassigned" ? styles.activeTab : ""}`}
-                prefetch={false}
-              >
-                Chưa phân công
-              </Link>
-            </div>
-          </div>
-
-          {/* Tabs theo Nhóm đơn */}
-          <div className={styles.tabGroupWrapper}>
-            <span className={styles.tabLabel}>Nhóm đơn:</span>
-            <div className={styles.tabsGroup}>
-              <Link
-                href={buildFilterUrl(params, "taskStatus", undefined)}
-                className={`${styles.tabBtn} ${!params.taskStatus || (Boolean(params.status) && (params.taskStatus === "action_needed" || params.taskStatus === "completed")) ? styles.activeTab : ""}`}
-                prefetch={false}
-              >
-                Tất cả đơn
-              </Link>
-              {Object.entries(TASK_STATUS_LABELS).map(([key, label]) => {
-                const isStatusOverridden = Boolean(params.status) && (key === "action_needed" || key === "completed");
-                const isActive = params.taskStatus === key && !isStatusOverridden;
-                return (
-                  <Link
-                    key={key}
-                    href={buildFilterUrl(params, "taskStatus", key)}
-                    className={`${styles.tabBtn} ${isActive ? styles.activeTab : ""}`}
-                    prefetch={false}
-                  >
-                    {label}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
         {/* Detailed Filters Form */}
         <form method="GET" action="/orders" className={styles.filterForm}>
-          {/* Giữ lại ownByMe & taskStatus thanh toán (unpaid/paid); không ép giữ action_needed/completed khi người dùng lọc theo trạng thái đơn cụ thể */}
-          {params.ownByMe && <input type="hidden" name="ownByMe" value={params.ownByMe} />}
-          {params.taskStatus && (params.taskStatus === "unpaid" || params.taskStatus === "paid") && (
-            <input type="hidden" name="taskStatus" value={params.taskStatus} />
-          )}
-
           <div className={styles.filterGrid}>
             {/* Search Input */}
             {viewSearch && (
@@ -207,11 +132,18 @@ export default async function OrdersPage({
               id="toggle-advanced-filters"
               className={styles.toggleCheckbox}
               defaultChecked={Boolean(
+                params.ownByMe ||
+                params.taskStatus ||
                 params.status ||
                 params.paymentStatus ||
                 params.sla ||
                 params.orderDelivery ||
                 params.orderType ||
+                params.supplierId ||
+                params.deliveryPersonId ||
+                params.createdById ||
+                params.cutOrder ||
+                params.note ||
                 params.startDate ||
                 params.endDate ||
                 params.sort === "oldest",
@@ -225,6 +157,41 @@ export default async function OrdersPage({
 
             <div className={styles.advancedFiltersContent}>
               <div className={styles.filterGrid}>
+
+                {/* Sở hữu */}
+                <div className={styles.inputGroup}>
+                  <label htmlFor="orders-filter-own" className={styles.inputLabel}>Sở hữu</label>
+                  <select
+                    id="orders-filter-own"
+                    name="ownByMe"
+                    defaultValue={params.ownByMe || ""}
+                    className={styles.select}
+                    autoComplete="off"
+                  >
+                    <option value="">Tất cả</option>
+                    <option value="own">Của tôi</option>
+                    <option value="notassigned">Chưa phân công</option>
+                  </select>
+                </div>
+
+                {/* Nhóm đơn */}
+                <div className={styles.inputGroup}>
+                  <label htmlFor="orders-filter-task-status" className={styles.inputLabel}>Nhóm đơn</label>
+                  <select
+                    id="orders-filter-task-status"
+                    name="taskStatus"
+                    defaultValue={params.taskStatus || ""}
+                    className={styles.select}
+                    autoComplete="off"
+                  >
+                    <option value="">Tất cả đơn</option>
+                    {Object.entries(TASK_STATUS_LABELS).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 {/* Trạng thái đơn */}
                 {viewOrderStatus && (
@@ -285,22 +252,24 @@ export default async function OrdersPage({
                 </div>
 
                 {/* Cách giao hàng */}
-                <div className={styles.inputGroup}>
-                  <label className={styles.inputLabel}>Cách giao hàng</label>
-                  <select
-                    name="orderDelivery"
-                    defaultValue={params.orderDelivery || ""}
-                    className={styles.select}
-                    autoComplete="off"
-                  >
-                    <option value="">Tất cả cách giao</option>
-                    {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {viewOrderDelivery && (
+                  <div className={styles.inputGroup}>
+                    <label className={styles.inputLabel}>Cách giao hàng</label>
+                    <select
+                      name="orderDelivery"
+                      defaultValue={params.orderDelivery || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả cách giao</option>
+                      {Object.entries(ORDER_DELIVERY_LABELS).map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Loại đơn */}
                 {viewOrderType && (
@@ -321,6 +290,101 @@ export default async function OrdersPage({
                     </select>
                   </div>
                 )}
+
+                {/* Nhà cung cấp */}
+                {viewSupplier && (
+                  <div className={styles.inputGroup}>
+                    <label htmlFor="orders-filter-supplier" className={styles.inputLabel}>Nhà cung cấp</label>
+                    <select
+                      id="orders-filter-supplier"
+                      name="supplierId"
+                      defaultValue={params.supplierId || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả NCC</option>
+                      <option value="none">Đơn SX chưa gán NCC</option>
+                      {filterOptions.suppliers.map((supplier) => (
+                        <option key={supplier.id} value={supplier.id}>
+                          {supplier.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Người giao */}
+                {viewDeliveryPerson && (
+                  <div className={styles.inputGroup}>
+                    <label htmlFor="orders-filter-delivery-person" className={styles.inputLabel}>Người giao</label>
+                    <select
+                      id="orders-filter-delivery-person"
+                      name="deliveryPersonId"
+                      defaultValue={params.deliveryPersonId || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả người giao</option>
+                      <option value="unassigned">Chưa phân công</option>
+                      {filterOptions.deliveryPersons.map((person) => (
+                        <option key={person.id} value={String(person.id)}>
+                          {person.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Người tạo */}
+                {viewCreator && (
+                  <div className={styles.inputGroup}>
+                    <label htmlFor="orders-filter-creator" className={styles.inputLabel}>Người tạo</label>
+                    <select
+                      id="orders-filter-creator"
+                      name="createdById"
+                      defaultValue={params.createdById || ""}
+                      className={styles.select}
+                      autoComplete="off"
+                    >
+                      <option value="">Tất cả người tạo</option>
+                      {filterOptions.creators.map((creator) => (
+                        <option key={creator.id} value={String(creator.id)}>
+                          {creator.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Nội dung / YC hạn lệnh cắt */}
+                {viewCutOrder && (
+                  <div className={styles.inputGroup}>
+                    <label htmlFor="orders-filter-cut-order" className={styles.inputLabel}>Lệnh cắt / YC hạn</label>
+                    <input
+                      id="orders-filter-cut-order"
+                      type="text"
+                      name="cutOrder"
+                      defaultValue={params.cutOrder || ""}
+                      placeholder="VD: C150, trước 9h..."
+                      className={styles.input}
+                      autoComplete="off"
+                    />
+                  </div>
+                )}
+
+                {/* Ghi chú (BH / ĐP / TM) */}
+                <div className={styles.inputGroup}>
+                  <label htmlFor="orders-filter-note" className={styles.inputLabel}>Ghi chú (BH/ĐP/TM)</label>
+                  <input
+                    id="orders-filter-note"
+                    type="text"
+                    name="note"
+                    defaultValue={params.note || ""}
+                    placeholder="Tìm nội dung ghi chú..."
+                    className={styles.input}
+                    autoComplete="off"
+                  />
+                </div>
 
                 {/* sắp xếp theo ngày tạo */}
                 <div className={styles.inputGroup}>
@@ -382,17 +446,9 @@ export default async function OrdersPage({
           initialNextCursor={nextCursor}
           filters={params as Record<string, string | undefined>}
           returnToUrl={returnToUrl}
-          viewSearch={viewSearch}
-          viewOrderDelivery={viewOrderDelivery}
-          viewOrderStatus={viewOrderStatus}
-          viewPaymentStatus={viewPaymentStatus}
-          viewOrderType={viewOrderType}
-          viewOrderSLA={viewOrderSLA}
-          viewDispatchNote={viewDispatchNote}
-          viewSalesNote={viewSalesNote}
-          viewCreateBy={viewCreateBy}
-          viewDeliveryPerson={viewDeliveryPerson}
-          viewCreateAt={viewCreateAt}
+          allowedColumns={allowedColumns}
+          canViewDeliveryAddress={canViewDeliveryAddress}
+          initialPreference={initialPreference}
         />
       </div>
 

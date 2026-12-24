@@ -213,19 +213,33 @@ describe("business authorization kernel", () => {
     } as never).reasonCode).toBe("INCOMPLETE_CONTEXT");
   });
 
-  it("authorizes dispatch note field view for update_infor and update_delivery", () => {
-    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_INFOR]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed).toBe(true);
-    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_DELIVERY]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed).toBe(true);
-    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_INFOR, P.ORDER.UPDATE_DELIVERY]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed).toBe(true);
-    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).allowed).toBe(false);
-    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_DISPATCH_NOTE_VIEW, undefined).reasonCode).toBe("MISSING_PERMISSION");
+  it("allows every order list viewer to see sales, dispatch, and procurement notes", () => {
+    for (const action of [
+      A.ORDER.FIELD_SALES_NOTE_VIEW,
+      A.ORDER.FIELD_DISPATCH_NOTE_VIEW,
+      A.ORDER.FIELD_PROCUREMENT_NOTE_VIEW,
+    ]) {
+      expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_DELIVERY]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_INFOR]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([P.ORDER.VIEW_ENTIRE]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([]), action, undefined).reasonCode).toBe("MISSING_PERMISSION");
+    }
   });
 
-  it("authorizes sales note field view only for update_infor", () => {
-    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_INFOR]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed).toBe(true);
-    expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_DELIVERY]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed).toBe(false);
-    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).allowed).toBe(false);
-    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_SALES_NOTE_VIEW, undefined).reasonCode).toBe("MISSING_PERMISSION");
+  it("authorizes production list fields for production:view, view:entire, and order:create for cut order columns", () => {
+    expect(authorizeBusinessAction(subject([P.PRODUCTION.VIEW]), A.ORDER.FIELD_SUPPLIER_VIEW, undefined).allowed).toBe(true);
+    expect(authorizeBusinessAction(subject([P.ORDER.VIEW_ENTIRE]), A.ORDER.FIELD_SUPPLIER_VIEW, undefined).allowed).toBe(true);
+    expect(authorizeBusinessAction(subject([P.ORDER.CREATE]), A.ORDER.FIELD_SUPPLIER_VIEW, undefined).allowed).toBe(false);
+    expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), A.ORDER.FIELD_SUPPLIER_VIEW, undefined).allowed).toBe(false);
+
+    for (const action of [A.ORDER.FIELD_CUT_ORDER_TEXT_VIEW, A.ORDER.FIELD_REQUESTED_SLA_TEXT_VIEW]) {
+      expect(authorizeBusinessAction(subject([P.PRODUCTION.VIEW]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([P.ORDER.CREATE]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([P.ORDER.VIEW_ENTIRE]), action, undefined).allowed).toBe(true);
+      expect(authorizeBusinessAction(subject([P.ORDER.VIEW]), action, undefined).allowed).toBe(false);
+      expect(authorizeBusinessAction(subject([P.ORDER.UPDATE_DELIVERY]), action, undefined).allowed).toBe(false);
+    }
   });
 });
 

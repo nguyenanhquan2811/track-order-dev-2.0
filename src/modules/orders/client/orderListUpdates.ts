@@ -1,7 +1,19 @@
 import type { OrderListItem, SerializedOrderListItem } from "../types";
 
 export function deserializeOrderListItem(order: SerializedOrderListItem): OrderListItem {
-  return { ...order, createdAt: new Date(order.createdAt), slaDeadline: new Date(order.slaDeadline) };
+  return {
+    ...order,
+    createdAt: new Date(order.createdAt),
+    slaDeadline: new Date(order.slaDeadline),
+    latestProductionCase: order.latestProductionCase
+      ? {
+          ...order.latestProductionCase,
+          closedAt: order.latestProductionCase.closedAt
+            ? new Date(order.latestProductionCase.closedAt)
+            : null,
+        }
+      : null,
+  };
 }
 
 function newestFirst(a: OrderListItem, b: OrderListItem) {

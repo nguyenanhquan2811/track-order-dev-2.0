@@ -9,3 +9,5 @@ export type {
 export type { IdentityLine, MyWorkItem, MyWorkResult, MyWorkTask } from "./application/queries/readDashboardWork";
 export { getAssignableDrivers, getOrderByIdScoped } from "./application/queries/getOrderById";
 export { getOrderList, getOrderListUpdates } from "./application/queries/getOrderList";
+export { getOrderListFilterOptions } from "./application/queries/getOrderListFilterOptions";
+export { getOrdersTablePreference } from "./application/queries/getOrderTablePreference";
