@@ -42,6 +42,7 @@ function createOrderFixture(overrides: Partial<Order> = {}): Order {
         version: 0,
         deliveredAt: null,
         totalAmount: null,
+        parentOrderId: null,
         ...overrides,
     };
 }

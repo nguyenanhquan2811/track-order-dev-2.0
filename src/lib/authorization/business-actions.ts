@@ -161,6 +161,15 @@ export const BUSINESS_ACTIONS = {
     UPLOAD_RECEIPT: "production.receipt.upload",
     CONFIRM_WAREHOUSE_RECEIPT: "production.receipt.confirm",
   },
+  COMPLAINT: {
+    LIST_VIEW: "complaint.list.view",
+    VIEW_DETAIL: "complaint.detail.view",
+    CREATE: "complaint.create",
+    UPDATE: "complaint.update",
+    REVIEW: "complaint.review",
+    CLOSE: "complaint.close",
+    CANCEL: "complaint.cancel",
+  },
 } as const;
 
 /** Union tất cả chuỗi action hợp lệ được suy ra từ `BUSINESS_ACTIONS`. */
@@ -313,6 +322,7 @@ export type ProductionActionContext = { kind: "queue" } | { kind: "supplier_cata
  */
 type OrderAction =
   | `order.${string}`
+  | `complaint.${"detail.view" | "create" | "update" | "close" | "cancel"}`
   | `payment.${"operations.view"
   | "status.update"
   | "approval.decide"

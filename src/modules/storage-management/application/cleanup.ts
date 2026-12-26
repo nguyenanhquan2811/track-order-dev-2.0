@@ -19,6 +19,7 @@ import {
   STORAGE_LIMIT_BYTES,
   STORAGE_MAX_ATTEMPTS,
   cleanupCutoffs,
+  eligibleRootOrderClusterWhere,
   hcmRunDate,
   isCleanupThresholdReached,
   isOrderCleanupEligible,
@@ -101,10 +102,7 @@ export async function createDailyCleanupRun(metrics: StorageMetrics, now = new D
       const candidates = await tx.order.findMany({
         where: {
           id: { notIn: activeSnapshots.map((item) => item.orderIdSnapshot) },
-          OR: [
-            { orderStatus: OrderStatus.CANCELLED, createdAt: { lte: cutoffs.cancelled } },
-            { orderStatus: { not: OrderStatus.CANCELLED }, createdAt: { lte: cutoffs.other } },
-          ],
+          ...eligibleRootOrderClusterWhere(cutoffs),
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         take: CLEANUP_ORDER_LIMIT,
@@ -201,10 +199,14 @@ export async function purgeOrderDatabase(itemId: string, now: Date, deadlineAt =
     await tx.$queryRaw`SELECT "id" FROM "orders" WHERE "id" = ${item.orderIdSnapshot} FOR UPDATE`;
     const order = await tx.order.findUnique({
       where: { id: item.orderIdSnapshot },
-      select: { id: true, orderCode: true, orderStatus: true, createdAt: true },
+      select: { id: true, orderCode: true, orderStatus: true, createdAt: true, parentOrderId: true },
     });
     if (!order) {
       await skipItem(tx, item.id, item.runId, "ORDER_NOT_FOUND");
+      return;
+    }
+    if (order.parentOrderId != null) {
+      await skipItem(tx, item.id, item.runId, "CHILD_ORDER_SKIPPED");
       return;
     }
     if (!isOrderCleanupEligible(order, now)) {
@@ -212,30 +214,84 @@ export async function purgeOrderDatabase(itemId: string, now: Date, deadlineAt =
       return;
     }
 
+    const cutoffs = cleanupCutoffs(now);
+    const hasChildOrderFinder = typeof (tx.order as { findMany?: unknown }).findMany === "function";
+    const hasComplaintFinder = typeof (tx as { orderComplaint?: { findMany?: unknown } }).orderComplaint?.findMany === "function";
+    if (hasChildOrderFinder) {
+      await tx.$queryRaw`SELECT "id" FROM "orders" WHERE "parentOrderId" = ${order.id} FOR UPDATE`;
+    }
+    const [childOrders, complaints] = await Promise.all([
+      hasChildOrderFinder
+        ? tx.order.findMany({
+            where: { parentOrderId: order.id },
+            select: { id: true, orderStatus: true, createdAt: true, updatedAt: true },
+          })
+        : Promise.resolve([]),
+      hasComplaintFinder
+        ? tx.orderComplaint.findMany({
+            where: { orderId: order.id },
+            select: { id: true, status: true, updatedAt: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const hasActiveOrRecentComplaint = complaints.some(
+      (c) => (c.status !== "RESOLVED" && c.status !== "CANCELLED") || c.updatedAt > cutoffs.other,
+    );
+    const hasActiveOrRecentChildOrder = childOrders.some(
+      (co) =>
+        (co.orderStatus !== OrderStatus.DELIVERED && co.orderStatus !== OrderStatus.CANCELLED) ||
+        co.createdAt > cutoffs.other ||
+        co.updatedAt > cutoffs.other,
+    );
+    if (hasActiveOrRecentComplaint || hasActiveOrRecentChildOrder) {
+      await skipItem(tx, item.id, item.runId, "COMPLAINT_CLUSTER_ACTIVE_OR_RECENT");
+      return;
+    }
+
+    const childOrderIds = childOrders.map(({ id }) => id);
+    const clusterOrderIds = [order.id, ...childOrderIds];
+    const complaintIds = complaints.map(({ id }) => id);
+    const orderFilter = childOrderIds.length > 0 ? { in: clusterOrderIds } : order.id;
+
     const paymentIntents = await tx.paymentIntent.findMany({
-      where: { orderId: order.id },
+      where: { orderId: orderFilter },
       select: { id: true },
     });
     const paymentIntentIds = paymentIntents.map(({ id }) => id);
-    const [photos, evidenceFiles, uploadTickets, logs, events] = await Promise.all([
+    const hasComplaintPhotoFinder =
+      complaintIds.length > 0 &&
+      typeof (tx as { orderComplaintPhoto?: { findMany?: unknown } }).orderComplaintPhoto?.findMany === "function";
+
+    const [photos, complaintPhotos, evidenceFiles, uploadTickets, logs, events] = await Promise.all([
       tx.deliveryPhoto.findMany({
-        where: { orderId: order.id },
+        where: { orderId: orderFilter },
         select: { filePath: true, fileSize: true, thumbnailPath: true, thumbnailSize: true },
       }),
+      hasComplaintPhotoFinder
+        ? tx.orderComplaintPhoto.findMany({
+            where: { complaintId: { in: complaintIds } },
+            select: { filePath: true, fileSize: true, thumbnailPath: true, thumbnailSize: true },
+          })
+        : Promise.resolve([]),
       tx.paymentEvidenceFile.findMany({
-        where: { submission: { paymentIntent: { orderId: order.id } }, storageKey: { not: null } },
+        where: { submission: { paymentIntent: { orderId: orderFilter } }, storageKey: { not: null } },
         select: { storageBucket: true, storageKey: true, sizeBytes: true },
       }),
       tx.paymentEvidenceUploadTicket.findMany({
         where: { paymentIntentId: { in: paymentIntentIds } },
         select: { storageBucket: true, storageKey: true, expectedSizeBytes: true },
       }),
-      tx.orderStatusLog.findMany({ where: { orderId: order.id }, select: { id: true } }),
-      tx.notificationEvent.findMany({ where: { orderId: order.id }, select: { id: true, logId: true } }),
+      tx.orderStatusLog.findMany({ where: { orderId: orderFilter }, select: { id: true } }),
+      tx.notificationEvent.findMany({ where: { orderId: orderFilter }, select: { id: true, logId: true } }),
     ]);
 
     const targets = dedupeTargets([
       ...photos.flatMap((photo) => [
+        { bucket: "photos", path: photo.filePath, sizeBytes: photo.fileSize },
+        ...(photo.thumbnailPath ? [{ bucket: "photos", path: photo.thumbnailPath, sizeBytes: photo.thumbnailSize ?? 0 }] : []),
+      ]),
+      ...complaintPhotos.flatMap((photo) => [
         { bucket: "photos", path: photo.filePath, sizeBytes: photo.fileSize },
         ...(photo.thumbnailPath ? [{ bucket: "photos", path: photo.thumbnailPath, sizeBytes: photo.thumbnailSize ?? 0 }] : []),
       ]),
@@ -264,7 +320,7 @@ export async function purgeOrderDatabase(itemId: string, now: Date, deadlineAt =
       await tx.notificationEvent.deleteMany({
         where: {
           OR: [
-            { orderId: order.id },
+            { orderId: orderFilter },
             ...(logIds.length > 0 ? [{ logId: { in: logIds } }] : []),
           ],
         },
@@ -283,17 +339,27 @@ export async function purgeOrderDatabase(itemId: string, now: Date, deadlineAt =
       });
       await tx.paymentAllocation.deleteMany({ where: { paymentIntentId: { in: paymentIntentIds } } });
       await tx.paymentReviewCase.deleteMany({
-        where: { OR: [{ orderId: order.id }, { paymentIntentId: { in: paymentIntentIds } }] },
+        where: { OR: [{ orderId: orderFilter }, { paymentIntentId: { in: paymentIntentIds } }] },
       });
       await tx.paymentProviderRequest.deleteMany({ where: { paymentIntentId: { in: paymentIntentIds } } });
       await tx.paymentAuditEvent.updateMany({
-        where: { OR: [{ orderId: order.id }, { paymentIntentId: { in: paymentIntentIds } }] },
+        where: { OR: [{ orderId: orderFilter }, { paymentIntentId: { in: paymentIntentIds } }] },
         data: { orderId: null, paymentIntentId: null },
       });
       await tx.paymentIntent.deleteMany({ where: { id: { in: paymentIntentIds } } });
     } else {
-      await tx.paymentReviewCase.deleteMany({ where: { orderId: order.id } });
-      await tx.paymentAuditEvent.updateMany({ where: { orderId: order.id }, data: { orderId: null } });
+      await tx.paymentReviewCase.deleteMany({ where: { orderId: orderFilter } });
+      await tx.paymentAuditEvent.updateMany({ where: { orderId: orderFilter }, data: { orderId: null } });
+    }
+
+    if (typeof (tx as { deliveryEpod?: { deleteMany?: unknown } }).deliveryEpod?.deleteMany === "function") {
+      await tx.deliveryEpod.deleteMany({ where: { orderId: orderFilter } });
+    }
+    if (complaintIds.length > 0 && typeof (tx as { orderComplaint?: { deleteMany?: unknown } }).orderComplaint?.deleteMany === "function") {
+      await tx.orderComplaint.deleteMany({ where: { id: { in: complaintIds } } });
+    }
+    if (childOrderIds.length > 0 && typeof (tx.order as { deleteMany?: unknown }).deleteMany === "function") {
+      await tx.order.deleteMany({ where: { id: { in: childOrderIds } } });
     }
 
     await tx.order.delete({ where: { id: order.id }, select: { id: true } });
@@ -303,7 +369,7 @@ export async function purgeOrderDatabase(itemId: string, now: Date, deadlineAt =
         orderCodeSnapshot: order.orderCode,
         orderStatusSnapshot: order.orderStatus,
         storageTargets: inputJson(targets),
-        photoCount: photos.length,
+        photoCount: photos.length + complaintPhotos.length,
         fileCount: targets.length,
         estimatedBytes,
         confirmedFreedBytes: BigInt(0),

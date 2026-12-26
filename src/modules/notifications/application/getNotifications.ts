@@ -102,6 +102,13 @@ export async function getNotificationPage(
       toPayment: snapshot?.toPayment ?? notification.log?.toPayment ?? null,
       oldDeliveryPersonName: snapshot?.oldDeliveryPersonName ?? notification.log?.oldDeliveryPerson?.name ?? null,
       newDeliveryPersonName: snapshot?.newDeliveryPersonName ?? notification.log?.newDeliveryPerson?.name ?? null,
+      complaintId: snapshot?.complaintId,
+      complaintCode: snapshot?.complaintCode,
+      rootOrderId: snapshot?.rootOrderId,
+      rootOrderCode: snapshot?.rootOrderCode,
+      complaintStatus: snapshot?.complaintStatus,
+      complaintResolution: snapshot?.complaintResolution,
+      cancellationReason: snapshot?.cancellationReason,
     };
     const typeNotification = (
       notification.event?.typeNotification ?? notification.log?.typeNotification ?? notification.snapshotType
@@ -123,6 +130,8 @@ export async function getNotificationPage(
         typeNotification,
         orderId: orderId || null,
         orderCode,
+        complaintId: snapshot?.complaintId,
+        rootOrderId: snapshot?.rootOrderId,
       }),
       toStatus: presentationSnapshot.toStatus,
       toPayment: presentationSnapshot.toPayment,

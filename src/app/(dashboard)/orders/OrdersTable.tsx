@@ -25,6 +25,7 @@ import {
 } from "@/modules/orders/transitions";
 import { formatDateTime } from "@/shared/utils/dateTime";
 import { PaymentStatus } from "@/modules/orders/types";
+import { COMPLAINT_RESOLUTION_SHORT_LABELS } from "@/modules/complaints/domain/labels";
 import type { OrderListItem as Order, SerializedOrderListItem } from "@/modules/orders/types";
 import {
   deserializeOrderListItem,
@@ -131,6 +132,24 @@ function renderOrderCell(
             >
               {order.orderCode}
             </Link>
+            {order.parentOrderId != null && order.sourceComplaint && (
+              <span
+                style={{
+                  marginLeft: 6,
+                  padding: "1px 6px",
+                  borderRadius: 999,
+                  background: "#fef3c7",
+                  color: "#92400e",
+                  border: "1px solid #fde68a",
+                  fontSize: "0.7rem",
+                  fontWeight: 700,
+                }}
+              >
+                {order.sourceComplaint.resolution
+                  ? COMPLAINT_RESOLUTION_SHORT_LABELS[order.sourceComplaint.resolution]
+                  : "KN"} · {order.sourceComplaint.code}
+              </span>
+            )}
           </div>
         </td>
       );
@@ -330,6 +349,13 @@ function renderOrderCell(
       );
 
     case "paymentStatus":
+      if (order.parentOrderId != null) {
+        return (
+          <td key={columnKey} className={styles.colPayment}>
+            <span className={styles.emptyNote}>—</span>
+          </td>
+        );
+      }
       return (
         <td
           key={columnKey}

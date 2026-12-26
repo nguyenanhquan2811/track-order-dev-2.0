@@ -75,6 +75,15 @@ export const PERMISSIONS = {
     SYSTEM_SETTING: {
         VIEW_MANAGE: "system_setting:view_manage",
     },
+    /** Quản lý phiếu khiếu nại và điều hướng đơn giao bù/đổi (KN). */
+    COMPLAINT: {
+        VIEW: "complaint:view",
+        CREATE: "complaint:create",
+        UPDATE: "complaint:update",
+        REVIEW: "complaint:review",
+        CLOSE: "complaint:close",
+        CANCEL: "complaint:cancel",
+    },
 } as const;
 
 /**
@@ -89,4 +98,5 @@ export type PermissionCode =
     | typeof PERMISSIONS.USER[keyof typeof PERMISSIONS.USER]
     | typeof PERMISSIONS.ROLE[keyof typeof PERMISSIONS.ROLE]
     | typeof PERMISSIONS.AUDIT[keyof typeof PERMISSIONS.AUDIT]
-    | typeof PERMISSIONS.SYSTEM_SETTING[keyof typeof PERMISSIONS.SYSTEM_SETTING];
+    | typeof PERMISSIONS.SYSTEM_SETTING[keyof typeof PERMISSIONS.SYSTEM_SETTING]
+    | typeof PERMISSIONS.COMPLAINT[keyof typeof PERMISSIONS.COMPLAINT];

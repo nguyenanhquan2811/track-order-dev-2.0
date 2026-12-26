@@ -89,7 +89,7 @@ const readCachedDashboardStats = unstable_cache(async (
         COUNT(*) FILTER (WHERE "orderStatus" NOT IN ('CANCELLED', 'DELIVERED')) AS "allPendingOrders",
         COUNT(*) FILTER (WHERE "paymentStatus" IN ('NOT_CONFIRMED', 'PAY_LATER', 'DEBT', 'AWAIT_APPROVAL')) AS "allUnpaidOrders"
       FROM "orders"
-      WHERE TRUE
+      WHERE "parentOrderId" IS NULL
       ${scope}
     `),
     prisma.$queryRaw<DailyStatusRow[]>(Prisma.sql`
@@ -98,7 +98,8 @@ const readCachedDashboardStats = unstable_cache(async (
         "orderStatus",
         COUNT(*) AS "totalOrders"
       FROM "orders"
-      WHERE "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive}
+      WHERE "parentOrderId" IS NULL
+      AND "createdAt" >= ${startInclusive} AND "createdAt" < ${endExclusive}
       ${scope}
       GROUP BY 1, 2
       ORDER BY 1 ASC

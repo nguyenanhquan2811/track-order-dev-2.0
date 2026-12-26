@@ -32,6 +32,14 @@ export const NOTIFICATION_EVENT_CODES = {
     ORDER_PAYMENT_AWAIT_APPROVAL: "order.payment.await_approval",
     PAYMENT_ACTIVITY: "payment.activity",
     ORDER_DELETED: "order.deleted",
+    COMPLAINT_CREATED: "complaint.created",
+    COMPLAINT_UPDATED: "complaint.updated",
+    COMPLAINT_INVESTIGATING: "complaint.investigating",
+    COMPLAINT_INFORMED: "complaint.informed",
+    COMPLAINT_RETURNED_TO_REVIEW: "complaint.returned_to_review",
+    COMPLAINT_PROCESSING: "complaint.processing",
+    COMPLAINT_RESOLVED: "complaint.resolved",
+    COMPLAINT_CANCELLED: "complaint.cancelled",
 } as const;
 
 export type NotificationEventCode = typeof NOTIFICATION_EVENT_CODES[keyof typeof NOTIFICATION_EVENT_CODES];
@@ -44,7 +52,7 @@ export function isHardProductionAudience(eventCode: string | null | undefined) {
 
 export interface NotificationCatalogItem {
     code: NotificationEventCode;
-    group: "order" | "delivery" | "payment";
+    group: "order" | "delivery" | "payment" | "complaint";
     label: string;
     /** Giải thích điều kiện phát event trên màn hình cấu hình. */
     description: string;
@@ -271,12 +279,79 @@ export const NOTIFICATION_EVENT_CATALOG: NotificationCatalogItem[] = [
         fallbackDescription: "Đơn hàng có hoạt động thanh toán mới.",
         typeNotification: TypeNotification.PAYMENT_ACTIVITY
     },
+
+    // ============================================== group complaint ==============================================
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_CREATED,
+        group: "complaint",
+        label: "Khiếu nại mới",
+        description: "Gửi khi Sales tạo phiếu khiếu nại mới trên đơn đã giao.",
+        fallbackDescription: "Có phiếu khiếu nại mới chờ Kho tiếp nhận.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_UPDATED,
+        group: "complaint",
+        label: "Cập nhật phiếu khiếu nại",
+        description: "Gửi khi Sales cập nhật ghi chú hoặc ảnh trên phiếu khiếu nại đang xử lý (gửi cho Kho).",
+        fallbackDescription: "Sales đã cập nhật thông tin phiếu khiếu nại.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_INVESTIGATING,
+        group: "complaint",
+        label: "Khiếu nại: Đang kiểm tra",
+        description: "Gửi khi Kho tiếp nhận kiểm tra phiếu khiếu nại (gửi cho Sales tạo đơn).",
+        fallbackDescription: "Kho đã tiếp nhận và đang kiểm tra khiếu nại.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_INFORMED,
+        group: "complaint",
+        label: "Khiếu nại: Đã thông tin",
+        description: "Gửi khi Kho chốt kết luận không giao lại (sai / không bù / không đổi, gửi cho Sales tạo đơn).",
+        fallbackDescription: "Kho đã phản hồi kết luận kiểm tra khiếu nại.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_RETURNED_TO_REVIEW,
+        group: "complaint",
+        label: "Khiếu nại: Chuyển lại kiểm tra",
+        description: "Gửi khi Sales phản hồi lại và yêu cầu kiểm tra lại phiếu khiếu nại (gửi cho Kho).",
+        fallbackDescription: "Sales đã chuyển lại phiếu khiếu nại để Kho kiểm tra.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING,
+        group: "complaint",
+        label: "Khiếu nại: Giao bù / đổi hàng",
+        description: "Gửi khi Kho chốt bù/đổi và sinh đơn KN ở trạng thái Đã soạn (gửi cho Sales, Điều phối và Giao hàng).",
+        fallbackDescription: "Đã xác nhận bù/đổi hàng, cần điều phối và giao đơn KN.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_RESOLVED,
+        group: "complaint",
+        label: "Khiếu nại: Đã xử lý",
+        description: "Gửi khi phiếu khiếu nại hoàn tất (Sales đóng hoặc đơn KN giao thành công).",
+        fallbackDescription: "Phiếu khiếu nại đã được xử lý xong.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
+    {
+        code: NOTIFICATION_EVENT_CODES.COMPLAINT_CANCELLED,
+        group: "complaint",
+        label: "Khiếu nại: Đã huỷ",
+        description: "Gửi khi phiếu khiếu nại bị huỷ (và cảnh báo Điều phối/Giao hàng nếu có đơn KN đi kèm).",
+        fallbackDescription: "Phiếu khiếu nại đã bị huỷ.",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY
+    },
 ];
 
 export const NOTIFICATION_GROUP_LABELS: Record<NotificationCatalogItem["group"], string> = {
     order: "Đơn hàng & Tiến độ",
     delivery: "Giao nhận",
     payment: "Thanh toán",
+    complaint: "Khiếu nại",
 };
 
 export const ORDER_STATUS_EVENT_CODES: Record<OrderStatus, NotificationEventCode> = {
@@ -442,6 +517,48 @@ export const DEFAULT_NOTIFICATION_RULES: DefaultNotificationRule[] = [
     {
         eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELETED,
         permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR],
+        enabled: true
+    },
+
+    // ============================================== complaint ==============================================
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_CREATED,
+        permissionCodes: [PERMISSIONS.COMPLAINT.REVIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_UPDATED,
+        permissionCodes: [PERMISSIONS.COMPLAINT.REVIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_INVESTIGATING,
+        permissionCodes: [PERMISSIONS.COMPLAINT.VIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_INFORMED,
+        permissionCodes: [PERMISSIONS.COMPLAINT.VIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_RETURNED_TO_REVIEW,
+        permissionCodes: [PERMISSIONS.COMPLAINT.REVIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING,
+        permissionCodes: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.UPDATE_DELIVERY, PERMISSIONS.COMPLAINT.VIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_RESOLVED,
+        permissionCodes: [PERMISSIONS.COMPLAINT.VIEW, PERMISSIONS.COMPLAINT.REVIEW],
+        enabled: true
+    },
+    {
+        eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_CANCELLED,
+        permissionCodes: [PERMISSIONS.COMPLAINT.VIEW, PERMISSIONS.COMPLAINT.REVIEW, PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.UPDATE_DELIVERY],
         enabled: true
     },
 ];

@@ -18,6 +18,12 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/modules/orders/actions", () => ({ getDeliveryEpodProofAction: vi.fn() }));
+vi.mock("@/modules/complaints/actions", () => ({
+  createComplaint: vi.fn(),
+}));
+vi.mock("@/modules/complaints/client/uploadComplaintPhotos", () => ({
+  uploadComplaintPhotosDirect: vi.fn(),
+}));
 vi.mock("@/shared/components/order/OrderPhotos", () => ({ ViewImageMulti: () => null }));
 
 const ctx = {

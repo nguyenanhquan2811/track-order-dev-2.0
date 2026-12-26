@@ -2,7 +2,7 @@ import "server-only";
 
 import { OrderStatus } from "@prisma/client";
 import { prisma } from "@/infrastructure/db";
-import { cleanupCutoffs } from "../constants";
+import { cleanupCutoffs, eligibleRootOrderClusterWhere } from "../constants";
 
 export interface StorageMetrics {
   databaseBytes: bigint;
@@ -16,7 +16,7 @@ export interface StorageMetrics {
 
 export async function measureStorageMetrics(now = new Date()): Promise<StorageMetrics> {
   const cutoffs = cleanupCutoffs(now);
-  const [databaseRows, storageRows, orderGroups, photoAggregate, eligibleOrderCount] = await Promise.all([
+  const [databaseRows, storageRows, orderGroups, photoAggregate, complaintPhotoAggregate, eligibleOrderCount] = await Promise.all([
     prisma.$queryRaw<Array<{ bytes: bigint }>>`SELECT pg_database_size(current_database())::bigint AS bytes`,
     prisma.$queryRaw<Array<{ bytes: bigint }>>`
       SELECT COALESCE(SUM(
@@ -27,13 +27,11 @@ export async function measureStorageMetrics(now = new Date()): Promise<StorageMe
     `,
     prisma.order.groupBy({ by: ["orderStatus"], _count: { _all: true } }),
     prisma.deliveryPhoto.aggregate({ _count: { _all: true }, _sum: { fileSize: true, thumbnailSize: true } }),
+    typeof prisma.orderComplaintPhoto?.aggregate === "function"
+      ? prisma.orderComplaintPhoto.aggregate({ _count: { _all: true }, _sum: { fileSize: true, thumbnailSize: true } })
+      : Promise.resolve({ _count: { _all: 0 }, _sum: { fileSize: 0, thumbnailSize: 0 } }),
     prisma.order.count({
-      where: {
-        OR: [
-          { orderStatus: OrderStatus.CANCELLED, createdAt: { lte: cutoffs.cancelled } },
-          { orderStatus: { not: OrderStatus.CANCELLED }, createdAt: { lte: cutoffs.other } },
-        ],
-      },
+      where: eligibleRootOrderClusterWhere(cutoffs),
     }),
   ]);
 
@@ -47,8 +45,12 @@ export async function measureStorageMetrics(now = new Date()): Promise<StorageMe
     storageBytes: storageRows[0]?.bytes ?? BigInt(0),
     orderCount: Object.values(ordersByStatus).reduce((sum, count) => sum + count, 0),
     ordersByStatus,
-    photoCount: photoAggregate._count._all,
-    photoBytes: BigInt(photoAggregate._sum.fileSize ?? 0) + BigInt(photoAggregate._sum.thumbnailSize ?? 0),
+    photoCount: photoAggregate._count._all + complaintPhotoAggregate._count._all,
+    photoBytes:
+      BigInt(photoAggregate._sum.fileSize ?? 0) +
+      BigInt(photoAggregate._sum.thumbnailSize ?? 0) +
+      BigInt(complaintPhotoAggregate._sum.fileSize ?? 0) +
+      BigInt(complaintPhotoAggregate._sum.thumbnailSize ?? 0),
     eligibleOrderCount,
   };
 }

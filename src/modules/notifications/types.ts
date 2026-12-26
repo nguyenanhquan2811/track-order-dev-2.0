@@ -23,6 +23,23 @@ export interface NotificationEventDraft extends OrderNotificationContext {
     logId: number | null;
     toStatus: OrderStatus | null;
     toPayment: PaymentStatus | null;
+    /** Optional fields for complaint lifecycle notifications. */
+    complaintId?: number | null;
+    complaintCode?: string | null;
+    rootOrderId?: number | null;
+    rootOrderCode?: string | null;
+    complaintStatus?: string | null;
+    complaintResolution?: string | null;
+    cancellationReason?: string | null;
+    changeNote?: string | null;
+    hasReplacementOrder?: boolean;
+    /** Optional preloaded order snapshot to skip redundant tx.order.findUnique reads. */
+    orderSnapshot?: {
+        orderCode: string;
+        customerName: string | null;
+        deliveryAddress: string | null;
+        deliveryPersonName: string | null;
+    };
 }
 
 export interface NotificationEventSnapshot {
@@ -48,6 +65,14 @@ export interface NotificationEventSnapshot {
     toPayment: PaymentStatus | null;
     oldDeliveryPersonName: string | null;
     newDeliveryPersonName: string | null;
+    /** Optional complaint snapshot fields for deep links and copy. */
+    complaintId?: number | null;
+    complaintCode?: string | null;
+    rootOrderId?: number | null;
+    rootOrderCode?: string | null;
+    complaintStatus?: string | null;
+    complaintResolution?: string | null;
+    cancellationReason?: string | null;
 }
 
 export interface PreparedNotificationRecipient {

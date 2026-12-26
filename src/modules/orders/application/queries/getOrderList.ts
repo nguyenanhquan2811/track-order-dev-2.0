@@ -2,6 +2,8 @@ import "server-only";
 
 import {
   OrderDelivery,
+  OrderComplaintResolution,
+  OrderComplaintStatus,
   OrderStatus,
   OrderType,
   PaymentStatus,
@@ -36,6 +38,7 @@ const OrderListSchema = z.object({
   paymentStatus: optionalQueryFilter(z.nativeEnum(PaymentStatus)),
   orderType: optionalQueryFilter(z.nativeEnum(OrderType)),
   orderDelivery: optionalQueryFilter(z.nativeEnum(OrderDelivery)),
+  orderKind: optionalQueryFilter(z.enum(["all", "standard", "complaint"])),
   supplierId: optionalQueryFilter(
     z.union([z.literal("none"), z.string().regex(/^c[0-9a-z]{24,29}$/)]),
   ),
@@ -127,9 +130,10 @@ export function buildOrderListWhere(
   }
 
   if (input.paymentStatus) {
-    filters.push({ paymentStatus: input.paymentStatus });
+    filters.push({ paymentStatus: input.paymentStatus, parentOrderId: null });
   } else if (input.taskStatus === "unpaid") {
     filters.push({
+      parentOrderId: null,
       paymentStatus: {
         in: [
           PaymentStatus.NOT_CONFIRMED,
@@ -140,7 +144,16 @@ export function buildOrderListWhere(
       },
     });
   } else if (input.taskStatus === "paid") {
-    filters.push({ paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CASH] } });
+    filters.push({
+      parentOrderId: null,
+      paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CASH] },
+    });
+  }
+
+  if (input.orderKind === "standard") {
+    filters.push({ parentOrderId: null });
+  } else if (input.orderKind === "complaint") {
+    filters.push({ parentOrderId: { not: null } });
   }
 
   if (input.orderType) filters.push({ orderType: input.orderType });
@@ -277,6 +290,14 @@ export interface OrderListItem {
   createdBy: { name: string } | null;
   deliveryPerson: { id: number; name: string } | null;
   latestProductionCase: OrderListProductionSummary | null;
+  parentOrderId: number | null;
+  parentOrderCode: string | null;
+  sourceComplaint: {
+    id: number;
+    code: string;
+    resolution: OrderComplaintResolution | null;
+    status: OrderComplaintStatus;
+  } | null;
 }
 
 interface RawOrderListRow {
@@ -296,6 +317,14 @@ interface RawOrderListRow {
   procurementNote?: string | null;
   createdBy?: { name: string } | null;
   deliveryPerson?: { id: number; name: string } | null;
+  parentOrderId?: number | null;
+  parentOrder?: { orderCode: string } | null;
+  sourceComplaint?: {
+    id: number;
+    code: string;
+    resolution: OrderComplaintResolution | null;
+    status: OrderComplaintStatus;
+  } | null;
   productionCases?: Array<{
     cycle: number;
     closedAt: Date | null;
@@ -324,6 +353,9 @@ function buildOrderListQueryConfig(actor: Actor) {
     orderStatus: true,
     slaDeadline: true,
     createdAt: true,
+    parentOrderId: true,
+    parentOrder: { select: { orderCode: true } },
+    sourceComplaint: { select: { id: true, code: true, resolution: true, status: true } },
     ...(canViewDeliveryAddress ? { deliveryAddress: true } : {}),
     ...(allowedSet.has("orderDelivery") ? { orderDelivery: true } : {}),
     ...(allowedSet.has("paymentStatus") ? { paymentStatus: true } : {}),
@@ -382,6 +414,9 @@ function projectOrderListRow(
     procurementNote: config.allowedSet.has("procurementNote") ? (row.procurementNote ?? null) : null,
     createdBy: config.allowedSet.has("createdBy") ? (row.createdBy ?? null) : null,
     deliveryPerson: config.allowedSet.has("deliveryPerson") ? (row.deliveryPerson ?? null) : null,
+    parentOrderId: row.parentOrderId ?? null,
+    parentOrderCode: row.parentOrder?.orderCode ?? null,
+    sourceComplaint: row.sourceComplaint ?? null,
     latestProductionCase: latestCase
       ? {
           cycle: latestCase.cycle,

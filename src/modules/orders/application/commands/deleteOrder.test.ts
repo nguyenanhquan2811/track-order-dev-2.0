@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => {
   const tx = {
     order: {
       findUnique: vi.fn(),
+      count: vi.fn(),
       deleteMany: vi.fn(),
     },
+    orderComplaint: { count: vi.fn() },
     orderStatusLog: {
       create: vi.fn(),
     },
@@ -100,6 +102,8 @@ describe("hard delete order command", () => {
       mocks.sequence.push("detach-notification-log");
       return { count: 1 };
     });
+    mocks.tx.order.count.mockResolvedValue(0);
+    mocks.tx.orderComplaint.count.mockResolvedValue(0);
     mocks.tx.paymentAllocation.count.mockResolvedValue(0);
     mocks.tx.paymentEvidenceSubmission.count.mockResolvedValue(0);
     mocks.tx.paymentReviewCase.count.mockResolvedValue(0);

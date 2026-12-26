@@ -64,6 +64,47 @@ enum TypeNotification {
   UPDATE_PAYMENT_STATUS
   DELETE_ORDER
   PAYMENT_ACTIVITY
+  COMPLAINT_ACTIVITY
+}
+
+enum OrderComplaintStatus {
+  CREATED
+  INVESTIGATING
+  INFORMED
+  PROCESSING
+  RESOLVED
+  CANCELLED
+}
+
+enum OrderComplaintVerdict {
+  INVALID
+  VALID
+}
+
+enum OrderComplaintIssueType {
+  QUANTITY
+  QUALITY
+}
+
+enum OrderComplaintResolution {
+  INVALID_NO_ACTION
+  NO_COMPENSATION
+  COMPENSATE
+  EXCHANGE
+  NO_EXCHANGE
+}
+
+enum OrderComplaintLogAction {
+  CREATED
+  CONTENT_UPDATED
+  PHOTO_ADDED
+  PHOTO_REMOVED
+  STATUS_CHANGED
+  DECISION_RECORDED
+  RETURNED_TO_INVESTIGATING
+  CHILD_ORDER_CREATED
+  AUTO_RESOLVED_BY_DELIVERY
+  CANCELLED
 }
 
 enum PushDeliveryStatus {
@@ -265,6 +306,10 @@ model User {
   paymentAllocationsReleased PaymentAllocation[]          @relation("PaymentAllocationReleasedBy")
   paymentReviewCasesResolved PaymentReviewCase[]          @relation("PaymentReviewResolvedBy")
   paymentAuditEvents         PaymentAuditEvent[]          @relation("PaymentAuditActor")
+  complaintsCreated          OrderComplaint[]             @relation("ComplaintCreatedBy")
+  complaintsCancelled        OrderComplaint[]             @relation("ComplaintCancelledBy")
+  complaintLogs              OrderComplaintLog[]          @relation("ComplaintLogActor")
+  complaintPhotos            OrderComplaintPhoto[]        @relation("ComplaintPhotoUploadedBy")
   tablePreferences           UserTablePreference[]
 
   @@index([roleId])
@@ -369,8 +414,11 @@ model Order {
   version          Int           @default(0)
   deliveredAt      DateTime?
   totalAmount      BigInt?
+  parentOrderId    Int?
   createdBy        User          @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   deliveryPerson   User?         @relation("OrderDeliveryPerson", fields: [deliveryPersonId], references: [id], onDelete: SetNull)
+  parentOrder      Order?        @relation("OrderHierarchy", fields: [parentOrderId], references: [id], onDelete: Restrict)
+  childOrders      Order[]       @relation("OrderHierarchy")
 
   statusLogs         OrderStatusLog[]
   photos             DeliveryPhoto[]
@@ -381,8 +429,11 @@ model Order {
   paymentAuditEvents PaymentAuditEvent[]
   productionCases    OrderProductionCase[]
   epodSnapshot       DeliveryEpod?
+  complaints         OrderComplaint[]    @relation("OrderComplaints")
+  sourceComplaint    OrderComplaint?     @relation("ComplaintReplacementOrder")
 
   @@index([orderCode])
+  @@index([parentOrderId])
   @@index([orderStatus])
   @@index([paymentStatus])
   @@index([createdById])
@@ -1158,4 +1209,84 @@ model DeliveryEpod {
 
   @@index([actorId, capturedAt])
   @@map("delivery_epods")
+}
+
+// ==================================================================
+// -------------------------- COMPLAINTS ----------------------------
+// ==================================================================
+
+model OrderComplaint {
+  id                 Int                       @id @default(autoincrement())
+  orderId            Int
+  sequence           Int
+  code               String
+  status             OrderComplaintStatus      @default(CREATED)
+  verdict            OrderComplaintVerdict?
+  issueType          OrderComplaintIssueType?
+  resolution         OrderComplaintResolution?
+  note               String                    @db.Text
+  resolutionNote     String?                   @db.Text
+  cancellationReason String?                   @db.Text
+  cancelledById      Int?
+  cancelledAt        DateTime?
+  resolvedAt         DateTime?
+  closedAt           DateTime?
+  replacementOrderId Int?                      @unique
+  createdById        Int
+  version            Int                       @default(0)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  order            Order                 @relation("OrderComplaints", fields: [orderId], references: [id], onDelete: Restrict)
+  replacementOrder Order?                @relation("ComplaintReplacementOrder", fields: [replacementOrderId], references: [id], onDelete: Restrict)
+  createdBy        User                  @relation("ComplaintCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy      User?                 @relation("ComplaintCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  logs             OrderComplaintLog[]
+  photos           OrderComplaintPhoto[]
+
+  @@unique([orderId, sequence])
+  @@unique([orderId, code])
+  @@index([orderId, createdAt(sort: Desc)])
+  @@index([status, updatedAt(sort: Desc)])
+  @@index([createdById])
+  @@map("order_complaints")
+}
+
+model OrderComplaintLog {
+  id             Int                       @id @default(autoincrement())
+  complaintId    Int
+  action         OrderComplaintLogAction
+  fromStatus     OrderComplaintStatus?
+  toStatus       OrderComplaintStatus?
+  fromResolution OrderComplaintResolution?
+  toResolution   OrderComplaintResolution?
+  note           String?                   @db.Text
+  metadata       Json?
+  actorId        Int?
+  createdAt      DateTime                  @default(now())
+
+  complaint OrderComplaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  actor     User?          @relation("ComplaintLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([complaintId, createdAt(sort: Desc)])
+  @@index([actorId])
+  @@map("order_complaint_logs")
+}
+
+model OrderComplaintPhoto {
+  id            Int      @id @default(autoincrement())
+  complaintId   Int
+  filePath      String   @unique
+  fileSize      Int
+  thumbnailPath String?
+  thumbnailSize Int?
+  mimeType      String
+  uploadedById  Int?
+  createdAt     DateTime @default(now())
+
+  complaint  OrderComplaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  uploadedBy User?          @relation("ComplaintPhotoUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([complaintId])
+  @@map("order_complaint_photos")
 }

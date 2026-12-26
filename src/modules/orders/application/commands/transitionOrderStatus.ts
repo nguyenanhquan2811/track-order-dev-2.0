@@ -35,6 +35,7 @@ import {
   getMissingPreparedRequirements,
   PREPARED_REQUIREMENT_LABELS,
 } from "../../domain/preparedRequirements";
+import { syncComplaintAutoResolveOnChildDelivery } from "@/modules/complaints/application/commands/complaintCommands";
 
 const TransitionOrderStatusSchema = z.object({
   orderId: z.number().int().positive(),
@@ -106,6 +107,35 @@ async function validateEvidence(
   return null;
 }
 
+const TRANSITION_TX_OPTIONS = { maxWait: 5_000, timeout: 15_000 } as const;
+
+// Giải mã & nén ảnh chữ ký ePOD ngoài DB transaction để không giữ lock DB trong lúc chạy sharp.
+async function decodeAndCompressEpodSignature(signatureDataUrl: string): Promise<OrderOperationResult<Buffer>> {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(signatureDataUrl);
+  if (!match || match[1].length > 350000) return orderResult.failure(orderErrors.invalidUpload());
+  const raw = Buffer.from(match[1], "base64");
+  if (raw.length < 100 || raw.length > 262144) return orderResult.failure(orderErrors.invalidUpload());
+  try {
+    const sharp = (await import("sharp")).default;
+    const image = sharp(raw, { limitInputPixels: 1_000_000, animated: false });
+    const metadata = await image.metadata();
+    if (metadata.format !== "png" || !metadata.width || !metadata.height || metadata.width > 1600 || metadata.height > 1200) {
+      return orderResult.failure(orderErrors.invalidUpload());
+    }
+    const decoded = await image.clone().flatten({ background: "white" }).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+    let inkPixels = 0;
+    for (let i = 0; i < decoded.data.length; i += decoded.info.channels) {
+      if (decoded.data[i] < 180 && decoded.data[i + 1] < 180 && decoded.data[i + 2] < 180) inkPixels++;
+    }
+    if (inkPixels < 8) return orderResult.failure(orderErrors.invalidUpload());
+    const compressed = await sharp(raw, { limitInputPixels: 1_000_000, animated: false }).png({ compressionLevel: 9, palette: true }).toBuffer();
+    if (compressed.length < 100 || compressed.length > 262144) return orderResult.failure(orderErrors.invalidUpload());
+    return orderResult.success(compressed);
+  } catch {
+    return orderResult.failure(orderErrors.invalidUpload());
+  }
+}
+
 // Xử lý chuyển trạng thái đơn hàng
 export async function transitionOrderStatusCommand(
   input: unknown,
@@ -122,6 +152,21 @@ export async function transitionOrderStatusCommand(
 
   try {
     const actor = await requireActor();
+    let prevalidatedEpodBytes: Buffer | null = null;
+    if (data.epod) {
+      if (data.toStatus !== OrderStatus.DELIVERED) {
+        return orderResult.failure(orderErrors.invalidStatusTransition());
+      }
+      // Chỉ giải mã khi delegate có sẵn (giữ nguyên hành vi fail-fast trong test thiếu delegate).
+      const hasEpodDelegate = typeof prisma.deliveryEpod?.create === "function";
+      if (hasEpodDelegate) {
+        stage = "validate-signature";
+        const signatureResult = await decodeAndCompressEpodSignature(data.epod.signatureDataUrl);
+        if (!signatureResult.success) return signatureResult;
+        prevalidatedEpodBytes = signatureResult.data;
+      }
+    }
+
     const committedResult = await prisma.$transaction(async (tx) => {
       const order = await lockOrderForMutation(tx, data.orderId);
       if (!order) return orderResult.failure(orderErrors.notFound());
@@ -159,6 +204,25 @@ export async function transitionOrderStatusCommand(
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
 
+      // Đơn con KN không được phép huỷ, mở lại hoặc chuyển sang Thiếu hàng (NO_STOCK) trực tiếp từ màn đơn hàng.
+      if (order.parentOrderId != null) {
+        if (data.toStatus === OrderStatus.CANCELLED) {
+          return orderResult.failure(
+            orderErrors.invalidStatusTransition("Không thể huỷ trực tiếp đơn bù/đổi (KN). Vui lòng huỷ từ phiếu khiếu nại tương ứng."),
+          );
+        }
+        if (order.orderStatus === OrderStatus.CANCELLED && data.toStatus === OrderStatus.CREATED) {
+          return orderResult.failure(
+            orderErrors.invalidStatusTransition("Không thể mở lại trực tiếp đơn bù/đổi (KN)."),
+          );
+        }
+        if (data.toStatus === OrderStatus.NO_STOCK) {
+          return orderResult.failure(
+            orderErrors.invalidStatusTransition("Đơn bù/đổi (KN) không áp dụng chuyển trạng thái Thiếu hàng."),
+          );
+        }
+      }
+
       // kiểm tra tài xế có được giao hàng không
       if (
         (data.toStatus === OrderStatus.DELIVERING || data.toStatus === OrderStatus.DELIVERED) &&
@@ -184,27 +248,12 @@ export async function transitionOrderStatusCommand(
           logger.error("Missing Prisma deliveryEpod delegate", { orderId: order.id });
           return orderResult.failure({ code: "ORDER_OPERATION_FAILED", message: "Máy chủ chưa sẵn sàng lưu chữ ký. Giữ màn hình này và báo quản trị viên." });
         }
-        const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(data.epod.signatureDataUrl);
-        if (!match || match[1].length > 350000) return orderResult.failure(orderErrors.invalidUpload());
-        const raw = Buffer.from(match[1], "base64");
-        if (raw.length < 100 || raw.length > 262144) return orderResult.failure(orderErrors.invalidUpload());
-        try {
-          const sharp = (await import("sharp")).default;
-          const image = sharp(raw, { limitInputPixels: 1_000_000, animated: false });
-          const metadata = await image.metadata();
-          if (metadata.format !== "png" || !metadata.width || !metadata.height || metadata.width > 1600 || metadata.height > 1200) {
-            return orderResult.failure(orderErrors.invalidUpload());
-          }
-          const decoded = await image.clone().flatten({ background: "white" }).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
-          let inkPixels = 0;
-          for (let i = 0; i < decoded.data.length; i += decoded.info.channels) {
-            if (decoded.data[i] < 180 && decoded.data[i + 1] < 180 && decoded.data[i + 2] < 180) inkPixels++;
-          }
-          if (inkPixels < 8) return orderResult.failure(orderErrors.invalidUpload());
-          epodBytes = await sharp(raw, { limitInputPixels: 1_000_000, animated: false }).png({ compressionLevel: 9, palette: true }).toBuffer();
-          if (epodBytes.length < 100 || epodBytes.length > 262144) return orderResult.failure(orderErrors.invalidUpload());
-        } catch {
-          return orderResult.failure(orderErrors.invalidUpload());
+        if (prevalidatedEpodBytes) {
+          epodBytes = prevalidatedEpodBytes;
+        } else {
+          const signatureResult = await decodeAndCompressEpodSignature(data.epod.signatureDataUrl);
+          if (!signatureResult.success) return signatureResult;
+          epodBytes = signatureResult.data;
         }
         const afterPhoto = await tx.deliveryPhoto.findFirst({ where: { orderId: order.id, photoType: PhotoType.AFTER_DELIVERY }, select: { id: true } });
         if (!afterPhoto) return orderResult.failure(orderErrors.invalidStatusTransition("Thiếu ảnh sau khi giao."));
@@ -348,6 +397,12 @@ export async function transitionOrderStatusCommand(
         data.toStatus === OrderStatus.CANCELLED && activeCase
           ? productionRecord(order, activeCase)
           : undefined;
+      const preloadedOrderSnapshot = {
+        orderCode: order.orderCode,
+        customerName: order.customerName,
+        deliveryAddress: order.deliveryAddress,
+        deliveryPersonName: order.deliveryPersonId === actor.id ? actor.name : null,
+      };
       const eventDrafts = deriveOrderNotificationEvents({
         order,
         input: { orderId: order.id, toStatus: data.toStatus, toPayment: nextPaymentStatus, note: data.note },
@@ -359,10 +414,50 @@ export async function transitionOrderStatusCommand(
         },
         actor: { id: actor.id, name: actor.name },
         logId: log.id,
-      }).map((draft) => (preCloseProductionRecord ? { ...draft, productionRecord: preCloseProductionRecord } : draft));
+      }).map((draft) => ({
+        ...draft,
+        ...(preCloseProductionRecord ? { productionRecord: preCloseProductionRecord } : {}),
+        ...(draft.orderId === order.id && (order.deliveryPersonId === null || order.deliveryPersonId === actor.id)
+          ? { orderSnapshot: preloadedOrderSnapshot }
+          : {}),
+      }));
+
+      // Nếu là đơn con KN giao thành công, tự động đóng phiếu khiếu nại liên kết trong cùng transaction.
+      let autoResolvedComplaint: { complaintId: number | null; rootOrderId: number | null; eventDrafts: typeof eventDrafts } = {
+        complaintId: null,
+        rootOrderId: null,
+        eventDrafts: [],
+      };
+      if (order.parentOrderId != null && data.toStatus === OrderStatus.DELIVERED && deliveredAt) {
+        const rootOrder = await tx.order.findUnique({
+          where: { id: order.parentOrderId },
+          select: { id: true, orderCode: true, createdById: true, customerName: true, deliveryAddress: true },
+        });
+        if (rootOrder) {
+          const synced = await syncComplaintAutoResolveOnChildDelivery(tx, {
+            childOrderId: order.id,
+            childOrderCode: order.orderCode,
+            rootOrderId: rootOrder.id,
+            rootOrderCode: rootOrder.orderCode,
+            rootCustomerName: rootOrder.customerName,
+            rootDeliveryAddress: rootOrder.deliveryAddress,
+            orderCreatorId: rootOrder.createdById,
+            deliveredAt,
+            actor: { id: actor.id, name: actor.name },
+          });
+          autoResolvedComplaint = {
+            complaintId: synced.complaintId,
+            rootOrderId: rootOrder.id,
+            eventDrafts: synced.eventDrafts,
+          };
+        }
+      }
 
       // chuẩn bị thông báo
-      const notificationBatch = await prepareOrderNotifications(tx, eventDrafts);
+      const notificationBatch = await prepareOrderNotifications(tx, [
+        ...eventDrafts,
+        ...autoResolvedComplaint.eventDrafts,
+      ]);
 
       // trả kết quả cho client
       return orderResult.success({
@@ -376,9 +471,13 @@ export async function transitionOrderStatusCommand(
           pushDeliveryIds: notificationBatch.pushDeliveryIds,
           version: order.version + 1,
         },
+        autoResolvedComplaint: {
+          complaintId: autoResolvedComplaint.complaintId,
+          rootOrderId: autoResolvedComplaint.rootOrderId,
+        },
         publicPaymentSignals,
       });
-    });
+    }, TRANSITION_TX_OPTIONS);
 
     // public mutation
     if (!committedResult.success) return committedResult;
@@ -392,6 +491,13 @@ export async function transitionOrderStatusCommand(
       revalidatePath("/tasks");
       revalidatePath(`/orders/${data.orderId}`);
       revalidatePath(`/orders/${data.orderId}/edit`);
+      if (committed.autoResolvedComplaint.rootOrderId && committed.autoResolvedComplaint.complaintId) {
+        revalidatePath("/complaints");
+        revalidatePath(`/orders/${committed.autoResolvedComplaint.rootOrderId}`);
+        revalidatePath(
+          `/orders/${committed.autoResolvedComplaint.rootOrderId}/complaints/${committed.autoResolvedComplaint.complaintId}`,
+        );
+      }
     } catch (error) {
       logger.error("Order status changed but post-commit publication failed", {
         actorId: actor.id,

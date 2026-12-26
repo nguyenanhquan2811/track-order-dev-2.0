@@ -15,14 +15,36 @@ const EMPTY_NOTIFICATION_BATCH: PreparedNotificationBatch = {
     pushDeliveryIds: [],
 };
 
+type NotificationRuleWithPermissions = {
+    eventCode: string;
+    enabled: boolean;
+    excludeActor: boolean;
+    permissionRequirements: {
+        permission: { code: string };
+    }[];
+};
+
+type CachedOrderSnapshot = {
+    orderCode: string;
+    customerName: string | null;
+    deliveryAddress: string | null;
+    deliveryPerson: { name: string } | null;
+} | null;
+
+interface PrepareBatchCache {
+    orders: Map<number, CachedOrderSnapshot>;
+    personNames: Map<number, string | null>;
+}
+
 /**
  * Lấy tên tài xế để snapshot notification không phụ thuộc vào quan hệ order sau này.
  */
 async function loadDeliveryPersonNames(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
+    cache: PrepareBatchCache,
 ): Promise<{ oldName: string | null; newName: string | null }> {
-    // 1. Gom ID hợp lệ và loại trùng trước khi query
+    // 1. Gom ID hợp lệ chưa có trong cache (và tận dụng actor.name khi khớp actor).
     const personIds = Array.from(new Set([
         event.oldDeliveryPersonId,
         event.newDeliveryPersonId,
@@ -32,19 +54,30 @@ async function loadDeliveryPersonNames(
         return { oldName: null, newName: null };
     }
 
-    // 2. Query tên và tạo map để đọc rõ old/new person
-    const people = await tx.user.findMany({
-        where: { id: { in: personIds } },
-        select: { id: true, name: true },
-    });
-    const namesById = new Map(people.map((person) => [person.id, person.name]));
+    for (const id of personIds) {
+        if (!cache.personNames.has(id) && event.actor.id === id && event.actor.name) {
+            cache.personNames.set(id, event.actor.name);
+        }
+    }
+
+    const missingIds = personIds.filter((id) => !cache.personNames.has(id));
+    if (missingIds.length > 0) {
+        const people = await tx.user.findMany({
+            where: { id: { in: missingIds } },
+            select: { id: true, name: true },
+        });
+        const fetched = new Map(people.map((person) => [person.id, person.name]));
+        for (const id of missingIds) {
+            cache.personNames.set(id, fetched.get(id) ?? null);
+        }
+    }
 
     return {
         oldName: event.oldDeliveryPersonId
-            ? namesById.get(event.oldDeliveryPersonId) ?? null
+            ? cache.personNames.get(event.oldDeliveryPersonId) ?? null
             : null,
         newName: event.newDeliveryPersonId
-            ? namesById.get(event.newDeliveryPersonId) ?? null
+            ? cache.personNames.get(event.newDeliveryPersonId) ?? null
             : null,
     };
 }
@@ -55,6 +88,7 @@ async function loadDeliveryPersonNames(
 async function buildNotificationSnapshot(
     tx: Prisma.TransactionClient,
     event: NotificationEventDraft,
+    cache: PrepareBatchCache,
 ): Promise<NotificationEventSnapshot> {
     if (event.eventCode === NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK) {
         return {
@@ -67,10 +101,22 @@ async function buildNotificationSnapshot(
             newDeliveryPersonName: null,
         };
     }
-    // 1. Chụp dữ liệu nghiệp vụ ngay trong transaction để notification xóa đơn vẫn tự đủ.
-    const [deliveryPersonNames, order, log] = await Promise.all([
-        loadDeliveryPersonNames(tx, event),
-        tx.order.findUnique({
+
+    const resolveOrder = async (): Promise<CachedOrderSnapshot> => {
+        if (event.orderSnapshot) {
+            return {
+                orderCode: event.orderSnapshot.orderCode,
+                customerName: event.orderSnapshot.customerName,
+                deliveryAddress: event.orderSnapshot.deliveryAddress,
+                deliveryPerson: event.orderSnapshot.deliveryPersonName
+                    ? { name: event.orderSnapshot.deliveryPersonName }
+                    : null,
+            };
+        }
+        if (cache.orders.has(event.orderId)) {
+            return cache.orders.get(event.orderId) ?? null;
+        }
+        const fetched = await tx.order.findUnique({
             where: { id: event.orderId },
             select: {
                 orderCode: true,
@@ -78,7 +124,15 @@ async function buildNotificationSnapshot(
                 deliveryAddress: true,
                 deliveryPerson: { select: { name: true } },
             },
-        }),
+        });
+        cache.orders.set(event.orderId, fetched);
+        return fetched;
+    };
+
+    // 1. Chụp dữ liệu nghiệp vụ ngay trong transaction để notification xóa đơn vẫn tự đủ.
+    const [deliveryPersonNames, order, log] = await Promise.all([
+        loadDeliveryPersonNames(tx, event, cache),
+        resolveOrder(),
         event.logId
             ? tx.orderStatusLog.findUnique({
                 where: { id: event.logId },
@@ -108,7 +162,7 @@ async function buildNotificationSnapshot(
         actorType: event.actor.type ?? "USER",
         fromStatus: log?.fromStatus ?? null,
         fromPayment: log?.fromPayment ?? null,
-        changeNote: log?.note ?? null,
+        changeNote: event.changeNote ?? log?.note ?? null,
         oldDeliveryAddress: log?.oldDeliveryAddress ?? null,
         newDeliveryAddress: log?.newDeliveryAddress ?? null,
         oldVehicleInfo: log?.oldVehicleInfo ?? null,
@@ -119,6 +173,13 @@ async function buildNotificationSnapshot(
         toPayment: event.toPayment,
         oldDeliveryPersonName: deliveryPersonNames.oldName,
         newDeliveryPersonName: deliveryPersonNames.newName,
+        ...(event.complaintId != null ? { complaintId: event.complaintId } : {}),
+        ...(event.complaintCode != null ? { complaintCode: event.complaintCode } : {}),
+        ...(event.rootOrderId != null ? { rootOrderId: event.rootOrderId } : {}),
+        ...(event.rootOrderCode != null ? { rootOrderCode: event.rootOrderCode } : {}),
+        ...(event.complaintStatus != null ? { complaintStatus: event.complaintStatus } : {}),
+        ...(event.complaintResolution != null ? { complaintResolution: event.complaintResolution } : {}),
+        ...(event.cancellationReason != null ? { cancellationReason: event.cancellationReason } : {}),
     };
 }
 
@@ -129,28 +190,16 @@ async function buildNotificationSnapshot(
 async function prepareSingleNotificationEvent(
     tx: Prisma.TransactionClient,
     eventDraft: OrderNotificationDraft,
+    rule: NotificationRuleWithPermissions | null,
+    cache: PrepareBatchCache,
 ): Promise<PreparedNotificationBatch> {
-    // 1. Đọc policy duy nhất của event cùng danh sách permission OR được phép nhận.
-    const rule = await tx.notificationRule.findUnique({
-        where: { eventCode: eventDraft.eventCode },
-        include: {
-            permissionRequirements: {
-                select: {
-                    permission: {
-                        select: { code: true },
-                    },
-                },
-            },
-        },
-    });
-
-    // 2. Resolve người nhận từ policy đang bật, permission role và preference cá nhân.
+    // 1. Resolve người nhận từ policy đang bật, permission role và preference cá nhân.
     const resolvedRecipients = rule?.enabled
         ? await resolveNotificationRecipients(tx, eventDraft, rule)
         : [];
 
-    // 3. Tạo snapshot trước khi order hoặc user relation có thể thay đổi
-    const snapshot = await buildNotificationSnapshot(tx, eventDraft);
+    // 2. Tạo snapshot trước khi order hoặc user relation có thể thay đổi
+    const snapshot = await buildNotificationSnapshot(tx, eventDraft, cache);
 
     // 4. Lưu domain event ngay cả khi chưa có recipient để giữ audit của pipeline
     const notificationEvent = await tx.notificationEvent.create({
@@ -266,12 +315,43 @@ export async function prepareOrderNotifications(
     tx: Prisma.TransactionClient,
     eventDrafts: readonly OrderNotificationDraft[],
 ): Promise<PreparedNotificationBatch> {
+    if (eventDrafts.length === 0) {
+        return EMPTY_NOTIFICATION_BATCH;
+    }
+
+    // 1. Đọc toàn bộ notification rule trong 1 query duy nhất thay vì N findUnique.
+    const uniqueEventCodes = Array.from(new Set(eventDrafts.map((draft) => draft.eventCode)));
+    const rules = await tx.notificationRule.findMany({
+        where: { eventCode: { in: uniqueEventCodes } },
+        include: {
+            permissionRequirements: {
+                select: {
+                    permission: {
+                        select: { code: true },
+                    },
+                },
+            },
+        },
+    });
+    const rulesByEventCode = new Map<string, NotificationRuleWithPermissions>(
+        rules.map((rule) => [rule.eventCode, rule]),
+    );
+    const cache: PrepareBatchCache = {
+        orders: new Map(),
+        personNames: new Map(),
+    };
+
     const preparedRecipients: PreparedNotificationRecipient[] = [];
     const pushDeliveryIds: number[] = [];
 
-    // 1. Xử lý từng event và gom tất cả personal delivery đã persist
+    // 2. Xử lý từng event và gom tất cả personal delivery đã persist
     for (const eventDraft of eventDrafts) {
-        const eventBatch = await prepareSingleNotificationEvent(tx, eventDraft);
+        const eventBatch = await prepareSingleNotificationEvent(
+            tx,
+            eventDraft,
+            rulesByEventCode.get(eventDraft.eventCode) ?? null,
+            cache,
+        );
         preparedRecipients.push(...eventBatch.recipients);
         pushDeliveryIds.push(...eventBatch.pushDeliveryIds);
     }

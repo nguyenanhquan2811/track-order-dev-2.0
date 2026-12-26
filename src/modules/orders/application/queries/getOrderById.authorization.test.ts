@@ -176,4 +176,27 @@ describe("scoped order detail before and after claiming", () => {
     ).resolves.toMatchObject({ success: false });
     expect(mocks.sign).not.toHaveBeenCalled();
   });
+
+  it("withholds internal/other-driver complaints from delivery drivers viewing a root order", async () => {
+    const driverWithComplaintView: Actor = {
+      ...driver,
+      permissions: [...driver.permissions, P.ORDER.VIEW_DETAIL, P.COMPLAINT.VIEW],
+    };
+    mocks.findFirst.mockResolvedValue({
+      ...order,
+      orderStatus: OrderStatus.DELIVERED,
+      deliveryPersonId: driver.id,
+      complaints: [
+        { id: 1, code: "KN1", replacementOrder: null },
+        { id: 2, code: "KN2", replacementOrder: { id: 90, orderCode: "BH-42-KN2", orderStatus: OrderStatus.DELIVERING, deliveryPersonId: 99 } },
+        { id: 3, code: "KN3", replacementOrder: { id: 91, orderCode: "BH-42-KN3", orderStatus: OrderStatus.DELIVERING, deliveryPersonId: driver.id } },
+      ],
+    });
+    const res = await getOrderByIdScoped(driverWithComplaintView, 42);
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data.complaints.map((c: { code: string }) => c.code)).toEqual(["KN3"]);
+      expect(res.data.hasAnyComplaintHistory).toBe(true);
+    }
+  });
 });

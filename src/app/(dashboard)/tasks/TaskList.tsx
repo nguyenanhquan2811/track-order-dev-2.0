@@ -166,6 +166,23 @@ const TaskRow = React.memo(function TaskRow({
         onClick={onOpenTask}
       >
         {item.orderCode}
+        {item.complaintBadge && (
+          <span
+            style={{
+              marginLeft: 6,
+              padding: "1px 6px",
+              borderRadius: 999,
+              background: "#fef3c7",
+              color: "#92400e",
+              border: "1px solid #fde68a",
+              fontSize: "0.7rem",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {item.complaintBadge.resolution === "COMPENSATE" ? "Bù" : "Đổi"} · {item.complaintBadge.code}
+          </span>
+        )}
       </a>
       {group === "done" ? (
         <time className={`${styles.badge} ${styles.done}`} dateTime={item.performedAt}>

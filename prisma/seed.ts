@@ -83,6 +83,14 @@ const PERMISSIONS = [
   { code: "production:start_pulling", description: "Xác nhận đã đặt NCC và chuyển đang kéo", group: "production" },
   { code: "production:upload_receipt", description: "Tải ảnh chụp xác nhận nhập kho", group: "production" },
   { code: "production:confirm_warehouse_receipt", description: "Xác nhận nhập kho (Đã có hàng)", group: "production" },
+
+  // Complaint
+  { code: "complaint:view", description: "Xem danh sách và chi tiết phiếu khiếu nại", group: "complaint" },
+  { code: "complaint:create", description: "Tạo phiếu khiếu nại trên đơn đã giao", group: "complaint" },
+  { code: "complaint:update", description: "Cập nhật ghi chú và ảnh phiếu khiếu nại", group: "complaint" },
+  { code: "complaint:review", description: "Tiếp nhận kiểm tra và chốt hướng xử lý khiếu nại", group: "complaint" },
+  { code: "complaint:close", description: "Xác nhận đã xử lý hoặc chuyển lại kiểm tra", group: "complaint" },
+  { code: "complaint:cancel", description: "Huỷ phiếu khiếu nại khi chưa đóng", group: "complaint" },
 ] as const;
 
 const ROLES = [
@@ -137,6 +145,11 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order_status_history:view",
     "production:view",
     "production:create_cut_order",
+    "complaint:view",
+    "complaint:create",
+    "complaint:update",
+    "complaint:close",
+    "complaint:cancel",
   ],
   coordinator: [
     "order:view",
@@ -151,6 +164,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "production:mark_no_stock",
     "production:start_cutting",
     "production:finish_cutting",
+    "complaint:view",
   ],
   delivery: [
     "order:view",
@@ -158,6 +172,7 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "order:update:status",
     "order:update:delivery",
     "order_status_history:view",
+    "complaint:view",
   ],
   accountant: [
     "order:view:entire",
@@ -187,6 +202,9 @@ const ROLE_PERMISSIONS: Record<(typeof ROLES)[number]["slug"], string[]> = {
     "production:dashboard:view",
     "production:upload_receipt",
     "production:confirm_warehouse_receipt",
+    "complaint:view",
+    "complaint:review",
+    "complaint:cancel",
   ],
 };
 

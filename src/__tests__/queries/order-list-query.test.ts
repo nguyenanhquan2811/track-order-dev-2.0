@@ -101,9 +101,10 @@ describe("order list WHERE composition", () => {
     expect(filters(buildOrderListWhere(actor(), { taskStatus: "action_needed" })))
       .toContainEqual({ orderStatus: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] } });
     expect(filters(buildOrderListWhere(actor(), { taskStatus: "paid" })))
-      .toContainEqual({ paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CASH] } });
+      .toContainEqual({ parentOrderId: null, paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CASH] } });
     expect(filters(buildOrderListWhere(actor(), { taskStatus: "unpaid" })))
       .toContainEqual({
+        parentOrderId: null,
         paymentStatus: {
           in: [PaymentStatus.NOT_CONFIRMED, PaymentStatus.PAY_LATER, PaymentStatus.DEBT, PaymentStatus.AWAIT_APPROVAL],
         },

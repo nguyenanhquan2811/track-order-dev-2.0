@@ -58,6 +58,11 @@ export async function updateBasicInfoCommand(input: unknown) {
       : data.totalAmount === null
         ? null
         : parseVndAmount(data.totalAmount);
+    if (order.parentOrderId != null && requestedTotalAmount !== undefined && requestedTotalAmount !== null) {
+      return orderResult.failure(
+        orderErrors.invalidInput("Đơn bù/đổi (KN) không phát sinh giá trị thanh toán."),
+      );
+    }
     const amountChanged = requestedTotalAmount !== undefined && requestedTotalAmount !== order.totalAmount;
 
     const changed =

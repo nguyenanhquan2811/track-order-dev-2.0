@@ -87,6 +87,8 @@ export type OrderDetailContextResult =
       canViewPaymentOperations: boolean;
       paymentOperations: Awaited<ReturnType<typeof getPaymentOperations>> | null;
       paymentLoadError: boolean;
+      canCreateComplaint: boolean;
+      canViewComplaints: boolean;
       shippers: ShipperOption[];
       vehicleOptions: VehicleOption[];
       tasks: OrderActionTask[];
@@ -117,6 +119,7 @@ export async function loadOrderDetailContext(
   }
 
   const order = orderResult.data;
+  const isComplaintChild = order.parentOrderId != null;
   const orderContext = { createdById: order.createdById, deliveryPersonId: order.deliveryPersonId };
   const legacyDetailAccess = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DETAIL_VIEW, orderContext).allowed;
   const deliveryReadOnly = !legacyDetailAccess && order.deliveryPersonId !== actor.id;
@@ -126,19 +129,30 @@ export async function loadOrderDetailContext(
   const canUnclaimDelivery = !deliveryReadOnly && order.deliveryPersonId === actor.id &&
     order.orderStatus !== OrderStatus.DELIVERING && order.orderStatus !== OrderStatus.DELIVERED && order.orderStatus !== OrderStatus.CANCELLED &&
     authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELIVERY_UNCLAIM, { ...orderContext, targetDeliveryPersonId: null }).allowed;
-  const canDeleteOrder = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELETE, orderContext).allowed;
+  const canDeleteOrder = !deliveryReadOnly && !isComplaintChild && !order.hasAnyComplaintHistory && (order.complaints?.length ?? 0) === 0 && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.DELETE, orderContext).allowed;
   const canEditBasic = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.BASIC_INFO_UPDATE, orderContext).allowed;
   const canManageTracking = !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, orderContext).allowed;
   const isAssignedDriver = order.deliveryPersonId === actor.id;
 
   const { capabilities: productionCapabilities, detail: productionDetail, canMarkNoStock } = await loadOrderProduction(
     order.id,
-    order.orderStatus === OrderStatus.CREATED,
+    !isComplaintChild && order.orderStatus === OrderStatus.CREATED,
   );
   const productionAllowedActions = productionDetail?.allowedActions ?? [];
   const hasProductionAction = canMarkNoStock || productionAllowedActions.length > 0;
 
   const allowedTransitions = deliveryReadOnly ? [] : getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
+    // Chặn huỷ, reopen và thiếu hàng (NO_STOCK) trực tiếp trên đơn con KN — bắt thao tác qua phiếu khiếu nại.
+    if (
+      isComplaintChild &&
+      (
+        toStatus === OrderStatus.CANCELLED ||
+        toStatus === OrderStatus.NO_STOCK ||
+        (order.orderStatus === OrderStatus.CANCELLED && toStatus === OrderStatus.CREATED)
+      )
+    ) {
+      return false;
+    }
     if (
       !isTransitionAllowedByProduction({
         orderStatus: order.orderStatus,
@@ -177,7 +191,7 @@ export async function loadOrderDetailContext(
     : resolveDeliveryPhotoUploadCapabilities(actor, order, allowedTransitions);
 
   const paymentContext = { createdById: order.createdById, deliveryPersonId: order.deliveryPersonId };
-  const canViewPaymentOperations = !deliveryReadOnly && [
+  const canViewPaymentOperations = !deliveryReadOnly && !isComplaintChild && [
     BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW,
     BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE,
     BUSINESS_ACTIONS.PAYMENT.TRANSACTION_RECONCILE,
@@ -185,12 +199,13 @@ export async function loadOrderDetailContext(
   ].some((action) => authorizeBusinessAction(actor, action, paymentContext).allowed);
 
   const paymentCapabilities = {
-    canView: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW, paymentContext).allowed,
-    canUpdate: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.STATUS_UPDATE, paymentContext).allowed,
-    canApprove: !deliveryReadOnly && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, paymentContext).allowed,
+    canView: !deliveryReadOnly && !isComplaintChild && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.OPERATIONS_VIEW, paymentContext).allowed,
+    canUpdate: !deliveryReadOnly && !isComplaintChild && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.STATUS_UPDATE, paymentContext).allowed,
+    canApprove: !deliveryReadOnly && !isComplaintChild && authorizeBusinessAction(actor, BUSINESS_ACTIONS.PAYMENT.APPROVAL_DECIDE, paymentContext).allowed,
   };
   const showPaymentPanel =
-    paymentCapabilities.canView || paymentCapabilities.canUpdate || paymentCapabilities.canApprove;
+    !isComplaintChild &&
+    (paymentCapabilities.canView || paymentCapabilities.canUpdate || paymentCapabilities.canApprove);
 
   const paymentEvidenceCount = order.photos.filter(
     (photo) => photo.photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT,
@@ -322,6 +337,11 @@ export async function loadOrderDetailContext(
     paymentActionPending,
   });
 
+  const canCreateComplaint = !deliveryReadOnly && !isComplaintChild &&
+    order.orderStatus === OrderStatus.DELIVERED &&
+    authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.CREATE, orderContext).allowed;
+  const canViewComplaints = authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.LIST_VIEW, undefined).allowed;
+
   return {
     found: true,
     access: "full",
@@ -348,6 +368,8 @@ export async function loadOrderDetailContext(
     canViewPaymentOperations,
     paymentOperations,
     paymentLoadError,
+    canCreateComplaint,
+    canViewComplaints,
     shippers,
     vehicleOptions,
     tasks,

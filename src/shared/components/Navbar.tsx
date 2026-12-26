@@ -26,6 +26,7 @@ interface NavItem {
 const primaryNavItems: NavItem[] = [
     { href: "/", label: "Dashboard" },
     { href: "/orders", label: "Danh sách đơn hàng" },
+    { href: "/complaints", label: "Khiếu nại" },
     // { href: "/orders?taskStatus=action_needed", label: "Đơn cần cập nhật" },
     // { href: "/orders?taskStatus=action_needed&ownByMe=own", label: "Đơn chưa Hoàn Thành" },
     { href: "/generateLinkTracking", label: "Tạo link tra cứu đơn hàng" },
@@ -56,10 +57,12 @@ const settingsNavItems: NavItem[] = [
 export function Navbar(
     {
         session,
-        allowedHrefs
+        allowedHrefs,
+        pendingComplaintCount = 0,
     }: {
         session: Session | null;
-        allowedHrefs: readonly string[]
+        allowedHrefs: readonly string[];
+        pendingComplaintCount?: number;
     }
 ) {
     const pathname = usePathname();
@@ -220,7 +223,24 @@ export function Navbar(
                 }}
                 prefetch={false}
             >
-                {item.label}
+                <span>{item.label}</span>
+                {item.href === "/complaints" && pendingComplaintCount > 0 && (
+                    <span
+                        aria-label={`${pendingComplaintCount} phiếu khiếu nại cần xử lý`}
+                        style={{
+                            marginLeft: 6,
+                            padding: "1px 6px",
+                            borderRadius: 999,
+                            background: "#dc2626",
+                            color: "#fff",
+                            fontSize: "0.72rem",
+                            fontWeight: 700,
+                            lineHeight: 1.4,
+                        }}
+                    >
+                        {pendingComplaintCount}
+                    </span>
+                )}
             </Link>
         );
     };

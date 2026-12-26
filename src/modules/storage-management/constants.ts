@@ -19,6 +19,39 @@ export function cleanupCutoffs(now: Date) {
   };
 }
 
+/**
+ * Điều kiện chọn đơn gốc đủ hạn dọn 30 ngày:
+ * - Không chọn rời đơn con KN (`parentOrderId: null`); đơn con sẽ được dọn cùng cụm đơn gốc.
+ * - Không dọn nếu còn phiếu khiếu nại chưa đóng (`RESOLVED`/`CANCELLED`) hoặc phiếu vừa cập nhật chưa quá hạn lưu trữ.
+ * - Không dọn nếu còn đơn con KN chưa kết thúc (`DELIVERED`/`CANCELLED`) hoặc vừa phát sinh/cập nhật chưa quá hạn lưu trữ.
+ */
+export function eligibleRootOrderClusterWhere(cutoffs: { cancelled: Date; other: Date }) {
+  return {
+    parentOrderId: null,
+    complaints: {
+      none: {
+        OR: [
+          { status: { notIn: ["RESOLVED", "CANCELLED"] as ("RESOLVED" | "CANCELLED")[] } },
+          { updatedAt: { gt: cutoffs.other } },
+        ],
+      },
+    },
+    childOrders: {
+      none: {
+        OR: [
+          { orderStatus: { notIn: ["DELIVERED", "CANCELLED"] as OrderStatus[] } },
+          { createdAt: { gt: cutoffs.other } },
+          { updatedAt: { gt: cutoffs.other } },
+        ],
+      },
+    },
+    OR: [
+      { orderStatus: "CANCELLED" as OrderStatus, createdAt: { lte: cutoffs.cancelled } },
+      { orderStatus: { not: "CANCELLED" as OrderStatus }, createdAt: { lte: cutoffs.other } },
+    ],
+  };
+}
+
 export function isOrderCleanupEligible(
   order: { orderStatus: OrderStatus; createdAt: Date },
   now: Date,

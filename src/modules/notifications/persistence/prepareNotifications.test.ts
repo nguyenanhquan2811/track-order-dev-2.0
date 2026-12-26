@@ -25,11 +25,12 @@ const event: NotificationEventDraft = {
 function createTransaction(subscriptions: { id: number; userId: number }[]) {
     return {
         notificationRule: {
-            findUnique: vi.fn().mockResolvedValue({
+            findMany: vi.fn().mockResolvedValue([{
+                eventCode: NOTIFICATION_EVENT_CODES.ORDER_DELIVERY_INFO_UPDATED,
                 enabled: true,
                 excludeActor: true,
                 permissionRequirements: [{ permission: { code: PERMISSIONS.ORDER.VIEW_DETAIL } }],
-            }),
+            }]),
         },
         user: {
             findMany: vi.fn().mockResolvedValue([{
@@ -91,6 +92,12 @@ function createTransaction(subscriptions: { id: number; userId: number }[]) {
 describe("prepareOrderNotifications push outbox", () => {
     it("persist one cut event with full snapshot, inbox row and push opening /orders/[id]", async () => {
         const tx = createTransaction([{ id: 301, userId: 32 }, { id: 302, userId: 32 }]);
+        tx.notificationRule.findMany.mockResolvedValue([{
+            eventCode: NOTIFICATION_EVENT_CODES.ORDER_PRODUCTION_CUT_ORDER_CREATED,
+            enabled: true,
+            excludeActor: true,
+            permissionRequirements: [{ permission: { code: PERMISSIONS.PRODUCTION.START_PULLING } }],
+        }]);
         const P = PERMISSIONS.PRODUCTION;
         const broad = [PERMISSIONS.ORDER.CREATE, PERMISSIONS.ORDER.VIEW_ENTIRE, PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.ORDER.UPDATE_INFOR];
         const candidate = (id: number, slug: string, codes: string[]) => ({
@@ -128,7 +135,12 @@ describe("prepareOrderNotifications push outbox", () => {
 
     it("honors a disabled hard-audience rule without suppressing the stored event", async () => {
         const tx = createTransaction([]);
-        tx.notificationRule.findUnique.mockResolvedValue({ enabled: false });
+        tx.notificationRule.findMany.mockResolvedValue([{
+            eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK,
+            enabled: false,
+            excludeActor: true,
+            permissionRequirements: [],
+        }]);
         const result = await prepareOrderNotifications(tx as unknown as Prisma.TransactionClient, [{
             ...event, eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_NO_STOCK, toStatus: "NO_STOCK",
         }]);
@@ -140,13 +152,14 @@ describe("prepareOrderNotifications push outbox", () => {
 
     it("persist inbox cho delivery khi order.created chưa có người giao", async () => {
         const tx = createTransaction([]);
-        tx.notificationRule.findUnique.mockResolvedValue({
+        tx.notificationRule.findMany.mockResolvedValue([{
+            eventCode: NOTIFICATION_EVENT_CODES.ORDER_CREATED,
             enabled: true,
             excludeActor: true,
             permissionRequirements: [
                 { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
             ],
-        });
+        }]);
         tx.user.findMany.mockResolvedValue([{
             id: 20,
             isActive: true,
@@ -181,13 +194,14 @@ describe("prepareOrderNotifications push outbox", () => {
 
     it("persist inbox cho delivery khi đơn chưa gán được mở lại từ CANCELLED", async () => {
         const tx = createTransaction([]);
-        tx.notificationRule.findUnique.mockResolvedValue({
+        tx.notificationRule.findMany.mockResolvedValue([{
+            eventCode: NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
             enabled: true,
             excludeActor: true,
             permissionRequirements: [
                 { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
             ],
-        });
+        }]);
         tx.user.findMany.mockResolvedValue([{
             id: 20,
             isActive: true,
@@ -276,6 +290,36 @@ describe("prepareOrderNotifications push outbox", () => {
 
         expect(result.recipients).toHaveLength(2);
         expect(result.pushDeliveryIds).toEqual([500]);
+        expect(tx.notificationRule.findMany).toHaveBeenCalledTimes(1);
+        expect(tx.order.findUnique).toHaveBeenCalledTimes(1);
         expect(tx.pushDelivery.createManyAndReturn).toHaveBeenCalledTimes(2);
+    });
+
+    it("tái dùng orderSnapshot và bỏ qua tx.order.findUnique khi caller truyền sẵn", async () => {
+        const tx = createTransaction([]);
+        const result = await prepareOrderNotifications(tx as unknown as Prisma.TransactionClient, [{
+            ...event,
+            logId: null,
+            orderSnapshot: {
+                orderCode: "BH00010",
+                customerName: "Khách preloaded",
+                deliveryAddress: "99 Đường B",
+                deliveryPersonName: "Tài xế X",
+            },
+        }]);
+
+        expect(result.recipients).toHaveLength(1);
+        expect(tx.order.findUnique).not.toHaveBeenCalled();
+        expect(tx.orderStatusLog.findUnique).not.toHaveBeenCalled();
+        expect(tx.notificationEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+            data: expect.objectContaining({
+                snapshot: expect.objectContaining({
+                    orderCode: "BH00010",
+                    customerName: "Khách preloaded",
+                    deliveryAddress: "99 Đường B",
+                    currentDeliveryPersonName: "Tài xế X",
+                }),
+            }),
+        }));
     });
 });

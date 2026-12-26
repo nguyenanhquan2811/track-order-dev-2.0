@@ -71,6 +71,17 @@ export async function MyWork({ params, dates }: { params: DashboardSearchParams;
             scroll={false} prefetch={false}>{content}</Link>;
       })}
     </nav>
+    {(data.pendingComplaintCount ?? 0) > 0 && (
+      <div className={styles.notice} role="status">
+        <CircleAlert size={18} aria-hidden="true" />
+        <span>
+          Có <strong>{data.pendingComplaintCount}</strong> phiếu khiếu nại cần bạn xử lý.{" "}
+          <Link href="/complaints?mine=1" prefetch={false}>
+            Mở khiếu nại
+          </Link>
+        </span>
+      </div>
+    )}
     <section className={styles.card} data-work-group={group} aria-label={GROUP_LABELS[group]}>
       <form key={`form:${hrefFor(firstPage)}`} action="/#tasks-title" className={styles.tools} role="search" aria-label="Tìm và lọc công việc">
         <input type="hidden" name="work" value="1" />

@@ -33,6 +33,8 @@ function formatPreparedNotification(
       typeNotification: recipient.typeNotification,
       orderId: snapshot.orderId,
       orderCode: snapshot.orderCode,
+      complaintId: snapshot.complaintId,
+      rootOrderId: snapshot.rootOrderId,
     }),
     toStatus: snapshot.toStatus,
     toPayment: snapshot.toPayment,

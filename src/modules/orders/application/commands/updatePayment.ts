@@ -38,6 +38,12 @@ export async function updatePaymentCommand(input: unknown) {
     const committedResult = await prisma.$transaction(async (tx) => {
     const order = await lockOrderForMutation(tx, data.orderId);
     if (!order) return orderResult.failure(orderErrors.notFound());
+    if (order.parentOrderId != null) {
+      return orderResult.failure({
+        code: "INVALID_PAYMENT_TRANSITION",
+        message: "Đơn bù/đổi (KN) không áp dụng cập nhật thanh toán.",
+      });
+    }
 
     const businessAction = classifyPaymentTransition(order.paymentStatus, data.toPayment);
     const authorization = authorizeBusinessAction(actor, businessAction, order);

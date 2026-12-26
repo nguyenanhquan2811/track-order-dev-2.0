@@ -37,6 +37,7 @@ export interface OrderFilterParams {
     paymentStatus?: PaymentStatus; // Lọc theo trạng thái thanh toán
     orderType?: OrderType;   // Lọc theo loại đơn hàng (Bình thường / Gấp)
     orderDelivery?: OrderDelivery; // Lọc theo hình thức giao hàng (Giao hàng / Tự lấy)
+    orderKind?: "all" | "standard" | "complaint"; // Lọc đơn gốc / đơn bù đổi (KN)
     supplierId?: string;    // ID NCC hoặc "none" (đơn SX chưa gán NCC)
     deliveryPersonId?: string; // ID người giao hoặc "unassigned"
     createdById?: string;   // ID người tạo đơn

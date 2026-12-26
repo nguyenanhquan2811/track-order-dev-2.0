@@ -110,6 +110,22 @@ function buildPresentationLabel(
             return "Người giao thay đổi";
         case NOTIFICATION_EVENT_CODES.ORDER_DELETED:
             return "Đơn hàng đã xóa";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_CREATED:
+            return snapshot.complaintCode ? `Khiếu nại mới · ${snapshot.complaintCode}` : "Khiếu nại mới";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_UPDATED:
+            return snapshot.complaintCode ? `Cập nhật ${snapshot.complaintCode}` : "Cập nhật khiếu nại";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_INVESTIGATING:
+            return snapshot.complaintCode ? `Đang kiểm tra · ${snapshot.complaintCode}` : "Đang kiểm tra khiếu nại";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_INFORMED:
+            return snapshot.complaintCode ? `Đã thông tin · ${snapshot.complaintCode}` : "Đã thông tin khiếu nại";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_RETURNED_TO_REVIEW:
+            return snapshot.complaintCode ? `Kiểm tra lại · ${snapshot.complaintCode}` : "Kiểm tra lại khiếu nại";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING:
+            return snapshot.complaintCode ? `Giao bù/đổi · ${snapshot.complaintCode}` : "Đơn bù/đổi (KN)";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_RESOLVED:
+            return snapshot.complaintCode ? `Đã xử lý · ${snapshot.complaintCode}` : "Khiếu nại đã xử lý";
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_CANCELLED:
+            return snapshot.complaintCode ? `Đã huỷ · ${snapshot.complaintCode}` : "Khiếu nại đã huỷ";
         default:
             return fallback;
     }
@@ -250,6 +266,38 @@ function buildRichDescription(
         // xóa đơn hàng
         case NOTIFICATION_EVENT_CODES.ORDER_DELETED:
             description = `Thực hiện bởi ${actorName}${statusTo ? ` · trạng thái cuối: ${statusTo}` : ""}.`;
+            break;
+
+        // luồng khiếu nại
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_CREATED:
+            description = appendOperationalNote(`${actorName} tạo phiếu khiếu nại`, snapshot.changeNote);
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_UPDATED:
+            description = appendOperationalNote(`${actorName} cập nhật thông tin khiếu nại`, snapshot.changeNote);
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_INVESTIGATING:
+            description = appendOperationalNote(`${actorName} đã tiếp nhận và đang kiểm tra`, snapshot.changeNote);
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_INFORMED:
+            description = appendOperationalNote(`${actorName} đã chốt kết luận kiểm tra`, snapshot.changeNote);
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_RETURNED_TO_REVIEW:
+            description = appendOperationalNote(`${actorName} chuyển lại để Kho kiểm tra`, snapshot.changeNote);
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING:
+            description = appendOperationalNote(
+                `${actorName} xác nhận bù/đổi hàng, cần điều phối giao lại`,
+                snapshot.changeNote,
+            );
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_RESOLVED:
+            description = appendOperationalNote(`${actorName} xác nhận đã xử lý xong khiếu nại`, snapshot.changeNote);
+            break;
+        case NOTIFICATION_EVENT_CODES.COMPLAINT_CANCELLED:
+            description = appendOperationalNote(
+                `${actorName} đã huỷ phiếu khiếu nại`,
+                snapshot.cancellationReason ?? snapshot.changeNote,
+            );
             break;
 
         default:

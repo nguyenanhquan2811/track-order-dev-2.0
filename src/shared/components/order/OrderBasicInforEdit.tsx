@@ -26,6 +26,7 @@ type orderProps = {
     totalAmount: string | null;
     paymentStatus: PaymentStatus;
     orderStatus?: OrderStatus;
+    isComplaintChild?: boolean;
     mode?: "modal" | "page";
     returnTo?: string;
 };
@@ -77,6 +78,7 @@ export default function OrderBasicInforEdit({
     totalAmount,
     paymentStatus,
     orderStatus,
+    isComplaintChild = false,
     mode = "modal",
     returnTo,
 }: orderProps) {
@@ -424,7 +426,8 @@ export default function OrderBasicInforEdit({
                 />
             </div>
 
-            {/* Số tiền cần thanh toán */}
+            {/* Số tiền cần thanh toán — ẩn với đơn bù/đổi (KN) */}
+            {!isComplaintChild && (
             <div className={styles.fieldGroup}>
                 <label className={styles.label} htmlFor="edit-total-amount">
                     <span>
@@ -465,6 +468,7 @@ export default function OrderBasicInforEdit({
                     </div>
                 )}
             </div>
+            )}
 
             {/* Nút lưu và hủy */}
             <div className={isPageMode ? styles.pageFooter : styles.buttonGroup}>

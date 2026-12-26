@@ -178,6 +178,22 @@ export default async function OrdersPage({
                   </select>
                 </div>
 
+                {/* Loại hồ sơ đơn (Đơn gốc / Đơn bù đổi KN) */}
+                <div className={styles.inputGroup}>
+                  <label htmlFor="orders-filter-order-kind" className={styles.inputLabel}>Loại hồ sơ</label>
+                  <select
+                    id="orders-filter-order-kind"
+                    name="orderKind"
+                    defaultValue={params.orderKind || ""}
+                    className={styles.select}
+                    autoComplete="off"
+                  >
+                    <option value="">Tất cả đơn</option>
+                    <option value="standard">Đơn gốc</option>
+                    <option value="complaint">Đơn bù/đổi (KN)</option>
+                  </select>
+                </div>
+
                 {/* Nhóm đơn */}
                 <div className={styles.inputGroup}>
                   <label htmlFor="orders-filter-task-status" className={styles.inputLabel}>Nhóm đơn</label>

@@ -11,6 +11,8 @@ interface NotificationTargetInput {
     typeNotification?: TypeNotification | null;
     orderId?: number | null;
     orderCode?: string | null;
+    complaintId?: number | null;
+    rootOrderId?: number | null;
 }
 
 /**
@@ -26,6 +28,30 @@ export function buildNotificationTargetUrl(input: NotificationTargetInput): stri
         || input.typeNotification === TypeNotification.DELETE_ORDER
     ) {
         return "/orders";
+    }
+
+    // Khi Kho chốt bù/đổi, snapshot.orderId là đơn con BH-KN{n} để Điều phối/Giao hàng mở thẳng xử lý.
+    if (
+        input.eventCode === NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING
+        && typeof input.orderId === "number"
+        && Number.isInteger(input.orderId)
+        && input.orderId > 0
+    ) {
+        return `/orders/${input.orderId}`;
+    }
+
+    if (
+        input.typeNotification === TypeNotification.COMPLAINT_ACTIVITY
+        && typeof input.complaintId === "number"
+        && Number.isInteger(input.complaintId)
+        && input.complaintId > 0
+    ) {
+        const rootId = typeof input.rootOrderId === "number" && input.rootOrderId > 0
+            ? input.rootOrderId
+            : input.orderId;
+        if (typeof rootId === "number" && Number.isInteger(rootId) && rootId > 0) {
+            return `/orders/${rootId}/complaints/${input.complaintId}`;
+        }
     }
 
     const orderCode = input.orderCode?.trim();

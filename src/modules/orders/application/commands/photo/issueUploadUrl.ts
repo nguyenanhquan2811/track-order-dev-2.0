@@ -40,6 +40,7 @@ export async function issueUploadUrlCommand(input: unknown) {
       orderStatus: true,
       orderDelivery: true,
       paymentStatus: true,
+      parentOrderId: true,
     },
   });
     if (!order) return orderResult.failure(orderErrors.notFound());

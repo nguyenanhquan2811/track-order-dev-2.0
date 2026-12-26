@@ -313,6 +313,7 @@ export const TYPENOTIFICATION_LABELS: Record<TypeNotification, string> = {
     [TypeNotification.UPDATE_PAYMENT_STATUS]: "Cập nhật trạng thái thanh toán",
     [TypeNotification.DELETE_ORDER]: "Xóa đơn",
     [TypeNotification.PAYMENT_ACTIVITY]: "Hoạt động thanh toán",
+    [TypeNotification.COMPLAINT_ACTIVITY]: "Hoạt động khiếu nại",
 };
 
 type TaskStatusType = NonNullable<OrderFilterParams['taskStatus']>;

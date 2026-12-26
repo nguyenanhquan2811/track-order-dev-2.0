@@ -14,6 +14,7 @@ import { PushNotificationBridge } from "@/shared/components/notification/PushNot
 import { authorizeBusinessAction } from "@/lib/authorization/authorize-business-action.server";
 import { BUSINESS_ACTIONS as A } from "@/lib/authorization/business-actions";
 import { getHelpContextLinks } from "@/modules/help/queries";
+import { getPendingComplaintCount } from "@/modules/complaints/queries";
 import { FloatingActionGroup, type QuickNavAction } from "@/shared/components/FloatingActionGroup";
 import { Suspense } from "react";
 import { DirtyFormsProvider } from "@/shared/context/DirtyFormsContext";
@@ -46,9 +47,11 @@ export default async function DashboardLayout({
   const initialNotifications = session
     ? await getNotificationPage(actor, { limit: 30 })
     : { data: [], totalUnread: 0, nextCursor: null };
+  const pendingComplaintCount = session ? await getPendingComplaintCount(actor) : 0;
   const navDefinitions = [
     ["/help", A.HELP.PAGE_VIEW],
     ["/", A.DASHBOARD.PAGE_VIEW], ["/orders", A.ORDER.LIST_VIEW],
+    ["/complaints", A.COMPLAINT.LIST_VIEW],
     ["/orders?taskStatus=action_needed", A.NAVIGATION.ORDER_ACTION_NEEDED_VIEW],
     ["/orders?taskStatus=action_needed&ownByMe=own", A.NAVIGATION.ORDER_INCOMPLETE_OWN_VIEW],
     ["/generateLinkTracking", A.TRACKING.MANAGE_PAGE_VIEW], ["/payments/review", A.PAYMENT.REVIEW_QUEUE_VIEW],
@@ -92,7 +95,7 @@ export default async function DashboardLayout({
         <div className={styles.shell}>
           {/* sidebar navigation menu */}
           <div className={styles.sideBarWrapper}> {/* giữ layout cho dashboard nổi */}
-            <Navbar session={session} allowedHrefs={allowedHrefs} />
+            <Navbar session={session} allowedHrefs={allowedHrefs} pendingComplaintCount={pendingComplaintCount} />
           </div>
 
           {/* main content */}

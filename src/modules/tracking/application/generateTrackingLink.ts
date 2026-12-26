@@ -34,7 +34,7 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
   try {
     const actor = await requireActor();
     const orderCode = orderCodeInput.trim().toUpperCase();
-    if (!/^BH\d+$/.test(orderCode)) return { success: false, error: "Mã đơn hàng không hợp lệ." };
+    if (!/^BH\d+(?:-KN\d+)?$/.test(orderCode)) return { success: false, error: "Mã đơn hàng không hợp lệ." };
 
     const order = await prisma.order.findFirst({
       where: {
@@ -43,7 +43,7 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
           buildOrderVisibilityWhere(actor, "detail"),
         ],
       },
-      select: { id: true, orderCode: true, orderStatus: true, deliveredAt: true, updatedAt: true, createdById: true, deliveryPersonId: true },
+      select: { id: true, orderCode: true, orderStatus: true, deliveredAt: true, updatedAt: true, createdById: true, deliveryPersonId: true, parentOrderId: true },
     });
     if (!order) return { success: false, error: `Không tìm thấy đơn hàng "${orderCode}".` };
     if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.TRACKING.LINK_CREATE, order).allowed) {
@@ -57,19 +57,26 @@ export async function generateTrackingLinkCommand(orderCodeInput: string): Promi
     }
 
     const { rawToken, tokenHash } = createOpaqueTrackingToken();
+    const isComplaintChild = order.parentOrderId != null;
     await prisma.trackingToken.create({
       data: {
         tokenHash,
         orderId: order.id,
         createdById: actor.id,
         expiresAt,
-        scopes: [
-          TRACKING_SCOPES.ORDER_STATUS,
-          TRACKING_SCOPES.ORDER_DELIVERY,
-          TRACKING_SCOPES.ORDER_PHOTOS,
-          TRACKING_SCOPES.PAYMENT_VIEW,
-          TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE,
-        ],
+        scopes: isComplaintChild
+          ? [
+              TRACKING_SCOPES.ORDER_STATUS,
+              TRACKING_SCOPES.ORDER_DELIVERY,
+              TRACKING_SCOPES.ORDER_PHOTOS,
+            ]
+          : [
+              TRACKING_SCOPES.ORDER_STATUS,
+              TRACKING_SCOPES.ORDER_DELIVERY,
+              TRACKING_SCOPES.ORDER_PHOTOS,
+              TRACKING_SCOPES.PAYMENT_VIEW,
+              TRACKING_SCOPES.PAYMENT_EVIDENCE_CREATE,
+            ],
       },
     });
     return {

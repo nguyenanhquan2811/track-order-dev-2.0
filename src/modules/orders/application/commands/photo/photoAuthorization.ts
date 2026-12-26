@@ -17,6 +17,7 @@ interface PhotoOrderContext {
   orderStatus: OrderStatus;
   orderDelivery: OrderDelivery;
   paymentStatus: PaymentStatus;
+  parentOrderId?: number | null;
 }
 
 export function checkPhotoMutationAllowed(
@@ -26,6 +27,9 @@ export function checkPhotoMutationAllowed(
   activeCase: OrderProductionCase | null = null,
 ): OrderOperationResult<null> {
   if (photoType === PhotoType.CONFIRM_RECEIPT_PAYMENT) {
+    if (order.parentOrderId !== null && order.parentOrderId !== undefined) {
+      return orderResult.failure(orderErrors.forbidden("Đơn bù/đổi (KN) không áp dụng ảnh xác nhận thanh toán."));
+    }
     if (!authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.PAYMENT_PHOTO_UPLOAD, { ...order, photoKind: photoType }).allowed) {
       return orderResult.failure(orderErrors.forbidden());
     }

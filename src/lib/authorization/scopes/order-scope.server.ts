@@ -38,7 +38,14 @@ export function resolveOrderScope(
   if (compatible.length === 0) return { kind: "not_applicable" };
   const allowed = new Set(compatible);
   const grants = new Set<OrderScopeGrant>();
-  if (allowed.has("ALL") && (subject.permissions.includes(PERMISSIONS.ORDER.VIEW_ENTIRE) || subject.permissions.includes(PERMISSIONS.ORDER.UPDATE_INFOR))) {
+  const isComplaintAction = Boolean(action && action.startsWith("complaint."));
+  if (
+    allowed.has("ALL") && (
+      subject.permissions.includes(PERMISSIONS.ORDER.VIEW_ENTIRE) ||
+      subject.permissions.includes(PERMISSIONS.ORDER.UPDATE_INFOR) ||
+      (isComplaintAction && subject.permissions.includes(PERMISSIONS.COMPLAINT.REVIEW))
+    )
+  ) {
     return { kind: "all" };
   }
   const isList = action === BUSINESS_ACTIONS.ORDER.LIST_VIEW;

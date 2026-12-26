@@ -1,5 +1,6 @@
 import "server-only";
 
+import { OrderStatus } from "@prisma/client";
 import type { Actor } from "@/modules/authz";
 import { buildOrderVisibilityWhere } from "@/modules/authz";
 import { prisma } from "@/infrastructure/db";
@@ -33,12 +34,41 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
             { deliveryPersonId: null, orderStatus: { notIn: ["DELIVERED", "CANCELLED", "DELIVERING"] } },
           ],
         } : detailScope;
+    const hasComplaintView = authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.LIST_VIEW, undefined).allowed;
+    const canViewAllComplaints =
+      hasComplaintView && (
+        authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.REVIEW, undefined).allowed ||
+        actor.permissions.includes(PERMISSIONS.ORDER.VIEW_ENTIRE) ||
+        actor.permissions.includes(PERMISSIONS.ORDER.UPDATE_INFOR)
+      );
+    const hasDriverDeliveryPerm = actor.permissions.includes(PERMISSIONS.ORDER.UPDATE_DELIVERY);
+    const scopedComplaintsWhere = !hasComplaintView
+      ? { id: -1 }
+      : canViewAllComplaints
+        ? undefined
+        : {
+            OR: [
+              { order: { createdById: actor.id } },
+              ...(hasDriverDeliveryPerm
+                ? [{
+                    replacementOrder: {
+                      OR: [
+                        { deliveryPersonId: actor.id },
+                        { deliveryPersonId: null, orderStatus: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.DELIVERING] } },
+                      ],
+                    },
+                  }]
+                : []),
+            ],
+          };
+
     const order = await prisma.order.findFirst({
     where: {
       AND: [{ id: orderId }, visibleOrders],
     },
 
     include: {
+      _count: { select: { complaints: true, childOrders: true } },
       createdBy: { select: { id: true, name: true, phone_number: true } },
       deliveryPerson: { select: { id: true, name: true, phone_number: true } },
       statusLogs: {
@@ -57,6 +87,48 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
         },
       },
       photos: { orderBy: { createdAt: "asc" } },
+      parentOrder: { select: { id: true, orderCode: true } },
+      sourceComplaint: {
+        select: {
+          id: true,
+          orderId: true,
+          code: true,
+          status: true,
+          verdict: true,
+          issueType: true,
+          resolution: true,
+          note: true,
+          resolutionNote: true,
+          cancellationReason: true,
+          cancelledAt: true,
+          cancelledBy: { select: { name: true } },
+          photos: {
+            orderBy: { createdAt: "asc" },
+            select: { id: true, filePath: true, thumbnailPath: true },
+          },
+        },
+      },
+      complaints: {
+        ...(scopedComplaintsWhere ? { where: scopedComplaintsWhere } : {}),
+        orderBy: [{ sequence: "desc" }],
+        select: {
+          id: true,
+          code: true,
+          sequence: true,
+          status: true,
+          verdict: true,
+          issueType: true,
+          resolution: true,
+          note: true,
+          cancellationReason: true,
+          createdAt: true,
+          updatedAt: true,
+          replacementOrder: {
+            select: { id: true, orderCode: true, orderStatus: true, deliveryPersonId: true },
+          },
+          _count: { select: { photos: true } },
+        },
+      },
       productionCases: {
         orderBy: { cycle: "desc" },
         take: 1,
@@ -83,14 +155,45 @@ export async function getOrderByIdScoped(actor: Actor, orderId: number) {
     }
     const photos = await signPhotoPaths(order.photos);
     if (!photos.success) return photos;
+    const sourceComplaintPhotos = order.sourceComplaint?.photos?.length
+      ? await signPhotoPaths(order.sourceComplaint.photos)
+      : null;
     const { productionCases, ...orderWithoutCases } = order;
+    const visibleComplaints = !hasComplaintView
+      ? []
+      : (order.complaints ?? []).filter((complaint) => {
+          if (canViewAllComplaints || order.createdById === actor.id) return true;
+          if (!hasDriverDeliveryPerm || !complaint.replacementOrder) return false;
+          const child = complaint.replacementOrder;
+          return (
+            child.deliveryPersonId === actor.id ||
+            (
+              child.deliveryPersonId === null &&
+              child.orderStatus !== OrderStatus.DELIVERED &&
+              child.orderStatus !== OrderStatus.CANCELLED &&
+              child.orderStatus !== OrderStatus.DELIVERING
+            )
+          );
+        });
     const latestCase = productionCases[0] ?? null;
     const activeCase = latestCase && (latestCase.closedAt ?? null) === null ? latestCase : null;
     const canViewOrder = authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined).allowed;
     return orderResult.success(
       {
         ...orderWithoutCases,
+        complaints: visibleComplaints,
+        hasAnyComplaintHistory:
+          ((order as { _count?: { complaints?: number; childOrders?: number } })._count?.complaints ?? visibleComplaints.length) > 0 ||
+          ((order as { _count?: { complaints?: number; childOrders?: number } })._count?.childOrders ?? 0) > 0,
         photos: photos.data,
+        sourceComplaint: order.sourceComplaint
+          ? {
+              ...order.sourceComplaint,
+              photos: sourceComplaintPhotos?.success
+                ? sourceComplaintPhotos.data
+                : order.sourceComplaint.photos,
+            }
+          : null,
         activeProductionStage: activeCase?.stage ?? null,
         activeProductionNextTrack: (activeCase?.nextTrack as ProductionTrack | null) ?? null,
         latestProductionCase: (detailAccess || canReadAnyDetail) && latestCase

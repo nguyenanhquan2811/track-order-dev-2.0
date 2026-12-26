@@ -47,6 +47,8 @@ function getSafeRelativeUrl(recipient: PreparedNotificationRecipient): string {
         typeNotification: recipient.typeNotification,
         orderId: recipient.snapshot.orderId,
         orderCode: recipient.snapshot.orderCode,
+        complaintId: recipient.snapshot.complaintId,
+        rootOrderId: recipient.snapshot.rootOrderId,
     });
     return truncateWebPushText(url, WEB_PUSH_URL_MAX_CODE_POINTS);
 }

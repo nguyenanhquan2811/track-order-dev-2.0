@@ -74,6 +74,7 @@ export default async function OrderEditPage({
               totalAmount={order.totalAmount?.toString() ?? null}
               paymentStatus={order.paymentStatus}
               orderStatus={order.orderStatus}
+              isComplaintChild={order.parentOrderId != null}
               returnTo={ctx.returnTo}
             />
           </div>

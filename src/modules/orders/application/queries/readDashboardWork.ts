@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { OrderDelivery, OrderStatus, OrderType, Prisma, TypeNotification } from "@prisma/client";
+import type { OrderComplaintStatus, OrderDelivery, OrderStatus, OrderType, Prisma, TypeNotification } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
 import { AuthorizationError, requireActor, type Actor } from "@/modules/authz";
@@ -31,6 +31,7 @@ export type DashboardWorkItem = {
   key: string; orderId: number; orderCode: string; stage: WorkStage | null;
   caseId?: string; sla: DashboardSla; effect?: DashboardEffect; performedAt?: string;
   multipleActions?: boolean;
+  complaintBadge?: { code: string; resolution: "COMPENSATE" | "EXCHANGE" };
 };
 export type DashboardWorkResult = {
   cursorReset?: boolean;
@@ -55,7 +56,13 @@ export type IdentityLine =
 export type MyWorkTask = "check_stock" | "prepare" | "cut" | "start_cutting" | "finish_cutting" | "pulling" | "stock"
   | "dispatch" | "start" | "finish" | "pickup";
 type MyWorkIdentity = { primary: IdentityLine | null; secondary: IdentityLine | null };
-type MyWorkItemBase = { key: string; orderId: number; orderCode: string; identity: MyWorkIdentity };
+type MyWorkItemBase = {
+  key: string;
+  orderId: number;
+  orderCode: string;
+  identity: MyWorkIdentity;
+  complaintBadge?: { code: string; resolution: "COMPENSATE" | "EXCHANGE" };
+};
 export type MyWorkItem =
   | (MyWorkItemBase & { group: "needs"; stage: WorkStage; responsibility: "personal" | "department"; sla: DashboardSla; targetTask: MyWorkTask | null; openDetail?: boolean })
   | (MyWorkItemBase & { group: "waiting"; stage: WorkStage; sla: DashboardSla })
@@ -68,6 +75,7 @@ export type MyWorkResult = {
   items: MyWorkItem[];
   nextCursor: number | null;
   cursorReset?: boolean;
+  pendingComplaintCount?: number;
 };
 
 function slaFilter(sla: DashboardSla, now: Date): Prisma.OrderWhereInput {
@@ -280,9 +288,10 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
           readHistory(db, actor.id, policy, {}, now, false).then((history) => history.count),
         ])
       : Promise.resolve([result.counts.needs, result.counts.waiting, result.counts.done] as const);
-    const [[needs, waiting, done], identity] = await Promise.all([
+    const [[needs, waiting, done], identity, pendingComplaintCount] = await Promise.all([
       countsPromise,
       projectMyWorkIdentity(db, actor, policy, result.items, result.caseIdentities),
+      countActorPendingComplaints(db, actor),
     ]);
     const needsSla = policy.hideSla ? null
       : filters.group === "needs" && !filters.stage && !filters.q
@@ -297,6 +306,7 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
         orderId: item.orderId,
         orderCode: item.orderCode,
         identity: identity.get(item.key) ?? { primary: null, secondary: null },
+        ...(item.complaintBadge ? { complaintBadge: item.complaintBadge } : {}),
       };
       if (filters.group === "done") {
         return item.effect && item.performedAt
@@ -324,8 +334,33 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
       items,
       nextCursor: result.nextCursor,
       ...(result.cursorReset ? { cursorReset: true } : {}),
+      ...(pendingComplaintCount > 0 ? { pendingComplaintCount } : {}),
     };
   }, { isolationLevel: "RepeatableRead" });
+}
+
+async function countActorPendingComplaints(db: Prisma.TransactionClient, actor: Actor): Promise<number> {
+  if (
+    !actor.isActive ||
+    typeof (db as { orderComplaint?: { count?: unknown } }).orderComplaint?.count !== "function" ||
+    !authorizeBusinessAction(actor, A.COMPLAINT.LIST_VIEW, undefined).allowed
+  ) {
+    return 0;
+  }
+  const canReview = authorizeBusinessAction(actor, A.COMPLAINT.REVIEW, undefined).allowed;
+  const canClose = authorizeBusinessAction(actor, A.COMPLAINT.CLOSE, {
+    createdById: actor.id,
+    deliveryPersonId: null,
+  }).allowed;
+  const orClauses: Prisma.OrderComplaintWhereInput[] = [];
+  if (canReview) {
+    orClauses.push({ status: { in: ["CREATED" as OrderComplaintStatus, "INVESTIGATING" as OrderComplaintStatus] } });
+  }
+  if (canClose) {
+    orClauses.push({ status: "INFORMED" as OrderComplaintStatus, order: { createdById: actor.id } });
+  }
+  if (orClauses.length === 0) return 0;
+  return db.orderComplaint.count({ where: { OR: orClauses } });
 }
 
 const identityAuthorizationSelect = {
@@ -563,9 +598,16 @@ async function readWork(db: Prisma.TransactionClient, actorId: number, policy: R
     const candidate = group === "needs" && ["AWAITING_CUT_ORDER", "CUT_ORDER_CUTTING", "CUT_ORDER_PULLING", "CUTTING", "PULLING"].includes(current)
       ? row.productionCases[0]?.id : undefined;
     const multipleActions = group === "needs" && policy.personal && policy.hasMultipleWorkActions(row);
+    const rawComplaint = "sourceComplaint" in row
+      ? (row as { sourceComplaint?: { code: string; resolution: string | null } | null }).sourceComplaint
+      : null;
+    const complaintBadge = rawComplaint && (rawComplaint.resolution === "COMPENSATE" || rawComplaint.resolution === "EXCHANGE")
+      ? { code: rawComplaint.code, resolution: rawComplaint.resolution as "COMPENSATE" | "EXCHANGE" }
+      : undefined;
     return [{ key: `order-${row.id}`, orderId: row.id, orderCode: row.orderCode, stage: current,
       ...(candidate && !policy.personal ? { caseId: candidate } : {}),
       ...(multipleActions ? { multipleActions: true } : {}),
+      ...(complaintBadge ? { complaintBadge } : {}),
       sla: policy.hideSla ? "unavailable" : dashboardSlaGroup(row.slaDeadline, now) }];
   });
   return { counts, slaCounts, stageCounts, matchedCount: matched, items, ...(cursorReset ? { cursorReset } : {}), nextCursor: rows.length > PAGE_SIZE ? page.at(-1)?.id ?? null : null, caseIdentities: history.caseIdentities };

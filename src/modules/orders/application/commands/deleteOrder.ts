@@ -55,8 +55,16 @@ export async function deleteOrderCommand(input: unknown) {
     if (order.version !== data.version) {
       return orderResult.failure(orderErrors.versionConflict());
     }
+    if (order.parentOrderId != null) {
+      return orderResult.failure({
+        code: "COMPLAINT_ORDER_DELETE_BLOCKED",
+        message: "Không thể xoá trực tiếp đơn bù/đổi (KN).",
+      });
+    }
 
-    const [allocationCount, evidenceCount, reviewCount, decisionCount, providerRequests, photos] = await Promise.all([
+    const [complaintCount, childOrderCount, allocationCount, evidenceCount, reviewCount, decisionCount, providerRequests, photos] = await Promise.all([
+      tx.orderComplaint.count({ where: { orderId: order.id } }),
+      tx.order.count({ where: { parentOrderId: order.id } }),
       tx.paymentAllocation.count({ where: { paymentIntent: { orderId: order.id } } }),
       tx.paymentEvidenceSubmission.count({ where: { paymentIntent: { orderId: order.id } } }),
       tx.paymentReviewCase.count({
@@ -86,6 +94,12 @@ export async function deleteOrderCommand(input: unknown) {
         select: { filePath: true, thumbnailPath: true },
       }),
     ]);
+    if (complaintCount + childOrderCount > 0) {
+      return orderResult.failure({
+        code: "COMPLAINT_HISTORY_PREVENTS_DELETE",
+        message: "Đơn hàng đã có hồ sơ khiếu nại / đơn KN liên kết, không thể xoá.",
+      });
+    }
     if (allocationCount + evidenceCount + reviewCount + decisionCount > 0) {
       return orderResult.failure(orderErrors.financialActivityPreventsDelete());
     }

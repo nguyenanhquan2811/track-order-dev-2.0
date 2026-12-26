@@ -381,4 +381,98 @@ describe("createDailyCleanupRun", () => {
       success: false, error: "STORAGE_DELETE_NOT_CONFIRMED",
     }));
   });
+
+  it("bỏ qua đơn gốc còn khiếu nại mở và dọn trọn cụm khiếu nại + đơn KN đã đóng quá 30 ngày", async () => {
+    const orderSeq: string[] = [];
+    const mkTx = (complaintStatus: "INVESTIGATING" | "RESOLVED") => ({
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      storageCleanupItem: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "item-kn",
+          runId: "run-1",
+          orderIdSnapshot: 10,
+          databaseDeletedAt: null,
+          lockedBy: "w1",
+        }),
+        update: vi.fn().mockResolvedValue({ id: "item-kn" }),
+      },
+      storageCleanupRun: { update: vi.fn().mockResolvedValue({ id: "run-1" }) },
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 10,
+          orderCode: "BH12345",
+          orderStatus: OrderStatus.DELIVERED,
+          createdAt: new Date("2026-01-01Z"),
+          parentOrderId: null,
+        }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 99,
+            orderStatus: OrderStatus.DELIVERED,
+            createdAt: new Date("2026-01-05Z"),
+            updatedAt: new Date("2026-01-06Z"),
+          },
+        ]),
+        deleteMany: vi.fn().mockImplementation(async () => {
+          orderSeq.push("delete-child-orders");
+          return { count: 1 };
+        }),
+        delete: vi.fn().mockImplementation(async () => {
+          orderSeq.push("delete-root-order");
+          return { id: 10 };
+        }),
+      },
+      orderComplaint: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 500, status: complaintStatus, updatedAt: new Date("2026-01-06Z") },
+        ]),
+        deleteMany: vi.fn().mockImplementation(async () => {
+          orderSeq.push("delete-complaints");
+          return { count: 1 };
+        }),
+      },
+      orderComplaintPhoto: {
+        findMany: vi.fn().mockResolvedValue([
+          { filePath: "complaints/500/a.jpg", fileSize: 200, thumbnailPath: "complaints/500/a.jpg.thumb", thumbnailSize: 30 },
+        ]),
+      },
+      deliveryEpod: {
+        deleteMany: vi.fn().mockImplementation(async () => {
+          orderSeq.push("delete-epod");
+          return { count: 2 };
+        }),
+      },
+      paymentIntent: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+      deliveryPhoto: { findMany: vi.fn().mockResolvedValue([{ filePath: "10/p.jpg", fileSize: 100, thumbnailPath: null, thumbnailSize: null }]) },
+      paymentEvidenceFile: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+      paymentEvidenceUploadTicket: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+      orderStatusLog: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEvent: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+      userNotification: { deleteMany: vi.fn() },
+      paymentEvidenceSubmission: { deleteMany: vi.fn() },
+      paymentAllocation: { deleteMany: vi.fn() },
+      paymentReviewCase: { deleteMany: vi.fn() },
+      paymentProviderRequest: { deleteMany: vi.fn() },
+      paymentAuditEvent: { updateMany: vi.fn() },
+    });
+
+    const openTx = mkTx("INVESTIGATING");
+    mocks.transaction.mockImplementationOnce(async (cb) => cb(openTx));
+    await purgeOrderDatabase("item-kn", new Date("2026-09-02T05:00:00Z"));
+    expect(openTx.storageCleanupItem.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: StorageCleanupItemStatus.SKIPPED, lastError: "COMPLAINT_CLUSTER_ACTIVE_OR_RECENT" }),
+    }));
+    expect(openTx.order.delete).not.toHaveBeenCalled();
+
+    const closedTx = mkTx("RESOLVED");
+    mocks.transaction.mockImplementationOnce(async (cb) => cb(closedTx));
+    await purgeOrderDatabase("item-kn", new Date("2026-09-02T05:00:00Z"));
+    expect(orderSeq).toEqual(["delete-epod", "delete-complaints", "delete-child-orders", "delete-root-order"]);
+    expect(closedTx.storageCleanupItem.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        photoCount: 2,
+        fileCount: 3,
+      }),
+    }));
+  });
 });

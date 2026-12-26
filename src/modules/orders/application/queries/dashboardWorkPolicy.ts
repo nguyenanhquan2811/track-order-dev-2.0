@@ -97,6 +97,8 @@ const validOrder: Prisma.OrderWhereInput = { id: { gt: 0 }, createdById: { gt: 0
 const orderSelect = {
   id: true, orderCode: true, createdById: true, deliveryPersonId: true, orderStatus: true,
   orderDelivery: true, slaDeadline: true, deliveryAddress: true, vehicleInfo: true,
+  parentOrderId: true,
+  sourceComplaint: { select: { code: true, resolution: true } },
   productionCases: {
     where: { closedAt: null }, take: 1,
     select: { id: true, orderId: true, cycle: true, stage: true, nextTrack: true, closedAt: true },

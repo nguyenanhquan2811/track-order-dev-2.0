@@ -18,6 +18,17 @@ const COLLECTION_SCOPE_EVENTS = new Set<string>([
     NOTIFICATION_EVENT_CODES.ORDER_STATUS_CREATED,
 ]);
 
+const COMPLAINT_WAREHOUSE_EVENTS = new Set<string>([
+    NOTIFICATION_EVENT_CODES.COMPLAINT_CREATED,
+    NOTIFICATION_EVENT_CODES.COMPLAINT_UPDATED,
+    NOTIFICATION_EVENT_CODES.COMPLAINT_RETURNED_TO_REVIEW,
+]);
+
+const COMPLAINT_CREATOR_ONLY_EVENTS = new Set<string>([
+    NOTIFICATION_EVENT_CODES.COMPLAINT_INVESTIGATING,
+    NOTIFICATION_EVENT_CODES.COMPLAINT_INFORMED,
+]);
+
 /**
  * Quyết định audience theo business scope của từng event.
  *
@@ -65,6 +76,34 @@ export function canReceiveNotificationEvent(
         { requiredPermissions },
     );
     if (!permissionDecision.allowed) return false;
+
+    if (COMPLAINT_WAREHOUSE_EVENTS.has(event.eventCode)) {
+        return authorizeBusinessAction(subject, BUSINESS_ACTIONS.COMPLAINT.REVIEW, undefined).allowed;
+    }
+    if (COMPLAINT_CREATOR_ONLY_EVENTS.has(event.eventCode)) {
+        return subject.id === event.orderCreatorId;
+    }
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING) {
+        if (subject.id === event.orderCreatorId) return true;
+        const listDecision = authorizeBusinessAction(subject, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined);
+        return listDecision.allowed && isOrderInResolvedScope(subject, {
+            createdById: event.orderCreatorId,
+            deliveryPersonId: event.currentDeliveryPersonId,
+        }, listDecision.scope);
+    }
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.COMPLAINT_RESOLVED) {
+        return subject.id === event.orderCreatorId
+            || authorizeBusinessAction(subject, BUSINESS_ACTIONS.COMPLAINT.REVIEW, undefined).allowed;
+    }
+    if (event.eventCode === NOTIFICATION_EVENT_CODES.COMPLAINT_CANCELLED) {
+        if (subject.id === event.orderCreatorId) return true;
+        if (authorizeBusinessAction(subject, BUSINESS_ACTIONS.COMPLAINT.REVIEW, undefined).allowed) return true;
+        if (event.hasReplacementOrder) {
+            if (event.currentDeliveryPersonId !== null && subject.id === event.currentDeliveryPersonId) return true;
+            return authorizeBusinessAction(subject, BUSINESS_ACTIONS.NAVIGATION.ORDER_ACTION_NEEDED_VIEW, undefined).allowed;
+        }
+        return false;
+    }
 
     if (DELIVERY_PERSON_EVENTS.has(event.eventCode)) {
         const affectedUserIds = new Set([
