@@ -164,4 +164,72 @@ describe("order detail modes", () => {
     expect(html).toContain("Test-2.0 · Hạn ");
   });
 
+  it("renders the floating complaints trigger next to tracking link on delivered root orders", async () => {
+    mocks.load.mockResolvedValue({
+      ...detailContext,
+      canManageTracking: true,
+      canViewComplaints: true,
+      canCreateComplaint: true,
+      order: {
+        ...detailContext.order,
+        orderStatus: "DELIVERED",
+        parentOrderId: null,
+        customerName: "Khách đã giao",
+        complaints: [
+          {
+            id: 9,
+            code: "KN1",
+            sequence: 1,
+            status: "INVESTIGATING",
+            verdict: null,
+            issueType: null,
+            resolution: null,
+            note: "Thiếu 1 cuộn",
+            cancellationReason: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            replacementOrder: null,
+            _count: { photos: 2 },
+          },
+        ],
+      },
+      tasks: [{ id: "create_complaint", label: "Tạo phiếu khiếu nại", riskLevel: "normal" }],
+    });
+
+    const html = renderToStaticMarkup(await OrderDetailPage({
+      params: Promise.resolve({ id: "42" }),
+      searchParams: Promise.resolve({}),
+    }));
+
+    expect(html).toContain("Khiếu nại (1)");
+    expect(html).toContain("Tạo phiếu khiếu nại");
+    expect(html).toContain("task=create_complaint");
+  });
+
+  it("hides the header complaints trigger on delivered root orders when there are no complaints", async () => {
+    mocks.load.mockResolvedValue({
+      ...detailContext,
+      canManageTracking: true,
+      canViewComplaints: true,
+      canCreateComplaint: true,
+      order: {
+        ...detailContext.order,
+        orderStatus: "DELIVERED",
+        parentOrderId: null,
+        customerName: "Khách đã giao",
+        complaints: [],
+      },
+      tasks: [{ id: "create_complaint", label: "Tạo phiếu khiếu nại", riskLevel: "normal" }],
+    });
+
+    const html = renderToStaticMarkup(await OrderDetailPage({
+      params: Promise.resolve({ id: "42" }),
+      searchParams: Promise.resolve({}),
+    }));
+
+    expect(html).not.toContain("Khiếu nại (0)");
+    expect(html).toContain("Tạo phiếu khiếu nại");
+    expect(html).toContain("task=create_complaint");
+  });
+
 });

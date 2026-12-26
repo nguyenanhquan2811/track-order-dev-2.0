@@ -3,7 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 
-vi.mock("@/modules/orders/actions", () => ({ transitionOrderStatusCommand: vi.fn() }));
+vi.mock("@/modules/orders/actions", () => ({
+  getDeliveryEpodProofAction: vi.fn(),
+  saveDeliveryEpodSignatureAction: vi.fn(),
+  transitionOrderStatusCommand: vi.fn(),
+}));
 import { EpodFinish } from "./EpodFinish";
 
 describe("EpodFinish full-screen customer handoff", () => {

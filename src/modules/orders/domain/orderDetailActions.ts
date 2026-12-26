@@ -61,6 +61,7 @@ export type OrderActionTaskId =
   | "photos"
   | "payment_ops"
   | "legacy_payment"
+  | "create_complaint"
   | "rollback"
   | "reopen"
   | "cancel"
@@ -100,6 +101,7 @@ export interface ResolveOrderActionTasksInput {
   productionNextTrack?: ProductionTrack | null;
   deliveryCapabilities: OrderDeliveryCapabilities;
   canDeleteOrder: boolean;
+  canCreateComplaint?: boolean;
   paymentHasIntent: boolean;
   paymentLoadError: boolean;
   paymentCapabilities: {
@@ -482,6 +484,18 @@ export function resolveOrderActionTasks(input: ResolveOrderActionTasksInput): Or
         requiredPhotoTypes: [],
       });
     }
+  }
+
+  if (input.canCreateComplaint) {
+    tasks.push({
+      id: "create_complaint",
+      label: "Tạo phiếu khiếu nại",
+      group: "status",
+      riskLevel: "normal",
+      blocked: false,
+      blockedReasons: [],
+      requiredPhotoTypes: [],
+    });
   }
 
   // Risky actions (never preselected)

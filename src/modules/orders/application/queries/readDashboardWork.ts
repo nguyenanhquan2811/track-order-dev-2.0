@@ -1,6 +1,14 @@
 import "server-only";
 
-import type { OrderComplaintStatus, OrderDelivery, OrderStatus, OrderType, Prisma, TypeNotification } from "@prisma/client";
+import type {
+  OrderComplaintLogAction,
+  OrderComplaintStatus,
+  OrderDelivery,
+  OrderStatus,
+  OrderType,
+  Prisma,
+  TypeNotification,
+} from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/infrastructure/db";
 import { AuthorizationError, requireActor, type Actor } from "@/modules/authz";
@@ -26,7 +34,18 @@ export type DashboardWorkStage = WorkStage;
 type ProductionDashboardEffect =
   | "MARK_NO_STOCK" | "CREATE_CUT_ORDER" | "START_CUTTING" | "FINISH_CUTTING"
   | "START_PULLING" | "CONFIRM_WAREHOUSE_RECEIPT" | "SWITCH_TRACK";
-export type DashboardEffect = ProductionDashboardEffect | "ASSIGNMENT" | "START" | "FINISH" | "PICKUP" | "PREPARE" | "PREPARED";
+type ComplaintDashboardEffect =
+  | "COMPLAINT_CREATE"
+  | "COMPLAINT_ACCEPT"
+  | "COMPLAINT_DECIDE"
+  | "COMPLAINT_RESOLVE"
+  | "COMPLAINT_RETURN"
+  | "COMPLAINT_UPDATE"
+  | "COMPLAINT_CANCEL";
+export type DashboardEffect =
+  | ProductionDashboardEffect
+  | ComplaintDashboardEffect
+  | "ASSIGNMENT" | "START" | "FINISH" | "PICKUP" | "PREPARE" | "PREPARED";
 export type DashboardWorkItem = {
   key: string; orderId: number; orderCode: string; stage: WorkStage | null;
   caseId?: string; sla: DashboardSla; effect?: DashboardEffect; performedAt?: string;
@@ -51,10 +70,18 @@ export type IdentityLine =
   | { kind: "originalDeadline"; value: string }
   | { kind: "requestedSla"; value: string }
   | { kind: "orderInfo"; value: string }
-  | { kind: "dispatchNote"; value: string };
+  | { kind: "dispatchNote"; value: string }
+  | { kind: "complaint"; value: string }
+  | { kind: "complaintResult"; value: string };
 
 export type MyWorkTask = "check_stock" | "prepare" | "cut" | "start_cutting" | "finish_cutting" | "pulling" | "stock"
   | "dispatch" | "start" | "finish" | "pickup";
+export type MyWorkComplaintTask = "accept" | "decide" | "resolve";
+export type MyWorkComplaintTarget = {
+  complaintId: number;
+  complaintCode: string;
+  task: MyWorkComplaintTask | null;
+};
 type MyWorkIdentity = { primary: IdentityLine | null; secondary: IdentityLine | null };
 type MyWorkItemBase = {
   key: string;
@@ -62,6 +89,7 @@ type MyWorkItemBase = {
   orderCode: string;
   identity: MyWorkIdentity;
   complaintBadge?: { code: string; resolution: "COMPENSATE" | "EXCHANGE" };
+  complaintTarget?: MyWorkComplaintTarget;
 };
 export type MyWorkItem =
   | (MyWorkItemBase & { group: "needs"; stage: WorkStage; responsibility: "personal" | "department"; sla: DashboardSla; targetTask: MyWorkTask | null; openDetail?: boolean })
@@ -270,6 +298,370 @@ export async function getDashboardWork(value: DashboardWorkInput = {}): Promise<
   }, { isolationLevel: "RepeatableRead" });
 }
 
+type ComplaintWorkStage = "COMPLAINT_CREATED" | "COMPLAINT_INVESTIGATING" | "COMPLAINT_INFORMED";
+const isComplaintWorkStage = (stage?: WorkStage): stage is ComplaintWorkStage =>
+  stage === "COMPLAINT_CREATED" || stage === "COMPLAINT_INVESTIGATING" || stage === "COMPLAINT_INFORMED";
+
+function complaintEffectForLog(log: {
+  action: OrderComplaintLogAction;
+  toStatus: OrderComplaintStatus | null;
+}): ComplaintDashboardEffect | null {
+  switch (log.action) {
+    case "CREATED":
+      return "COMPLAINT_CREATE";
+    case "STATUS_CHANGED":
+      if (log.toStatus === "INVESTIGATING") return "COMPLAINT_ACCEPT";
+      if (log.toStatus === "RESOLVED") return "COMPLAINT_RESOLVE";
+      return "COMPLAINT_UPDATE";
+    case "DECISION_RECORDED":
+    case "CHILD_ORDER_CREATED":
+      return "COMPLAINT_DECIDE";
+    case "RETURNED_TO_INVESTIGATING":
+      return "COMPLAINT_RETURN";
+    case "CONTENT_UPDATED":
+    case "PHOTO_ADDED":
+    case "PHOTO_REMOVED":
+      return "COMPLAINT_UPDATE";
+    case "CANCELLED":
+      return "COMPLAINT_CANCEL";
+    case "AUTO_RESOLVED_BY_DELIVERY":
+    default:
+      return null;
+  }
+}
+
+function buildComplaintSearchWhere(rawQ?: string): Prisma.OrderComplaintWhereInput {
+  const trimmed = rawQ?.trim();
+  if (!trimmed) return {};
+  const parts = trimmed.split("·").map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    return {
+      AND: parts.map((part) => {
+        const esc = part.replace(/[\\%_]/g, "\\$&");
+        return {
+          OR: [
+            { code: { contains: esc, mode: "insensitive" as const } },
+            { order: { orderCode: { contains: esc, mode: "insensitive" as const } } },
+          ],
+        };
+      }),
+    };
+  }
+  const esc = trimmed.replace(/[\\%_]/g, "\\$&");
+  return {
+    OR: [
+      { code: { contains: esc, mode: "insensitive" as const } },
+      { order: { orderCode: { contains: esc, mode: "insensitive" as const } } },
+    ],
+  };
+}
+
+async function readPersonalComplaintWork(
+  db: Prisma.TransactionClient,
+  actor: Actor,
+  filters: z.output<typeof input>,
+  now: Date,
+) {
+  const hasComplaintDelegate =
+    typeof (db as { orderComplaint?: { findMany?: unknown; count?: unknown } }).orderComplaint?.findMany === "function" &&
+    typeof (db as { orderComplaint?: { count?: unknown } }).orderComplaint?.count === "function";
+  if (
+    !actor.isActive ||
+    !hasComplaintDelegate ||
+    !authorizeBusinessAction(actor, A.COMPLAINT.LIST_VIEW, undefined).allowed
+  ) {
+    return { enabled: false as const };
+  }
+
+  const canReview = authorizeBusinessAction(actor, A.COMPLAINT.REVIEW, undefined).allowed;
+  const canClose = authorizeBusinessAction(actor, A.COMPLAINT.CLOSE, {
+    createdById: actor.id,
+    deliveryPersonId: null,
+  }).allowed;
+  const hasComplaintLogDelegate =
+    typeof (db as { orderComplaintLog?: { findMany?: unknown } }).orderComplaintLog?.findMany === "function";
+
+  const needsDefs: Array<{ stage: ComplaintWorkStage; where: Prisma.OrderComplaintWhereInput; task: MyWorkComplaintTask }> = [];
+  if (canReview) {
+    needsDefs.push(
+      { stage: "COMPLAINT_CREATED", where: { status: "CREATED" }, task: "accept" },
+      { stage: "COMPLAINT_INVESTIGATING", where: { status: "INVESTIGATING" }, task: "decide" },
+    );
+  }
+  if (canClose) {
+    needsDefs.push({
+      stage: "COMPLAINT_INFORMED",
+      where: { status: "INFORMED", order: { createdById: actor.id } },
+      task: "resolve",
+    });
+  }
+
+  const waitingDefs: Array<{ stage: ComplaintWorkStage; where: Prisma.OrderComplaintWhereInput }> = [];
+  if (canClose && !canReview) {
+    waitingDefs.push(
+      { stage: "COMPLAINT_CREATED", where: { status: "CREATED", order: { createdById: actor.id } } },
+      { stage: "COMPLAINT_INVESTIGATING", where: { status: "INVESTIGATING", order: { createdById: actor.id } } },
+    );
+  }
+
+  const searchWhere = buildComplaintSearchWhere(filters.q);
+  const combineComplaintWhere = (
+    clauses: Prisma.OrderComplaintWhereInput[],
+    extra?: Prisma.OrderComplaintWhereInput,
+  ): Prisma.OrderComplaintWhereInput | null => {
+    if (clauses.length === 0) return null;
+    const base: Prisma.OrderComplaintWhereInput = clauses.length === 1 ? clauses[0]! : { OR: clauses };
+    return extra && Object.keys(extra).length > 0 ? { AND: [base, extra] } : base;
+  };
+
+  const unfilteredNeedsWhere = combineComplaintWhere(needsDefs.map((d) => d.where));
+  const unfilteredWaitingWhere = combineComplaintWhere(waitingDefs.map((d) => d.where));
+
+  const { startInclusive, endExclusive } = vietnamDateRange(undefined, undefined, now);
+  const [totalNeeds, totalWaiting, todayLogs] = await Promise.all([
+    unfilteredNeedsWhere ? db.orderComplaint.count({ where: unfilteredNeedsWhere }) : Promise.resolve(0),
+    unfilteredWaitingWhere ? db.orderComplaint.count({ where: unfilteredWaitingWhere }) : Promise.resolve(0),
+    hasComplaintLogDelegate
+      ? db.orderComplaintLog.findMany({
+          where: {
+            actorId: actor.id,
+            createdAt: { gte: startInclusive, lt: endExclusive },
+            action: { not: "AUTO_RESOLVED_BY_DELIVERY" },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: {
+            id: true,
+            complaintId: true,
+            action: true,
+            toStatus: true,
+            note: true,
+            createdAt: true,
+            complaint: {
+              select: {
+                id: true,
+                code: true,
+                note: true,
+                order: { select: { id: true, orderCode: true, customerName: true } },
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const latestDoneByComplaint = new Map<number, (typeof todayLogs)[number]>();
+  for (const log of todayLogs) {
+    if (!complaintEffectForLog(log)) continue;
+    if (!latestDoneByComplaint.has(log.complaintId)) {
+      latestDoneByComplaint.set(log.complaintId, log);
+    }
+  }
+  const totalDone = latestDoneByComplaint.size;
+
+  const qNormalized = filters.q?.trim().toLowerCase();
+  const qParts = qNormalized ? qNormalized.split("·").map((p) => p.trim()).filter(Boolean) : [];
+  const matchesComplaintText = (orderCode: string, complaintCode: string) => {
+    if (qParts.length === 0) return true;
+    const oc = orderCode.toLowerCase();
+    const cc = complaintCode.toLowerCase();
+    return qParts.every((part) => oc.includes(part) || cc.includes(part));
+  };
+
+  const doneItems: MyWorkItem[] = [];
+  for (const log of latestDoneByComplaint.values()) {
+    const effect = complaintEffectForLog(log);
+    if (!effect) continue;
+    if (!matchesComplaintText(log.complaint.order.orderCode, log.complaint.code)) continue;
+    doneItems.push({
+      group: "done",
+      key: `c-${log.id}`,
+      orderId: log.complaint.order.id,
+      orderCode: `${log.complaint.order.orderCode} · ${log.complaint.code}`,
+      complaintTarget: {
+        complaintId: log.complaint.id,
+        complaintCode: log.complaint.code,
+        task: null,
+      },
+      identity: {
+        primary: line("customer", log.complaint.order.customerName),
+        secondary: line("complaint", log.note ?? log.complaint.note),
+      },
+      effect,
+      performedAt: log.createdAt.toISOString(),
+    });
+  }
+
+  if (filters.group === "done") {
+    return {
+      enabled: true as const,
+      counts: { needs: totalNeeds, waiting: totalWaiting, done: totalDone },
+      stageCounts: {} as Partial<Record<WorkStage, number>>,
+      matchedCount: doneItems.length,
+      items: doneItems,
+      complaintCursorReset: false,
+      complaintNextCursor: null as number | null,
+    };
+  }
+
+  const activeDefs = filters.group === "needs" ? needsDefs : waitingDefs;
+  const slaAllowsComplaints = !filters.sla || filters.sla === "unavailable";
+  if (!slaAllowsComplaints || activeDefs.length === 0) {
+    const zeroStages = Object.fromEntries(activeDefs.map((d) => [d.stage, 0])) as Partial<Record<WorkStage, number>>;
+    return {
+      enabled: true as const,
+      counts: { needs: totalNeeds, waiting: totalWaiting, done: totalDone },
+      stageCounts: zeroStages,
+      matchedCount: 0,
+      items: [] as MyWorkItem[],
+      complaintCursorReset: Boolean(isComplaintWorkStage(filters.stage) && filters.cursor),
+      complaintNextCursor: null as number | null,
+    };
+  }
+
+  const stageEntries = await Promise.all(
+    activeDefs.map(async (def) => {
+      const where = combineComplaintWhere([def.where], searchWhere)!;
+      return [def.stage, await db.orderComplaint.count({ where })] as const;
+    }),
+  );
+  const stageCounts = Object.fromEntries(stageEntries) as Partial<Record<WorkStage, number>>;
+
+  const selectedDefs = filters.stage
+    ? activeDefs.filter((def) => def.stage === filters.stage)
+    : activeDefs;
+  const matchedCount = selectedDefs.reduce((sum, def) => sum + (stageCounts[def.stage] ?? 0), 0);
+
+  if (selectedDefs.length === 0 || matchedCount === 0) {
+    return {
+      enabled: true as const,
+      counts: { needs: totalNeeds, waiting: totalWaiting, done: totalDone },
+      stageCounts,
+      matchedCount: 0,
+      items: [] as MyWorkItem[],
+      complaintCursorReset: Boolean(isComplaintWorkStage(filters.stage) && filters.cursor),
+      complaintNextCursor: null as number | null,
+    };
+  }
+
+  // Khi đang phân trang của danh sách hỗn hợp (stage không lọc riêng complaint), trang > 1 là cursor của Order.
+  if (!isComplaintWorkStage(filters.stage) && filters.cursor !== undefined) {
+    return {
+      enabled: true as const,
+      counts: { needs: totalNeeds, waiting: totalWaiting, done: totalDone },
+      stageCounts,
+      matchedCount,
+      items: [] as MyWorkItem[],
+      complaintCursorReset: false,
+      complaintNextCursor: null as number | null,
+    };
+  }
+
+  const activeWhere = combineComplaintWhere(selectedDefs.map((d) => d.where), searchWhere)!;
+  const direction = filters.sort === "oldest" ? "asc" : "desc";
+  const comparison = filters.sort === "oldest" ? "gt" : "lt";
+
+  let complaintCursorReset = false;
+  let queryWhere: Prisma.OrderComplaintWhereInput = activeWhere;
+  if (isComplaintWorkStage(filters.stage) && filters.cursor !== undefined) {
+    const after = await db.orderComplaint.findFirst({
+      where: { AND: [activeWhere, { id: filters.cursor }] },
+      select: { id: true, updatedAt: true },
+    });
+    if (!after) {
+      complaintCursorReset = true;
+    } else {
+      queryWhere = {
+        AND: [
+          activeWhere,
+          {
+            OR: [
+              { updatedAt: { [comparison]: after.updatedAt } },
+              { updatedAt: after.updatedAt, id: { [comparison]: after.id } },
+            ],
+          },
+        ],
+      };
+    }
+  }
+
+  const rows = await db.orderComplaint.findMany({
+    where: queryWhere,
+    orderBy: [{ updatedAt: direction }, { id: direction }],
+    take: PAGE_SIZE + 1,
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      note: true,
+      resolutionNote: true,
+      order: { select: { id: true, orderCode: true, customerName: true } },
+    },
+  });
+
+  const pageRows = rows.slice(0, PAGE_SIZE);
+  const complaintNextCursor =
+    isComplaintWorkStage(filters.stage) && rows.length > PAGE_SIZE
+      ? pageRows.at(-1)?.id ?? null
+      : null;
+
+  const stageForStatus = (status: OrderComplaintStatus): ComplaintWorkStage =>
+    status === "CREATED"
+      ? "COMPLAINT_CREATED"
+      : status === "INVESTIGATING"
+        ? "COMPLAINT_INVESTIGATING"
+        : "COMPLAINT_INFORMED";
+
+  const taskForStatus = (status: OrderComplaintStatus): MyWorkComplaintTask =>
+    status === "CREATED" ? "accept" : status === "INVESTIGATING" ? "decide" : "resolve";
+
+  const items: MyWorkItem[] = pageRows.map((row): MyWorkItem => {
+    const rowStage = stageForStatus(row.status);
+    const shared = {
+      key: `complaint-${row.id}`,
+      orderId: row.order.id,
+      orderCode: `${row.order.orderCode} · ${row.code}`,
+      complaintTarget: {
+        complaintId: row.id,
+        complaintCode: row.code,
+        task: filters.group === "needs" ? taskForStatus(row.status) : null,
+      },
+      identity: {
+        primary: line("customer", row.order.customerName),
+        secondary:
+          row.status === "INFORMED" && row.resolutionNote
+            ? line("complaintResult", row.resolutionNote)
+            : line("complaint", row.note),
+      },
+    };
+    if (filters.group === "waiting") {
+      return {
+        ...shared,
+        group: "waiting",
+        stage: rowStage,
+        sla: "unavailable",
+      };
+    }
+    return {
+      ...shared,
+      group: "needs",
+      stage: rowStage,
+      responsibility: row.status === "INFORMED" ? "personal" : "department",
+      sla: "unavailable",
+      targetTask: null,
+    };
+  });
+
+  return {
+    enabled: true as const,
+    counts: { needs: totalNeeds, waiting: totalWaiting, done: totalDone },
+    stageCounts,
+    matchedCount,
+    items,
+    complaintCursorReset,
+    complaintNextCursor,
+  };
+}
+
 export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkResult> {
   const actor = await requireActor();
   const policy = dashboardWorkPolicy(actor, "personal");
@@ -277,10 +669,17 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
   const filters = input.parse({ ...value, sort: value.sort ?? "newest" });
   return prisma.$transaction(async (db): Promise<MyWorkResult> => {
     const now = new Date();
-    let result = await readWork(db, actor.id, policy, filters, now);
-    if (filters.cursor && (result.cursorReset || !result.items.length)) {
+    const onlyComplaintStage = filters.group !== "done" && isComplaintWorkStage(filters.stage);
+    const orderReadFilters = onlyComplaintStage ? { ...filters, cursor: undefined } : filters;
+
+    let result = await readWork(db, actor.id, policy, orderReadFilters, now);
+    if (!onlyComplaintStage && filters.cursor && (result.cursorReset || !result.items.length)) {
       result = { ...await readWork(db, actor.id, policy, { ...filters, cursor: undefined }, now), cursorReset: true };
     }
+
+    const effectiveFilters = result.cursorReset ? { ...filters, cursor: undefined } : filters;
+    const complaintWork = await readPersonalComplaintWork(db, actor, effectiveFilters, now);
+
     const countsPromise = filters.q
       ? Promise.all([
           db.order.count({ where: policy.needs }),
@@ -288,11 +687,12 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
           readHistory(db, actor.id, policy, {}, now, false).then((history) => history.count),
         ])
       : Promise.resolve([result.counts.needs, result.counts.waiting, result.counts.done] as const);
-    const [[needs, waiting, done], identity, pendingComplaintCount] = await Promise.all([
+
+    const [[rawOrderNeeds, rawOrderWaiting, rawOrderDone], identity] = await Promise.all([
       countsPromise,
       projectMyWorkIdentity(db, actor, policy, result.items, result.caseIdentities),
-      countActorPendingComplaints(db, actor),
     ]);
+
     const needsSla = policy.hideSla ? null
       : filters.group === "needs" && !filters.stage && !filters.q
         ? { overdue: result.slaCounts.overdue, dueSoon: result.slaCounts["due-soon"] }
@@ -300,7 +700,8 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
             overdue: await db.order.count({ where: and(policy.workWhere(), slaFilter("overdue", now)) }),
             dueSoon: await db.order.count({ where: and(policy.workWhere(), slaFilter("due-soon", now)) }),
           };
-    const items: MyWorkItem[] = result.items.flatMap((item): MyWorkItem[] => {
+
+    const orderItems: MyWorkItem[] = result.items.flatMap((item): MyWorkItem[] => {
       const shared = {
         key: item.key,
         orderId: item.orderId,
@@ -326,41 +727,139 @@ export async function getMyWork(value: DashboardWorkInput = {}): Promise<MyWorkR
         ...(multipleActions ? { openDetail: true } : {}),
       }];
     });
+
+    if (!complaintWork.enabled) {
+      let doneCursorReset = false;
+      let finalOrderItems = orderItems;
+      const finalNextCursor = result.nextCursor;
+      if (filters.group === "done" && filters.cursor !== undefined) {
+        if (filters.cursor >= result.matchedCount) {
+          doneCursorReset = true;
+        } else {
+          finalOrderItems = orderItems.slice(0, PAGE_SIZE);
+        }
+      }
+      return {
+        counts: { needs: rawOrderNeeds, waiting: rawOrderWaiting, done: rawOrderDone },
+        needsSla,
+        stageCounts: result.stageCounts,
+        matchedCount: result.matchedCount,
+        items: finalOrderItems,
+        nextCursor: finalNextCursor,
+        ...(result.cursorReset || doneCursorReset ? { cursorReset: true } : {}),
+      };
+    }
+
+    const totalCounts = {
+      needs: rawOrderNeeds + complaintWork.counts.needs,
+      waiting: rawOrderWaiting + complaintWork.counts.waiting,
+      done: rawOrderDone + complaintWork.counts.done,
+    };
+
+    if (filters.group === "done") {
+      // Lấy toàn bộ lịch sử đơn hôm nay để gộp chung & sắp xếp theo thời gian cùng lịch sử khiếu nại.
+      const fullOrderHistory = await readHistory(
+        db,
+        actor.id,
+        policy,
+        filters.q ? { orderCode: { contains: filters.q.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } } : {},
+        now,
+        true,
+      );
+      const fullHistoryIdentities = await projectMyWorkIdentity(
+        db,
+        actor,
+        policy,
+        fullOrderHistory.items,
+        fullOrderHistory.caseIdentities,
+      );
+      const allOrderDoneItems: MyWorkItem[] = fullOrderHistory.items.flatMap((item): MyWorkItem[] =>
+        item.effect && item.performedAt
+          ? [{
+              group: "done",
+              key: item.key,
+              orderId: item.orderId,
+              orderCode: item.orderCode,
+              identity: fullHistoryIdentities.get(item.key) ?? { primary: null, secondary: null },
+              effect: item.effect,
+              performedAt: item.performedAt,
+            }]
+          : [],
+      );
+      const combinedDone = [...allOrderDoneItems, ...complaintWork.items].sort((a, b) => {
+        const aAt = a.group === "done" ? a.performedAt : "";
+        const bAt = b.group === "done" ? b.performedAt : "";
+        return filters.sort === "oldest"
+          ? aAt.localeCompare(bAt) || a.key.localeCompare(b.key)
+          : bAt.localeCompare(aAt) || a.key.localeCompare(b.key);
+      });
+      const totalMatchedDone = combinedDone.length;
+      const doneCursorReset = Boolean(filters.cursor && filters.cursor >= totalMatchedDone);
+      const offset = !doneCursorReset && filters.cursor ? filters.cursor : 0;
+      const slicedDone = combinedDone.slice(offset, offset + PAGE_SIZE);
+      const nextDoneCursor = offset + PAGE_SIZE < totalMatchedDone ? offset + PAGE_SIZE : null;
+
+      return {
+        counts: totalCounts,
+        needsSla,
+        stageCounts: {},
+        matchedCount: totalMatchedDone,
+        items: slicedDone,
+        nextCursor: nextDoneCursor,
+        ...(doneCursorReset ? { cursorReset: true } : {}),
+      };
+    }
+
+    const mergedStageCounts: Partial<Record<WorkStage, number>> = {
+      ...result.stageCounts,
+      ...complaintWork.stageCounts,
+    };
+
+    if (onlyComplaintStage) {
+      return {
+        counts: totalCounts,
+        needsSla,
+        stageCounts: mergedStageCounts,
+        matchedCount: complaintWork.matchedCount,
+        items: complaintWork.items,
+        nextCursor: complaintWork.complaintNextCursor,
+        ...(complaintWork.complaintCursorReset ? { cursorReset: true } : {}),
+      };
+    }
+
+    const mergedMatchedCount = result.matchedCount + complaintWork.matchedCount;
+    if (effectiveFilters.cursor !== undefined || complaintWork.items.length === 0) {
+      return {
+        counts: totalCounts,
+        needsSla,
+        stageCounts: mergedStageCounts,
+        matchedCount: mergedMatchedCount,
+        items: orderItems,
+        nextCursor: result.nextCursor,
+        ...(result.cursorReset ? { cursorReset: true } : {}),
+      };
+    }
+
+    const maxComplaintsOnFirstPage =
+      orderItems.length > 0
+        ? Math.min(complaintWork.items.length, PAGE_SIZE - 1)
+        : Math.min(complaintWork.items.length, PAGE_SIZE);
+    const includedComplaints = complaintWork.items.slice(0, maxComplaintsOnFirstPage);
+    const remainingSlots = PAGE_SIZE - includedComplaints.length;
+    const includedOrders = orderItems.slice(0, remainingSlots);
+    const hasMoreOrders = orderItems.length > includedOrders.length || result.nextCursor !== null;
+    const combinedNextCursor = hasMoreOrders ? includedOrders.at(-1)?.orderId ?? null : null;
+
     return {
-      counts: { needs, waiting, done },
+      counts: totalCounts,
       needsSla,
-      stageCounts: result.stageCounts,
-      matchedCount: result.matchedCount,
-      items,
-      nextCursor: result.nextCursor,
+      stageCounts: mergedStageCounts,
+      matchedCount: mergedMatchedCount,
+      items: [...includedComplaints, ...includedOrders],
+      nextCursor: combinedNextCursor,
       ...(result.cursorReset ? { cursorReset: true } : {}),
-      ...(pendingComplaintCount > 0 ? { pendingComplaintCount } : {}),
     };
   }, { isolationLevel: "RepeatableRead" });
-}
-
-async function countActorPendingComplaints(db: Prisma.TransactionClient, actor: Actor): Promise<number> {
-  if (
-    !actor.isActive ||
-    typeof (db as { orderComplaint?: { count?: unknown } }).orderComplaint?.count !== "function" ||
-    !authorizeBusinessAction(actor, A.COMPLAINT.LIST_VIEW, undefined).allowed
-  ) {
-    return 0;
-  }
-  const canReview = authorizeBusinessAction(actor, A.COMPLAINT.REVIEW, undefined).allowed;
-  const canClose = authorizeBusinessAction(actor, A.COMPLAINT.CLOSE, {
-    createdById: actor.id,
-    deliveryPersonId: null,
-  }).allowed;
-  const orClauses: Prisma.OrderComplaintWhereInput[] = [];
-  if (canReview) {
-    orClauses.push({ status: { in: ["CREATED" as OrderComplaintStatus, "INVESTIGATING" as OrderComplaintStatus] } });
-  }
-  if (canClose) {
-    orClauses.push({ status: "INFORMED" as OrderComplaintStatus, order: { createdById: actor.id } });
-  }
-  if (orClauses.length === 0) return 0;
-  return db.orderComplaint.count({ where: { OR: orClauses } });
 }
 
 const identityAuthorizationSelect = {
@@ -457,6 +956,13 @@ function effectStage(effect: DashboardEffect): WorkStage | null {
     case "START": return "START";
     case "FINISH": return "FINISH";
     case "PICKUP": return "PICKUP";
+    case "COMPLAINT_CREATE":
+    case "COMPLAINT_ACCEPT": return "COMPLAINT_CREATED";
+    case "COMPLAINT_DECIDE":
+    case "COMPLAINT_RETURN": return "COMPLAINT_INVESTIGATING";
+    case "COMPLAINT_RESOLVE":
+    case "COMPLAINT_UPDATE":
+    case "COMPLAINT_CANCEL": return "COMPLAINT_INFORMED";
   }
 }
 

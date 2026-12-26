@@ -2,8 +2,17 @@
 
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { OrderStatus } from "@prisma/client";
-import { transitionOrderStatusCommand } from "@/modules/orders/actions";
+import {
+  saveDeliveryEpodSignatureAction,
+  transitionOrderStatusCommand,
+} from "@/modules/orders/actions";
 import { useLoadingScope } from "@/shared/context/LoadingContext";
+import {
+  fetchAndCacheEpodProof,
+  getCachedEpodProof,
+  invalidateEpodProofCache,
+  setCachedEpodProof,
+} from "./epodProofCache";
 import ui from "./EpodFinish.module.css";
 
 export function EpodFinish(props: {
@@ -13,13 +22,24 @@ export function EpodFinish(props: {
   onDirtyChange?: (dirty: boolean) => void;
   onExit: () => void;
 }) {
+  const { onDirtyChange, orderId, customerName } = props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
-  const [recipientName, setRecipientName] = useState("");
-  const [recipientType, setRecipientType] = useState<"CUSTOMER" | "REPRESENTATIVE">("CUSTOMER");
-  const [signed, setSigned] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  const initialCacheRef = useRef(getCachedEpodProof(orderId));
+  const initialFound = initialCacheRef.current?.status === "found" ? initialCacheRef.current.proof : null;
+  const [recipientName, setRecipientName] = useState(
+    () => initialFound ? (initialFound.recipientName || customerName) : "",
+  );
+  const [recipientType, setRecipientType] = useState<"CUSTOMER" | "REPRESENTATIVE">(
+    () => initialFound?.recipientType === "REPRESENTATIVE" ? "REPRESENTATIVE" : "CUSTOMER",
+  );
+  const [signed, setSigned] = useState(() => Boolean(initialFound));
+  const [confirmed, setConfirmed] = useState(() => Boolean(initialFound));
+  const [checkingSaved, setCheckingSaved] = useState(() => initialCacheRef.current === null);
+  const [signatureDataUrl, setSignatureDataUrl] = useState(
+    () => initialFound ? `data:image/png;base64,${initialFound.signaturePng}` : "",
+  );
   const [busy, setBusy] = useState(false);
   useLoadingScope(busy, "Đang lưu chữ ký…");
   const [error, setError] = useState("");
@@ -27,12 +47,52 @@ export function EpodFinish(props: {
   const paper = proofKind === "paper";
   const photoStep = confirmed || paper;
   const dirty = signed || !!recipientName.trim();
-  const { onDirtyChange } = props;
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
     return () => dialog?.close();
   }, []);
+  useEffect(() => {
+    let active = true;
+    function drawToCanvas(dataUrl: string) {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
+      const img = new Image();
+      img.onload = () => {
+        if (!active) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      };
+      img.src = dataUrl;
+    }
+
+    const cached = initialCacheRef.current;
+    if (cached !== null) {
+      if (cached.status === "found") {
+        drawToCanvas(`data:image/png;base64,${cached.proof.signaturePng}`);
+      }
+      return () => { active = false; };
+    }
+
+    async function loadSavedSignature() {
+      try {
+        const entry = await fetchAndCacheEpodProof(orderId);
+        if (!active || entry.status !== "found") return;
+        const dataUrl = `data:image/png;base64,${entry.proof.signaturePng}`;
+        setSignatureDataUrl(dataUrl);
+        setRecipientName(entry.proof.recipientName || customerName);
+        setRecipientType(entry.proof.recipientType === "REPRESENTATIVE" ? "REPRESENTATIVE" : "CUSTOMER");
+        setSigned(true);
+        setConfirmed(true);
+        drawToCanvas(dataUrl);
+      } finally {
+        if (active) setCheckingSaved(false);
+      }
+    }
+    void loadSavedSignature();
+    return () => { active = false; };
+  }, [orderId, customerName]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
@@ -89,6 +149,63 @@ export function EpodFinish(props: {
     const canvas = canvasRef.current;
     canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
     setSigned(false);
+    setSignatureDataUrl("");
+  }
+  function reSign() {
+    if (busy || props.blocked) return;
+    setError("");
+    resetSignature();
+    setProofKind("signature");
+    setConfirmed(false);
+  }
+  function confirmSignature() {
+    end();
+    setError("");
+    const dataUrl = canvasRef.current?.toDataURL("image/png") ?? "";
+    setSignatureDataUrl(dataUrl);
+    setConfirmed(true);
+    dialogRef.current?.scrollTo(0, 0);
+  }
+  async function saveDraftAndExit() {
+    if (busy || props.blocked) return;
+    const dataUrl = signatureDataUrl || canvasRef.current?.toDataURL("image/png") || "";
+    if (!dataUrl) return;
+    const finalRecipientName = recipientName.trim() || props.customerName;
+    setError("");
+    setBusy(true);
+    try {
+      const result = await saveDeliveryEpodSignatureAction({
+        orderId,
+        recipientName: finalRecipientName,
+        recipientType,
+        signatureDataUrl: dataUrl,
+      });
+      if (!result.success) {
+        setError(result.error.message);
+        return;
+      }
+      setRecipientName(result.data.recipientName);
+      setSignatureDataUrl(dataUrl);
+      const rawBase64 = dataUrl.replace(/^data:image\/png;base64,/, "");
+      const existingCached = getCachedEpodProof(orderId);
+      setCachedEpodProof(orderId, {
+        orderCode: props.orderCode,
+        recipientName: result.data.recipientName,
+        recipientType,
+        deliveredItems: existingCached?.status === "found" ? existingCached.proof.deliveredItems : [],
+        signaturePng: rawBase64,
+        capturedAt: result.data.capturedAt,
+        actor: existingCached?.status === "found" ? existingCached.proof.actor : { name: "" },
+      });
+      window.dispatchEvent(new CustomEvent("epod-signature-saved", { detail: { orderId } }));
+      onDirtyChange?.(false);
+      dialogRef.current?.close();
+      props.onExit();
+    } catch {
+      setError("Không thể lưu chữ ký lên máy chủ. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function finalize() {
     if (busy || props.blocked || !valid) return;
@@ -98,10 +215,11 @@ export function EpodFinish(props: {
         orderId: props.orderId, toStatus: OrderStatus.DELIVERED, version: props.version,
         epod: paper ? undefined : {
           recipientName: recipientName.trim(), recipientType,
-          signatureDataUrl: canvasRef.current?.toDataURL("image/png"),
+          signatureDataUrl: signatureDataUrl || canvasRef.current?.toDataURL("image/png"),
         },
       });
       if(!result.success){setError(result.error.message);return;}
+      invalidateEpodProofCache(orderId);
       dialogRef.current?.close();
       onDirtyChange?.(false);
       props.onSuccess(result.data.version);
@@ -111,9 +229,14 @@ export function EpodFinish(props: {
   const valid = props.hasAfterPhoto && (paper ? props.hasReceiptPhoto : signed && confirmed && !!recipientName.trim());
   return (
     <dialog ref={dialogRef} data-epod aria-label={photoStep ? "Ảnh giao hàng" : "Ký nhận hàng"}
-      className={`${ui.dialog} ${photoStep ? "" : ui.signing}`}
+      className={`${ui.dialog} ${!photoStep && !checkingSaved ? ui.signing : ""}`}
       onCancel={event => { event.preventDefault(); back(); }}>
-      <div className={ui.landscape} hidden={photoStep}>
+      {checkingSaved && !photoStep && (
+        <div className={ui.checking}>
+          <p>Đang kiểm tra chữ ký đã lưu…</p>
+        </div>
+      )}
+      <div className={ui.landscape} hidden={photoStep || checkingSaved}>
         <canvas ref={canvasRef} width={1200} height={480} aria-label="Vùng ký"
           onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />
         <div className={ui.top}>
@@ -123,17 +246,28 @@ export function EpodFinish(props: {
         </div>
         {!signed && <span className={ui.hint}>Ký tại đây</span>}
         <div className={ui.controls}>
-          <button type="button" className={ui.confirm} disabled={!signed || props.blocked} onClick={() => {
-            end(); setConfirmed(true); dialogRef.current?.scrollTo(0, 0);
-          }}>Xác nhận</button>
+          <button type="button" className={ui.confirm} disabled={!signed || props.blocked} onClick={confirmSignature}>Xác nhận</button>
           <button type="button" disabled={!signed} onClick={resetSignature}>Ký lại</button>
         </div>
       </div>
       {photoStep && <>
       <header className={ui.row}>
-        <button type="button" disabled={busy || props.blocked} onClick={back}>← Quay lại</button>
+        <button type="button" disabled={busy || props.blocked} onClick={confirmed ? reSign : back}>
+          {confirmed ? "Ký lại" : "← Quay lại"}
+        </button>
         <h2>Ảnh giao hàng</h2>
-        <span>{props.orderCode}</span>
+        {confirmed ? (
+          <button
+            type="button"
+            className={ui.saveBtn}
+            disabled={busy || props.blocked || !signatureDataUrl}
+            onClick={() => void saveDraftAndExit()}
+          >
+            {busy ? "Đang lưu…" : "Lưu"}
+          </button>
+        ) : (
+          <span className={ui.headerSpacer} aria-hidden="true" />
+        )}
       </header>
       <div className={ui.body}>
         <div className={ui.row}>

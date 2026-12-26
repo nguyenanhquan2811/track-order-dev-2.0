@@ -149,6 +149,72 @@ describe("Công việc của tôi", () => {
     ]);
   });
 
+  it("renders complaint replacement orders (BHxxxxx-KNn) in MyWork with identical row structure to standard orders", async () => {
+    getMyWork.mockResolvedValue({
+      ...empty,
+      counts: { needs: 1, waiting: 0, done: 0 },
+      matchedCount: 1,
+      items: [
+        {
+          group: "needs",
+          key: "order-88",
+          orderId: 88,
+          orderCode: "BH12345-KN1",
+          stage: "DISPATCH",
+          sla: "due-soon",
+          responsibility: "personal",
+          targetTask: "dispatch",
+          complaintBadge: { code: "KN1", resolution: "COMPENSATE" },
+          identity: {
+            primary: { kind: "address", value: "12 Nguyễn Văn Linh" },
+            secondary: { kind: "customer", value: "Minh Phát" },
+          },
+        },
+      ],
+    });
+    const html = await render();
+    expect(html).toContain(">BH12345-KN1</a>");
+    expect(html).toContain("Phân công giao/nhận");
+    expect(html).toContain('aria-label="Phân công – đơn BH12345-KN1">Phân công ');
+  });
+
+  it("renders open complaint tickets in Warehouse MyWork needs with direct accept/decide CTAs", async () => {
+    getMyWork.mockResolvedValue({
+      ...empty,
+      counts: { needs: 1, waiting: 0, done: 0 },
+      stageCounts: { COMPLAINT_CREATED: 1 },
+      matchedCount: 1,
+      items: [
+        {
+          group: "needs",
+          key: "complaint-4",
+          orderId: 200,
+          orderCode: "BH00002 · KN1",
+          stage: "COMPLAINT_CREATED",
+          sla: "unavailable",
+          responsibility: "department",
+          targetTask: null,
+          complaintTarget: {
+            complaintId: 4,
+            complaintCode: "KN1",
+            task: "accept",
+          },
+          identity: {
+            primary: { kind: "customer", value: "Công ty Minh Phát" },
+            secondary: { kind: "complaint", value: "Giao thiếu 1 cuộn" },
+          },
+        },
+      ],
+    });
+    const html = await render();
+    expect(html).toContain('id="complaint-4"');
+    expect(html).toContain(">BH00002 · KN1</a>");
+    expect(html).toContain("Phiếu khiếu nại");
+    expect(html).toContain("Tiếp nhận khiếu nại (Kho)");
+    expect(html).toContain('aria-label="Tiếp nhận – đơn BH00002 · KN1">Tiếp nhận ');
+    expect(html).toContain("/orders/200/complaints/4?task=accept");
+  });
+
   it("keeps normalized search and report period on every card, but drops stage, SLA and cursor", async () => {
     getMyWork.mockResolvedValue({ ...empty, matchedCount: 62, items: [{
       group: "waiting", key: warehouse.key, orderId: warehouse.orderId, orderCode: warehouse.orderCode,

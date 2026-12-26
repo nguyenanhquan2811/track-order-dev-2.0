@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
   Camera,
@@ -83,6 +84,8 @@ export function taskIcon(taskId: OrderActionTaskId) {
       return <ArrowLeftRight size={17} />;
     case "photos":
       return <Camera size={17} />;
+    case "create_complaint":
+      return <AlertTriangle size={17} />;
     case "check_stock":
     case "stock":
     case "prepare":

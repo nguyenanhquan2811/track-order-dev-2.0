@@ -20,6 +20,9 @@ const STAGES = new Set([
   "FINISH",
   "PICKUP",
   "COORDINATION",
+  "COMPLAINT_CREATED",
+  "COMPLAINT_INVESTIGATING",
+  "COMPLAINT_INFORMED",
 ]);
 
 function parsePositiveInt(raw: string | null): number | undefined {

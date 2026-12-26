@@ -18,6 +18,9 @@ export const STAGE_LABELS: Record<DashboardWorkStage, string> = {
   FINISH: "Hoàn tất giao hàng",
   PICKUP: "Bàn giao khách lấy",
   COORDINATION: "Chờ phối hợp",
+  COMPLAINT_CREATED: "Tiếp nhận khiếu nại (Kho)",
+  COMPLAINT_INVESTIGATING: "Kiểm tra & chốt khiếu nại (Kho)",
+  COMPLAINT_INFORMED: "Phản hồi khiếu nại (Sales)",
 };
 export const SLA_LABELS: Record<DashboardSla, string> = {
   overdue: "Quá hạn", "due-soon": "Sắp đến hạn · 2 giờ",

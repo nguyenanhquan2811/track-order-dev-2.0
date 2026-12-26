@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -29,9 +30,7 @@ import { productionStageLabel, productionTrackLabel } from "@/modules/orders/pro
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { nextResponsible, nextWork } from "./orderDetailV9";
 import { DeliveryEpodProofPanel } from "./DeliveryEpodProofPanel";
-import { OrderComplaintsSection } from "./complaints/OrderComplaintsSection";
 import { COMPLAINT_RESOLUTION_SHORT_LABELS } from "@/modules/complaints/domain/labels";
-import complaintStyles from "./complaints/complaints.module.css";
 import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
@@ -245,74 +244,77 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
           ? styles.cutOrderStatusWaiting
           : "";
 
+  const detailHrefForChildReturn = withReturnTo(`/orders/${order.id}`, returnTo);
+
   return (
     <div className={`${styles.grid} ${isDriverPriorityMobile ? styles.driverPriority : ""}`}>
-      {/* Banner riêng cho đơn con bù/đổi (KN) */}
+      {/* Banner riêng cho đơn con bù/đổi (KN) bị huỷ */}
       {order.parentOrderId != null && order.orderStatus === OrderStatus.CANCELLED && order.sourceComplaint && (
-        <div className={complaintStyles.cancelBanner} style={{ gridColumn: "1 / -1" }} role="alert">
+        <div className={`${styles.flag} ${styles.flagDanger} ${styles.wide}`} role="alert">
           <strong>
             Đơn {order.orderCode} đã bị huỷ theo phiếu khiếu nại {order.sourceComplaint.code}
           </strong>
           <p>Lý do huỷ: {order.sourceComplaint.cancellationReason || "Không có ghi chú lý do."}</p>
-          <small>
+          <p className={styles.metaTimestamp}>
             {order.sourceComplaint.cancelledBy ? `Thực hiện bởi ${order.sourceComplaint.cancelledBy.name}` : "Đã huỷ"}
             {order.sourceComplaint.cancelledAt ? ` · ${formatDateTime(order.sourceComplaint.cancelledAt)}` : ""}
-          </small>
-          <div style={{ marginTop: 4 }}>
-            <Link
-              href={`/orders/${order.parentOrderId}/complaints/${order.sourceComplaint.id}`}
-              className={complaintStyles.btnSecondary}
-              prefetch={false}
-            >
-              Mở phiếu {order.sourceComplaint.code}
-            </Link>
-          </div>
+          </p>
         </div>
       )}
 
       {order.parentOrderId != null && order.sourceComplaint && (
-        <section className={complaintStyles.card} style={{ gridColumn: "1 / -1" }} aria-label="Thông tin đơn bù/đổi (KN)">
-          <div className={complaintStyles.cardHeader}>
-            <div className={complaintStyles.btnRow}>
-              <span className={complaintStyles.knTag}>
-                {order.sourceComplaint.resolution
-                  ? COMPLAINT_RESOLUTION_SHORT_LABELS[order.sourceComplaint.resolution]
-                  : "KN"} · {order.sourceComplaint.code}
-              </span>
-              <strong>Đơn giao bù/đổi từ đơn gốc {order.parentOrder?.orderCode ?? `#${order.parentOrderId}`}</strong>
-            </div>
-            <div className={complaintStyles.btnRow}>
-              <Link href={`/orders/${order.parentOrderId}`} className={complaintStyles.btnSecondary} prefetch={false}>
-                Xem đơn gốc
-              </Link>
+        <section className={`${styles.card} ${styles.wide}`} aria-label="Thông tin đơn bù/đổi (KN)">
+          <div className={styles.cardTitle}>
+            <AlertTriangle size={20} aria-hidden="true" />
+            <h2>
+              Đơn {order.sourceComplaint.resolution ? COMPLAINT_RESOLUTION_SHORT_LABELS[order.sourceComplaint.resolution].toLowerCase() : "bù/đổi"} · {order.sourceComplaint.code} (đơn gốc {order.parentOrder?.orderCode ?? `#${order.parentOrderId}`})
+            </h2>
+            <div className={styles.cardTitleAction} style={{ display: "inline-flex", gap: 6 }}>
               <Link
-                href={`/orders/${order.parentOrderId}/complaints/${order.sourceComplaint.id}`}
-                className={complaintStyles.btnSecondary}
+                href={`/orders/${order.parentOrderId}?returnTo=${encodeURIComponent(detailHrefForChildReturn)}`}
+                className={styles.plainBtn}
                 prefetch={false}
               >
-                Mở phiếu {order.sourceComplaint.code}
+                <span>Đơn gốc</span>
+              </Link>
+              <Link
+                href={`/orders/${order.parentOrderId}/complaints/${order.sourceComplaint.id}?returnTo=${encodeURIComponent(detailHrefForChildReturn)}`}
+                className={styles.plainBtn}
+                prefetch={false}
+              >
+                <span>Phiếu {order.sourceComplaint.code}</span>
               </Link>
             </div>
           </div>
-          <div className={complaintStyles.cardBody}>
-            <div className={complaintStyles.noteBox}>{order.sourceComplaint.note}</div>
+          <div className={`${styles.cardInner} ${styles.stack}`}>
+            <div className={`${styles.field} ${styles.noteBox}`}>
+              <small>Nội dung khiếu nại</small>
+              <strong>{order.sourceComplaint.note}</strong>
+            </div>
             {order.sourceComplaint.resolutionNote && (
-              <small className={complaintStyles.muted}>Kết luận Kho: {order.sourceComplaint.resolutionNote}</small>
-            )}
-            {order.sourceComplaint.photos.length > 0 && (
-              <div className={complaintStyles.photoGrid}>
-                {order.sourceComplaint.photos.map((photo) => (
-                  <div key={photo.id} className={complaintStyles.photoCard}>
-                    <a href={photo.filePath} target="_blank" rel="noreferrer">
-                      <img src={photo.thumbnailPath ?? photo.filePath} alt="Ảnh khiếu nại" />
-                    </a>
-                  </div>
-                ))}
+              <div className={`${styles.field} ${styles.noteBox}`}>
+                <small>Kết luận của Kho</small>
+                <strong>{order.sourceComplaint.resolutionNote}</strong>
               </div>
             )}
-            <small className={complaintStyles.muted}>
+            {order.sourceComplaint.photos.length > 0 && (
+              <>
+                <div className={styles.sectionLine}>
+                  <h3>Ảnh khiếu nại</h3>
+                  <small>{order.sourceComplaint.photos.length} ảnh</small>
+                </div>
+                <div className={styles.proofBox}>
+                  <ViewImageMulti
+                    filePaths={order.sourceComplaint.photos.map((p) => p.filePath)}
+                    thumbnailPaths={order.sourceComplaint.photos.map((p) => p.thumbnailPath)}
+                    photoIds={order.sourceComplaint.photos.map((p) => p.id)}
+                  />
+                </div>
+              </>
+            )}
+            <p className={styles.metaTimestamp}>
               Đơn bù/đổi không thu tiền và không huỷ/mở lại trực tiếp tại đây — cần huỷ vui lòng thao tác từ phiếu {order.sourceComplaint.code}.
-            </small>
+            </p>
           </div>
         </section>
       )}
@@ -389,6 +391,11 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
               <SlaIcon size={15} aria-hidden="true" />
               {sla.text}
             </span>
+          </div>
+
+          <div className={`${styles.field} ${styles.noteBox}`}>
+            <small>Ghi chú bán hàng</small>
+            <strong>{order.salesNote || "Không có"}</strong>
           </div>
 
           {/* Thông tin lệnh cắt (đang xử lý hoặc đã đi qua nhánh lệnh cắt) */}
@@ -494,11 +501,6 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
               </div>
             </>
           )}
-
-          <div className={`${styles.field} ${styles.noteBox}`}>
-            <small>Ghi chú bán hàng</small>
-            <strong>{order.salesNote || "Không có"}</strong>
-          </div>
         </div>
       </section>
 
@@ -570,7 +572,7 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
             <small>
               Trước: {ctx.photosByType[PhotoType.BEFORE_DELIVERY].length} · Sau:{" "}
               {ctx.photosByType[PhotoType.AFTER_DELIVERY].length}
-              {order.orderDelivery !== OrderDelivery.SELF_PICKUP
+              {order.orderDelivery !== OrderDelivery.SELF_PICKUP || ctx.photosByType[PhotoType.RECEIPT].length > 0
                 ? ` · Phiếu: ${ctx.photosByType[PhotoType.RECEIPT].length}`
                 : ""}
             </small>
@@ -592,9 +594,13 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
             </p>
           )}
 
-          {!ctx.deliveryReadOnly && order.orderDelivery === OrderDelivery.DELIVERY && order.orderStatus === OrderStatus.DELIVERED && (
-            <DeliveryEpodProofPanel key={order.id} orderId={order.id} />
-          )}
+          {!ctx.deliveryReadOnly &&
+            ((order.orderDelivery === OrderDelivery.DELIVERY &&
+              (order.orderStatus === OrderStatus.DELIVERING || order.orderStatus === OrderStatus.DELIVERED)) ||
+              (order.orderDelivery === OrderDelivery.SELF_PICKUP &&
+                (order.orderStatus === OrderStatus.PREPARED || order.orderStatus === OrderStatus.DELIVERED))) && (
+              <DeliveryEpodProofPanel key={order.id} orderId={order.id} />
+            )}
 
           {primaryHandoverTask && (
             <div
@@ -627,16 +633,6 @@ export function OrderDetailView({ ctx }: { ctx: FoundContext }) {
           )}
         </div>
       </section>
-
-      {/* Thẻ Khiếu nại (chỉ hiển thị trên đơn gốc khi có quyền tạo hoặc có phiếu trong phạm vi xem) */}
-      {order.parentOrderId == null && (ctx.canCreateComplaint || (ctx.canViewComplaints && (order.complaints?.length ?? 0) > 0)) && (
-        <OrderComplaintsSection
-          orderId={order.id}
-          orderCode={order.orderCode}
-          complaints={order.complaints ?? []}
-          canCreate={ctx.canCreateComplaint}
-        />
-      )}
     </div>
   );
 }

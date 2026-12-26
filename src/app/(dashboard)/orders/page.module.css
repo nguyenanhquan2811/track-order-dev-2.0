@@ -490,9 +490,9 @@
 
 /* Column Widths (Desktop) */
 .colOrderCode {
-  width: 95px;
-  min-width: 95px;
-  max-width: 95px;
+  width: 112px;
+  min-width: 112px;
+  max-width: 112px;
 }
 
 .colCustomer {
@@ -602,7 +602,7 @@
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 1rem;
+  font-size: 0.92rem;
   color: var(--color-bh);
   text-decoration: none;
   background-color: rgba(229, 19, 19, 0.06);
@@ -611,7 +611,8 @@
   padding: 5px 5px;
   min-height: 20px;
   width: 100%;
-  max-width: 95px;
+  max-width: 104px;
+  white-space: nowrap;
   box-sizing: border-box;
   text-align: center;
   transition: all 0.15s ease;
@@ -638,7 +639,7 @@
   gap: 0.35rem;
   align-items: stretch;
   width: 100%;
-  max-width: 95px;
+  max-width: 104px;
   box-sizing: border-box;
 }
 
@@ -884,9 +885,9 @@
 
   /* Compact Column Widths on Mobile */
   .colOrderCode {
-    width: 85px;
-    min-width: 85px;
-    max-width: 85px;
+    width: 98px;
+    min-width: 98px;
+    max-width: 98px;
   }
 
   .colCustomer {
@@ -976,7 +977,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 72px;
+    max-width: 90px;
   }
 
   .orderLink:active {
@@ -986,7 +987,7 @@
 
   .orderCodeCell {
     gap: 0.25rem;
-    max-width: 72px;
+    max-width: 90px;
   }
 
   .badge {

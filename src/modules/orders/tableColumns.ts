@@ -33,17 +33,17 @@ export const ORDER_TABLE_COLUMNS = [
   { key: "orderStatus", label: "Trạng thái", group: "core", locked: false, desktopWidth: 135, mobileWidth: 95 },
   { key: "deliveryPerson", label: "Người giao", group: "delivery", locked: false, desktopWidth: 125, mobileWidth: 85 },
   { key: "slaDeadline", label: "Hạn SLA", group: "core", locked: false, desktopWidth: 140, mobileWidth: 100 },
-  { key: "cutOrderText", label: "Nội dung lệnh cắt", group: "production", locked: false, desktopWidth: 205, mobileWidth: 145 },
-  { key: "requestedSlaText", label: "YC hạn lệnh cắt", group: "production", locked: false, desktopWidth: 145, mobileWidth: 105 },
-  { key: "supplier", label: "Nhà cung cấp", group: "production", locked: false, desktopWidth: 150, mobileWidth: 105 },
-  { key: "salesNote", label: "Ghi chú bán hàng", group: "notes", locked: false, desktopWidth: 200, mobileWidth: 140 },
-  { key: "dispatchNote", label: "Ghi chú điều phối", group: "notes", locked: false, desktopWidth: 200, mobileWidth: 140 },
-  { key: "procurementNote", label: "Ghi chú thu mua", group: "notes", locked: false, desktopWidth: 200, mobileWidth: 140 },
   { key: "orderType", label: "Loại đơn", group: "core", locked: false, desktopWidth: 105, mobileWidth: 75 },
   { key: "orderDelivery", label: "Nhận hàng", group: "delivery", locked: false, desktopWidth: 115, mobileWidth: 80 },
   { key: "paymentStatus", label: "Thanh toán", group: "payment", locked: false, desktopWidth: 125, mobileWidth: 90 },
   { key: "createdBy", label: "Người tạo", group: "admin", locked: false, desktopWidth: 120, mobileWidth: 75 },
   { key: "createdAt", label: "Ngày tạo", group: "admin", locked: false, desktopWidth: 140, mobileWidth: 95 },
+  { key: "cutOrderText", label: "Nội dung lệnh cắt", group: "production", locked: false, desktopWidth: 205, mobileWidth: 145 },
+  { key: "supplier", label: "Nhà cung cấp", group: "production", locked: false, desktopWidth: 150, mobileWidth: 105 },
+  { key: "requestedSlaText", label: "YC hạn lệnh cắt", group: "production", locked: false, desktopWidth: 145, mobileWidth: 105 },
+  { key: "salesNote", label: "Ghi chú bán hàng", group: "notes", locked: false, desktopWidth: 200, mobileWidth: 140 },
+  { key: "dispatchNote", label: "Ghi chú điều phối", group: "notes", locked: false, desktopWidth: 200, mobileWidth: 140 },
+  { key: "procurementNote", label: "Ghi chú thu mua", group: "notes", locked: false, desktopWidth: 200, mobileWidth: 140 },
 ] as const satisfies readonly OrderTableColumnDef[];
 
 export type OrderColumnKey = (typeof ORDER_TABLE_COLUMNS)[number]["key"];

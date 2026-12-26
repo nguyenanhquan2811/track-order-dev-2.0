@@ -1,6 +1,6 @@
 "use client";
 
-import { OrderStatus, PhotoType } from "@prisma/client";
+import { OrderDelivery, OrderStatus, PhotoType } from "@prisma/client";
 import {
   PREPARED_REQUIREMENT_LABELS,
   type getMissingPreparedRequirements,
@@ -172,7 +172,10 @@ export function FinishEpodPanel({
         orderId={order.id}
         orderCode={order.orderCode}
         customerName={order.customerName}
-        address={order.deliveryAddress ?? "Chưa có địa chỉ"}
+        address={
+          order.deliveryAddress ??
+          (order.orderDelivery === OrderDelivery.SELF_PICKUP ? "Khách tự đến lấy" : "Chưa có địa chỉ")
+        }
         version={version}
         hasAfterPhoto={ctx.photosByType[PhotoType.AFTER_DELIVERY].length > 0}
         hasReceiptPhoto={ctx.photosByType[PhotoType.RECEIPT].length > 0}

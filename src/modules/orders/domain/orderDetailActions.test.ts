@@ -325,4 +325,30 @@ describe("orderDetailActions resolver (X1–X8, S01–S08, P01)", () => {
     );
     expect(coordinatorPhotos.some((t) => t.id === "photos")).toBe(true);
   });
+
+  it("exposes create_complaint action only when canCreateComplaint is true", () => {
+    const deliveredWithComplaintPerm = resolveOrderActionTasks(
+      baseInput({
+        orderStatus: OrderStatus.DELIVERED,
+        canCreateComplaint: true,
+      }),
+    );
+    expect(deliveredWithComplaintPerm.find((t) => t.id === "create_complaint")).toMatchObject({
+      id: "create_complaint",
+      label: "Tạo phiếu khiếu nại",
+      riskLevel: "normal",
+      blocked: false,
+    });
+    expect(
+      resolveDefaultOrderTask(deliveredWithComplaintPerm, "create_complaint"),
+    ).toEqual({ kind: "selected", taskId: "create_complaint" });
+
+    const withoutComplaintPerm = resolveOrderActionTasks(
+      baseInput({
+        orderStatus: OrderStatus.DELIVERED,
+        canCreateComplaint: false,
+      }),
+    );
+    expect(withoutComplaintPerm.some((t) => t.id === "create_complaint")).toBe(false);
+  });
 });

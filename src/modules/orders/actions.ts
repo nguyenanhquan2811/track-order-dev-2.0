@@ -9,6 +9,7 @@ import { finalizeUploadsCommand as finalizeUploads } from "./application/command
 import { issueUploadUrlCommand as issueUploadUrl } from "./application/commands/photo/issueUploadUrl";
 import { deleteOrderCommand as deleteOrder } from "./application/commands/deleteOrder";
 import { transitionOrderStatusCommand as transitionOrderStatus } from "./application/commands/transitionOrderStatus";
+import { saveDeliveryEpodSignature as saveEpodSignature } from "./application/commands/saveDeliveryEpodSignature";
 import { updateBasicInfoCommand as updateBasicInfo } from "./application/commands/updateBasicInfo";
 import { updateDeliveryFromPanelCommand as updateDeliveryFromPanel } from "./application/commands/updateDeliveryFromPanel";
 import { updatePaymentCommand as updatePayment } from "./application/commands/updatePayment";
@@ -112,6 +113,11 @@ export async function updatePaymentCommand(input: unknown) {
 export async function getDeliveryEpodProofAction(input: unknown) {
   const { getDeliveryEpodProofCommand } = await import("./application/queries/getDeliveryEpodProof");
   return getDeliveryEpodProofCommand(input);
+}
+
+// Lưu nháp chữ ký khách hàng trước khi có ảnh sau khi giao.
+export async function saveDeliveryEpodSignatureAction(input: unknown) {
+  return runOrderResultAction("order.saveDeliveryEpodSignature", () => saveEpodSignature(input));
 }
 
 // Lưu cấu hình ẩn/hiện & thứ tự cột bảng /orders của người dùng hiện tại.

@@ -10,7 +10,12 @@ interface PersonalNotificationSettingsClientProps {
     initialSettings: PersonalNotificationSettingsData;
 }
 
-const GROUP_LABELS = { order: "Đơn hàng", delivery: "Giao hàng", payment: "Thanh toán" } as const;
+const GROUP_LABELS = {
+    order: "Đơn hàng",
+    delivery: "Giao hàng",
+    payment: "Thanh toán",
+    complaint: "Khiếu nại",
+} as const;
 
 /**
  * Form preference cá nhân. Client chỉ gửi event đã hiển thị; server vẫn kiểm tra permission trước khi lưu.
@@ -64,7 +69,7 @@ export function PersonalNotificationSettingsClient({ initialSettings }: Personal
 
     return (
         <div className={styles.settingsPanel}>
-            {(["order", "delivery", "payment"] as const).map((group) => {
+            {(["order", "delivery", "payment", "complaint"] as const).map((group) => {
                 const groupEvents = initialSettings.events.filter((event) => event.group === group);
                 if (groupEvents.length === 0) return null;
 

@@ -16,6 +16,7 @@ import {
   StartOrPickupPanel,
 } from "./OrderDeliveryTaskPanel";
 import { CheckStockPanel, DeleteOrderPanel, StatusNotePanel } from "./OrderStatusNotePanel";
+import { CreateComplaintTaskPanel } from "../complaints/CreateComplaintTaskPanel";
 import styles from "../orderDetailUx.module.css";
 
 type OrderTaskPanelBodyProps = {
@@ -87,7 +88,7 @@ export function OrderTaskPanelBody({
     );
   }
 
-  if (task.id === "finish") {
+  if (task.id === "finish" || (task.id === "pickup" && liveMissingDelivery.length === 0)) {
     return (
       <FinishEpodPanel
         ctx={ctx}
@@ -197,6 +198,18 @@ export function OrderTaskPanelBody({
         onDirtyChange={onChildDirtyChange}
         onUploadingChange={onUploadStateChange}
         onSuccess={() => onCompleteAction()}
+      />
+    );
+  }
+
+  if (task.id === "create_complaint") {
+    return (
+      <CreateComplaintTaskPanel
+        orderId={order.id}
+        orderCode={order.orderCode}
+        returnTo={ctx.returnTo}
+        onDirtyChange={onChildDirtyChange}
+        onUploadStateChange={onUploadStateChange}
       />
     );
   }

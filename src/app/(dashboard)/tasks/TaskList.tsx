@@ -9,12 +9,13 @@ import type {
   DashboardWorkInput,
   DashboardWorkStage,
   IdentityLine,
+  MyWorkComplaintTask,
   MyWorkItem,
   MyWorkResult,
   MyWorkTask,
 } from "@/modules/orders/queries";
 import { SLA_LABELS, STAGE_LABELS } from "../dashboardLocation";
-import { isTaskFocus, taskOrderHref } from "../taskLocation";
+import { isTaskFocus, taskComplaintHref, taskOrderHref } from "../taskLocation";
 import { useInfiniteScrollTrigger } from "@/shared/hooks/useInfiniteScrollTrigger";
 import { InfiniteScrollFooter } from "@/shared/components/InfiniteScrollFooter";
 import {
@@ -40,6 +41,9 @@ const departments: Record<DashboardWorkStage, string | null> = {
   FINISH: "Giao nhận",
   PICKUP: "Giao nhận",
   COORDINATION: null,
+  COMPLAINT_CREATED: "Kho",
+  COMPLAINT_INVESTIGATING: "Kho",
+  COMPLAINT_INFORMED: "Sales",
 };
 
 const effects: Record<DashboardEffect, string> = {
@@ -56,6 +60,13 @@ const effects: Record<DashboardEffect, string> = {
   START: "Đã bắt đầu giao hàng",
   FINISH: "Đã hoàn tất giao hàng",
   PICKUP: "Đã bàn giao cho khách lấy",
+  COMPLAINT_CREATE: "Đã tạo phiếu khiếu nại",
+  COMPLAINT_ACCEPT: "Đã tiếp nhận kiểm tra khiếu nại",
+  COMPLAINT_DECIDE: "Đã chốt hướng xử lý khiếu nại",
+  COMPLAINT_RESOLVE: "Đã xác nhận hoàn tất khiếu nại",
+  COMPLAINT_RETURN: "Đã chuyển lại Kho kiểm tra",
+  COMPLAINT_UPDATE: "Đã cập nhật phiếu khiếu nại",
+  COMPLAINT_CANCEL: "Đã huỷ phiếu khiếu nại",
 };
 
 const actionLabels: Record<MyWorkTask, string> = {
@@ -72,6 +83,12 @@ const actionLabels: Record<MyWorkTask, string> = {
   pickup: "Bàn giao",
 };
 
+const complaintActionLabels: Record<MyWorkComplaintTask, string> = {
+  accept: "Tiếp nhận",
+  decide: "Chốt xử lý",
+  resolve: "Phản hồi",
+};
+
 const identityLabels: Record<IdentityLine["kind"], string> = {
   customer: "Khách",
   address: "Địa chỉ",
@@ -81,6 +98,8 @@ const identityLabels: Record<IdentityLine["kind"], string> = {
   requestedSla: "Hạn yêu cầu",
   orderInfo: "Thông tin đơn",
   dispatchNote: "Ghi chú điều phối",
+  complaint: "Khiếu nại",
+  complaintResult: "Kết luận Kho",
 };
 
 const vietnamTime = new Intl.DateTimeFormat("vi-VN", {
@@ -137,11 +156,13 @@ const TaskRow = React.memo(function TaskRow({
   const { primary, secondary } = item.identity;
   const actionLabel =
     group === "needs"
-      ? item.targetTask
-        ? actionLabels[item.targetTask]
-        : item.openDetail
-          ? "Xem chi tiết"
-          : null
+      ? item.complaintTarget?.task
+        ? complaintActionLabels[item.complaintTarget.task]
+        : item.targetTask
+          ? actionLabels[item.targetTask]
+          : item.openDetail
+            ? "Xem chi tiết"
+            : null
       : null;
   const responsibility =
     group === "done"
@@ -166,29 +187,17 @@ const TaskRow = React.memo(function TaskRow({
         onClick={onOpenTask}
       >
         {item.orderCode}
-        {item.complaintBadge && (
-          <span
-            style={{
-              marginLeft: 6,
-              padding: "1px 6px",
-              borderRadius: 999,
-              background: "#fef3c7",
-              color: "#92400e",
-              border: "1px solid #fde68a",
-              fontSize: "0.7rem",
-              fontWeight: 700,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {item.complaintBadge.resolution === "COMPENSATE" ? "Bù" : "Đổi"} · {item.complaintBadge.code}
-          </span>
-        )}
       </a>
       {group === "done" ? (
         <time className={`${styles.badge} ${styles.done}`} dateTime={item.performedAt}>
           <Clock3 size={14} aria-hidden="true" />
           {vietnamTime.format(new Date(item.performedAt))}
         </time>
+      ) : item.complaintTarget ? (
+        <span className={`${styles.badge} ${styles.neutral}`}>
+          <CircleAlert size={14} aria-hidden="true" />
+          Phiếu khiếu nại
+        </span>
       ) : (
         <span className={`${styles.badge} ${tone}`}>
           <SlaIcon size={14} aria-hidden="true" />
@@ -486,14 +495,31 @@ export function TaskList({
               <TaskRow
                 key={item.key}
                 item={item}
-                href={taskOrderHref(item, currentPage, dates)}
+                href={
+                  item.complaintTarget
+                    ? taskComplaintHref(
+                        item,
+                        item.complaintTarget.complaintId,
+                        currentPage,
+                        dates,
+                      )
+                    : taskOrderHref(item, currentPage, dates)
+                }
                 actionHref={
                   item.group === "needs"
-                    ? item.targetTask
-                      ? taskOrderHref(item, currentPage, dates, item.targetTask)
-                      : item.openDetail
-                        ? taskOrderHref(item, currentPage, dates)
-                        : undefined
+                    ? item.complaintTarget?.task
+                      ? taskComplaintHref(
+                          item,
+                          item.complaintTarget.complaintId,
+                          currentPage,
+                          dates,
+                          item.complaintTarget.task,
+                        )
+                      : item.targetTask
+                        ? taskOrderHref(item, currentPage, dates, item.targetTask)
+                        : item.openDetail
+                          ? taskOrderHref(item, currentPage, dates)
+                          : undefined
                     : undefined
                 }
                 onOpenTask={handleOpenTask}

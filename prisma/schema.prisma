@@ -1194,7 +1194,7 @@ model DeliveryEpod {
   orderId         Int      @unique
   orderCode       String
   actorId         Int
-  afterPhotoId    Int      @unique
+  afterPhotoId    Int?     @unique
   recipientName   String
   recipientType   String
   deliveredItems  Json
@@ -1205,7 +1205,7 @@ model DeliveryEpod {
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
   actor User  @relation(fields: [actorId], references: [id], onDelete: Restrict)
-  afterPhoto DeliveryPhoto @relation(fields: [afterPhotoId], references: [id], onDelete: Restrict)
+  afterPhoto DeliveryPhoto? @relation(fields: [afterPhotoId], references: [id], onDelete: Restrict)
 
   @@index([actorId, capturedAt])
   @@map("delivery_epods")

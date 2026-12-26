@@ -164,6 +164,41 @@ describe("transitionOrderStatusCommand", () => {
     expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderStatus: OrderStatus.DELIVERED }) }));
   });
 
+  it("stores validated signature snapshot for SELF_PICKUP PREPARED -> DELIVERED", async () => {
+    mocks.lockOrder.mockResolvedValue({
+      ...order,
+      orderDelivery: OrderDelivery.SELF_PICKUP,
+      orderStatus: OrderStatus.PREPARED,
+      paymentStatus: PaymentStatus.NOT_CONFIRMED,
+      deliveryPersonId: 7,
+    });
+    mocks.tx.deliveryPhoto.findMany.mockResolvedValue([{ photoType: "AFTER_DELIVERY" }]);
+    mocks.tx.deliveryPhoto.findFirst.mockResolvedValue({ id: 93 });
+    const png = await sharp(Buffer.from('<svg width="100" height="100"><path d="M5 50 L95 50" stroke="black" stroke-width="8"/></svg>')).png().toBuffer();
+    const result = await transitionOrderStatusCommand({
+      orderId: 10,
+      toStatus: OrderStatus.DELIVERED,
+      version: 4,
+      epod: {
+        recipientName: "Khach Tu Lay",
+        recipientType: "CUSTOMER",
+        signatureDataUrl: `data:image/png;base64,${png.toString("base64")}`,
+      },
+    });
+    expect(result.success).toBe(true);
+    expect(mocks.tx.deliveryEpod.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        orderId: 10,
+        afterPhotoId: 93,
+        recipientName: "Khach Tu Lay",
+        signaturePng: expect.any(Uint8Array),
+      }),
+    }));
+    expect(mocks.tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ orderStatus: OrderStatus.DELIVERED }),
+    }));
+  });
+
   it("vẫn mở lại đơn nhưng không tạo intent khi công tắc cho phép bỏ qua tài khoản", async () => {
     mocks.createIntent.mockResolvedValue(null);
 

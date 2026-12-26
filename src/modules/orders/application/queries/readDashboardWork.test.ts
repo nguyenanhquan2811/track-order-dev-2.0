@@ -3,13 +3,43 @@ import { PERMISSIONS } from "@/permissions/registry";
 import { getDashboardWork, getMyWork } from "../../queries";
 import { dashboardSlaGroup } from "./readDashboardWork";
 
-const m = vi.hoisted(() => ({ actor: vi.fn(), count: vi.fn(), find: vi.fn(), cursor: vi.fn(), logs: vi.fn() }));
+const m = vi.hoisted(() => ({
+  actor: vi.fn(),
+  count: vi.fn(),
+  find: vi.fn(),
+  cursor: vi.fn(),
+  logs: vi.fn(),
+  complaintCount: vi.fn(),
+  complaintFind: vi.fn(),
+  complaintFirst: vi.fn(),
+  complaintLogs: vi.fn(),
+  enableComplaintDb: false,
+}));
 vi.mock("@/infrastructure/db", () => {
-  const db = {
+  const baseDb = {
     order: { count: m.count, findMany: m.find, findFirst: m.cursor },
     orderStatusLog: { findMany: m.logs, fields: { newDeliveryPersonId: { $field: "newDeliveryPersonId" } } },
   };
-  return { prisma: { $transaction: (run: (tx: typeof db) => unknown) => run(db) } };
+  return {
+    prisma: {
+      $transaction: (run: (tx: unknown) => unknown) =>
+        run(
+          m.enableComplaintDb
+            ? {
+                ...baseDb,
+                orderComplaint: {
+                  count: m.complaintCount,
+                  findMany: m.complaintFind,
+                  findFirst: m.complaintFirst,
+                },
+                orderComplaintLog: {
+                  findMany: m.complaintLogs,
+                },
+              }
+            : baseDb,
+        ),
+    },
+  };
 });
 vi.mock("@/modules/authz", () => ({
   requireActor: m.actor,
@@ -99,6 +129,7 @@ function fixture(orders: Data[], logs: Data[] = []) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  m.enableComplaintDb = false;
   vi.useFakeTimers(); vi.setSystemTime(NOW);
   fixture([]);
 });
@@ -688,5 +719,137 @@ describe("dashboard work public adapter", () => {
     m.actor.mockResolvedValue(warehouse);
     expect((await getDashboardWork({ group: "done" })).counts).toEqual({ needs: 0, waiting: 0, done: 1 });
     expect((await getDashboardWork({ group: "needs" })).counts).toEqual({ needs: 0, waiting: 0, done: 1 });
+  });
+
+  it("includes open complaints in Warehouse and Sales MyWork needs, waiting and done", async () => {
+    m.enableComplaintDb = true;
+    const C = PERMISSIONS.COMPLAINT;
+    const warehouseWithComplaints = actor(9, "warehouse", [
+      ...baseOrder,
+      P.VIEW,
+      P.DASHBOARD_VIEW,
+      P.CONFIRM_WAREHOUSE_RECEIPT,
+      C.VIEW,
+      C.REVIEW,
+      C.CANCEL,
+    ]);
+    const salesWithComplaints = actor(3, "sales", [
+      ...baseOrder,
+      O.CREATE,
+      P.VIEW,
+      P.CREATE_CUT_ORDER,
+      C.VIEW,
+      C.CREATE,
+      C.UPDATE,
+      C.CLOSE,
+      C.CANCEL,
+    ]);
+
+    const complaints: Data[] = [
+      {
+        id: 11,
+        code: "KN1",
+        status: "CREATED",
+        note: "Giao thiếu 2 cuộn",
+        resolutionNote: null,
+        updatedAt: byTime("17:10:00"),
+        order: { id: 200, orderCode: "BH00002", customerName: "Khách Minh Phát", createdById: 3 },
+      },
+      {
+        id: 12,
+        code: "KN2",
+        status: "INVESTIGATING",
+        note: "Hàng bị xước mép",
+        resolutionNote: null,
+        updatedAt: byTime("17:20:00"),
+        order: { id: 201, orderCode: "BH00003", customerName: "Khách An Khang", createdById: 3 },
+      },
+      {
+        id: 13,
+        code: "KN1",
+        status: "INFORMED",
+        note: "Khách báo sai quy cách",
+        resolutionNote: "Kho kiểm tra đúng chuẩn đơn đặt",
+        updatedAt: byTime("17:30:00"),
+        order: { id: 202, orderCode: "BH00004", customerName: "Khách Tân Tiến", createdById: 3 },
+      },
+    ];
+    const complaintLogs: Data[] = [
+      {
+        id: 501,
+        complaintId: 12,
+        actorId: 9,
+        action: "STATUS_CHANGED",
+        toStatus: "INVESTIGATING",
+        note: "Kho đã tiếp nhận kiểm tra",
+        createdAt: byTime("17:20:00"),
+        complaint: complaints[1],
+      },
+    ];
+
+    m.complaintCount.mockImplementation(({ where }: { where: Data }) =>
+      complaints.filter((item) => matches(item, where)).length,
+    );
+    m.complaintFind.mockImplementation(({ where }: { where: Data }) =>
+      complaints.filter((item) => matches(item, where)),
+    );
+    m.complaintFirst.mockImplementation(({ where }: { where: Data }) =>
+      complaints.find((item) => matches(item, where)) ?? null,
+    );
+    m.complaintLogs.mockImplementation(({ where }: { where: Data }) =>
+      complaintLogs.filter((log) => matches(log, where)),
+    );
+
+    // Warehouse sees CREATED + INVESTIGATING in needs, and today's accept in done
+    m.actor.mockResolvedValue(warehouseWithComplaints);
+    const whNeeds = await getMyWork({ group: "needs" });
+    expect(whNeeds.counts).toEqual({ needs: 2, waiting: 0, done: 1 });
+    expect(whNeeds.stageCounts).toMatchObject({
+      COMPLAINT_CREATED: 1,
+      COMPLAINT_INVESTIGATING: 1,
+    });
+    expect(whNeeds.items).toMatchObject([
+      {
+        key: "complaint-11",
+        orderId: 200,
+        orderCode: "BH00002 · KN1",
+        stage: "COMPLAINT_CREATED",
+        complaintTarget: { complaintId: 11, complaintCode: "KN1", task: "accept" },
+      },
+      {
+        key: "complaint-12",
+        orderId: 201,
+        orderCode: "BH00003 · KN2",
+        stage: "COMPLAINT_INVESTIGATING",
+        complaintTarget: { complaintId: 12, complaintCode: "KN2", task: "decide" },
+      },
+    ]);
+
+    const whDone = await getMyWork({ group: "done" });
+    expect(whDone.items).toMatchObject([
+      {
+        key: "c-501",
+        orderId: 201,
+        orderCode: "BH00003 · KN2",
+        effect: "COMPLAINT_ACCEPT",
+      },
+    ]);
+
+    // Sales sees INFORMED in needs, and CREATED + INVESTIGATING of own orders in waiting
+    m.actor.mockResolvedValue(salesWithComplaints);
+    const salesNeeds = await getMyWork({ group: "needs" });
+    expect(salesNeeds.counts).toEqual({ needs: 1, waiting: 2, done: 0 });
+    expect(salesNeeds.items).toMatchObject([
+      {
+        key: "complaint-13",
+        orderId: 202,
+        orderCode: "BH00004 · KN1",
+        stage: "COMPLAINT_INFORMED",
+        complaintTarget: { complaintId: 13, complaintCode: "KN1", task: "resolve" },
+      },
+    ]);
+
+    const salesWaiting = await getMyWork({ group: "waiting" });
+    expect(salesWaiting.items.map((item) => item.key)).toEqual(["complaint-11", "complaint-12"]);
   });
 });

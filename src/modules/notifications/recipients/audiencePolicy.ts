@@ -85,6 +85,9 @@ export function canReceiveNotificationEvent(
     }
     if (event.eventCode === NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING) {
         if (subject.id === event.orderCreatorId) return true;
+        if (authorizeBusinessAction(subject, BUSINESS_ACTIONS.NAVIGATION.ORDER_ACTION_NEEDED_VIEW, undefined).allowed) {
+            return true;
+        }
         const listDecision = authorizeBusinessAction(subject, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined);
         return listDecision.allowed && isOrderInResolvedScope(subject, {
             createdById: event.orderCreatorId,
@@ -119,6 +122,9 @@ export function canReceiveNotificationEvent(
     };
 
     if (COLLECTION_SCOPE_EVENTS.has(event.eventCode)) {
+        if (authorizeBusinessAction(subject, BUSINESS_ACTIONS.NAVIGATION.ORDER_ACTION_NEEDED_VIEW, undefined).allowed) {
+            return true;
+        }
         const listDecision = authorizeBusinessAction(
             subject,
             BUSINESS_ACTIONS.ORDER.LIST_VIEW,

@@ -136,18 +136,17 @@ export async function loadOrderDetailContext(
 
   const { capabilities: productionCapabilities, detail: productionDetail, canMarkNoStock } = await loadOrderProduction(
     order.id,
-    !isComplaintChild && order.orderStatus === OrderStatus.CREATED,
+    order.orderStatus === OrderStatus.CREATED,
   );
   const productionAllowedActions = productionDetail?.allowedActions ?? [];
   const hasProductionAction = canMarkNoStock || productionAllowedActions.length > 0;
 
   const allowedTransitions = deliveryReadOnly ? [] : getPotentialTransitions(order.orderStatus, order.orderDelivery).filter((toStatus) => {
-    // Chặn huỷ, reopen và thiếu hàng (NO_STOCK) trực tiếp trên đơn con KN — bắt thao tác qua phiếu khiếu nại.
+    // Chặn huỷ và mở lại trực tiếp trên đơn con KN — bắt thao tác qua phiếu khiếu nại.
     if (
       isComplaintChild &&
       (
         toStatus === OrderStatus.CANCELLED ||
-        toStatus === OrderStatus.NO_STOCK ||
         (order.orderStatus === OrderStatus.CANCELLED && toStatus === OrderStatus.CREATED)
       )
     ) {
@@ -294,6 +293,11 @@ export async function loadOrderDetailContext(
       intent?.transactions.some((tx) => tx.allocated),
   );
 
+  const canCreateComplaint = !deliveryReadOnly && !isComplaintChild &&
+    order.orderStatus === OrderStatus.DELIVERED &&
+    authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.CREATE, orderContext).allowed;
+  const canViewComplaints = authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.LIST_VIEW, undefined).allowed;
+
   const productionNextTrack = productionDetail?.nextTrack ?? order.activeProductionNextTrack ?? null;
   const tasks = !deliveryReadOnly || hasProductionAction
     ? resolveOrderActionTasks({
@@ -309,6 +313,7 @@ export async function loadOrderDetailContext(
         productionNextTrack,
         deliveryCapabilities,
         canDeleteOrder,
+        canCreateComplaint,
         paymentHasIntent: !deliveryReadOnly && Boolean(intent),
         paymentLoadError: !deliveryReadOnly && paymentLoadError,
         paymentCapabilities,
@@ -336,11 +341,6 @@ export async function loadOrderDetailContext(
     deliveryMissingRequired,
     paymentActionPending,
   });
-
-  const canCreateComplaint = !deliveryReadOnly && !isComplaintChild &&
-    order.orderStatus === OrderStatus.DELIVERED &&
-    authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.CREATE, orderContext).allowed;
-  const canViewComplaints = authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.LIST_VIEW, undefined).allowed;
 
   return {
     found: true,

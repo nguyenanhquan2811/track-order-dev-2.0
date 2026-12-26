@@ -253,6 +253,7 @@ export async function getComplaintDetail(actor: Actor, complaintId: number): Pro
       note: string | null;
       createdAt: Date;
       actorName: string;
+      actorRoleName: string | null;
     }>;
   };
   capabilities: {
@@ -307,7 +308,14 @@ export async function getComplaintDetail(actor: Actor, complaintId: number): Pro
       },
       logs: {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        include: { actor: { select: { name: true } } },
+        include: {
+          actor: {
+            select: {
+              name: true,
+              role: { select: { name: true } },
+            },
+          },
+        },
       },
     },
   });
@@ -431,6 +439,7 @@ export async function getComplaintDetail(actor: Actor, complaintId: number): Pro
           note: l.note,
           createdAt: l.createdAt,
           actorName: l.actor?.name ?? "Hệ thống",
+          actorRoleName: l.actor?.role?.name ?? null,
         })),
       },
       capabilities: {

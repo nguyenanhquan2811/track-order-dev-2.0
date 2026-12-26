@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, ArrowLeft, Check, Copy } from "lucide-react";
 import { OrderStatus } from "@prisma/client";
 import { useLoadingScope } from "@/shared/context/LoadingContext";
 import GenerateTrackingLinkButton from "@/modules/tracking/client/GenerateTrackingLinkButton";
@@ -18,13 +19,14 @@ import type { OrderActionTask } from "@/modules/orders/domain/orderDetailActions
 import { OrderActionsWorkspace } from "./OrderActionsWorkspace";
 import { OrderDetailView } from "./OrderDetailView";
 import { OrderHistoryDrawer } from "./OrderHistoryDrawer";
+import { OrderComplaintsDrawer } from "./complaints/OrderComplaintsDrawer";
 import type { OrderDetailContextResult } from "./orderDetailContext.server";
 import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import styles from "./orderDetailUx.module.css";
 
 type FoundContext = Extract<OrderDetailContextResult, { found: true; access: "full" }>;
 
-const WIDE_OVERLAY_TASKS = new Set(["payment_ops", "legacy_payment", "stock", "dispatch", "finish"]);
+const WIDE_OVERLAY_TASKS = new Set(["payment_ops", "legacy_payment", "stock", "dispatch", "finish", "pickup"]);
 
 type ActionsState = {
   source: FoundContext;
@@ -185,6 +187,18 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
       ? `Hướng: ${productionTrackLabel[productionDetail.nextTrack]} · Hạn ${formatDateTime(order.slaDeadline)}`
       : `Hạn ${formatDateTime(order.slaDeadline)}`;
 
+  const complaints = order.complaints ?? [];
+  const createComplaintTask = ctx.tasks.find((task) => task.id === "create_complaint");
+  const showComplaintsButton =
+    order.parentOrderId == null &&
+    Boolean(ctx.canViewComplaints) &&
+    complaints.length > 0;
+  const childSourceComplaintHref =
+    order.parentOrderId != null && order.sourceComplaint
+      ? `/orders/${order.parentOrderId}/complaints/${order.sourceComplaint.id}?returnTo=${encodeURIComponent(detailHref)}`
+      : null;
+  const hasQuickActions = showComplaintsButton || Boolean(childSourceComplaintHref) || Boolean(ctx.canManageTracking);
+
   return (
     <div className={styles.shell}>
       <div className={styles.wrap}>
@@ -219,9 +233,34 @@ export function OrderDetailFrame({ ctx, showActions }: { ctx: FoundContext; show
             </div>
             <p className={styles.heroSub}>{order.customerName} · {subtitle}</p>
           </div>
-          {ctx.canManageTracking && (
+          {hasQuickActions && (
             <div className={styles.quick}>
-              <GenerateTrackingLinkButton orderCode={order.orderCode} className={styles.secondaryBtn} />
+              {showComplaintsButton && (
+                <OrderComplaintsDrawer
+                  orderId={order.id}
+                  orderCode={order.orderCode}
+                  customerName={order.customerName}
+                  orderDetailHref={detailHref}
+                  complaints={complaints}
+                  canCreateComplaint={Boolean(ctx.canCreateComplaint && createComplaintTask)}
+                  onRequestCreateComplaint={
+                    createComplaintTask ? () => void openTask(createComplaintTask) : undefined
+                  }
+                />
+              )}
+              {childSourceComplaintHref && order.sourceComplaint && (
+                <Link
+                  href={childSourceComplaintHref}
+                  className={styles.secondaryBtn}
+                  prefetch={false}
+                >
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>Phiếu {order.sourceComplaint.code}</span>
+                </Link>
+              )}
+              {ctx.canManageTracking && (
+                <GenerateTrackingLinkButton orderCode={order.orderCode} className={styles.secondaryBtn} />
+              )}
             </div>
           )}
         </header>

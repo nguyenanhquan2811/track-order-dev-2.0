@@ -1,40 +1,57 @@
 "use client";
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { getDeliveryEpodProofAction } from "@/modules/orders/actions";
 import Loading from "@/shared/components/Loading";
+import {
+  fetchAndCacheEpodProof,
+  getCachedEpodProof,
+  type CachedEpodProof,
+} from "./epodProofCache";
 import styles from "./DeliveryEpodProofPanel.module.css";
-type Proof = { recipientName: string; recipientType: string; deliveredItems: unknown; signaturePng: string; capturedAt: string; actor: { name: string } };
+
+type Proof = CachedEpodProof;
+
 export function DeliveryEpodProofPanel({ orderId }: { orderId: number }) {
-  const [proof, setProof] = useState<Proof | null>(null);
+  const [proof, setProof] = useState<Proof | null>(() => {
+    const cached = getCachedEpodProof(orderId);
+    return cached?.status === "found" ? cached.proof : null;
+  });
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(() => getCachedEpodProof(orderId) === null);
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      setBusy(true);
+    async function load(options?: { silent?: boolean; force?: boolean }) {
+      if (!options?.silent) setBusy(true);
       setMessage("");
-      setProof(null);
-      try {
-        const result = await getDeliveryEpodProofAction({ orderId });
-        if (!active) return;
-        if (!result.success) {
-          if (result.error.code !== "NOT_FOUND") {
-            setMessage(result.error.message);
-          }
-          return;
-        }
-        setProof(result.data as Proof);
-      } catch {
-        if (active) setMessage("Không thể tải bằng chứng.");
-      } finally {
-        if (active) setBusy(false);
+      const result = await fetchAndCacheEpodProof(orderId, { force: options?.force });
+      if (!active) return;
+      if (result.status === "found") {
+        setProof(result.proof);
+      } else if (result.status === "missing") {
+        setProof(null);
+      } else {
+        setProof(null);
+        setMessage(result.message);
       }
+      setBusy(false);
     }
-    void load();
+
+    const existing = getCachedEpodProof(orderId);
+    void load({ silent: existing !== null, force: existing !== null });
+
+    const onSaved = (event: Event) => {
+      const detail = (event as CustomEvent<{ orderId?: number }>).detail;
+      if (!detail?.orderId || detail.orderId === orderId) {
+        const latest = getCachedEpodProof(orderId);
+        if (latest?.status === "found") setProof(latest.proof);
+        void load({ silent: true, force: true });
+      }
+    };
+    window.addEventListener("epod-signature-saved", onSaved);
     return () => {
       active = false;
+      window.removeEventListener("epod-signature-saved", onSaved);
     };
   }, [orderId]);
 

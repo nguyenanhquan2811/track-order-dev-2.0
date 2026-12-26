@@ -72,6 +72,7 @@ export function RealtimeBrokerProvider({
     let retryBlocked = false;
     let currentAccessTokenExpiresAt = 0;
     let globalChannelEverSubscribed = false;
+    let isGlobalChannelSubscribed = false;
     let personalChannelEverSubscribed = false;
     let notificationSnapshotAppliedForNextSubscription = false;
     let credentialsUpdateQueue: Promise<void> = Promise.resolve();
@@ -83,9 +84,20 @@ export function RealtimeBrokerProvider({
       window.dispatchEvent(
         new CustomEvent(REALTIME_BROWSER_EVENTS.NOTIFICATION, { detail: item })
       );
+      if (!isGlobalChannelSubscribed) {
+        window.dispatchEvent(
+          new CustomEvent(REALTIME_BROWSER_EVENTS.ORDER_REFRESH, {
+            detail:
+              typeof item.orderId === 'number' && item.orderId > 0
+                ? { orderId: item.orderId, typeNotification: item.typeNotification }
+                : undefined,
+          })
+        );
+      }
     };
 
     const removeActiveChannels = async () => {
+      isGlobalChannelSubscribed = false;
       const channels = [refreshChannel, notificationChannel].filter(
         (channel): channel is RealtimeChannel => channel !== null,
       );
@@ -109,15 +121,18 @@ export function RealtimeBrokerProvider({
         .subscribe((status, error) => {
           console.log(`📡 Realtime [Refresh Global]:`, status);
           if (status === 'SUBSCRIBED') {
+            isGlobalChannelSubscribed = true;
             if (globalChannelEverSubscribed) {
               // Sau reconnect thật, refresh một lần để bù event có thể đã mất.
               window.dispatchEvent(new CustomEvent(REALTIME_BROWSER_EVENTS.ORDER_REFRESH));
             }
             globalChannelEverSubscribed = true;
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            isGlobalChannelSubscribed = false;
             console.warn('[Realtime] Kênh refresh gặp lỗi:', status, error);
             requestTokenRetry();
           } else if (status === 'CLOSED' && refreshChannel === channel && !cancelled) {
+            isGlobalChannelSubscribed = false;
             refreshChannel = null;
             requestTokenRetry();
           }
@@ -181,6 +196,7 @@ export function RealtimeBrokerProvider({
         notificationChannel = null;
       }
       if (plan.removeGlobalChannel && refreshChannel) {
+        isGlobalChannelSubscribed = false;
         channelsToRemove.push(refreshChannel);
         refreshChannel = null;
       }

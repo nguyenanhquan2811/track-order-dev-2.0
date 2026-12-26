@@ -279,4 +279,59 @@ describe("resolveNotificationRecipients", () => {
             viewerPermissions: [PERMISSIONS.ORDER.VIEW_DETAIL],
         }]);
     });
+
+    it("người có quyền order:update:infor (điều phối / custom role) luôn nhận thông báo complaint.processing khi kho tạo đơn khiếu nại", async () => {
+        const processingRule = {
+            excludeActor: true,
+            permissionRequirements: [
+                { permission: { code: PERMISSIONS.ORDER.UPDATE_INFOR } },
+                { permission: { code: PERMISSIONS.ORDER.UPDATE_DELIVERY } },
+                { permission: { code: PERMISSIONS.COMPLAINT.VIEW } },
+            ],
+        };
+        const { tx } = createTransaction([
+            {
+                id: 3,
+                slug: "coordinator",
+                permissions: [PERMISSIONS.ORDER.UPDATE_INFOR, PERMISSIONS.ORDER.VIEW, PERMISSIONS.ORDER.VIEW_DETAIL, PERMISSIONS.COMPLAINT.VIEW],
+            },
+            {
+                id: 30,
+                slug: "custom_dispatch",
+                permissions: [PERMISSIONS.ORDER.UPDATE_INFOR],
+            },
+            {
+                id: 2,
+                slug: "sales",
+                permissions: [PERMISSIONS.ORDER.CREATE, PERMISSIONS.ORDER.VIEW, PERMISSIONS.COMPLAINT.VIEW],
+            },
+            {
+                id: 22,
+                slug: "sales",
+                permissions: [PERMISSIONS.ORDER.CREATE, PERMISSIONS.ORDER.VIEW, PERMISSIONS.COMPLAINT.VIEW],
+            },
+            {
+                id: 8,
+                slug: "warehouse",
+                permissions: [PERMISSIONS.ORDER.VIEW, PERMISSIONS.COMPLAINT.VIEW, PERMISSIONS.COMPLAINT.REVIEW],
+            },
+        ]);
+
+        const recipients = await resolveNotificationRecipients(tx, {
+            ...event,
+            actor: { id: 8, name: "Kho" },
+            eventCode: NOTIFICATION_EVENT_CODES.COMPLAINT_PROCESSING,
+            typeNotification: TypeNotification.COMPLAINT_ACTIVITY,
+            orderId: 205,
+            orderCode: "BH00002-KN1",
+            orderCreatorId: 2,
+            currentDeliveryPersonId: null,
+            oldDeliveryPersonId: null,
+            newDeliveryPersonId: null,
+            toStatus: OrderStatus.PREPARED,
+            toPayment: null,
+        }, processingRule);
+
+        expect(recipients.map((r) => r.userId)).toEqual([3, 30, 2]);
+    });
 });

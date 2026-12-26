@@ -287,6 +287,8 @@ export async function updateBasicInfoCommand(input: unknown) {
     if (committed.mutation) {
       publishCommittedOrderMutation(actor, committed.mutation);
       committed.mutation.publicPaymentSignals.forEach((signal) => publishCommittedPublicPaymentSignal(signal));
+      revalidatePath("/");
+      revalidatePath("/tasks");
       revalidatePath("/orders");
       revalidatePath(`/orders/${data.orderId}`);
       revalidatePath(`/orders/${data.orderId}/edit`);

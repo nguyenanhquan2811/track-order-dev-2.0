@@ -36,6 +36,7 @@ import {
   PREPARED_REQUIREMENT_LABELS,
 } from "../../domain/preparedRequirements";
 import { syncComplaintAutoResolveOnChildDelivery } from "@/modules/complaints/application/commands/complaintCommands";
+import { decodeAndCompressEpodSignature } from "./epodSignature";
 
 const TransitionOrderStatusSchema = z.object({
   orderId: z.number().int().positive(),
@@ -109,33 +110,6 @@ async function validateEvidence(
 
 const TRANSITION_TX_OPTIONS = { maxWait: 5_000, timeout: 15_000 } as const;
 
-// Giải mã & nén ảnh chữ ký ePOD ngoài DB transaction để không giữ lock DB trong lúc chạy sharp.
-async function decodeAndCompressEpodSignature(signatureDataUrl: string): Promise<OrderOperationResult<Buffer>> {
-  const match = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(signatureDataUrl);
-  if (!match || match[1].length > 350000) return orderResult.failure(orderErrors.invalidUpload());
-  const raw = Buffer.from(match[1], "base64");
-  if (raw.length < 100 || raw.length > 262144) return orderResult.failure(orderErrors.invalidUpload());
-  try {
-    const sharp = (await import("sharp")).default;
-    const image = sharp(raw, { limitInputPixels: 1_000_000, animated: false });
-    const metadata = await image.metadata();
-    if (metadata.format !== "png" || !metadata.width || !metadata.height || metadata.width > 1600 || metadata.height > 1200) {
-      return orderResult.failure(orderErrors.invalidUpload());
-    }
-    const decoded = await image.clone().flatten({ background: "white" }).toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
-    let inkPixels = 0;
-    for (let i = 0; i < decoded.data.length; i += decoded.info.channels) {
-      if (decoded.data[i] < 180 && decoded.data[i + 1] < 180 && decoded.data[i + 2] < 180) inkPixels++;
-    }
-    if (inkPixels < 8) return orderResult.failure(orderErrors.invalidUpload());
-    const compressed = await sharp(raw, { limitInputPixels: 1_000_000, animated: false }).png({ compressionLevel: 9, palette: true }).toBuffer();
-    if (compressed.length < 100 || compressed.length > 262144) return orderResult.failure(orderErrors.invalidUpload());
-    return orderResult.success(compressed);
-  } catch {
-    return orderResult.failure(orderErrors.invalidUpload());
-  }
-}
-
 // Xử lý chuyển trạng thái đơn hàng
 export async function transitionOrderStatusCommand(
   input: unknown,
@@ -204,7 +178,7 @@ export async function transitionOrderStatusCommand(
         return orderResult.failure(orderErrors.invalidStatusTransition());
       }
 
-      // Đơn con KN không được phép huỷ, mở lại hoặc chuyển sang Thiếu hàng (NO_STOCK) trực tiếp từ màn đơn hàng.
+      // Đơn con KN không được phép huỷ hoặc mở lại trực tiếp từ màn đơn hàng (phải thao tác qua phiếu khiếu nại).
       if (order.parentOrderId != null) {
         if (data.toStatus === OrderStatus.CANCELLED) {
           return orderResult.failure(
@@ -214,11 +188,6 @@ export async function transitionOrderStatusCommand(
         if (order.orderStatus === OrderStatus.CANCELLED && data.toStatus === OrderStatus.CREATED) {
           return orderResult.failure(
             orderErrors.invalidStatusTransition("Không thể mở lại trực tiếp đơn bù/đổi (KN)."),
-          );
-        }
-        if (data.toStatus === OrderStatus.NO_STOCK) {
-          return orderResult.failure(
-            orderErrors.invalidStatusTransition("Đơn bù/đổi (KN) không áp dụng chuyển trạng thái Thiếu hàng."),
           );
         }
       }
@@ -240,7 +209,7 @@ export async function transitionOrderStatusCommand(
       let epodBytes: Buffer | null = null;
       let epodAfterPhotoId: number | null = null;
       if (data.epod) {
-        if (data.toStatus !== OrderStatus.DELIVERED || order.orderDelivery !== OrderDelivery.DELIVERY) {
+        if (data.toStatus !== OrderStatus.DELIVERED) {
           return orderResult.failure(orderErrors.invalidStatusTransition());
         }
         stage = "validate-signature";
@@ -288,12 +257,26 @@ export async function transitionOrderStatusCommand(
 
       if (data.epod && epodBytes && epodAfterPhotoId !== null) {
         stage = "save-signature";
-        await tx.deliveryEpod.create({ data: {
-          orderId: order.id, orderCode: order.orderCode, actorId: actor.id,
-          afterPhotoId: epodAfterPhotoId, recipientName: data.epod.recipientName,
-          recipientType: data.epod.recipientType, deliveredItems: data.epod.items ?? [],
-          signaturePng: new Uint8Array(epodBytes), signatureSize: epodBytes.length,
-        } });
+        const epodPayload = {
+          actorId: actor.id,
+          afterPhotoId: epodAfterPhotoId,
+          recipientName: data.epod.recipientName,
+          recipientType: data.epod.recipientType,
+          deliveredItems: data.epod.items ?? [],
+          signaturePng: new Uint8Array(epodBytes),
+          signatureSize: epodBytes.length,
+        };
+        if (typeof tx.deliveryEpod.upsert === "function") {
+          await tx.deliveryEpod.upsert({
+            where: { orderId: order.id },
+            create: { orderId: order.id, orderCode: order.orderCode, ...epodPayload },
+            update: { ...epodPayload, capturedAt: new Date() },
+          });
+        } else {
+          await tx.deliveryEpod.create({
+            data: { orderId: order.id, orderCode: order.orderCode, ...epodPayload },
+          });
+        }
       }
 
       stage = "record-transition";

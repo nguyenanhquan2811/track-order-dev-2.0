@@ -3,6 +3,7 @@ import {
   OrderComplaintResolution,
   OrderComplaintStatus,
   OrderComplaintVerdict,
+  OrderDelivery,
   OrderType,
 } from "@prisma/client";
 import { z } from "zod";
@@ -49,9 +50,10 @@ export const decideComplaintSchema = z.object({
   resolutionNote: z
     .string()
     .trim()
-    .min(3, "Vui lòng nhập ghi chú kết luận kiểm tra (tối thiểu 3 ký tự)")
+    .min(1, "Vui lòng nhập ghi chú kết luận kiểm tra")
     .max(2000, "Ghi chú kết luận tối đa 2000 ký tự"),
   replacementOrderType: z.nativeEnum(OrderType).optional(),
+  replacementOrderDelivery: z.nativeEnum(OrderDelivery).optional(),
 });
 
 export const returnComplaintToReviewSchema = z.object({

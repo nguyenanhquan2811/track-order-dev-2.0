@@ -322,8 +322,10 @@ function OrderActionsWorkspaceBody({ ctx, detailHref, requestExitRef, onExitToDe
       ? getMissingDeliveryPhotos(activeTask.id, order.orderDelivery, savedPhotoTypes)
       : [];
 
+  const usePickupEpod = activeTask?.id === "pickup" && liveMissingDelivery.length === 0;
   const showFooterSubmit =
     activeTask &&
+    !usePickupEpod &&
     ["start", "pickup", "prepare", "rollback", "cancel", "reopen", "missing"].includes(
       activeTask.id,
     );

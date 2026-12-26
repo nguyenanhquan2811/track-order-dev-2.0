@@ -2,25 +2,34 @@
   --ink: #152d3b;
   --accent: var(--color-primary, #0369a1);
   --line: #d9e2e8;
+  --epod-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: fixed;
+  inset: 0 0 0 auto;
   box-sizing: border-box;
-  width: 100%;
-  max-width: 660px;
+  width: min(680px, 100%);
+  max-width: 100%;
   height: 100dvh;
   max-height: 100dvh;
-  margin: auto;
+  margin: 0;
   border: 0;
+  border-radius: 18px 0 0 18px;
   padding: 0;
   background: white;
   color: var(--ink);
+  box-shadow: -12px 0 42px rgba(11, 36, 62, 0.18);
   font-family: inherit;
   font-size: 15px;
   line-height: 1.4;
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
+  animation: epodSlideInRight 250ms var(--epod-ease);
 }
 .dialog[open] { display: flex; flex-direction: column; }
-.dialog::backdrop { background: #132633; }
+.dialog::backdrop {
+  background: rgba(11, 36, 62, 0.44);
+  backdrop-filter: blur(2px);
+}
 .dialog > header, .dialog > footer {
   position: sticky;
   z-index: 1;
@@ -29,8 +38,8 @@
   padding: 8px 18px;
 }
 .dialog > header { top: 0; border-bottom: 1px solid var(--line); }
-.dialog > header span { font-size: 13px; color: #536979; margin-right: auto; }
 .dialog h2 { font-size: 18px; margin: 0; }
+.headerSpacer { min-width: 44px; flex: none; }
 .body { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 18px; }
 .body > .row:first-child { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .body p { margin: 4px 0 0; color: #536979; font-size: 14px; }
@@ -50,6 +59,23 @@
   min-height: 44px;
   min-width: 44px;
   cursor: pointer;
+}
+.row > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.saveBtn {
+  font-weight: 700;
+}
+.checking {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  padding: 24px;
+  color: #536979;
+  font-size: 15px;
+  font-weight: 600;
 }
 .recipient { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) 40%; }
 .recipient label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; min-width: 0; }
@@ -78,17 +104,54 @@
 @media (max-height: 500px) {
   .dialog > header, .dialog > footer { position: static; }
 }
-@media (min-width: 700px) and (min-height: 820px) {
-  .dialog { height: auto; max-height: 94dvh; border-radius: 20px; }
+@media (max-width: 768px) {
+  .dialog {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: min(91dvh, 900px);
+    max-height: 91dvh;
+    margin: auto 0 0;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 42px rgba(11, 36, 62, 0.24);
+    animation: epodSheetUp 250ms var(--epod-ease);
+  }
+  .dialog::before {
+    content: "";
+    width: 38px;
+    height: 4px;
+    border-radius: 8px;
+    background: #d5dfe8;
+    margin: 9px auto 0;
+    flex: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog { animation: none; }
+}
+@keyframes epodSlideInRight {
+  from { transform: translateX(36px); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes epodSheetUp {
+  from { transform: translateY(48px); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
 }
 .dialog.signing {
+  inset: 0;
   width: 100dvw;
   max-width: none;
   height: 100dvh;
   max-height: none;
   border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
   margin: 0;
+  animation: none;
+}
+.dialog.signing::before { display: none; }
+.dialog.signing::backdrop {
+  background: #132633;
+  backdrop-filter: none;
 }
 .landscape {
   position: absolute;

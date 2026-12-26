@@ -17,7 +17,12 @@ interface EditableRuleState {
     enabled: boolean;
 }
 
-const GROUP_LABELS = { order: "Đơn hàng", delivery: "Giao hàng", payment: "Thanh toán" } as const;
+const GROUP_LABELS = {
+    order: "Đơn hàng",
+    delivery: "Giao hàng",
+    payment: "Thanh toán",
+    complaint: "Khiếu nại",
+} as const;
 
 /**
  * Form quản trị policy notification. Mỗi event nằm trong card domain và có một tập permission OR.
@@ -71,7 +76,7 @@ export function NotificationSettingsClient({ initialSettings }: NotificationSett
 
     return (
         <div className={styles.settingsPanel}>
-            {(["order", "delivery", "payment"] as const).map((group) => {
+            {(["order", "delivery", "payment", "complaint"] as const).map((group) => {
                 const groupEvents = initialSettings.events.filter((event) => event.group === group);
                 return (
                     <section key={group} className={styles.groupCard}>

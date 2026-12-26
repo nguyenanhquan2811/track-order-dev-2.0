@@ -1917,6 +1917,7 @@
   }
 
   .v9MobileBar>a,
+  .v9MobileBar>button,
   .hero .v9ProductionBar>a {
     flex: 1;
     min-width: 0;

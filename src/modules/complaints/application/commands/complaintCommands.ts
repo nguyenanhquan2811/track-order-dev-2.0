@@ -105,6 +105,7 @@ function buildMutationPayload(params: {
 
 function revalidateComplaintPaths(rootOrderId: number, complaintId: number, replacementOrderId?: number | null) {
   revalidatePath("/");
+  revalidatePath("/tasks");
   revalidatePath("/orders");
   revalidatePath("/complaints");
   revalidatePath(`/orders/${rootOrderId}`);
@@ -460,6 +461,7 @@ export async function decideComplaintCommand(
 
       if (decision.spawnsReplacementOrder) {
         const orderType = data.replacementOrderType ?? complaint.order.orderType;
+        const orderDelivery = data.replacementOrderDelivery ?? complaint.order.orderDelivery;
         const slaDeadline = await calculateSlaDeadline(now, orderType);
         const childCode = formatComplaintOrderCode(complaint.order.orderCode, complaint.sequence);
         const resolutionLabel = COMPLAINT_RESOLUTION_LABELS[data.resolution];
@@ -470,7 +472,7 @@ export async function decideComplaintCommand(
             orderCode: childCode,
             customerName: complaint.order.customerName,
             orderType,
-            orderDelivery: complaint.order.orderDelivery,
+            orderDelivery,
             deliveryAddress: complaint.order.deliveryAddress,
             salesNote,
             orderStatus: OrderStatus.PREPARED,
@@ -564,9 +566,20 @@ export async function decideComplaintCommand(
           orderCode: createdChild.orderCode,
           createdById: complaint.order.createdById,
           version: createdChild.version,
+          typeNotification: TypeNotification.CREATE_ORDER,
           logId: childLog.id,
           batch,
         }));
+        mutations.push({
+          orderId: complaint.order.id,
+          orderCode: complaint.order.orderCode,
+          createdById: complaint.order.createdById,
+          logId: undefined,
+          typeNotification: TypeNotification.COMPLAINT_ACTIVITY,
+          recipients: [],
+          pushDeliveryIds: [],
+          version: complaint.version + 1,
+        });
       } else {
         const updated = await tx.orderComplaint.updateMany({
           where: { id: complaint.id, version: data.version, status: OrderComplaintStatus.INVESTIGATING },

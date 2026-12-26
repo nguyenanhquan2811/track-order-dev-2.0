@@ -60,10 +60,15 @@ export function useRealtimeRefresh({
       });
     };
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ orderId?: number; version?: number }>).detail;
+      const detail = (event as CustomEvent<{ orderId?: number; version?: number; typeNotification?: string }>).detail;
       if (orderId !== undefined && detail?.orderId !== undefined && detail.orderId !== orderId) return;
       const version = config.current.currentVersion;
-      if (detail?.version !== undefined && version !== undefined && detail.version <= version) return;
+      if (
+        detail?.typeNotification !== "COMPLAINT_ACTIVITY" &&
+        detail?.version !== undefined &&
+        version !== undefined &&
+        detail.version <= version
+      ) return;
       const changedId = detail?.orderId;
       if (typeof changedId === "number" && Number.isInteger(changedId) && changedId > 0) ids.add(changedId);
       else fullSnapshot = true;

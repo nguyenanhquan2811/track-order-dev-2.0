@@ -12,6 +12,7 @@ import { ReturnLink } from "@/shared/components/navigation/ReturnLink";
 import Image from "next/image";
 import styles from "./create.module.css";
 import Loading from "@/shared/components/Loading";
+import { ActionFeedback } from "@/shared/components/ActionFeedback";
 import { useLoading, useLoadingScope } from "@/shared/context/LoadingContext";
 import { compressImages } from "@/shared/utils/upload-photos-helper";
 import { useIsMobile } from "@/shared/hooks/useIsMobile";
@@ -314,8 +315,12 @@ export default function CreateOrderForm({
 
     return (
         <form className={styles.form} onSubmit={handleSubmit}>
-            {/* Hiển thị lỗi */}
-            {error && <div className={styles.error}>{error}</div>}
+            {/* Hiển thị lỗi dạng floating toast cố định trên màn hình */}
+            <ActionFeedback
+                value={error ? { type: "error", text: error } : null}
+                onClose={() => setError(null)}
+                timeoutMs={0}
+            />
 
             {/* Số chứng từ */}
             <div className={styles.field}>
@@ -623,7 +628,10 @@ export default function CreateOrderForm({
             </div>
 
             {/* Actions */}
-            <div className={styles.actions}>
+            <div
+                className={styles.actions}
+                data-bottom-action-bar={isMobile ? "" : undefined}
+            >
                 <ReturnLink href="/orders" className={styles.cancelBtn} prefetch={false}>
                     Hủy bỏ
                 </ReturnLink>

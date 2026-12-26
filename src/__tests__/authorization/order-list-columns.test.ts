@@ -39,16 +39,16 @@ describe("resolveOrderListColumns", () => {
       "orderStatus",
       "deliveryPerson",
       "slaDeadline",
-      "cutOrderText",
-      "requestedSlaText",
-      "supplier",
-      "salesNote",
-      "dispatchNote",
-      "procurementNote",
       "orderType",
       "orderDelivery",
       "paymentStatus",
       "createdAt",
+      "cutOrderText",
+      "supplier",
+      "requestedSlaText",
+      "salesNote",
+      "dispatchNote",
+      "procurementNote",
     ]);
     expect(resolveOrderListColumns(sales).canViewDeliveryAddress).toBe(true);
   });
@@ -70,11 +70,11 @@ describe("resolveOrderListColumns", () => {
         "orderStatus",
         "deliveryPerson",
         "slaDeadline",
+        "orderType",
+        "orderDelivery",
         "salesNote",
         "dispatchNote",
         "procurementNote",
-        "orderType",
-        "orderDelivery",
       ],
       canViewDeliveryAddress: true,
     });
@@ -88,13 +88,13 @@ describe("resolveOrderListColumns", () => {
       "customer",
       "orderStatus",
       "slaDeadline",
+      "orderType",
       "cutOrderText",
-      "requestedSlaText",
       "supplier",
+      "requestedSlaText",
       "salesNote",
       "dispatchNote",
       "procurementNote",
-      "orderType",
     ]);
     expect(result.canViewDeliveryAddress).toBe(false);
   });

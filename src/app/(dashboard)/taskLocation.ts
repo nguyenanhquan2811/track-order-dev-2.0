@@ -1,4 +1,4 @@
-import type { DashboardWorkInput, MyWorkItem, MyWorkTask } from "@/modules/orders/queries";
+import type { DashboardWorkInput, MyWorkComplaintTask, MyWorkItem, MyWorkTask } from "@/modules/orders/queries";
 import { dashboardLocation, type DashboardSearchParams } from "./dashboardLocation";
 
 export function taskLocation(params: DashboardSearchParams): DashboardWorkInput {
@@ -28,14 +28,29 @@ export function taskOrderHref(item: Pick<MyWorkItem, "orderId" | "key">, input: 
   return `/orders/${item.orderId}?${params}`;
 }
 
-export function isTaskFocus(key: string, group: DashboardWorkInput["group"]) {
-  return group === "done" ? /^[po]-[\w-]{1,80}$/.test(key) : /^order-[1-9]\d{0,9}$/.test(key);
+export function taskComplaintHref(
+  item: Pick<MyWorkItem, "orderId" | "key">,
+  complaintId: number,
+  input: DashboardWorkInput,
+  dates: Record<string, string> = {},
+  complaintTask?: MyWorkComplaintTask | null,
+) {
+  const params = new URLSearchParams();
+  if (complaintTask) {
+    params.set("task", complaintTask);
+  }
+  params.set("returnTo", taskHref(input, dates, item.key));
+  return `/orders/${item.orderId}/complaints/${complaintId}?${params}`;
 }
 
-/** A task link is navigation only. Never hydrate actor, task permissions or a destination from query data. */
-export function taskReturn(raw: unknown, orderId: number): string | null {
+export function isTaskFocus(key: string, group: DashboardWorkInput["group"]) {
+  return group === "done"
+    ? /^[poc]-[\w-]{1,80}$/.test(key)
+    : /^(?:order|complaint)-[1-9]\d{0,9}$/.test(key);
+}
+
+function parseValidatedTaskUrl(raw: unknown) {
   if (typeof raw !== "string" || /[\\\u0000-\u001f\u007f]/u.test(raw)) return null;
-  if (!Number.isSafeInteger(orderId) || orderId <= 0 || orderId > 2_147_483_647) return null;
   const path = raw.split(/[?#]/, 1)[0];
   if (path !== "/" && path !== "/tasks") return null;
   const url = new URL(raw, "https://local.invalid");
@@ -45,8 +60,24 @@ export function taskReturn(raw: unknown, orderId: number): string | null {
     const values = url.searchParams.getAll(key);
     if (values.length === 1 && !/[\u0000-\u001f\u007f]/u.test(values[0])) params[key] = values[0];
   }
-  const { work, dates } = dashboardLocation(params);
-  const key = url.hash.slice(1);
+  return { ...dashboardLocation(params), key: url.hash.slice(1) };
+}
+
+/** A task link is navigation only. Never hydrate actor, task permissions or a destination from query data. */
+export function taskReturn(raw: unknown, orderId: number): string | null {
+  if (!Number.isSafeInteger(orderId) || orderId <= 0 || orderId > 2_147_483_647) return null;
+  const parsed = parseValidatedTaskUrl(raw);
+  if (!parsed) return null;
+  const { work, dates, key } = parsed;
   const focus = work.group === "done" ? (isTaskFocus(key, "done") ? key : "tasks-title") : `order-${orderId}`;
+  return taskHref(work, dates, focus);
+}
+
+export function taskComplaintReturn(raw: unknown, complaintId: number): string | null {
+  if (!Number.isSafeInteger(complaintId) || complaintId <= 0 || complaintId > 2_147_483_647) return null;
+  const parsed = parseValidatedTaskUrl(raw);
+  if (!parsed) return null;
+  const { work, dates, key } = parsed;
+  const focus = work.group === "done" ? (isTaskFocus(key, "done") ? key : "tasks-title") : `complaint-${complaintId}`;
   return taskHref(work, dates, focus);
 }

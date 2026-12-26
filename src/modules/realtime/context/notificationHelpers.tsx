@@ -41,6 +41,17 @@ export const getTypeIcon = (item: NotificationItem, styles: Record<string, strin
             return <Edit3 size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
         case TypeNotification.DELETE_ORDER:
             return <Trash2 size={20} className={`${styles.icon} ${styles.iconDanger}`} />;
+        case TypeNotification.COMPLAINT_ACTIVITY:
+            if (item.eventCode === "complaint.cancelled") {
+                return <AlertTriangle size={20} className={`${styles.icon} ${styles.iconDanger}`} />;
+            }
+            if (item.eventCode === "complaint.processing") {
+                return <PackagePlus size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
+            }
+            if (item.eventCode === "complaint.resolved") {
+                return <AlertTriangle size={20} className={`${styles.icon} ${styles.iconSuccess}`} />;
+            }
+            return <AlertTriangle size={20} className={`${styles.icon} ${styles.iconWarning}`} />;
         default:
             return <Info size={20} className={`${styles.icon} ${styles.iconUnread}`} />;
     }

@@ -21,6 +21,7 @@ import { NotificationItem, TypeNotification, OrderStatus, PaymentStatus } from '
 import styles from './RealtimeToast.module.css';
 import { useNotifications } from '@/shared/context/NotificationContext';
 import { useLoading } from '@/shared/context/LoadingContext';
+import { useIsMobile } from '@/shared/hooks/useIsMobile';
 
 interface ToastEntry {
   id: number;
@@ -28,6 +29,8 @@ interface ToastEntry {
 }
 
 let toastIdCounter = 0;
+const MAX_DESKTOP_TOASTS = 5;
+const MAX_MOBILE_TOASTS = 1;
 const AUTO_DISMISS_MS = 10000;
 const DRAG_DISMISS_THRESHOLD = -40; // Kéo lên ít nhất 40px để đóng
 
@@ -55,7 +58,8 @@ function getNotificationTheme(item: NotificationItem): {
   if (
     item.toStatus === OrderStatus.NO_STOCK ||
     item.toStatus === OrderStatus.CANCELLED ||
-    item.typeNotification === TypeNotification.DELETE_ORDER
+    item.typeNotification === TypeNotification.DELETE_ORDER ||
+    item.eventCode === "complaint.cancelled"
   ) {
     return {
       icon: item.typeNotification === TypeNotification.DELETE_ORDER ? (
@@ -120,7 +124,8 @@ function getNotificationTheme(item: NotificationItem): {
   if (
     item.toStatus === OrderStatus.DELIVERED ||
     item.toPayment === PaymentStatus.PAID ||
-    item.typeNotification === TypeNotification.UPDATE_PAYMENT_STATUS
+    item.typeNotification === TypeNotification.UPDATE_PAYMENT_STATUS ||
+    item.eventCode === "complaint.resolved"
   ) {
     return {
       icon: item.toPayment === PaymentStatus.PAID ? (
@@ -139,6 +144,14 @@ function getNotificationTheme(item: NotificationItem): {
       icon: <Edit3 size={18} />,
       themeClass: styles.themePrimary,
       barClass: styles.barPrimary,
+    };
+  }
+
+  if (item.typeNotification === TypeNotification.COMPLAINT_ACTIVITY) {
+    return {
+      icon: <AlertTriangle size={18} />,
+      themeClass: styles.themeWarning,
+      barClass: styles.barWarning,
     };
   }
 
@@ -177,12 +190,23 @@ function ToastCard({
   const remainingTimeRef = useRef(AUTO_DISMISS_MS);
   const lastStartRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Kích hoạt animation thoát mượt mà trước khi loại khỏi state
   const triggerExit = useCallback(() => {
-    if (isExiting) return;
+    if (isExiting || exitTimerRef.current !== null) return;
     setIsExiting(true);
-    setTimeout(() => {
+    exitTimerRef.current = setTimeout(() => {
+      exitTimerRef.current = null;
       onDismiss(id);
     }, 200);
   }, [id, isExiting, onDismiss]);
@@ -387,13 +411,24 @@ function ToastCard({
 
 export default function RealtimeToast() {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
+  const isMobile = useIsMobile();
+  const isMobileRef = useRef(isMobile);
   const router = useRouter();
   const { markRead } = useNotifications();
   const { startNavigation } = useLoading();
 
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
+
   // Dismiss một toast theo id
   const dismissToast = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setToasts((prev) => {
+      if (!prev.some((t) => t.id === id)) return prev;
+      // Trên mobile chỉ hiển thị 1 toast nên khi đóng thì dọn luôn các toast cũ còn tồn khi thu nhỏ từ desktop
+      if (isMobileRef.current) return [];
+      return prev.filter((t) => t.id !== id);
+    });
   }, []);
 
   // Lắng nghe kênh order_realtime_notification phát từ RealtimeBrokerProvider
@@ -403,15 +438,9 @@ export default function RealtimeToast() {
       if (!item) return;
 
       const id = ++toastIdCounter;
+      const maxToasts = isMobileRef.current ? MAX_MOBILE_TOASTS : MAX_DESKTOP_TOASTS;
 
-      setToasts((prev) => {
-        const next = [{ id, item }, ...prev];
-        // Giữ tối đa 5 toast gần nhất trên màn hình
-        if (next.length > 5) {
-          return next.slice(0, 5);
-        }
-        return next;
-      });
+      setToasts((prev) => [{ id, item }, ...prev].slice(0, maxToasts));
     };
 
     window.addEventListener('order_realtime_notification', handleUpdate);
@@ -434,11 +463,13 @@ export default function RealtimeToast() {
     router.push(item.targetUrl);
   };
 
-  if (toasts.length === 0) return null;
+  const visibleToasts = isMobile ? toasts.slice(0, MAX_MOBILE_TOASTS) : toasts;
+
+  if (visibleToasts.length === 0) return null;
 
   return (
     <div className={styles.wrapper}>
-      {toasts.map((entry) => (
+      {visibleToasts.map((entry) => (
         <ToastCard
           key={entry.id}
           entry={entry}

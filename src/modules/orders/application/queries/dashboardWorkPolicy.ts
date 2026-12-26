@@ -35,6 +35,9 @@ export const WORK_STAGES = [
   "FINISH",
   "PICKUP",
   "COORDINATION",
+  "COMPLAINT_CREATED",
+  "COMPLAINT_INVESTIGATING",
+  "COMPLAINT_INFORMED",
 ] as const;
 export type WorkStage = typeof WORK_STAGES[number];
 
@@ -598,8 +601,12 @@ export function dashboardWorkPolicy(actor: Actor, mode: "overview" | "personal" 
     productionDoor ? historyProductionFor(productionDashboard.scope) : or(),
     viaOrderProduction && canReadOrder ? and(historyOrder, historyProductionFor(standardProduction.scope)) : or(),
   );
+  const complaintDoor = personal && (
+    authorizeBusinessAction(actor, A.COMPLAINT.REVIEW, undefined).allowed ||
+    authorizeBusinessAction(actor, A.COMPLAINT.CLOSE, self).allowed
+  );
   return {
-    personal, allowed: orderDoor || productionDoor,
+    personal, allowed: orderDoor || productionDoor || complaintDoor,
     selectDeliveryFields: expandCoordinatorDispatch,
     hideSla: personal && !canReadOrder && !authorizeBusinessAction(actor, A.PRODUCTION.DASHBOARD_VIEW, queue).allowed,
     canReadOrder, canReadProduction, order, historyOrder, needs, awaiting,

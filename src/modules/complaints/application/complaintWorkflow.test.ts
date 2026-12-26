@@ -224,6 +224,7 @@ describe("complaint workflow security, locking, and notification routing", () =>
       issueType: OrderComplaintIssueType.QUANTITY,
       resolution: OrderComplaintResolution.COMPENSATE,
       resolutionNote: "Xác nhận thiếu 2 cây, xuất bù.",
+      replacementOrderDelivery: OrderDelivery.SELF_PICKUP,
     });
 
     expect(res).toMatchObject({
@@ -237,6 +238,7 @@ describe("complaint workflow security, locking, and notification routing", () =>
     expect(mocks.tx.order.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         orderCode: "BH12345-KN1",
+        orderDelivery: OrderDelivery.SELF_PICKUP,
         orderStatus: OrderStatus.PREPARED,
         createdById: salesA.id,
         parentOrderId: 10,
@@ -245,6 +247,24 @@ describe("complaint workflow security, locking, and notification routing", () =>
         vehicleInfo: null,
       }),
     }));
+    expect(mocks.publishMutation).toHaveBeenCalledWith(
+      warehouse,
+      expect.objectContaining({
+        orderId: 99,
+        orderCode: "BH12345-KN1",
+        typeNotification: TypeNotification.CREATE_ORDER,
+        logId: 500,
+      }),
+    );
+    expect(mocks.publishMutation).toHaveBeenCalledWith(
+      warehouse,
+      expect.objectContaining({
+        orderId: 10,
+        orderCode: "BH12345",
+        typeNotification: TypeNotification.COMPLAINT_ACTIVITY,
+        recipients: [],
+      }),
+    );
   });
 
   it("locks child order BEFORE complaint on cancel to avoid AB-BA deadlock and auto-cancels child order", async () => {
@@ -395,6 +415,31 @@ describe("complaint workflow security, locking, and notification routing", () =>
     expect(canReceiveNotificationEvent(salesA, { ...base, eventCode: E.COMPLAINT_INFORMED }, ["complaint:view"])).toBe(true);
     expect(canReceiveNotificationEvent(salesB, { ...base, eventCode: E.COMPLAINT_INFORMED }, ["complaint:view"])).toBe(false);
     expect(canReceiveNotificationEvent(driver1, { ...base, eventCode: E.COMPLAINT_INFORMED }, ["complaint:view"])).toBe(false);
+
+    const processingEvent = {
+      ...base,
+      orderId: 99,
+      orderCode: "BH12345-KN1",
+      eventCode: E.COMPLAINT_PROCESSING,
+      hasReplacementOrder: true,
+      toStatus: OrderStatus.PREPARED,
+    };
+    const processingPerms = ["order:update:infor", "order:update:delivery", "complaint:view"];
+    const customDispatchOnly: Actor = {
+      id: 77,
+      name: "Custom Dispatch",
+      phone: "0099",
+      roleId: 12,
+      roleSlug: "custom_dispatch",
+      isActive: true,
+      permissions: ["order:update:infor"],
+    };
+    expect(canReceiveNotificationEvent(coordinator, processingEvent, processingPerms)).toBe(true);
+    expect(canReceiveNotificationEvent(customDispatchOnly, processingEvent, processingPerms)).toBe(true);
+    expect(canReceiveNotificationEvent(salesA, processingEvent, processingPerms)).toBe(true);
+    expect(canReceiveNotificationEvent(driver1, processingEvent, processingPerms)).toBe(true);
+    expect(canReceiveNotificationEvent(driver2, processingEvent, processingPerms)).toBe(true);
+    expect(canReceiveNotificationEvent(salesB, processingEvent, processingPerms)).toBe(false);
 
     const cancelledWithDriver = {
       ...base, eventCode: E.COMPLAINT_CANCELLED, hasReplacementOrder: true, currentDeliveryPersonId: driver1.id,

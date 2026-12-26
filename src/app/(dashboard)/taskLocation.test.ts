@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { taskLocation, taskOrderHref, taskReturn } from "./taskLocation";
+import { taskComplaintHref, taskComplaintReturn, taskLocation, taskOrderHref, taskReturn } from "./taskLocation";
 import { dashboardReturn } from "./dashboardLocation";
 
 describe("personal work navigation", () => {
+  it("round trips complaint task links and preserves return focus on complaint rows", () => {
+    const input = taskLocation({ group: "needs", q: "BH00002", stage: "COMPLAINT_CREATED" });
+    const actionUrl = new URL(
+      taskComplaintHref({ key: "complaint-4", orderId: 200 }, 4, input, {}, "accept"),
+      "https://local.invalid",
+    );
+    expect(actionUrl.pathname).toBe("/orders/200/complaints/4");
+    expect(actionUrl.searchParams.get("task")).toBe("accept");
+    expect(taskComplaintReturn(actionUrl.searchParams.get("returnTo"), 4)).toBe(
+      "/?work=1&stage=COMPLAINT_CREATED&q=BH00002#complaint-4",
+    );
+  });
   it("round trips the selected row, search, stage, SLA and page through the preview", () => {
     const input = taskLocation({ group: "waiting", q: " BH & 10 ", stage: "PULLING", sla: "overdue", cursor: "77" });
     const preview = new URL(taskOrderHref({ key: "order-9", orderId: 9 }, input), "https://local.invalid");

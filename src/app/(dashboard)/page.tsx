@@ -141,7 +141,8 @@ export default async function DashboardHomePage({
   const canViewOrderDashboard = authorizeBusinessAction(actor, BUSINESS_ACTIONS.DASHBOARD.PAGE_VIEW, undefined).allowed;
   const canViewProductionDashboard = authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.DASHBOARD_VIEW, { kind: "queue" }).allowed;
   const canViewWork = authorizeBusinessAction(actor, BUSINESS_ACTIONS.ORDER.LIST_VIEW, undefined).allowed
-    || authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.VIEW_QUEUE, { kind: "queue" }).allowed;
+    || authorizeBusinessAction(actor, BUSINESS_ACTIONS.PRODUCTION.VIEW_QUEUE, { kind: "queue" }).allowed
+    || authorizeBusinessAction(actor, BUSINESS_ACTIONS.COMPLAINT.REVIEW, undefined).allowed;
   const canViewOverview = canViewOrderDashboard || canViewProductionDashboard;
   if (!canViewOverview && !canViewWork) notFound();
   const params = await searchParams;

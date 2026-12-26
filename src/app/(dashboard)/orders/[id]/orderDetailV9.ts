@@ -111,6 +111,7 @@ const TASK_DESCRIPTIONS: Partial<Record<OrderActionTaskId, string>> = {
   photos: "Xem, bổ sung ảnh",
   payment_ops: "Đối soát chuyển khoản",
   legacy_payment: "Cập nhật, duyệt thanh toán",
+  create_complaint: "Ghi nhận phản ánh & ảnh khiếu nại",
   rollback: "Trả về Đã soạn",
   reopen: "Đưa về Đã tạo",
   cancel: "Dừng xử lý, giữ hồ sơ",
